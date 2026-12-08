@@ -1,0 +1,16 @@
+{
+  "name": "rts-izometryczny",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Izometryczna strategia czasu rzeczywistego w przeglądarce. Krok 1: silnik izometryczny i generator map.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "dev": "node build.mjs --watch"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "typescript": "5.6.3"
+  }
+}

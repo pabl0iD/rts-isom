@@ -1,0 +1,39 @@
+// Typy terenu i obiektów mapy. Wspólne dla klienta i serwera.
+
+export const T = {
+  DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, MEADOW: 4,
+  DRY: 5, DIRT: 6, FOREST: 7, ROCK: 8, SNOW: 9,
+} as const;
+export type Terrain = (typeof T)[keyof typeof T];
+export const TERRAIN_COUNT = 10;
+
+export interface TerrainInfo {
+  name: string;
+  /** Koszt przejścia; 0 = nieprzechodni. */
+  cost: number;
+  /** Kolejność nakładania przejść: wyższy teren zachodzi na niższy. */
+  priority: number;
+}
+
+export const TERRAIN: TerrainInfo[] = [
+  { name: 'Głęboka woda', cost: 0, priority: 0 },
+  { name: 'Płycizna', cost: 3, priority: 1 },
+  { name: 'Piasek', cost: 1.2, priority: 2 },
+  { name: 'Trawa', cost: 1, priority: 5 },
+  { name: 'Łąka', cost: 1, priority: 6 },
+  { name: 'Step', cost: 1, priority: 4 },
+  { name: 'Ziemia', cost: 1, priority: 3 },
+  { name: 'Runo leśne', cost: 1.3, priority: 7 },
+  { name: 'Skały', cost: 0, priority: 8 },
+  { name: 'Śnieg', cost: 0, priority: 9 },
+];
+
+export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5 } as const;
+export type MapObject = (typeof O)[keyof typeof O];
+
+export const OBJECT_NAMES = ['', 'Dąb', 'Sosna', 'Krzew jagodowy', 'Złoże kamienia', 'Złoże złota'];
+
+/** Czy obiekt blokuje ruch jednostek. Krzewy nie blokują. */
+export function objectBlocks(o: number): boolean {
+  return o !== O.NONE && o !== O.BUSH;
+}
