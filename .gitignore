@@ -1,2 +1,3 @@
 node_modules/
 test/.out.mjs
+tools/prerender/.bundle.js
