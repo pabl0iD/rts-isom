@@ -6,8 +6,8 @@ import { ART } from './iso';
 
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
-export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#8a4bb8'];
-const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#56297a'];
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e'];
+const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10'];
 
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
   const c = document.createElement('canvas');

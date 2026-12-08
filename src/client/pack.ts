@@ -9,7 +9,7 @@ interface PackJson {
   version: number;
   sheets: string[];
   units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[] }>;
-  buildings: Record<string, Box & { c: Rect; m: Rect | null }>;
+  buildings: Record<string, Box & { c?: Rect; m?: Rect | null; teams?: Rect[] }>;
   objects: Record<string, (Box & { c: Rect })[]>;
 }
 
@@ -57,8 +57,14 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
     pack.count++;
   }
   for (const [kind, b] of Object.entries(p.json.buildings)) {
-    const base = cut(b.c, 'color'), mask = b.m ? cut(b.m, 'mask') : null;
-    pack.buildings[kind as BuildingKind] = TEAM_COLORS.map(col => ({ img: tinted(base, mask, col), ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
+    if (b.teams) {
+      // gotowe warianty kolorystyczne z modelu (np. niebieski, czerwony, zielony, żółty)
+      const teams = b.teams;
+      pack.buildings[kind as BuildingKind] = TEAM_COLORS.map((_, i) => ({ img: cut(teams[i % teams.length], 'color'), ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
+    } else if (b.c) {
+      const base = cut(b.c, 'color'), mask = b.m ? cut(b.m, 'mask') : null;
+      pack.buildings[kind as BuildingKind] = TEAM_COLORS.map(col => ({ img: tinted(base, mask, col), ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
+    }
     pack.count++;
   }
   for (const [id, list] of Object.entries(p.json.objects)) {

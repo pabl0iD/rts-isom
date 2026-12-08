@@ -13,7 +13,7 @@ const manifest = JSON.parse(await readFile(join(modelsDir, 'manifest.json'), 'ut
 
 const wanted = new Set();
 for (const u of Object.values(manifest.units ?? {})) wanted.add(u.file);
-for (const b of Object.values(manifest.buildings ?? {})) wanted.add(b.file);
+for (const b of Object.values(manifest.buildings ?? {})) for (const f of b.teamFiles ?? [b.file]) wanted.add(f);
 for (const o of Object.values(manifest.objects ?? {})) for (const f of o.files) wanted.add(f);
 const files = {};
 for (const f of wanted) if (f && existsSync(join(modelsDir, f))) files[f] = (await readFile(join(modelsDir, f))).toString('base64');

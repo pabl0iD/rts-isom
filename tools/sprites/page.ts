@@ -7,8 +7,16 @@ import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
-export interface UnitSpec { file: string; height?: number; yaw?: number; clips?: { walk?: string; idle?: string; action?: string }; team?: TeamSpec | null; }
-export interface BuildingSpec { file: string; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; }
+/**
+ * Postać. `hide`: siatki do ukrycia (np. zapasowa broń), `teamMeshes`: siatki w kolorze drużyny
+ * (np. peleryna); bez nich kolor drużyny wyznacza zakres barwy `team`.
+ */
+export interface UnitSpec {
+  file: string; height?: number; yaw?: number; clips?: { walk?: string; idle?: string; action?: string };
+  team?: TeamSpec | null; hide?: string[]; teamMeshes?: string[];
+}
+/** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; }
 export interface ObjectSpec { files: string[]; height?: number; yaw?: number; }
 export interface Manifest {
   units?: Record<string, UnitSpec>;
@@ -61,6 +69,39 @@ function place(root: THREE.Object3D, opts: { yaw?: number; height?: number; foot
   root.position.y -= b2.min.y;
   root.updateMatrixWorld(true);
   return new THREE.Box3().setFromObject(root);
+}
+
+/** Maska z drugiego renderu: wskazane siatki na biało, reszta na czarno (z zachowaniem zasłaniania). */
+function meshMask(s: THREE.Scene, sp: Sprite, names: Set<string>): HTMLCanvasElement | null {
+  const saved: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff }), black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  s.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    saved.push([m, m.material]);
+    if (m.material instanceof THREE.ShadowMaterial) { m.visible = false; return; }
+    let team = false;
+    for (let p: THREE.Object3D | null = m; p; p = p.parent) if (names.has(p.name)) { team = true; break; }
+    m.material = team ? white : black;
+  });
+  const shot = shoot(s, sp.w, sp.h, sp.ax, sp.ay);
+  for (const [m, mat] of saved) { m.material = mat; if (mat instanceof THREE.ShadowMaterial) m.visible = true; }
+  const W = sp.img.width, H = sp.img.height;
+  const bg = sp.img.getContext('2d', { willReadFrequently: true })!, base = bg.getImageData(0, 0, W, H);
+  const md = shot.img.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, W, H);
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const og = out.getContext('2d')!, od = og.createImageData(W, H);
+  let any = false;
+  for (let i = 0; i < base.data.length; i += 4) {
+    if (md.data[i] < 110 || base.data[i + 3] < 8) continue;
+    const d = base.data, lum = Math.min(255, (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) * 1.5 + 30);
+    d[i] = d[i + 1] = d[i + 2] = lum;
+    od.data[i] = od.data[i + 1] = od.data[i + 2] = 255; od.data[i + 3] = d[i + 3];
+    any = true;
+  }
+  if (!any) return null;
+  bg.putImageData(base, 0, 0); og.putImageData(od, 0, 0);
+  return out;
 }
 
 /** Barwy drużyny: piksele w wybranym zakresie barwy dostają odcień szarości, a maska zapamiętuje, gdzie były. */
@@ -131,6 +172,9 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
     if (!files[spec.file]) { log.push(`pomijam jednostkę ${type}: brak ${spec.file}`); continue; }
     const gltf = await load(files, spec.file);
     const root = gltf.scene;
+    const hide = new Set(spec.hide ?? []);
+    root.traverse(o => { if (hide.has(o.name)) o.visible = false; });
+    const teamNames = spec.teamMeshes ? new Set(spec.teamMeshes) : null;
     const holder = new THREE.Group(); holder.add(root);
     place(root, { yaw: spec.yaw, height: spec.height ?? 0.85, maxRadius: 0.45 });
     const mixer = new THREE.AnimationMixer(root);
@@ -152,35 +196,48 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         holder.position.y = !walk && f < 4 ? Math.abs(Math.sin((f / 4) * Math.PI * 2)) * 0.03 : 0;
         const s = scene(1.5); s.add(holder);
         const sp = shoot(s, 36, 48, 18, 42);
+        const m = teamNames ? meshMask(s, sp, teamNames) : teamMask(sp, spec.team === undefined ? DEFAULT_TEAM : spec.team).mask;
         s.remove(holder);
-        const t = teamMask(sp, spec.team === undefined ? DEFAULT_TEAM : spec.team);
-        frames.push({ c: color.add(t.base), m: t.mask ? mask.add(t.mask) : null });
+        frames.push({ c: color.add(sp.img), m: m ? mask.add(m) : null });
       }
     }
     units[type] = { w: 36, h: 48, ax: 18, ay: 42, frames };
-    log.push(`jednostka ${type}: ${frames.length} klatek, animacje: ${gltf.animations.map(a => a.name).join(', ') || 'brak'}`);
+    const used = [walk, idle, action].map(c => c?.name ?? '—').join(' / ');
+    log.push(`jednostka ${type}: ${frames.length} klatek, animacje marsz/postój/akcja: ${used} (w pliku ${gltf.animations.length})`);
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
-    if (!files[spec.file]) { log.push(`pomijam budynek ${kind}: brak ${spec.file}`); continue; }
+    const list = spec.teamFiles ?? (spec.file ? [spec.file] : []);
+    const missing = list.filter(f => !files[f]);
+    if (!list.length || missing.length) { log.push(`pomijam budynek ${kind}: brak ${missing.join(', ') || 'pliku'}`); continue; }
     const n = BUILDING_SIZE[kind] ?? 3;
-    const root = (await load(files, spec.file)).scene;
-    const box = place(root, { yaw: spec.yaw, footprint: n * (spec.fit ?? 0.86), cx: n / 2, cz: n / 2 });
-    const s = scene(4); s.add(root);
-    if (spec.flag) {
-      // chorągiew w czystej czerwieni: maska zamieni ją na barwy drużyny
-      const top = box.max.y;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 6), new THREE.MeshStandardMaterial({ color: 0x4a3420 }));
-      pole.position.set(n / 2, top + 0.35, n / 2); s.add(pole);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.24), new THREE.MeshStandardMaterial({ color: 0xff1a1a, side: THREE.DoubleSide }));
-      flag.position.set(n / 2 + 0.15, top + 0.62, n / 2 - 0.15); flag.rotation.y = -Math.PI / 4; s.add(flag);
+    const shots: { sp: Sprite; mask: HTMLCanvasElement | null }[] = [];
+    let height = 0;
+    for (const file of list) {
+      const root = (await load(files, file)).scene;
+      const box = place(root, { yaw: spec.yaw, footprint: n * (spec.fit ?? 0.86), cx: n / 2, cz: n / 2 });
+      const s = scene(4); s.add(root);
+      if (spec.flag) {
+        // chorągiew w czystej czerwieni: maska zamieni ją na barwy drużyny
+        const top = box.max.y;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.8, 6), new THREE.MeshStandardMaterial({ color: 0x4a3420 }));
+        pole.position.set(n / 2, top + 0.35, n / 2); s.add(pole);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.24), new THREE.MeshStandardMaterial({ color: 0xff1a1a, side: THREE.DoubleSide }));
+        flag.position.set(n / 2 + 0.15, top + 0.62, n / 2 - 0.15); flag.rotation.y = -Math.PI / 4; s.add(flag);
+      }
+      height = Math.max(height, box.max.y + (spec.flag ? 0.85 : 0));
+      const W = n * 64 + 24, top = Math.ceil(height * VPX) + 44;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      const t = spec.teamFiles ? { mask: null } : teamMask(sp, spec.team === undefined ? DEFAULT_TEAM : spec.team);
+      shots.push({ sp, mask: t.mask });
     }
-    const hpx = (box.max.y + (spec.flag ? 0.85 : 0)) * VPX;
-    const W = n * 64 + 24, top = Math.ceil(hpx) + 44;
-    const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
-    const t = teamMask(sp, spec.team === undefined ? DEFAULT_TEAM : spec.team);
-    buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(t.base), m: t.mask ? mask.add(t.mask) : null };
-    log.push(`budynek ${kind}: ${sp.w}×${sp.h}, wysokość ${box.max.y.toFixed(2)}`);
+    const first = shots[0].sp;
+    if (spec.teamFiles) {
+      buildings[kind] = { w: first.w, h: first.h, ax: first.ax, ay: first.ay, teams: shots.map(x => color.add(x.sp.img)) };
+    } else {
+      buildings[kind] = { w: first.w, h: first.h, ax: first.ax, ay: first.ay, c: color.add(first.img), m: shots[0].mask ? mask.add(shots[0].mask) : null };
+    }
+    log.push(`budynek ${kind}: ${first.w}×${first.h}, wysokość ${height.toFixed(2)}${spec.teamFiles ? `, ${list.length} warianty drużyn` : ''}`);
   }
 
   for (const [name, spec] of Object.entries(manifest.objects ?? {})) {

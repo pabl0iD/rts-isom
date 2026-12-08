@@ -10,7 +10,7 @@ export const ART = 2;
 /** Piksele (przy zoomie 1) na jednostkę świata: kafelek 1×1 ma przekątną 64 px. */
 export const PX = 64 / Math.SQRT2;
 const ELEV = Math.PI / 6; // 30°: daje romby 2:1
-const TEAM = [0x2f63c0, 0xc0392b, 0x3d8f3a, 0x8a4bb8];
+const TEAM = [0x2f63c0, 0xc0392b, 0x3d8f3a, 0xd1a21e];
 
 let renderer: THREE.WebGLRenderer;
 

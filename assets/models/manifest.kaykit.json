@@ -1,0 +1,22 @@
+{
+  "units": {
+    "peasant": { "file": "Barbarian.glb", "height": 0.9, "hide": ["1H_Axe_Offhand", "Barbarian_Round_Shield", "2H_Axe", "Mug"], "teamMeshes": ["Barbarian_Cape"],
+      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "1H_Melee_Attack_Chop" } },
+    "swordsman": { "file": "Knight.glb", "height": 0.95, "hide": ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"], "teamMeshes": ["Knight_Cape"],
+      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "1H_Melee_Attack_Slice_Diagonal" } },
+    "archer": { "file": "Rogue_Hooded.glb", "height": 0.9, "hide": ["Knife_Offhand", "1H_Crossbow", "Knife", "Throwable"], "teamMeshes": ["Rogue_Cape"],
+      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "2H_Ranged_Shoot" } }
+  },
+  "buildings": {
+    "townhall": { "teamFiles": ["building_castle_blue.glb", "building_castle_red.glb", "building_castle_green.glb", "building_castle_yellow.glb"], "fit": 0.95 },
+    "barracks": { "teamFiles": ["building_barracks_blue.glb", "building_barracks_red.glb", "building_barracks_green.glb", "building_barracks_yellow.glb"], "fit": 0.95 },
+    "house": { "teamFiles": ["building_home_A_blue.glb", "building_home_A_red.glb", "building_home_A_green.glb", "building_home_A_yellow.glb"], "fit": 0.95 },
+    "storehouse": { "teamFiles": ["building_lumbermill_blue.glb", "building_lumbermill_red.glb", "building_lumbermill_green.glb", "building_lumbermill_yellow.glb"], "fit": 0.95 },
+    "farm": { "file": "building_grain.glb", "fit": 1.0, "team": null }
+  },
+  "objects": {
+    "oak": { "files": ["tree_single_A.glb", "tree_single_B.glb"] },
+    "pine": { "files": ["trees_A_small.glb", "trees_B_small.glb"] },
+    "stone": { "files": ["rock_single_A.glb", "rock_single_B.glb", "rock_single_C.glb", "rock_single_D.glb"] }
+  }
+}

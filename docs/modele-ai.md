@@ -23,7 +23,7 @@ z własnych zdjęć albo wygenerować, ale sprawdź licencję generatora obrazó
 
 1. **Jeden styl dla wszystkich.** Do każdego promptu dopisz tę samą końcówkę stylu (niżej).
 2. **Kolor drużyny = jaskrawa czerwień.** Skrypt zamienia nasycone czerwone piksele na barwy gracza
-   (niebieski, czerwony, zielony, fioletowy). Czerwone mają być tylko chorągwie, tuniki i tarcze;
+   (niebieski, czerwony, zielony, żółty). Czerwone mają być tylko chorągwie, tuniki i tarcze;
    **dachy i drewno w brązach lub szarościach**, inaczej też zmienią kolor.
    Ratusz i koszary dostają chorągiew automatycznie (`"flag": true`).
 3. **Postacie w pozie T albo A, cała sylwetka.** Wtedy Meshy doda szkielet. W Meshy wygeneruj animacje:
@@ -71,7 +71,12 @@ W `assets/models/manifest.json` można poprawić dla każdego modelu:
 - `height` (postacie, obiekty) i `fit` (budynki: jaka część podstawy ma być zajęta);
 - `clips`: nazwy animacji w pliku (skrypt wypisuje, jakie znalazł);
 - `team`: zakres barwy maski (`{"hue": [345, 15], "sat": 0.45}`) albo `null`, gdy model nie ma koloru drużyny;
-- `flag`: automatyczna chorągiew drużyny na dachu.
+- `flag`: automatyczna chorągiew drużyny na dachu;
+- `hide` (postacie): siatki do ukrycia, np. zapasowa broń;
+- `teamMeshes` (postacie): siatki w kolorze drużyny, np. peleryna (dokładniejsze niż zakres barwy);
+- `teamFiles` (budynki): gotowe warianty w kolorach drużyn, w kolejności: niebieski, czerwony, zielony, żółty.
+
+Przykład dla darmowych modeli KayKit (CC0) jest w `assets/models/manifest.kaykit.json`.
 
 ## Podawanie źródła
 
