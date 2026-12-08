@@ -78,7 +78,19 @@ export interface Projectile {
 }
 
 export interface Corpse { x: number; y: number; z: number; type: UnitType; team: number; dir: number; t: number; }
-export interface GameMessage { text: string; t: number; kind: 'info' | 'warn' | 'alert'; }
+/** Komunikat dla drużyny (team = −1: dla wszystkich). */
+export interface GameMessage { text: string; t: number; kind: 'info' | 'warn' | 'alert'; team: number; }
+
+/**
+ * Tryby gry:
+ * obrona – jeden gracz przeciw obozowi komputera, który wysyła fale;
+ * podboj – 2–4 graczy, pełna ekonomia, wygrywa ostatni z budynkami lub wojskiem;
+ * bitwa  – 2–4 graczy, same armie bez ekonomii, wygrywa ostatni z wojskiem.
+ */
+export type Mode = 'obrona' | 'podboj' | 'bitwa';
+export const MODE_NAMES: Record<Mode, string> = { obrona: 'Obrona przed falami', podboj: 'Podbój', bitwa: 'Bitwa' };
+export interface GameOptions { mode: Mode; players: number; names?: string[]; }
+export const MAX_PLAYERS = 4;
 
 export type Command =
   | { t: 'move'; ids: number[]; x: number; y: number }
@@ -107,6 +119,23 @@ function distRect(x: number, y: number, x0: number, y0: number, x1: number, y1: 
 
 const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.ROCK, T.SNOW]);
 
+/** Czy budynek zmieści się w tym miejscu. Wspólne dla serwera i klienta (podgląd stawiania). */
+export function canPlaceAt(w: World, buildings: Building[], units: Unit[], kind: BuildingKind, x: number, y: number): boolean {
+  const n = BUILDINGS[kind].size;
+  if (!w.inBounds(x, y) || !w.inBounds(x + n - 1, y + n - 1)) return false;
+  const h = w.height(x, y);
+  for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
+    const tx = x + dx, ty = y + dy;
+    if (w.height(tx, ty) !== h || LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
+    for (const b of buildings) if (tx >= b.x && ty >= b.y && tx < b.x + b.size && ty < b.y + b.size) return false;
+  }
+  for (const u of units) {
+    const ux = Math.floor(u.x), uy = Math.floor(u.y);
+    if (ux >= x && uy >= y && ux < x + n && uy < y + n) return false;
+  }
+  return true;
+}
+
 export class Game {
   readonly world: World;
   units: Unit[] = [];
@@ -116,8 +145,13 @@ export class Game {
   players: Player[];
   messages: GameMessage[] = [];
   time = 0;
-  outcome: 'win' | 'lose' | null = null;
-  spawn: [number, number] = [0, 0];
+  readonly mode: Mode;
+  readonly names: string[];
+  /** Drużyny, które wzięły udział w grze, i te już pokonane. */
+  active: boolean[] = [];
+  defeated: boolean[] = [];
+  winner: number | null = null;
+  spawns: [number, number][] = [];
   enemySpawn: [number, number] | null = null;
   private nextId = 1;
   private resLeft = new Map<number, number>();
@@ -126,11 +160,36 @@ export class Game {
   private ai = { next: 210, wave: 0 };
   private rnd: () => number;
 
-  constructor(params: MapParams) {
+  constructor(params: MapParams, opts: GameOptions = { mode: 'obrona', players: 1 }) {
     this.world = new World(params);
+    this.mode = opts.mode;
     this.rnd = mulberry32(this.world.gen.seedNum ^ 0x9e3779b9);
-    this.players = [0, 1].map(() => ({ res: { ...START_RES }, pop: 0, popCap: 0 }));
-    this.setup();
+    const n = opts.mode === 'obrona' ? 2 : Math.max(2, Math.min(MAX_PLAYERS, opts.players));
+    this.names = Array.from({ length: n }, (_, i) => opts.names?.[i] || (opts.mode === 'obrona' && i === 1 ? 'Wróg' : `Gracz ${i + 1}`));
+    this.players = Array.from({ length: n }, () => ({ res: { ...START_RES }, pop: 0, popCap: 0 }));
+    this.defeated = Array(n).fill(false);
+    if (opts.mode === 'obrona') this.setupDefence(); else this.setupMatch(n);
+    this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
+    this.recountPop();
+  }
+
+  /** Baza pierwszego gracza (dla zgodności z trybem jednoosobowym). */
+  get spawn(): [number, number] { return this.spawns[0]; }
+
+  /** Wynik z punktu widzenia drużyny. */
+  outcomeFor(team: number): 'win' | 'lose' | null {
+    if (this.winner === team) return 'win';
+    if (this.defeated[team] || (this.winner !== null && this.winner !== team)) return 'lose';
+    return null;
+  }
+
+  get over(): boolean { return this.winner !== null || this.active.filter((a, t) => a && !this.defeated[t]).length === 0; }
+
+  /** Zmiany obiektów mapy od początku gry (klucz kafelka → obiekt), do wysłania nowym klientom. */
+  objectChanges(): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    for (const [k, o] of this.world.changed) out.push([k % this.world.size, Math.floor(k / this.world.size), o]);
+    return out;
   }
 
   unit(id: number) { return this.unitById.get(id); }
@@ -200,11 +259,11 @@ export class Game {
     return Math.hypot(ex - x1, ey - y1) <= 4;
   }
 
-  private setup() {
+  private setupDefence() {
     const w = this.world;
     const c = Math.floor(w.size / 2);
     const s = this.findSpawn(c, c, w.size / 2 - 12) ?? [c, c];
-    this.spawn = s;
+    this.spawns = [s];
     const [sx, sy] = s;
     this.prepareBase(sx, sy);
     this.addBuilding('townhall', HUMAN, sx - 1, sy - 1, true);
@@ -232,8 +291,45 @@ export class Game {
         if (this.canPlace('barracks', bx, by)) { this.addBuilding('barracks', ENEMY, bx, by, true); break; }
       }
       this.spawnGroup(ENEMY, ex + 2, ey + 3, [['swordsman', 3], ['archer', 2]]);
+      this.spawns.push(this.enemySpawn);
     }
-    this.recountPop();
+  }
+
+  /** Mecz wieloosobowy: bazy rozstawione wokół środka mapy, wzajemnie osiągalne. */
+  private setupMatch(n: number) {
+    const w = this.world;
+    const c = w.size / 2;
+    const R = Math.max(22, Math.min(w.size / 2 - 18, w.size * 0.3));
+    let best: [number, number][] = [];
+    for (let attempt = 0; attempt < 8 && best.length < n; attempt++) {
+      const rot = this.rnd() * Math.PI * 2;
+      const r = R * (attempt < 4 ? 1 : 0.75);
+      const found: [number, number][] = [];
+      for (let i = 0; i < n; i++) {
+        const a = rot + (i / n) * Math.PI * 2;
+        const p = this.findSpawn(Math.round(c + Math.cos(a) * r), Math.round(c + Math.sin(a) * r), Math.round(R * 0.45), 3);
+        if (!p || found.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < 18)) break;
+        if (found.length && !this.reachable(found[0][0], found[0][1], p[0], p[1])) break;
+        found.push(p);
+      }
+      if (found.length > best.length) best = found;
+    }
+    // awaryjnie: ustaw brakujące bazy w linii przez środek mapy
+    for (let i = best.length; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      best.push([Math.round(c + Math.cos(a) * R * 0.5), Math.round(c + Math.sin(a) * R * 0.5)]);
+    }
+    this.spawns = best;
+    best.forEach(([x, y], team) => {
+      if (this.mode === 'bitwa') {
+        for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) this.world.setObj(x + dx, y + dy, O.NONE);
+        this.spawnGroup(team, x, y, [['swordsman', 10], ['archer', 6]]);
+      } else {
+        this.prepareBase(x, y);
+        this.addBuilding('townhall', team, x - 1, y - 1, true);
+        this.spawnGroup(team, x + 3, y + 3, [['peasant', 5], ['swordsman', 2], ['archer', 1]]);
+      }
+    });
   }
 
   private createUnit(type: UnitType, team: number, tx: number, ty: number): Unit {
@@ -274,29 +370,15 @@ export class Game {
   }
 
   canPlace(kind: BuildingKind, x: number, y: number): boolean {
-    const w = this.world, n = BUILDINGS[kind].size;
-    if (!w.inBounds(x, y) || !w.inBounds(x + n - 1, y + n - 1)) return false;
-    const h = w.height(x, y);
-    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
-      const tx = x + dx, ty = y + dy;
-      if (w.height(tx, ty) !== h || LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
-      for (const b of this.buildings) if (tx >= b.x && ty >= b.y && tx < b.x + b.size && ty < b.y + b.size) return false;
-    }
-    for (const u of this.units) {
-      const ux = Math.floor(u.x), uy = Math.floor(u.y);
-      if (ux >= x && uy >= y && ux < x + n && uy < y + n) return false;
-    }
-    return true;
+    return canPlaceAt(this.world, this.buildings, this.units, kind, x, y);
   }
 
   // ---------- komunikaty i ekonomia ----------
 
   private msg(team: number, text: string, kind: GameMessage['kind'] = 'info') {
-    if (team !== HUMAN) return;
-    const last = this.messages[this.messages.length - 1];
-    if (last && last.text === text && this.time - last.t < 2) return;
-    this.messages.push({ text, t: this.time, kind });
-    if (this.messages.length > 8) this.messages.shift();
+    if (this.messages.some(m => m.team === team && m.text === text && this.time - m.t < 2)) return;
+    this.messages.push({ text, t: this.time, kind, team });
+    if (this.messages.length > 200) this.messages.splice(0, this.messages.length - 100);
   }
 
   private afford(team: number, c: Cost): boolean {
@@ -324,7 +406,7 @@ export class Game {
   // ---------- komendy ----------
 
   command(team: number, c: Command) {
-    if (this.outcome) return;
+    if (this.over || this.defeated[team] || team < 0 || team >= this.players.length) return;
     const own = (ids: number[]) => ids.map(id => this.unitById.get(id)).filter((u): u is Unit => !!u && u.team === team);
     switch (c.t) {
       case 'move': case 'amove': this.groupMove(own(c.ids), c.x, c.y, c.t); break;
@@ -526,7 +608,7 @@ export class Game {
   // ---------- krok symulacji ----------
 
   step(dt: number) {
-    if (this.outcome) return;
+    if (this.over) return;
     this.time += dt;
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
@@ -809,7 +891,7 @@ export class Game {
   }
 
   private updateAI() {
-    if (!this.enemySpawn || this.time < this.ai.next) return;
+    if (this.mode !== 'obrona' || !this.enemySpawn || this.time < this.ai.next) return;
     const home = this.buildings.find(b => b.team === ENEMY && b.kind === 'barracks') ?? this.buildings.find(b => b.team === ENEMY);
     if (!home) return;
     this.ai.wave++;
@@ -826,7 +908,7 @@ export class Game {
 
   /** Sekundy do następnej fali (dla interfejsu). */
   get nextWaveIn(): number | null {
-    if (!this.enemySpawn || !this.buildings.some(b => b.team === ENEMY)) return null;
+    if (this.mode !== 'obrona' || !this.enemySpawn || !this.buildings.some(b => b.team === ENEMY)) return null;
     return Math.max(0, this.ai.next - this.time);
   }
 
@@ -836,7 +918,7 @@ export class Game {
       for (const u of this.units) if (u.hp <= 0) {
         this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.unitById.delete(u.id);
-        if (u.team === HUMAN) this.msg(HUMAN, `Poległ ${UNITS[u.type].name.toLowerCase()}`, 'warn');
+        this.msg(u.team, `Poległ ${UNITS[u.type].name.toLowerCase()}`, 'warn');
       }
       this.units = this.units.filter(u => u.hp > 0);
       changed = true;
@@ -845,7 +927,7 @@ export class Game {
       for (const b of this.buildings) if (b.hp <= 0) {
         this.bldById.delete(b.id);
         if (!BUILDINGS[b.kind].walkable) for (let dy = 0; dy < b.size; dy++) for (let dx = 0; dx < b.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, false);
-        this.msg(HUMAN, `${b.team === HUMAN ? 'Stracono' : 'Zniszczono wrogi budynek'}: ${BUILDINGS[b.kind].name}`, b.team === HUMAN ? 'alert' : 'info');
+        this.msg(b.team, `Stracono: ${BUILDINGS[b.kind].name}`, 'alert');
       }
       this.buildings = this.buildings.filter(b => b.hp > 0);
       changed = true;
@@ -854,8 +936,13 @@ export class Game {
     if (changed) {
       this.recountPop();
       const alive = (t: number) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t);
-      if (!alive(HUMAN)) this.outcome = 'lose';
-      else if (this.enemySpawn && !alive(ENEMY)) this.outcome = 'win';
+      for (let t = 0; t < this.players.length; t++) {
+        if (!this.active[t] || this.defeated[t] || alive(t)) continue;
+        this.defeated[t] = true;
+        this.msg(-1, `${this.names[t]}: koniec – brak wojska i budynków`, 'alert');
+      }
+      const left = this.players.map((_, t) => t).filter(t => this.active[t] && !this.defeated[t]);
+      if (left.length === 1 && this.active.filter(Boolean).length > 1) this.winner = left[0];
     }
   }
 }

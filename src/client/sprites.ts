@@ -6,8 +6,8 @@ import { ART } from './iso';
 
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
-export const TEAM_COLORS = ['#2f63c0', '#c0392b'];
-const TEAM_DARK = ['#1d3f80', '#7f241b'];
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#8a4bb8'];
+const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#56297a'];
 
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
   const c = document.createElement('canvas');
@@ -256,7 +256,7 @@ export type UnitSprites = Record<UnitType, Sprite[][]>;
 export function buildUnitSprites(): UnitSprites {
   const out = {} as UnitSprites;
   for (const type of ['peasant', 'swordsman', 'archer'] as UnitType[]) {
-    out[type] = [0, 1].map(team => {
+    out[type] = [0, 1, 2, 3].map(team => {
       const arr: Sprite[] = [];
       for (let dir = 0; dir < 8; dir++) {
         for (let f = 0; f < 5; f++) arr.push(make(36, 48, 18, 42, g => drawUnit(g, type, team, dir, f === 4 ? -1 : f), 0.75));
@@ -412,7 +412,7 @@ const STONE = { wallL: '#b9ab90', wallR: '#8a7c66' };
 const RED_ROOF = { roofL: '#b4613f', roofR: '#7a3b27', roofBack: '#6e3322', roofLines: 'rgba(60,24,12,0.35)' };
 
 export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
-  const make2 = (f: (team: number) => Sprite) => [f(0), f(1)];
+  const make2 = (f: (team: number) => Sprite) => [0, 1, 2, 3].map(f);
   return {
     townhall: make2(t => house(3, t, { wallH: 42, roofH: 44, ...STONE, lines: 'brick', ...RED_ROOF, door: 18, windows: 3, flag: true, overhang: 8 })),
     house: make2(t => house(2, t, {

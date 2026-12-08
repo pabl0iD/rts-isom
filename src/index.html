@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Izometryczny RTS: prototyp</title>
-<meta name="claude:search" content="Prototyp przeglądarkowej strategii czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów. Na proceduralnej mapie z seeda (do 2048×2048) chłopi zbierają drewno, kamień, złoto i żywność, stawiają domy, farmy, magazyny i koszary, a miecznicy i łucznicy bronią osady przed falami wroga. Ma minimapę w kształcie rombu, panel rozkazów i pasek surowców.">
+<meta name="claude:search" content="Prototyp przeglądarkowej strategii czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów. Na proceduralnej mapie z seeda (do 2048×2048) chłopi zbierają surowce i stawiają budynki, a miecznicy i łucznicy walczą z falami wroga albo z innymi graczami w meczu sieciowym (Podbój lub Bitwa, do 4 graczy, pokoje z kodem). Ma minimapę w kształcie rombu, panel rozkazów i pasek surowców.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
@@ -41,6 +41,17 @@ button:hover{filter:brightness(1.15)}
 .stat b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 .top{width:auto;padding:8px 12px}
 .top details[open]{width:276px}
+.tabs{display:flex;gap:4px;margin:8px 0 2px}
+.tabs button{flex:1;min-height:36px;font-size:14px;background:#1b130b;color:var(--muted)}
+.tabs button.on{background:#3b2a16;color:var(--ink);border-color:var(--brass)}
+.lobby{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(380px,calc(100vw - 24px));padding:16px 18px}
+.lobby h2{font-size:22px}
+.lobby h2 span{color:#fff1cc;letter-spacing:.12em}
+.lobby .sub{color:var(--muted);font-size:13px;margin:2px 0 10px}
+.lobby ol{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:6px}
+.lobby li{display:flex;gap:8px;align-items:center;background:#1b130b;border:1px solid var(--brass2);border-radius:4px;padding:6px 10px}
+.lobby li i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #120c06}
+.lobby .row button{flex:1;margin-top:0}
 .top summary{cursor:pointer;font-family:Cinzel,Georgia,serif;color:#f4dfa8;min-height:26px;line-height:26px}
 .top h1{display:none}
 @media (max-width:600px){.top details[open]{width:auto}}
@@ -49,14 +60,31 @@ button:hover{filter:brightness(1.15)}
   <details id="genBox">
     <summary>Nowa gra</summary>
     <h1>Generator świata</h1>
-    <p class="sub">Prototyp · krok 2 z 7: ekonomia, budowa i walka</p>
+    <p class="sub">Prototyp · krok 3 z 7: gra przez sieć</p>
+    <div class="tabs" role="tablist">
+      <button id="tabLocal" class="on" type="button">Z komputerem</button>
+      <button id="tabNet" type="button">Przez sieć</button>
+    </div>
     <label for="seed">Seed mapy</label>
     <div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed">Losuj</button></div>
     <label for="size">Rozmiar</label>
     <select id="size"></select>
     <label for="type">Typ mapy</label>
     <select id="type"></select>
-    <button id="gen" class="primary" type="button">Nowa gra na tej mapie</button>
+    <div id="paneLocal">
+      <button id="gen" class="primary" type="button">Graj: obrona przed falami</button>
+    </div>
+    <div id="paneNet" hidden>
+      <label for="mode">Tryb meczu</label>
+      <select id="mode"><option value="podboj">Podbój: ekonomia i budowa</option><option value="bitwa">Bitwa: same armie</option></select>
+      <label for="pname">Twoje imię</label>
+      <input id="pname" maxlength="20" autocomplete="nickname">
+      <label for="server">Adres serwera</label>
+      <input id="server" spellcheck="false" autocomplete="off">
+      <button id="create" class="primary" type="button">Załóż pokój</button>
+      <label for="code">albo dołącz kodem pokoju</label>
+      <div class="row"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="np. KRAK"><button id="join" type="button">Dołącz</button></div>
+    </div>
     <p class="stat" id="genStat"></p>
   </details>
 </section>
@@ -130,7 +158,14 @@ button:hover{filter:brightness(1.15)}
 <div class="res frame" id="res"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="cmd frame" id="cmd"></div>
-<div class="end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endBtn" type="button">Zagraj jeszcze raz</button></div></div>
+<section class="lobby frame" id="lobby" hidden aria-label="Pokój gry sieciowej">
+  <h2>Pokój <span id="lobbyCode"></span></h2>
+  <p class="sub" id="lobbyInfo"></p>
+  <ol id="lobbyPlayers"></ol>
+  <div class="row"><button id="lobbyStart" class="primary" type="button">Rozpocznij grę</button><button id="lobbyLeave" type="button">Wyjdź</button></div>
+  <p class="stat" id="lobbyHint"></p>
+</section>
+<div class="end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endBtn" type="button">Nowa gra</button></div></div>
 <div class="mini frame"><canvas id="mini" aria-label="Minimapa: kliknij, aby przenieść widok"></canvas></div>
 
 <style>

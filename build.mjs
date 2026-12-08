@@ -1,5 +1,6 @@
-// Buduje grę do jednego samodzielnego pliku dist/index.html.
-// Kod JS jest wklejany do szablonu src/index.html w miejsce znacznika /*BUNDLE*/.
+// Buduje grę do jednego samodzielnego pliku dist/index.html
+// (kod JS wklejany jest do szablonu src/index.html w miejsce znacznika /*BUNDLE*/)
+// oraz serwer meczowy dist/server.cjs, który działa bez npm install.
 import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
@@ -23,7 +24,21 @@ const options = {
   legalComments: 'none',
 };
 
+const serverOptions = {
+  entryPoints: ['server/main.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: 'dist/server.cjs',
+  external: ['bufferutil', 'utf-8-validate'],
+  legalComments: 'none',
+  logLevel: 'warning',
+};
+
 if (watch) {
+  const sctx = await esbuild.context(serverOptions);
+  await sctx.watch();
   const ctx = await esbuild.context({
     ...options,
     plugins: [{ name: 'inline', setup(b) { b.onEnd(r => r.errors.length || inline(r)); } }],
@@ -32,4 +47,6 @@ if (watch) {
   console.log('Obserwuję zmiany…');
 } else {
   await inline(await esbuild.build(options));
+  await esbuild.build(serverOptions);
+  console.log('dist/server.cjs gotowy');
 }

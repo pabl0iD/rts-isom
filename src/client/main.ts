@@ -1,6 +1,6 @@
 // Punkt wejścia klienta: interfejs, sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do Game (w kroku 3 pójdą przez sieć do serwera).
-import { Command, Game, HUMAN } from '../sim/game';
+import { Command, Game, MODE_NAMES, Mode } from '../sim/game';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import {
   BUILDINGS, BUILD_MENU, BuildingKind, Cost, OBJECT_RES, RES_LIST, RES_NAMES, UNITS, UnitType, costText,
@@ -10,7 +10,9 @@ import { buildTileArt } from './art';
 import { HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
 import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
-import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sprites';
+import { LocalSession, NetSession, Session } from './session';
+import { NetClient, defaultServerUrl } from './net';
+import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -22,7 +24,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   const renderer = new Renderer(canvas, buildTileArt(), buildObjectSprites(), buildUnitSprites(), buildBuildingSprites());
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
 
-  let game: Game;
+  let game: Session;
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
@@ -48,7 +50,8 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     $('end').classList.remove('on');
     setTimeout(() => {
       const t0 = performance.now();
-      game = new Game(params);
+      net.close(); hideLobby();
+      game = new LocalSession(new Game(params));
       renderer.setGame(game);
       minimap.build(game.world);
       sel.units.clear(); sel.building = null; markers.length = 0; mode = { k: 'normal' };
@@ -56,7 +59,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
       const [cx, cy] = toScreen(sx + 2, sy + 2, game.world.height(sx, sy));
       renderer.cam = { x: cx, y: cy, zoom: 1 };
       genStat.textContent = `Świat ${params.size}×${params.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
-      if (!game.enemySpawn) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
+      if (!game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
       ($('genBox') as HTMLDetailsElement).open = false;
       cmdSig = '';
@@ -64,13 +67,93 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   }
 
   $('gen').addEventListener('click', newGame);
-  $('endBtn').addEventListener('click', newGame);
+  $('endBtn').addEventListener('click', () => { if (game.online) { $('end').classList.remove('on'); ($('genBox') as HTMLDetailsElement).open = true; } else newGame(); });
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); newGame(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter') newGame(); });
 
-  const send = (c: Command) => game.command(HUMAN, c);
+  // ---------- gra sieciowa ----------
+  const nameIn = $<HTMLInputElement>('pname'), serverIn = $<HTMLInputElement>('server'), modeIn = $<HTMLSelectElement>('mode');
+  const codeIn = $<HTMLInputElement>('code'), lobbyBox = $('lobby');
+  let netPrefs: { name?: string; server?: string } = {};
+  try { netPrefs = JSON.parse(localStorage.getItem('rts-iso-net') || '{}'); } catch { /* brak pamięci */ }
+  nameIn.value = netPrefs.name || `Gracz${100 + Math.floor(Math.random() * 900)}`;
+  serverIn.value = netPrefs.server && !location.protocol.startsWith('http') ? netPrefs.server : defaultServerUrl();
+  let serverUrl = '';
+
+  function hideLobby() { lobbyBox.hidden = true; }
+  const net = new NetClient({
+    lobby(l) {
+      lobbyBox.hidden = false;
+      $('lobbyCode').textContent = l.code;
+      $('lobbyInfo').textContent = `${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
+      const list = $('lobbyPlayers');
+      list.replaceChildren(...l.players.map((p, i) => {
+        const li = document.createElement('li');
+        const dot = document.createElement('i'); dot.style.background = TEAM_COLORS[i];
+        li.append(dot, p.name + (i === l.host ? ' (gospodarz)' : '') + (i === l.you ? ' – Ty' : ''));
+        return li;
+      }));
+      const startBtn = $<HTMLButtonElement>('lobbyStart');
+      startBtn.hidden = l.you !== l.host;
+      startBtn.disabled = l.players.length < 2;
+      $('lobbyHint').textContent = l.you === l.host
+        ? (l.players.length < 2 ? 'Czekam na drugiego gracza. Podaj znajomym kod pokoju i adres tej strony.' : 'Możesz zaczynać.')
+        : 'Czekam, aż gospodarz rozpocznie grę.';
+    },
+    start(st) {
+      hideLobby();
+      const s = new NetSession(st, c => net.command(c));
+      game = s;
+      renderer.setGame(s);
+      minimap.build(s.world);
+      sel.units.clear(); sel.building = null; markers.length = 0; mode = { k: 'normal' }; cmdSig = '';
+      const [sx, sy] = s.spawn;
+      const [cx, cy] = toScreen(sx + 2, sy + 2, s.world.height(sx, sy));
+      renderer.cam = { x: cx, y: cy, zoom: 1 };
+      $('end').classList.remove('on');
+      ($('genBox') as HTMLDetailsElement).open = false;
+    },
+    snapshot(s) { if (game instanceof NetSession) game.apply(s); },
+    error(text) {
+      genStat.textContent = text;
+      if (!lobbyBox.hidden) $('lobbyHint').textContent = text;
+      else ($('genBox') as HTMLDetailsElement).open = true;
+    },
+    closed() {
+      genStat.textContent = 'Połączenie z serwerem zostało przerwane.';
+      hideLobby();
+      if (game?.online) game.messages.push({ text: 'Rozłączono z serwerem. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', kind: 'alert', t: game.time, team: game.me });
+    },
+  });
+
+  function online(msg: Parameters<NetClient['send']>[0]) {
+    const url = serverIn.value.trim();
+    try { localStorage.setItem('rts-iso-net', JSON.stringify({ name: nameIn.value.trim(), server: url })); } catch { /* bez zapisu */ }
+    if (!net.connected || url !== serverUrl) { serverUrl = url; net.connect(url); }
+    genStat.textContent = 'Łączę z serwerem…';
+    net.send(msg);
+  }
+  $('create').addEventListener('click', () => online({
+    t: 'create', name: nameIn.value.trim() || 'Gracz', mode: modeIn.value as Mode,
+    params: { seed: seedIn.value.trim() || randomSeed(), size: Number(sizeIn.value), type: typeIn.value as MapType },
+  }));
+  const join = () => online({ t: 'join', name: nameIn.value.trim() || 'Gracz', code: codeIn.value.trim().toUpperCase() });
+  $('join').addEventListener('click', join);
+  codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+  $('lobbyStart').addEventListener('click', () => net.send({ t: 'start' }));
+  $('lobbyLeave').addEventListener('click', () => { net.send({ t: 'leave' }); net.close(); hideLobby(); genStat.textContent = ''; });
+  const tab = (local: boolean) => {
+    $('paneLocal').hidden = !local; $('paneNet').hidden = local;
+    $('tabLocal').classList.toggle('on', local); $('tabNet').classList.toggle('on', !local);
+  };
+  $('tabLocal').addEventListener('click', () => tab(true));
+  $('tabNet').addEventListener('click', () => tab(false));
+  // gra otwarta z serwera meczowego: od razu karta gry sieciowej
+  if (location.protocol.startsWith('http') && !/claude(usercontent)?\.(ai|com)$/.test(location.hostname)) tab(false);
+
+  const send = (c: Command) => game.send(c);
   const selUnits = () => game.units.filter(u => sel.units.has(u.id));
-  const affordable = (c: Cost) => RES_LIST.every(r => (c[r] || 0) <= game.players[HUMAN].res[r]);
+  const affordable = (c: Cost) => RES_LIST.every(r => (c[r] || 0) <= game.player.res[r]);
 
   // ---------- panel rozkazów ----------
   interface Btn { label: string; sub: string; poor?: boolean; active?: boolean; act: () => void; }
@@ -79,11 +162,11 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   let queueBar: HTMLElement | null = null;
 
   function panelModel(): { title: string; meta: string; btns: Btn[]; queue?: { names: string[]; bld: number } } | null {
-    const P = game.players[HUMAN];
+    const P = game.player;
     const b = sel.building !== null ? game.building(sel.building) : undefined;
     if (b) {
       const def = BUILDINGS[b.kind];
-      if (b.team !== HUMAN) return { title: `${def.name} (wróg)`, meta: `Wytrzymałość ${Math.ceil(b.hp)} / ${def.hp}`, btns: [] };
+      if (b.team !== game.me) return { title: `${def.name} (wróg)`, meta: `Wytrzymałość ${Math.ceil(b.hp)} / ${def.hp}`, btns: [] };
       if (!b.done) return { title: def.name, meta: `W budowie: ${Math.floor(b.progress * 100)}% · zaznacz chłopów i kliknij PPM na budowę, by pomogli`, btns: [] };
       const btns: Btn[] = (def.trains || []).map(t => ({
         label: UNITS[t].name, sub: costText(UNITS[t].cost), poor: !affordable(UNITS[t].cost),
@@ -173,7 +256,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   }
 
   function updateResources() {
-    const P = game.players[HUMAN];
+    const P = game.player;
     resBar.replaceChildren();
     RES_LIST.forEach((r, i) => {
       const s = document.createElement('span');
@@ -184,6 +267,12 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     const pop = document.createElement('span');
     pop.append('Ludność ', Object.assign(document.createElement('b'), { textContent: `${P.pop} / ${P.popCap}` }));
     resBar.append(pop);
+    if (game.online) {
+      const s = document.createElement('span');
+      const ic = document.createElement('i'); ic.style.background = TEAM_COLORS[game.me]; ic.style.borderRadius = '50%';
+      s.append(ic, `${game.names[game.me]} · ${MODE_NAMES[game.mode]}`);
+      resBar.append(s);
+    }
     const w = game.nextWaveIn;
     if (w !== null) {
       const s = document.createElement('span'); s.className = 'wave';
@@ -201,7 +290,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   function clickSelect(px: number, py: number, add: boolean) {
     const [wx, wy] = renderer.screenToWorld(px, py);
     const u = renderer.pickUnit(wx, wy, game.units);
-    if (u && u.team === HUMAN) {
+    if (u && u.team === game.me) {
       if (!add) sel.units.clear();
       sel.building = null;
       if (add && sel.units.has(u.id)) sel.units.delete(u.id); else sel.units.add(u.id);
@@ -218,7 +307,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     const [ax, ay] = renderer.screenToWorld(Math.min(x0, x1), Math.min(y0, y1));
     const [bx, by] = renderer.screenToWorld(Math.max(x0, x1), Math.max(y0, y1));
     for (const u of game.units) {
-      if (u.team !== HUMAN) continue;
+      if (u.team !== game.me) continue;
       const [sx, sy] = toScreen(u.x, u.y, u.z);
       if (sx >= ax && sx <= bx && sy - 14 >= ay && sy - 14 <= by) sel.units.add(u.id);
     }
@@ -235,16 +324,16 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     const [wx, wy] = renderer.screenToWorld(px, py);
     const tile = renderer.pickTile(wx, wy);
     const b0 = sel.building !== null ? game.building(sel.building) : undefined;
-    if (b0 && b0.team === HUMAN) {
+    if (b0 && b0.team === game.me) {
       if (tile && BUILDINGS[b0.kind].trains) { send({ t: 'rally', bld: b0.id, x: tile[0], y: tile[1] }); addMarker(tile[0], tile[1]); }
       return;
     }
     const ids = selUnits().map(u => u.id);
     if (!ids.length) return;
-    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => u.team !== HUMAN));
+    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => u.team !== game.me));
     if (eu) { send({ t: 'attack', ids, unit: eu.id }); return; }
     const b = renderer.pickBuilding(wx, wy);
-    if (b && b.team !== HUMAN) { send({ t: 'attack', ids, bld: b.id }); return; }
+    if (b && b.team !== game.me) { send({ t: 'attack', ids, bld: b.id }); return; }
     if (b && !b.done) {
       send({ t: 'help', ids, bld: b.id });
       const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);
@@ -319,7 +408,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   let pinch = 0;
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
-  canvas.addEventListener('pointerenter', () => { mouse.inside = true; });
+  canvas.addEventListener('pointerenter', e => { mouse.inside = true; mouse.x = e.clientX; mouse.y = e.clientY; });
   canvas.addEventListener('pointerleave', () => { mouse.inside = false; hover = null; });
 
   canvas.addEventListener('pointerdown', e => {
@@ -369,9 +458,9 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
         if (!modeClick(false)) {
           // stuknięcie: w swoją jednostkę lub budynek zaznacza, gdzie indziej wydaje rozkaz
           const [wx, wy] = renderer.screenToWorld(e.clientX, e.clientY);
-          const u = renderer.pickUnit(wx, wy, game.units.filter(v => v.team === HUMAN));
+          const u = renderer.pickUnit(wx, wy, game.units.filter(v => v.team === game.me));
           const b = renderer.pickBuilding(wx, wy);
-          if (u || (b && b.team === HUMAN && !(sel.units.size && !b.done))) clickSelect(e.clientX, e.clientY, false);
+          if (u || (b && b.team === game.me && !(sel.units.size && !b.done))) clickSelect(e.clientX, e.clientY, false);
           else if (sel.units.size || sel.building !== null) contextOrder(e.clientX, e.clientY);
           else clickSelect(e.clientX, e.clientY, false);
         }
@@ -412,7 +501,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     if ((e.ctrlKey || e.metaKey) && k === 'a') {
       e.preventDefault();
       sel.building = null;
-      for (const u of game.units) if (u.team === HUMAN && !UNITS[u.type].gatherer) sel.units.add(u.id);
+      for (const u of game.units) if (u.team === game.me && !UNITS[u.type].gatherer) sel.units.add(u.id);
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -443,8 +532,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     renderer.dpr = dpr;
   }
 
-  let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, uiT = 0, acc = 0;
-  const STEP = 1 / 30;
+  let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, uiT = 0;
   const fmt = (n: number) => n.toLocaleString('pl-PL');
 
   function updateInfo() {
@@ -453,7 +541,8 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
     if (hover) {
       const [x, y] = hover;
       const o = w.obj(x, y);
-      const left = OBJECT_RES[o] ? ` (zostało ${game.resourceLeft(x, y)})` : '';
+      const n = game.resourceLeft(x, y);
+      const left = OBJECT_RES[o] && n !== null ? ` (zostało ${n})` : '';
       tile = `Kafelek <b>${x}, ${y}</b> · ${TERRAIN[w.terrain(x, y)].name} · poziom <b>${w.height(x, y)}</b>${o ? ' · ' + OBJECT_NAMES[o] + left : ''}`;
     }
     info.innerHTML = `${tile}<br>Zoom <b>${Math.round(renderer.cam.zoom * 100)}%</b> · <b>${fps}</b> kl./s · chunki <b>${fmt(w.chunkCount)}</b> z <b>${fmt(w.chunksPerSide ** 2)}</b>`;
@@ -470,17 +559,14 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
       if (keys.has('d') || keys.has('arrowright')) vx += 1;
       if (keys.has('w') || keys.has('arrowup')) vy -= 1;
       if (keys.has('s') || keys.has('arrowdown')) vy += 1;
-      if (mouse.inside && !drag && matchMedia('(pointer:fine)').matches) {
+      if (mouse.inside && mouse.x >= 0 && !drag && document.hasFocus() && matchMedia('(pointer:fine)').matches) {
         const m = 8;
         if (mouse.x < m) vx -= 1; else if (mouse.x > renderer.cssW - m) vx += 1;
         if (mouse.y < m) vy -= 1; else if (mouse.y > renderer.cssH - m) vy += 1;
       }
       if (vx || vy) { c.x += vx * sp; c.y += vy * sp; clampCam(); }
 
-      acc += dt;
-      let n = 0;
-      while (acc >= STEP && n < 6) { game.step(STEP); acc -= STEP; n++; }
-      if (n === 6) acc = 0;
+      game.update(dt);
       // zaznaczenie nie może wskazywać poległych
       for (const id of sel.units) if (!game.unit(id)) sel.units.delete(id);
       if (sel.building !== null && !game.building(sel.building)) sel.building = null;
@@ -498,10 +584,12 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
         uiT = 0;
         updateInfo(); updateResources(); updateMessages(); updatePanel();
         if (game.outcome && !$('end').classList.contains('on')) {
-          $('endTitle').textContent = game.outcome === 'win' ? 'Zwycięstwo!' : 'Porażka';
-          $('endText').textContent = game.outcome === 'win'
-            ? `Obóz wroga zrównany z ziemią po ${Math.floor(game.time / 60)} min ${Math.floor(game.time % 60)} s.`
-            : 'Twoja osada upadła. Spróbuj ponownie, może z innym seedem.';
+          const win = game.outcome === 'win';
+          $('endTitle').textContent = win ? 'Zwycięstwo!' : 'Porażka';
+          const t = `${Math.floor(game.time / 60)} min ${Math.floor(game.time % 60)} s`;
+          $('endText').textContent = game.online
+            ? (win ? `Pokonałeś wszystkich rywali po ${t}.` : game.winnerName ? `Mecz wygrywa ${game.winnerName}.` : 'Twoje państwo upadło.')
+            : (win ? `Obóz wroga zrównany z ziemią po ${t}.` : 'Twoja osada upadła. Spróbuj ponownie, może z innym seedem.');
           $('end').classList.add('on');
         }
       } else if (queueBar) updatePanel();
@@ -510,7 +598,7 @@ import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sp
   }
 
   // uchwyt do testów automatycznych i konsoli
-  (window as unknown as { rts: object }).rts = { get game() { return game; }, renderer, sel, send: (c: Command) => send(c) };
+  (window as unknown as { rts: object }).rts = { get game() { return game; }, get local() { return game instanceof LocalSession ? game.game : null; }, renderer, sel, send: (c: Command) => send(c) };
   if (innerWidth < 1200) ($('help') as HTMLDetailsElement).open = false;
   newGame();
   requestAnimationFrame(frame);

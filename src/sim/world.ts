@@ -22,6 +22,9 @@ export class World {
   readonly gen: MapGen;
   private chunks = new Map<number, ChunkData>();
   generatedTiles = 0;
+  /** Wszystkie zmiany obiektów od początku gry i te od ostatniej migawki (dla sieci). */
+  readonly changed = new Map<number, number>();
+  dirty: number[] = [];
 
   constructor(readonly params: MapParams) {
     this.size = params.size;
@@ -97,7 +100,11 @@ export class World {
   setObj(x: number, y: number, o: number): void {
     if (!this.inBounds(x, y)) return;
     const [c, i] = this.at(x, y);
-    if (c.obj[i] !== o) { c.obj[i] = o; c.revision++; }
+    if (c.obj[i] !== o) {
+      c.obj[i] = o; c.revision++;
+      const k = y * this.size + x;
+      this.changed.set(k, o); this.dirty.push(k);
+    }
   }
 
   setBlock(x: number, y: number, v: boolean): void {

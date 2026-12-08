@@ -2,13 +2,24 @@
 // Zoom ≥ 0.75: każdy kafelek rysowany na bieżąco (animowana woda, siatka, pełne zasłanianie).
 // Mniejszy zoom: gotowe obrazy chunków 32×32 w kilku skalach, budowane stopniowo i trzymane w pamięci podręcznej (LRU).
 import { MAX_LEVEL } from '../sim/mapgen';
-import { Building, Game, Unit } from '../sim/game';
+import { Building, Corpse, Projectile, Unit } from '../sim/game';
 import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
 import { O, T, TERRAIN } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { TEX_H, TEX_W, TileArt, cliffColors } from './art';
 import { HH, HW, LH, TH, toScreen, toTile } from './iso';
 import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites } from './sprites';
+
+/** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
+export interface RenderState {
+  readonly world: World;
+  readonly units: Unit[];
+  readonly buildings: Building[];
+  readonly projectiles: Projectile[];
+  readonly corpses: Corpse[];
+  readonly time: number;
+  building(id: number): Building | undefined;
+}
 
 export interface Selection { units: Set<number>; building: number | null; }
 export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; }
@@ -30,7 +41,7 @@ export class Renderer {
   cam: Camera = { x: 0, y: 0, zoom: 1 };
   dpr = 1;
   world!: World;
-  game!: Game;
+  game!: RenderState;
   showGrid = false;
   stats = { mode: '', tiles: 0, entities: 0, cached: 0, built: 0 };
   private cache = new Map<string, CacheEntry>();
@@ -42,7 +53,7 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
   }
 
-  setGame(game: Game) { this.game = game; this.world = game.world; this.cache.clear(); this.cachePx = 0; }
+  setGame(game: RenderState) { this.game = game; this.world = game.world; this.cache.clear(); this.cachePx = 0; }
 
   pickBuilding(wx: number, wy: number): Building | null {
     const t = this.pickTile(wx, wy);
@@ -387,7 +398,7 @@ export class Renderer {
         const u = e.ref as Unit;
         const [sx, sy] = toScreen(u.x, u.y, u.z);
         if (tiny) {
-          g.fillStyle = selected.has(u.id) ? '#9cff7a' : u.team ? '#e0503f' : '#4f86e8';
+          g.fillStyle = selected.has(u.id) ? '#9cff7a' : TEAM_COLORS[u.team];
           g.fillRect(sx - 6, sy - 14, 12, 14);
           continue;
         }

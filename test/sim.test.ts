@@ -20,7 +20,7 @@ function scenario(seed: string, size: number, type: MapType) {
     return best;
   };
   const peas = g.units.filter(u => u.team === HUMAN && u.type === 'peasant');
-  const tree = near([1, 2]), gold = near([5]), stone = near([4]), bush = near([3]);
+  const tree = near([1, 2]), gold = near([5]), stone = near([4]);
   if (tree) g.command(HUMAN, { t: 'gather', ids: [peas[0].id, peas[1].id], x: tree[0], y: tree[1] });
   if (gold) g.command(HUMAN, { t: 'gather', ids: [peas[2].id], x: gold[0], y: gold[1] });
   if (stone) g.command(HUMAN, { t: 'gather', ids: [peas[3].id], x: stone[0], y: stone[1] });
@@ -54,5 +54,30 @@ function scenario(seed: string, size: number, type: MapType) {
 for (const [seed, size, type] of [['gniezno-966', 256, 'kontynent'], ['gniezno-966', 512, 'kontynent'], ['kurhan-404', 256, 'wyspy'], ['trakt-123', 1024, 'lad']] as [string, number, MapType][]) {
   scenario(seed, size, type);
 }
+// mecze wieloosobowe: rozstawienie baz i rozstrzygnięcie bitwy
+for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], ['brod-55', 128, 3]] as [string, number, number][]) {
+  for (const mode of ['podboj', 'bitwa'] as const) {
+    const g = new Game({ seed, size, type: 'kontynent' }, { mode, players });
+    check(g.spawns.length === players, `${seed} ${mode}: baz ${g.spawns.length} z ${players}`);
+    const minDist = Math.min(...g.spawns.flatMap((a, i) => g.spawns.slice(i + 1).map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))));
+    check(minDist >= 18, `${seed} ${mode}: bazy za blisko (${minDist.toFixed(0)})`);
+    if (mode === 'bitwa') {
+      // wszyscy ruszają na środek mapy z atakiem w marszu
+      for (let t = 0; t < players; t++) g.command(t, { t: 'amove', ids: g.units.filter(u => u.team === t).map(u => u.id), x: size / 2, y: size / 2 });
+      for (let i = 0; i < 30 * 300 && g.winner === null; i++) {
+        g.step(1 / 30);
+        if (i % (30 * 20) === 0) for (let t = 0; t < players; t++) {
+          const foe = g.units.find(u => u.team !== t);
+          if (foe) g.command(t, { t: 'amove', ids: g.units.filter(u => u.team === t).map(u => u.id), x: Math.floor(foe.x), y: Math.floor(foe.y) });
+        }
+      }
+      check(g.winner !== null, `${seed} bitwa ${players} graczy: brak zwycięzcy po ${Math.round(g.time)} s`);
+      console.log(`${seed} bitwa ${players} graczy: wygrywa ${g.winner !== null ? g.names[g.winner] : '—'} po ${Math.round(g.time)} s`);
+    } else {
+      console.log(`${seed} podbój ${players} graczy: bazy ${g.spawns.map(s => s.join(',')).join(' | ')}, odstęp min. ${minDist.toFixed(0)}`);
+    }
+  }
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

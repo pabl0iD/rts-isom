@@ -1,10 +1,31 @@
-# Izometryczny RTS: prototyp (krok 2 z 7)
+# Izometryczny RTS: prototyp (krok 3 z 7)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów.
 Gotowe są:
 
 - **krok 1, silnik:** proceduralne mapy z seeda (od 128×128 do 2048×2048), renderer izometryczny, jednostki w 8 kierunkach;
-- **krok 2, rdzeń symulacji:** cztery surowce, zbieranie i odnoszenie, budowa, produkcja jednostek z limitem ludności, walka wręcz i na dystans, rozpychanie jednostek oraz prosty przeciwnik wysyłający fale ataku.
+- **krok 2, rdzeń symulacji:** cztery surowce, zbieranie i odnoszenie, budowa, produkcja jednostek z limitem ludności, walka wręcz i na dystans, rozpychanie jednostek oraz prosty przeciwnik wysyłający fale ataku;
+- **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 4 graczy, tryby Podbój i Bitwa, powrót do gry po rozłączeniu.
+
+## Gra przez sieć
+
+```bash
+npm start          # albo: node dist/server.cjs   (nie wymaga npm install)
+```
+
+Serwer startuje na http://localhost:8080 (inny port: `PORT=9000 npm start`). Otwórz ten adres w przeglądarce,
+w panelu „Nowa gra” wybierz „Przez sieć”, załóż pokój i podaj znajomym czteroliterowy kod.
+
+- **Ta sama sieć (LAN):** znajomi otwierają `http://<adres-IP-twojego-komputera>:8080`.
+- **Przez internet:** najprościej postawić serwer na VPS (wystarczy Node 18+ i plik `dist/server.cjs` z `dist/index.html`)
+  albo wystawić lokalny port tunelem, np. `cloudflared tunnel --url http://localhost:8080`.
+- **Tryby:** Podbój (pełna ekonomia, wygrywa ostatni gracz z budynkami lub wojskiem) i Bitwa (każdy dostaje 10 mieczników
+  i 6 łuczników, wygrywa ostatnia armia).
+- **Rozłączenie:** wejdź do tego samego pokoju pod tym samym imieniem, a wrócisz na swoje miejsce.
+
+Serwer jest autorytatywny: liczy grę tym samym kodem `src/sim/game.ts`, przyjmuje od graczy tylko komendy
+i 15 razy na sekundę rozsyła każdemu migawkę stanu. Klient wygładza ruch jednostek między migawkami.
+Wersja opublikowana na claude.ai działa tylko w trybie z komputerem, bo strona artefaktu nie może łączyć się z innymi serwerami.
 
 ## Zasady (zestaw startowy)
 
@@ -49,15 +70,21 @@ src/
     world.ts           świat w chunkach 32×32, generowanych leniwie
     pathfinding.ts     A* (8 kierunków, uskoki > 1 poziomu nieprzechodnie)
     rules.ts           zasady i balans: koszty, statystyki, budynki
-    game.ts            stan gry, komendy graczy, zbieranie, budowa, produkcja, walka, AI fal
+    game.ts            stan gry, tryby, komendy graczy, zbieranie, budowa, produkcja, walka, AI fal
+  net/
+    protocol.ts        wiadomości klient ↔ serwer, kodowanie migawek
   client/              tylko przeglądarka
     iso.ts             rzut izometryczny 2:1
     art.ts             proceduralne tekstury terenu i przejścia między nimi
     sprites.ts         drzewa, złoża, jednostki (8 kierunków × 5 klatek), budynki
     renderer.ts        rysowanie, sortowanie głębi, obrazy chunków dla dalekiego zoomu
     minimap.ts         minimapa w kształcie rombu
-    main.ts            sterowanie i pętla gry
+    session.ts         sesja lokalna i sieciowa (wspólny interfejs dla renderera i paneli)
+    net.ts             połączenie WebSocket
+    main.ts            sterowanie, lobby i pętla gry
   index.html           szablon strony i interfejs
+server/
+  main.ts              serwer meczowy: HTTP + WebSocket, pokoje, pętla gry
 test/
   sim.test.ts          test symulacji uruchamiany w Node
 ```
@@ -73,7 +100,6 @@ test/
 
 ## Następne kroki
 
-3. Serwer meczowy (Colyseus) i tryby Bitwa oraz Podbój: pierwsza grywalna wersja.
 4. Najazd Hord w kooperacji.
 5. Ultra mapy w pełni: HPA*, flow fields, uproszczona symulacja odległych regionów.
 6. Serwer świata i Wielka Wojna.
