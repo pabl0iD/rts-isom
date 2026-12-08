@@ -37,7 +37,9 @@ export interface TileSample {
 
 const SEA = 0.42;
 const LEVEL = 0.075;
-export const MAX_LEVEL = 5;
+/** Najwyższy poziom terenu (szczyty gór). */
+export const MAX_LEVEL = 9;
+const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class MapGen {
   readonly seedNum: number;
@@ -70,6 +72,18 @@ export class MapGen {
     return e;
   }
 
+  /**
+   * Wysokość narożnika (x, y) w poziomach, liczba zmiennoprzecinkowa: teren opada łagodnie zamiast schodkami.
+   * Miękkie tarasy dają płaskie wierzchowiny (miejsce na budowę) połączone łagodnymi zboczami.
+   */
+  cornerLevel(x: number, y: number): number {
+    const L = (this.elevation(x, y) - SEA - 0.025) / LEVEL;
+    if (L <= 0) return 0;
+    if (L >= 4) return Math.min(MAX_LEVEL, 4 + (L - 4) * 2); // góry wyraźnie wyrastają ponad wyżyny
+    const f = Math.floor(L);
+    return f + smooth(0.2, 0.8, L - f);
+  }
+
   /** Teren i wysokość bez obiektów: wystarczy do minimapy. */
   base(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
     const e = this.elevation(x, y);
@@ -81,7 +95,7 @@ export class MapGen {
     if (rv < rw && e < SEA + 0.2) return { terrain: T.SHALLOW, height: 0, e, m: 1 };
     if (e < SEA + 0.025 || (rv < rw * 1.7 && e < SEA + 0.2)) return { terrain: T.SAND, height: 0, e, m: 0.5 };
     const level = Math.floor((e - SEA - 0.025) / LEVEL);
-    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: MAX_LEVEL, e, m: 0.5 };
+    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: 5, e, m: 0.5 };
     if (level >= 4) return { terrain: T.ROCK, height: 4, e, m: 0.5 };
     const m = this.mN.fbm(x / (wl * 0.7), y / (wl * 0.7), 3) * 0.5 + 0.5 - level * 0.04;
     let terrain: number = T.GRASS;

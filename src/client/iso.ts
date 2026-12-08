@@ -6,7 +6,7 @@ export const TH = 32;
 export const HW = TW / 2;
 export const HH = TH / 2;
 /** Wysokość jednego poziomu terenu w pikselach. */
-export const LH = 10;
+export const LH = 12;
 /** Grafika jest malowana w podwójnej rozdzielczości, żeby była ostra przy przybliżeniu. */
 export const ART = 2;
 

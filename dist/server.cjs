@@ -3999,7 +3999,11 @@ var MAP_SIZES = [
 ];
 var SEA = 0.42;
 var LEVEL = 0.075;
-var MAX_LEVEL = 5;
+var MAX_LEVEL = 9;
+var smooth = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 var MapGen = class {
   constructor(params) {
     this.params = params;
@@ -4038,6 +4042,17 @@ var MapGen = class {
     else e = e * 0.8 + 0.17;
     return e;
   }
+  /**
+   * Wysokość narożnika (x, y) w poziomach, liczba zmiennoprzecinkowa: teren opada łagodnie zamiast schodkami.
+   * Miękkie tarasy dają płaskie wierzchowiny (miejsce na budowę) połączone łagodnymi zboczami.
+   */
+  cornerLevel(x, y) {
+    const L = (this.elevation(x, y) - SEA - 0.025) / LEVEL;
+    if (L <= 0) return 0;
+    if (L >= 4) return Math.min(MAX_LEVEL, 4 + (L - 4) * 2);
+    const f = Math.floor(L);
+    return f + smooth(0.2, 0.8, L - f);
+  }
   /** Teren i wysokość bez obiektów: wystarczy do minimapy. */
   base(x, y) {
     const e = this.elevation(x, y);
@@ -4049,7 +4064,7 @@ var MapGen = class {
     if (rv < rw && e < SEA + 0.2) return { terrain: T.SHALLOW, height: 0, e, m: 1 };
     if (e < SEA + 0.025 || rv < rw * 1.7 && e < SEA + 0.2) return { terrain: T.SAND, height: 0, e, m: 0.5 };
     const level = Math.floor((e - SEA - 0.025) / LEVEL);
-    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: MAX_LEVEL, e, m: 0.5 };
+    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: 5, e, m: 0.5 };
     if (level >= 4) return { terrain: T.ROCK, height: 4, e, m: 0.5 };
     const m = this.mN.fbm(x / (wl * 0.7), y / (wl * 0.7), 3) * 0.5 + 0.5 - level * 0.04;
     let terrain = T.GRASS;
@@ -4087,6 +4102,7 @@ var MapGen = class {
 // src/sim/world.ts
 var CHUNK = 32;
 var CHUNK_AREA = CHUNK * CHUNK;
+var CW = CHUNK + 1;
 var World = class {
   constructor(params) {
     this.params = params;
@@ -4123,7 +4139,7 @@ var World = class {
   generateChunk(cx, cy) {
     const c = {
       terrain: new Uint8Array(CHUNK_AREA),
-      height: new Uint8Array(CHUNK_AREA),
+      corners: new Float32Array(CW * CW),
       obj: new Uint8Array(CHUNK_AREA),
       look: new Uint8Array(CHUNK_AREA),
       block: new Uint8Array(CHUNK_AREA),
@@ -4137,13 +4153,47 @@ var World = class {
         const t = this.gen.tile(x, y);
         const i = ly * CHUNK + lx;
         c.terrain[i] = t.terrain;
-        c.height[i] = t.height;
         c.obj[i] = t.obj;
         c.look[i] = t.look;
       }
     }
+    const water = (x, y) => {
+      if (!this.inBounds(x, y)) return true;
+      const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
+      return t === T.DEEP || t === T.SHALLOW;
+    };
+    for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
+      const x = x0 + i, y = y0 + j;
+      const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
+      c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
+    }
     this.generatedTiles += CHUNK_AREA;
     return c;
+  }
+  /** Wysokość narożnika kafelków (x, y ∈ 0..size). */
+  corner(x, y) {
+    x = Math.max(0, Math.min(this.size, x));
+    y = Math.max(0, Math.min(this.size, y));
+    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK));
+    return this.chunk(cx, cy).corners[(y - cy * CHUNK) * CW + (x - cx * CHUNK)];
+  }
+  /** Wysokość powierzchni w dowolnym punkcie (kafelki jako współrzędne zmiennoprzecinkowe). */
+  surface(fx, fy) {
+    const x = Math.max(0, Math.min(this.size - 1e-6, fx)), y = Math.max(0, Math.min(this.size - 1e-6, fy));
+    const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy;
+    const a = this.corner(ix, iy), b = this.corner(ix + 1, iy), c = this.corner(ix, iy + 1), d = this.corner(ix + 1, iy + 1);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+  /** Średnia wysokość podstawy n×n i jej nierówność (różnica skrajnych narożników). */
+  footprint(x, y, n) {
+    let sum = 0, lo = Infinity, hi = -Infinity;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const h = this.corner(x + i, y + j);
+      sum += h;
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    return { h: sum / ((n + 1) * (n + 1)), uneven: hi - lo };
   }
   at(x, y) {
     const c = this.chunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
@@ -4154,10 +4204,10 @@ var World = class {
     const [c, i] = this.at(x, y);
     return c.terrain[i];
   }
+  /** Wysokość kafelka: średnia z jego czterech narożników. */
   height(x, y) {
     if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    return c.height[i];
+    return (this.corner(x, y) + this.corner(x + 1, y) + this.corner(x, y + 1) + this.corner(x + 1, y + 1)) / 4;
   }
   obj(x, y) {
     if (!this.inBounds(x, y)) return O.NONE;
@@ -4193,7 +4243,7 @@ var World = class {
     if (c.block[i] || objectBlocks(c.obj[i])) return 0;
     return TERRAIN[c.terrain[i]].cost;
   }
-  /** Ruch między sąsiednimi kafelkami: uskok większy niż 1 poziom jest nie do przejścia. */
+  /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
   canStep(x0, y0, x1, y1) {
     return this.walkCost(x1, y1) > 0 && Math.abs(this.height(x1, y1) - this.height(x0, y0)) <= 1;
   }
@@ -4217,10 +4267,10 @@ var LAND_BAD = /* @__PURE__ */ new Set([T.DEEP, T.SHALLOW, T.ROCK, T.SNOW]);
 function canPlaceAt(w, buildings, units, kind, x, y) {
   const n = BUILDINGS[kind].size;
   if (!w.inBounds(x, y) || !w.inBounds(x + n - 1, y + n - 1)) return false;
-  const h = w.height(x, y);
+  if (w.footprint(x, y, n).uneven > 0.7) return false;
   for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
     const tx = x + dx, ty = y + dy;
-    if (w.height(tx, ty) !== h || LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
+    if (LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
     for (const b of buildings) if (tx >= b.x && ty >= b.y && tx < b.x + b.size && ty < b.y + b.size) return false;
   }
   for (const u of units) {
@@ -4427,7 +4477,7 @@ var Game = class {
       team,
       x: tx + 0.5,
       y: ty + 0.5,
-      z: this.world.height(tx, ty),
+      z: this.world.surface(tx + 0.5, ty + 0.5),
       path: [],
       pathIndex: 0,
       dir: 2,
@@ -4829,8 +4879,8 @@ var Game = class {
         this.updateBuild(u, o, dt);
         break;
     }
-    const h = this.world.height(Math.floor(u.x), Math.floor(u.y));
-    u.z += (h - u.z) * Math.min(1, dt * 10);
+    const h = this.world.surface(u.x, u.y);
+    u.z += (h - u.z) * Math.min(1, dt * 12);
   }
   updateAttack(u, o, dt) {
     const def = UNITS[u.type];
@@ -4879,7 +4929,7 @@ var Game = class {
             bld: b?.id,
             tx,
             ty,
-            tz: t ? t.z : this.world.height(b.x, b.y),
+            tz: t ? t.z : this.world.footprint(b.x, b.y, b.size).h,
             dmg,
             t: 0,
             dur: 0.12 + dist / 10,

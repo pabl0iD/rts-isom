@@ -75,9 +75,10 @@ src/
     protocol.ts        wiadomości klient ↔ serwer, kodowanie migawek
   client/              tylko przeglądarka
     iso.ts             rzut izometryczny 2:1
-    art.ts             proceduralne tekstury terenu i przejścia między nimi
+    art.ts             bezszwowe tekstury terenu (po jednej na typ terenu)
+    terrain.ts         teren w WebGL2: łagodne wzgórza, światło, przejścia, woda, piana, chmury
     sprites.ts         drzewa, złoża, jednostki (8 kierunków × 5 klatek), budynki
-    renderer.ts        rysowanie, sortowanie głębi, obrazy chunków dla dalekiego zoomu
+    renderer.ts        warstwa 2D nad terenem: obiekty, ozdoby, budynki, jednostki, efekty
     minimap.ts         minimapa w kształcie rombu
     session.ts         sesja lokalna i sieciowa (wspólny interfejs dla renderera i paneli)
     net.ts             połączenie WebSocket
@@ -94,8 +95,15 @@ test/
 - **Komendy zamiast bezpośrednich zmian.** Interfejs wysyła do `Game` komendy (`move`, `gather`, `build`, `train`…). W kroku 3 te same komendy pójdą przez sieć do serwera, który uruchomi ten sam `game.ts`.
 - **Stały krok czasu.** Symulacja liczy 30 kroków na sekundę niezależnie od liczby klatek.
 - **Mapa z seeda.** Każdy kafelek liczony jest niezależnie z seeda, więc świat powstaje kawałkami, dopiero gdy ktoś na niego spojrzy. Serwer w multiplayerze wyśle tylko seed i zmiany.
-- **Dwa tryby renderowania.** Przy zoomie od 75% kafelki są rysowane na bieżąco (animowana woda, pełne zasłanianie). Przy mniejszym zoomie silnik używa gotowych obrazów chunków w skalach ×0.5, ×0.25 i ×0.125, budowanych po kilka na klatkę i trzymanych w pamięci podręcznej (LRU).
-- **Zasłanianie.** Teren rysowany jest od tyłu do przodu; wzniesienia, za którymi stoi jednostka albo drzewo, są dorysowywane ponownie w kolejności głębi.
+- **Teren w WebGL2, reszta w 2D.** Wysokość jest zapisana w narożnikach kafelków, więc teren tworzy łagodne
+  zbocza zamiast schodków (miękkie tarasy dają płaskie wierzchowiny pod budowę). Shader miesza sąsiednie tereny
+  z nieregularną granicą, oświetla zbocza tym samym słońcem co sprite'y (z przesadzoną rzeźbą, jak na mapie
+  plastycznej), odsłania skałę na stromiznach, kładzie śnieg na szczytach, animuje wodę z pianą przy brzegu
+  i przesuwa cienie chmur. Siatka chunka ma 4 poziomy szczegółowości zależne od zoomu.
+- **Warstwa 2D nad terenem:** drzewa, złoża i ozdoby (trawa, kwiaty, kamyki, paprocie, trzciny, lilie wodne)
+  wynikają z seeda, więc każdy gracz widzi to samo. Drzewa kołyszą się na wietrze, z kominów leci dym,
+  spod stóp kurz, przy trafieniu iskry. Jednostki mają klatki marszu, postoju i akcji (cios, napięcie łuku, rąbanie).
+  Przy dużym oddaleniu drzewa trafiają do gotowych obrazów chunków (LRU). Klawisz E wyłącza efekty.
 - **Grafika zastępcza.** Wszystko jest malowane kodem. Docelowe, prerenderowane sprite'y można podmienić bez zmian w silniku, bo kotwice i podział na kierunki zostają te same.
 
 ## Następne kroki

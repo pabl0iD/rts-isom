@@ -23,6 +23,7 @@ h1,h2{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;color:#f4dfa8;le
 </style>
 </head>
 <body>
+<canvas id="ground" style="position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none" aria-hidden="true"></canvas>
 <canvas id="view" style="position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default"></canvas>
 
 <style>
@@ -60,7 +61,7 @@ button:hover{filter:brightness(1.15)}
   <details id="genBox">
     <summary>Nowa gra</summary>
     <h1>Generator świata</h1>
-    <p class="sub">Prototyp · krok 3 z 7: gra przez sieć</p>
+    <p class="sub">Prototyp · krok 3 z 7: gra przez sieć, nowy teren</p>
     <div class="tabs" role="tablist">
       <button id="tabLocal" class="on" type="button">Z komputerem</button>
       <button id="tabNet" type="button">Przez sieć</button>
@@ -113,6 +114,7 @@ button:hover{filter:brightness(1.15)}
     <dt>Spacja</dt><dd>skok do zaznaczonych</dd>
     <dt>Ctrl + A</dt><dd>zaznacz całe wojsko</dd>
     <dt>G</dt><dd>siatka kafelków</dd>
+    <dt>E</dt><dd>efekty: ozdoby, dym, cienie chmur</dd>
     <dt>Dotyk</dt><dd>przesuń palcem, uszczypnij, stuknij</dd>
   </dl>
 </details>

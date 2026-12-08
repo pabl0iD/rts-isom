@@ -6,13 +6,13 @@ import {
   BUILDINGS, BUILD_MENU, BuildingKind, Cost, OBJECT_RES, RES_LIST, RES_NAMES, UNITS, UnitType, costText,
 } from '../sim/rules';
 import { OBJECT_NAMES, TERRAIN } from '../sim/terrain';
-import { buildTileArt } from './art';
 import { HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
 import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, Session } from './session';
 import { NetClient, defaultServerUrl } from './net';
-import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sprites';
+import { TEAM_COLORS, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
+import { TerrainGL } from './terrain';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -21,7 +21,13 @@ import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites
   const info = $('info'), loading = $('loading'), genStat = $('genStat');
   const resBar = $('res'), msgBox = $('msgs'), cmdBox = $('cmd');
 
-  const renderer = new Renderer(canvas, buildTileArt(), buildObjectSprites(), buildUnitSprites(), buildBuildingSprites());
+  const ground = $<HTMLCanvasElement>('ground');
+  let terrain: TerrainGL;
+  try { terrain = new TerrainGL(ground); } catch (e) {
+    loading.textContent = e instanceof Error ? e.message : 'Nie udało się uruchomić WebGL2.';
+    throw e;
+  }
+  const renderer = new Renderer(canvas, terrain, buildObjectSprites(), buildUnitSprites(), buildBuildingSprites(), buildDecorSprites());
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
 
   let game: Session;
@@ -514,6 +520,7 @@ import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites
     if (k === 'x') buttons.find(b => b.label === 'Stój')?.act();
     if (k === 'q') buttons.find(b => b.label === 'Atak w marszu')?.act();
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
+    if (k === 'e') renderer.effects = !renderer.effects;
     if (k === ' ') { e.preventDefault(); centerOnSelection(); }
     if (k === '+' || k === '=') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 1.25);
     if (k === '-' || k === '_') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 0.8);
@@ -528,7 +535,7 @@ import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites
   function resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; ground.width = W; ground.height = H; }
     renderer.dpr = dpr;
   }
 
@@ -543,7 +550,7 @@ import { TEAM_COLORS, buildBuildingSprites, buildObjectSprites, buildUnitSprites
       const o = w.obj(x, y);
       const n = game.resourceLeft(x, y);
       const left = OBJECT_RES[o] && n !== null ? ` (zostało ${n})` : '';
-      tile = `Kafelek <b>${x}, ${y}</b> · ${TERRAIN[w.terrain(x, y)].name} · poziom <b>${w.height(x, y)}</b>${o ? ' · ' + OBJECT_NAMES[o] + left : ''}`;
+      tile = `Kafelek <b>${x}, ${y}</b> · ${TERRAIN[w.terrain(x, y)].name} · wysokość <b>${w.height(x, y).toFixed(1)}</b>${o ? ' · ' + OBJECT_NAMES[o] + left : ''}`;
     }
     info.innerHTML = `${tile}<br>Zoom <b>${Math.round(renderer.cam.zoom * 100)}%</b> · <b>${fps}</b> kl./s · chunki <b>${fmt(w.chunkCount)}</b> z <b>${fmt(w.chunksPerSide ** 2)}</b>`;
   }

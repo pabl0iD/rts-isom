@@ -1,161 +1,117 @@
-// Proceduralnie malowane tekstury terenu: ciepła, "malarska" paleta w duchu klasycznych RTS-ów z 2000 r.
-// W docelowej wersji zastąpią je prerenderowane grafiki; interfejs (tekstura na typ, wariant i odcień) zostaje.
-import { Simplex } from '../sim/noise';
+// Tekstury terenu dla renderera WebGL: dla każdego typu terenu jedna bezszwowa tekstura 256×256
+// (widok z góry, obejmuje 2×2 kafelki). Shader nakłada je na łagodną powierzchnię, miesza na granicach i oświetla.
+// Docelowo można je podmienić na ręcznie malowane tekstury o tym samym rozmiarze.
 import { hash2 } from '../sim/rng';
 import { T, TERRAIN_COUNT } from '../sim/terrain';
-import { ART, HH, HW, TH, TW } from './iso';
 
 type RGB = [number, number, number];
 interface Pal { base: RGB; dark: RGB; light: RGB; }
 
 export const PALETTE: Pal[] = [];
-PALETTE[T.DEEP] = { base: [40, 86, 112], dark: [30, 70, 96], light: [78, 128, 150] };
-PALETTE[T.SHALLOW] = { base: [74, 134, 144], dark: [60, 116, 128], light: [124, 176, 178] };
-PALETTE[T.SAND] = { base: [212, 188, 132], dark: [184, 158, 104], light: [232, 212, 162] };
-PALETTE[T.GRASS] = { base: [110, 140, 60], dark: [84, 112, 44], light: [140, 166, 74] };
-PALETTE[T.MEADOW] = { base: [90, 132, 52], dark: [68, 108, 40], light: [120, 158, 64] };
-PALETTE[T.DRY] = { base: [166, 150, 92], dark: [140, 124, 72], light: [188, 172, 110] };
-PALETTE[T.DIRT] = { base: [136, 104, 68], dark: [110, 82, 52], light: [160, 128, 88] };
-PALETTE[T.FOREST] = { base: [74, 98, 46], dark: [56, 78, 36], light: [122, 100, 52] };
-PALETTE[T.ROCK] = { base: [126, 118, 106], dark: [98, 92, 82], light: [158, 150, 136] };
-PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [196, 206, 218], light: [246, 248, 250] };
+PALETTE[T.DEEP] = { base: [40, 86, 112], dark: [30, 70, 96], light: [86, 138, 158] };
+PALETTE[T.SHALLOW] = { base: [74, 134, 144], dark: [60, 116, 128], light: [130, 182, 182] };
+PALETTE[T.SAND] = { base: [212, 188, 132], dark: [184, 158, 104], light: [234, 214, 166] };
+PALETTE[T.GRASS] = { base: [110, 140, 60], dark: [80, 108, 42], light: [146, 170, 78] };
+PALETTE[T.MEADOW] = { base: [90, 132, 52], dark: [64, 104, 38], light: [126, 162, 66] };
+PALETTE[T.DRY] = { base: [166, 150, 92], dark: [136, 120, 70], light: [192, 176, 112] };
+PALETTE[T.DIRT] = { base: [136, 104, 68], dark: [104, 78, 50], light: [166, 132, 92] };
+PALETTE[T.FOREST] = { base: [70, 94, 44], dark: [50, 72, 34], light: [124, 100, 52] };
+PALETTE[T.ROCK] = { base: [126, 118, 106], dark: [90, 84, 76], light: [164, 156, 142] };
+PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 250, 252] };
 
-/** Kolory ścian uskoku: [lewa, prawa, prążek]. */
-export function cliffColors(t: number): [string, string, string] {
-  if (t === T.ROCK || t === T.SNOW) return ['#8c8478', '#6a6357', '#5a544a'];
-  if (t === T.SAND) return ['#c2a774', '#9f8656', '#8a7248'];
-  return ['#8f6d47', '#6b5034', '#5b432b'];
+export const TEX_SIZE = 256;
+
+/** Bezszwowy szum wartości: okres P komórek na całą teksturę. */
+function tileNoise(seed: number) {
+  const s = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number, P: number): number => {
+    const fx = x * P, fy = y * P, ix = Math.floor(fx), iy = Math.floor(fy), u = s(fx - ix), v = s(fy - iy);
+    const h = (a: number, b: number) => hash2(((a % P) + P) % P, ((b % P) + P) % P, seed + P * 131);
+    const top = h(ix, iy) * (1 - u) + h(ix + 1, iy) * u, bot = h(ix, iy + 1) * (1 - u) + h(ix + 1, iy + 1) * u;
+    return top * (1 - v) + bot * v;
+  };
 }
 
-const CW = (TW + 2) * ART, CH = (TH + 2) * ART;
-
-function newCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  return [c, c.getContext('2d')!];
-}
-
-/** Dla piksela tekstury zwraca współrzędne wewnątrz kafelka (u, v ∈ [0,1]) albo null poza rombem. */
-function local(px: number, py: number): [number, number, number, number] | null {
-  const lx = px / ART - 1 - HW, ly = py / ART - 1;
-  // romb poszerzony o 1 px, żeby sąsiednie kafelki zachodziły na siebie bez szczelin
-  if (Math.abs(lx) / (HW + 1.2) + Math.abs(ly - HH) / (HH + 0.6) > 1) return null;
-  const u = (lx / HW + ly / HH) / 2, v = (ly / HH - lx / HW) / 2;
-  return [u, v, lx, ly];
-}
-
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-function paintTile(t: number, shade: number, variant: number, noise: Simplex): HTMLCanvasElement {
-  const [c, ctx] = newCanvas(CW, CH);
-  const img = ctx.createImageData(CW, CH);
-  const d = img.data;
-  const pal = PALETTE[t];
-  const sf = (shade - 1.5) * 0.045;
-  const seed = t * 977 + shade * 131 + variant * 17;
-  const ox = variant * 31.7, oy = shade * 13.1;
-  for (let py = 0; py < CH; py++) {
-    for (let px = 0; px < CW; px++) {
-      const l = local(px, py);
-      if (!l) continue;
-      const [, , lx, ly] = l;
-      const n1 = noise.noise((lx + ox) * 0.07, (ly * 2 + oy) * 0.07);
-      const n2 = noise.noise((lx - ox) * 0.22, (ly * 2 - oy) * 0.22);
-      const r = hash2(px, py, seed);
-      let col: RGB = pal.base;
-      let k = 1 + sf + n1 * 0.06 + n2 * 0.035;
-      if (t === T.DEEP || t === T.SHALLOW) {
-        const wave = Math.sin(ly * 1.25 + n1 * 3 + variant * 1.57 + lx * 0.08);
-        if (wave > 0.86) col = mix(col, pal.light, (wave - 0.86) * 5);
-        else if (wave < -0.9) col = mix(col, pal.dark, 0.6);
-      } else if (t === T.ROCK || t === T.SNOW) {
-        const crack = Math.abs(noise.noise(lx * 0.12 + ox, ly * 0.24 + oy));
-        if (crack < 0.05) col = pal.dark;
-        else if (n2 > 0.45) col = mix(col, pal.light, 0.6);
-        k += (lx < 0 ? 0.04 : -0.03);
-      } else {
-        if (r < 0.07) col = pal.dark;
-        else if (r > 0.95) col = pal.light;
-        else if (n2 > 0.5) col = mix(col, pal.light, 0.35);
-        else if (n2 < -0.5) col = mix(col, pal.dark, 0.4);
-        if (t === T.MEADOW && r > 0.993) col = hash2(px, py, seed + 1) > 0.5 ? [226, 204, 92] : [236, 232, 222];
-        if (t === T.FOREST && r > 0.985) col = [132, 102, 54];
-      }
-      const i = (py * CW + px) * 4;
-      d[i] = col[0] * k; d[i + 1] = col[1] * k; d[i + 2] = col[2] * k; d[i + 3] = 255;
+function paint(t: number): Uint8ClampedArray {
+  const N = TEX_SIZE, d = new Uint8ClampedArray(N * N * 4), pal = PALETTE[t];
+  const n = tileNoise(1000 + t * 17);
+  const fbm = (x: number, y: number, ps: number[]) => { let a = 1, s = 0, nn = 0; for (const p of ps) { s += a * n(x, y, p); nn += a; a *= 0.55; } return s / nn; };
+  const mix = (a: RGB, b: RGB, k: number): RGB => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const water = t === T.DEEP || t === T.SHALLOW;
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const x = px / N, y = py / N;
+    const big = fbm(x, y, [4, 8, 16]), mid = fbm(x, y, [16, 32]), fine = n(x, y, 64);
+    let c: RGB = pal.base;
+    let k = 1 + (big - 0.5) * 0.18 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.06;
+    if (water) {
+      const wave = Math.sin((x + y) * Math.PI * 2 * 6 + big * 9) * 0.5 + 0.5;
+      if (wave > 0.82) c = mix(c, pal.light, (wave - 0.82) * 3.5);
+      else if (mid < 0.35) c = mix(c, pal.dark, 0.5);
+    } else if (t === T.ROCK || t === T.SNOW) {
+      const crack = Math.abs(fbm(x, y, [8, 16, 32]) - 0.5);
+      const blocks = Math.abs(fbm(x * 1.7, y, [4, 8]) - 0.5);
+      if (crack < 0.03 || blocks < 0.012) c = mix(pal.dark, [60, 56, 50], 0.4);
+      else if (mid > 0.6) c = mix(c, pal.light, 0.6);
+      else if (big < 0.42) c = mix(c, pal.dark, 0.45);
+      k += (fine - 0.5) * 0.12;
+    } else if (t === T.SAND) {
+      const ripple = Math.sin((x * 3 + y) * Math.PI * 2 * 9 + big * 6);
+      if (ripple > 0.85) c = mix(c, pal.light, 0.5);
+      if (fine > 0.8) c = mix(c, pal.dark, 0.4);
+    } else {
+      if (mid > 0.62) c = mix(c, pal.light, 0.35);
+      else if (mid < 0.36) c = mix(c, pal.dark, 0.4);
+      if (t === T.DIRT && big < 0.42) c = mix(c, PALETTE[T.DRY].base, 0.3);
     }
+    const i = (py * N + px) * 4;
+    d[i] = c[0] * k; d[i + 1] = c[1] * k; d[i + 2] = c[2] * k; d[i + 3] = 255;
   }
-  // źdźbła trawy: krótkie pionowe kreski
+  const put = (x: number, y: number, c: RGB, a = 1) => {
+    const i = ((((y % N) + N) % N) * N + (((x % N) + N) % N)) * 4;
+    d[i] += (c[0] - d[i]) * a; d[i + 1] += (c[1] - d[i + 1]) * a; d[i + 2] += (c[2] - d[i + 2]) * a;
+  };
+  const rnd = (k: number) => hash2(k, t, 777);
+  // źdźbła trawy, kwiaty, liście, kamyki: drobne szczegóły, które przy zbliżeniu dają fakturę
   if (t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.FOREST) {
-    const count = t === T.DRY ? 26 : 60;
-    for (let n = 0; n < count; n++) {
-      const px = Math.floor(hash2(n, variant, seed + 5) * CW), py = Math.floor(hash2(n, shade, seed + 7) * CH);
-      const light = hash2(n, 3, seed) > 0.55;
-      const col = light ? pal.light : pal.dark;
-      for (let k = 0; k < 3 * ART; k++) {
-        const yy = py - k;
-        if (yy < 0 || !local(px, yy)) break;
-        const i = (yy * CW + px) * 4;
-        d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+    const count = t === T.DRY ? 500 : t === T.FOREST ? 600 : 1400;
+    for (let b = 0; b < count; b++) {
+      const x = Math.floor(rnd(b * 3) * N), y = Math.floor(rnd(b * 3 + 1) * N);
+      const len = 3 + Math.floor(rnd(b * 3 + 2) * 5), light = rnd(b * 7) > 0.5;
+      const c = light ? pal.light : pal.dark, lean = rnd(b * 11) > 0.5 ? 1 : -1;
+      for (let s = 0; s < len; s++) put(x + Math.floor(s * 0.35) * lean, y - s, c, 0.75);
+    }
+  }
+  if (t === T.MEADOW || t === T.GRASS) {
+    const flowers = t === T.MEADOW ? 90 : 25;
+    for (let f = 0; f < flowers; f++) {
+      const x = Math.floor(rnd(5000 + f) * N), y = Math.floor(rnd(6000 + f) * N);
+      const c: RGB = rnd(7000 + f) > 0.6 ? [236, 232, 220] : rnd(7100 + f) > 0.5 ? [232, 204, 84] : [176, 120, 196];
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) put(x + dx, y + dy, c, dx || dy ? 0.6 : 1);
+    }
+  }
+  if (t === T.FOREST) {
+    for (let f = 0; f < 260; f++) {
+      const x = Math.floor(rnd(8000 + f) * N), y = Math.floor(rnd(9000 + f) * N);
+      const c: RGB = rnd(9500 + f) > 0.5 ? [128, 98, 52] : [104, 80, 44];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 3) put(x + dx, y + dy, c, 0.7);
+    }
+  }
+  if (t === T.DIRT || t === T.DRY || t === T.SAND) {
+    const pebbles = t === T.SAND ? 40 : 120;
+    for (let f = 0; f < pebbles; f++) {
+      const x = Math.floor(rnd(10000 + f) * N), y = Math.floor(rnd(11000 + f) * N), r = 1 + Math.floor(rnd(12000 + f) * 2);
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {
+        if ((dx * dx) / ((r + 1) * (r + 1)) + (dy * dy) / (r * r) > 1) continue;
+        put(x + dx, y + dy, dy < 0 && dx < 0 ? [176, 164, 146] : [118, 108, 96], 0.85);
       }
     }
   }
-  ctx.putImageData(img, 0, 0);
-  return c;
+  return d;
 }
 
-/** Nakładka przejścia: kolor terenu t zanikający od wskazanej krawędzi kafelka. */
-function paintEdge(src: HTMLCanvasElement, edge: number, noise: Simplex, shadow: boolean): HTMLCanvasElement {
-  const [c, ctx] = newCanvas(CW, CH);
-  const sd = src.getContext('2d')!.getImageData(0, 0, CW, CH).data;
-  const img = ctx.createImageData(CW, CH);
-  const d = img.data;
-  for (let py = 0; py < CH; py++) {
-    for (let px = 0; px < CW; px++) {
-      const l = local(px, py);
-      if (!l) continue;
-      const [u, v, lx, ly] = l;
-      const dist = edge === 0 ? 1 - u : edge === 1 ? 1 - v : edge === 2 ? u : v;
-      const i = (py * CW + px) * 4;
-      if (shadow) {
-        const a = Math.max(0, 1 - dist / 0.5);
-        d[i] = 20; d[i + 1] = 14; d[i + 2] = 8; d[i + 3] = a * a * 120;
-      } else {
-        const jitter = noise.noise(lx * 0.16 + edge * 9, ly * 0.32) * 0.13 + noise.noise(lx * 0.5, ly) * 0.05;
-        let a = Math.max(0, Math.min(1, (0.42 - dist + jitter) / 0.42));
-        a = Math.pow(a, 1.25);
-        d[i] = sd[i]; d[i + 1] = sd[i + 1]; d[i + 2] = sd[i + 2]; d[i + 3] = a * 240;
-      }
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
+/** Wszystkie warstwy jako jedna tablica RGBA (warstwa = typ terenu). */
+export function buildTerrainTextures(): Uint8Array {
+  const N = TEX_SIZE, out = new Uint8Array(N * N * 4 * TERRAIN_COUNT);
+  for (let t = 0; t < TERRAIN_COUNT; t++) out.set(paint(t), t * N * N * 4);
+  return out;
 }
-
-export interface TileArt {
-  /** tiles[terrain][shade * 4 + variant] */
-  tiles: HTMLCanvasElement[][];
-  /** edges[terrain][edge]: 0 = +x (prawy dół), 1 = +y (lewy dół), 2 = −x (lewa góra), 3 = −y (prawa góra) */
-  edges: HTMLCanvasElement[][];
-  /** Cień pod wyższym sąsiadem z tyłu: [2] = od −x, [3] = od −y. */
-  shadows: HTMLCanvasElement[];
-  /** Średni kolor terenu na minimapę. */
-  mini: RGB[];
-}
-
-export function buildTileArt(): TileArt {
-  const noise = new Simplex(1234);
-  const tiles: HTMLCanvasElement[][] = [];
-  const edges: HTMLCanvasElement[][] = [];
-  for (let t = 0; t < TERRAIN_COUNT; t++) {
-    tiles[t] = [];
-    for (let s = 0; s < 4; s++) for (let v = 0; v < 4; v++) tiles[t][s * 4 + v] = paintTile(t, s, v, noise);
-    edges[t] = [0, 1, 2, 3].map(e => paintEdge(tiles[t][5], e, noise, false));
-  }
-  const shadows = [0, 1, 2, 3].map(e => paintEdge(tiles[0][0], e, noise, true));
-  const mini = PALETTE.map(p => p.base);
-  return { tiles, edges, shadows, mini };
-}
-
-export const TEX_W = TW + 2;
-export const TEX_H = TH + 2;

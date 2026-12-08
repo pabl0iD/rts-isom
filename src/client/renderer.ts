@@ -1,14 +1,15 @@
-// Renderer izometryczny.
-// Zoom ≥ 0.75: każdy kafelek rysowany na bieżąco (animowana woda, siatka, pełne zasłanianie).
-// Mniejszy zoom: gotowe obrazy chunków 32×32 w kilku skalach, budowane stopniowo i trzymane w pamięci podręcznej (LRU).
-import { MAX_LEVEL } from '../sim/mapgen';
+// Renderer: teren rysuje WebGL (terrain.ts), a ta warstwa 2D nad nim rysuje to, co stoi na terenie:
+// drzewa, ozdoby, budynki, jednostki, pociski i efekty (dym z kominów, kurz spod stóp, iskry przy trafieniach).
+// Przy dużym oddaleniu drzewa i złoża trafiają do gotowych obrazów chunków (LRU), żeby nie rysować ich pojedynczo.
 import { Building, Corpse, Projectile, Unit } from '../sim/game';
+import { MAX_LEVEL } from '../sim/mapgen';
+import { hash2 } from '../sim/rng';
 import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
-import { O, T, TERRAIN } from '../sim/terrain';
+import { O, T } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
-import { TEX_H, TEX_W, TileArt, cliffColors } from './art';
-import { HH, HW, LH, TH, toScreen, toTile } from './iso';
-import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites } from './sprites';
+import { HH, HW, LH, toScreen, toTile } from './iso';
+import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites } from './sprites';
+import { TerrainGL } from './terrain';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 export interface RenderState {
@@ -27,14 +28,18 @@ export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
 
 interface CacheEntry { canvas: HTMLCanvasElement; rev: number; used: number; px: number; }
-interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building; }
+interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building | Corpse; }
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; r0: number; r1: number; color: string; alpha: number; }
 
 const TREE_MARGIN = 96;
-const FACE_MARGIN = MAX_LEVEL * LH;
+const RISE = MAX_LEVEL * LH;
 const CACHE_LIMIT_PX = 40e6;
+const MAX_PARTICLES = 700;
 export const MIN_ZOOM = 0.1;
-export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e'];
 export const MAX_ZOOM = 2;
+export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e'];
+/** Tempo animacji akcji (klatek na sekundę) dla każdego typu jednostki. */
+const ACTION_RATE = { peasant: 5, swordsman: 6, archer: 3 };
 
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
@@ -43,30 +48,27 @@ export class Renderer {
   world!: World;
   game!: RenderState;
   showGrid = false;
-  stats = { mode: '', tiles: 0, entities: 0, cached: 0, built: 0 };
+  /** Ozdoby, kołysanie drzew, dym, kurz, iskry i cienie chmur. */
+  effects = true;
+  stats = { mode: '', entities: 0, cached: 0, terrainChunks: 0 };
   private cache = new Map<string, CacheEntry>();
   private cachePx = 0;
   private frame = 0;
+  private particles: Particle[] = [];
+  private lastHp = new Map<number, number>();
+  private smokeT = new Map<number, number>();
+  private lastTime = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly art: TileArt, readonly objs: ObjectSprites,
-    readonly unitSprites: UnitSprites, readonly bldSprites: Record<BuildingKind, Sprite[]>) {
-    this.ctx = canvas.getContext('2d', { alpha: false })!;
+  constructor(readonly canvas: HTMLCanvasElement, readonly terrain: TerrainGL, readonly objs: ObjectSprites,
+    readonly unitSprites: UnitSprites, readonly bldSprites: Record<BuildingKind, Sprite[]>, readonly decor: Record<DecorKind, Sprite[]>) {
+    this.ctx = canvas.getContext('2d')!;
   }
 
-  setGame(game: RenderState) { this.game = game; this.world = game.world; this.cache.clear(); this.cachePx = 0; }
-
-  pickBuilding(wx: number, wy: number): Building | null {
-    const t = this.pickTile(wx, wy);
-    let best: Building | null = null;
-    for (const b of this.game.buildings) {
-      if (t && t[0] >= b.x && t[1] >= b.y && t[0] < b.x + b.size && t[1] < b.y + b.size) return b;
-      // trafienie w ściany i dach nad podstawą
-      const sp = this.bldSprites[b.kind][b.team];
-      const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - this.world.height(b.x, b.y) * LH;
-      const half = b.size * HW * 0.7;
-      if (b.kind !== 'farm' && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
-    }
-    return best;
+  setGame(game: RenderState) {
+    this.game = game; this.world = game.world;
+    this.terrain.setWorld(game.world);
+    this.cache.clear(); this.cachePx = 0;
+    this.particles = []; this.lastHp.clear(); this.smokeT.clear();
   }
 
   get cssW() { return this.canvas.width / this.dpr; }
@@ -80,17 +82,16 @@ export class Renderer {
     return [(wx - this.cam.x) * this.cam.zoom + this.cssW / 2, (wy - this.cam.y) * this.cam.zoom + this.cssH / 2];
   }
 
-  /** Kafelek pod punktem świata, z uwzględnieniem wysokości terenu. */
+  /** Kafelek pod punktem ekranu: promień schodzi od najwyższego poziomu, aż trafi w powierzchnię terenu. */
   pickTile(wx: number, wy: number): [number, number] | null {
     const w = this.world;
-    for (let h = MAX_LEVEL; h >= 0; h--) {
+    for (let h = MAX_LEVEL + 0.2; h >= -0.05; h -= 0.1) {
       const [tx, ty] = toTile(wx, wy + h * LH);
-      const ix = Math.floor(tx), iy = Math.floor(ty);
-      if (w.inBounds(ix, iy) && w.height(ix, iy) === h) return [ix, iy];
+      if (tx < 0 || ty < 0 || tx >= w.size || ty >= w.size) continue;
+      if (w.surface(tx, ty) >= h) return [Math.floor(tx), Math.floor(ty)];
     }
     const [tx, ty] = toTile(wx, wy);
-    const ix = Math.floor(tx), iy = Math.floor(ty);
-    return w.inBounds(ix, iy) ? [ix, iy] : null;
+    return w.inBounds(Math.floor(tx), Math.floor(ty)) ? [Math.floor(tx), Math.floor(ty)] : null;
   }
 
   pickUnit(wx: number, wy: number, units: Unit[]): Unit | null {
@@ -102,86 +103,109 @@ export class Renderer {
     return best;
   }
 
+  pickBuilding(wx: number, wy: number): Building | null {
+    const t = this.pickTile(wx, wy);
+    let best: Building | null = null;
+    for (const b of this.game.buildings) {
+      if (t && t[0] >= b.x && t[1] >= b.y && t[0] < b.x + b.size && t[1] < b.y + b.size) return b;
+      // trafienie w ściany i dach nad podstawą
+      const sp = this.bldSprites[b.kind][b.team];
+      const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - this.world.footprint(b.x, b.y, b.size).h * LH;
+      const half = b.size * HW * 0.7;
+      if (b.kind !== 'farm' && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
+    }
+    return best;
+  }
+
   private viewRect() {
     const hw = this.cssW / 2 / this.cam.zoom, hh = this.cssH / 2 / this.cam.zoom;
     return { l: this.cam.x - hw, r: this.cam.x + hw, t: this.cam.y - hh, b: this.cam.y + hh };
   }
 
-  // ---------- rysowanie kafelka ----------
-
-  private drawTile(g: CanvasRenderingContext2D, x: number, y: number, anim: number) {
-    const w = this.world;
-    const t = w.terrain(x, y), h = w.height(x, y), look = w.look(x, y);
-    const sx = (x - y) * HW, sy = (x + y) * HH - h * LH;
-    const hR = x + 1 < w.size ? w.height(x + 1, y) : -1.5;
-    const hL = y + 1 < w.size ? w.height(x, y + 1) : -1.5;
-    if (h > hR || h > hL) {
-      const water = t === T.DEEP || t === T.SHALLOW;
-      const [cl, cr, cs] = water ? ['#3a4a46', '#2a3834', '#22302c'] : cliffColors(t);
-      g.lineWidth = 1;
-      if (h > hR) {
-        const d = (h - hR) * LH;
-        g.fillStyle = cr;
-        g.beginPath(); g.moveTo(sx + HW, sy + HH); g.lineTo(sx, sy + TH); g.lineTo(sx, sy + TH + d); g.lineTo(sx + HW, sy + HH + d); g.closePath(); g.fill();
-        g.strokeStyle = cs;
-        for (let k = LH; k < d - 1; k += LH) { g.beginPath(); g.moveTo(sx + HW, sy + HH + k); g.lineTo(sx, sy + TH + k); g.stroke(); }
-      }
-      if (h > hL) {
-        const d = (h - hL) * LH;
-        g.fillStyle = cl;
-        g.beginPath(); g.moveTo(sx - HW, sy + HH); g.lineTo(sx, sy + TH); g.lineTo(sx, sy + TH + d); g.lineTo(sx - HW, sy + HH + d); g.closePath(); g.fill();
-        g.strokeStyle = cs;
-        for (let k = LH; k < d - 1; k += LH) { g.beginPath(); g.moveTo(sx - HW, sy + HH + k); g.lineTo(sx, sy + TH + k); g.stroke(); }
-      }
-    }
-    let v = look & 3;
-    if (t === T.DEEP || t === T.SHALLOW) v = (v + anim) & 3;
-    const dx = sx - HW - 1, dy = sy - 1;
-    g.drawImage(this.art.tiles[t][(look >> 2) * 4 + v], dx, dy, TEX_W, TEX_H);
-    const p = TERRAIN[t].priority;
-    for (let e = 0; e < 4; e++) {
-      const nx = x + (e === 0 ? 1 : e === 2 ? -1 : 0), ny = y + (e === 1 ? 1 : e === 3 ? -1 : 0);
-      if (!w.inBounds(nx, ny)) continue;
-      const nh = w.height(nx, ny);
-      if (nh === h) {
-        const nt = w.terrain(nx, ny);
-        if (TERRAIN[nt].priority > p) g.drawImage(this.art.edges[nt][e], dx, dy, TEX_W, TEX_H);
-      } else if (nh > h && e >= 2) {
-        g.drawImage(this.art.shadows[e], dx, dy, TEX_W, TEX_H);
-      }
-    }
-    if (h > hR || h > hL) {
-      g.strokeStyle = 'rgba(255,238,196,0.28)'; g.lineWidth = 1;
-      g.beginPath();
-      if (h > hL) { g.moveTo(sx - HW, sy + HH); g.lineTo(sx, sy + TH); } else g.moveTo(sx, sy + TH);
-      if (h > hR) g.lineTo(sx + HW, sy + HH);
-      g.stroke();
-    }
+  /** Punkt narożnika kafelków na ekranie świata, na wysokości terenu. */
+  private cornerPt(x: number, y: number): [number, number] {
+    return [(x - y) * HW, (x + y) * HH - this.world.corner(x, y) * LH];
   }
 
-  private drawObject(g: CanvasRenderingContext2D, x: number, y: number) {
+  /** Obrys n×n kafelków dopasowany do zboczy (po narożnikach na brzegu). */
+  private outline(g: CanvasRenderingContext2D, x: number, y: number, n: number) {
+    g.beginPath();
+    const pts: [number, number][] = [];
+    for (let i = 0; i < n; i++) pts.push(this.cornerPt(x + i, y));
+    for (let i = 0; i < n; i++) pts.push(this.cornerPt(x + n, y + i));
+    for (let i = n; i > 0; i--) pts.push(this.cornerPt(x + i, y + n));
+    for (let i = n; i > 0; i--) pts.push(this.cornerPt(x, y + i));
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
+    g.closePath();
+  }
+
+  // ---------- obiekty i ozdoby ----------
+
+  private drawObject(g: CanvasRenderingContext2D, x: number, y: number, time: number, sway: boolean) {
     const w = this.world, o = w.obj(x, y);
     const list = this.objs[o];
     if (!list) return;
     const look = w.look(x, y);
     const sp = list[(look & 3) % list.length];
-    const jx = o === O.STONE || o === O.GOLD ? 0 : ((x * 7 + y * 13) % 7) - 3;
-    const jy = o === O.STONE || o === O.GOLD ? 0 : ((x * 11 + y * 5) % 5) - 2;
+    const rocky = o === O.STONE || o === O.GOLD;
+    const jx = rocky ? 0 : ((x * 7 + y * 13) % 7) - 3;
+    const jy = rocky ? 0 : ((x * 11 + y * 5) % 5) - 2;
     const sx = (x - y) * HW + jx, sy = (x + y) * HH - w.height(x, y) * LH + HH + jy;
+    if (sway && (o === O.OAK || o === O.PINE)) {
+      // korona lekko kołysze się na wietrze; każde drzewo we własnym rytmie
+      const shear = Math.sin(time * 1.3 + x * 0.37 + y * 0.71) * 0.028 + Math.sin(time * 0.37 + x * 0.11) * 0.012;
+      g.save();
+      g.transform(1, 0, -shear, 1, sx + shear * sy, 0);
+      g.drawImage(sp.img, -sp.ax, sy - sp.ay, sp.w, sp.h);
+      g.restore();
+    } else g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+  }
+
+  /** Ozdoba kafelka (trawa, kwiaty, kamyki, trzciny…) wynikająca z seeda: każdy gracz widzi te same. */
+  private decorAt(x: number, y: number): [DecorKind, number, number, number] | null {
+    const w = this.world;
+    if (w.obj(x, y) !== O.NONE) return null;
+    const t = w.terrain(x, y);
+    const r = hash2(x, y, 0x5eed + w.gen.seedNum);
+    let k: DecorKind | null = null;
+    const nearWater = () => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = w.terrain(x + dx, y + dy); return n === T.SHALLOW || n === T.DEEP; });
+    const nearLand = () => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const n = w.terrain(x + dx, y + dy); return n !== T.SHALLOW && n !== T.DEEP; });
+    switch (t) {
+      case T.GRASS: k = r < 0.07 ? 'tuft' : r < 0.095 ? 'flowers' : null; break;
+      case T.MEADOW: k = r < 0.09 ? 'flowers' : r < 0.17 ? 'tuft' : null; break;
+      case T.DRY: k = r < 0.06 ? 'dryTuft' : r < 0.09 ? 'pebbles' : null; break;
+      case T.DIRT: k = r < 0.07 ? 'pebbles' : r < 0.09 ? 'dryTuft' : null; break;
+      case T.FOREST: k = r < 0.12 ? 'fern' : r < 0.17 ? 'mushrooms' : r < 0.2 ? 'log' : null; break;
+      case T.SAND: k = r < 0.3 && nearWater() ? 'reeds' : r < 0.04 ? 'pebbles' : null; break;
+      case T.SHALLOW: k = r < 0.2 && nearLand() ? (r < 0.11 ? 'reeds' : 'lily') : null; break;
+    }
+    if (!k || w.walkCost(x, y) === 0 && t !== T.SHALLOW) return null;
+    const r2 = hash2(x, y, 0xdec0 + w.gen.seedNum);
+    return [k, Math.floor(r2 * 16), (r2 * 2 - 1) * 14, (hash2(y, x, 77) * 2 - 1) * 6];
+  }
+
+  private drawDecor(g: CanvasRenderingContext2D, x: number, y: number) {
+    const d = this.decorAt(x, y);
+    if (!d) return;
+    const [k, v, ox, oy] = d;
+    const list = this.decor[k], sp = list[v % list.length];
+    const fx = x + 0.5 + (ox / HW + oy / HH) / 4, fy = y + 0.5 + (oy / HH - ox / HW) / 4;
+    const [sx, sy] = toScreen(fx, fy, this.world.surface(fx, fy));
     g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
   }
 
-  // ---------- pamięć podręczna chunków ----------
+  // ---------- obrazy chunków (drzewa i złoża przy dużym oddaleniu) ----------
 
   private chunkBounds(cx: number, cy: number) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
     return {
-      minX: (x0 - y0 - CHUNK) * HW - 4, maxX: (x0 - y0 + CHUNK) * HW + 4,
-      minY: (x0 + y0) * HH - FACE_MARGIN - TREE_MARGIN, maxY: (x0 + y0 + 2 * CHUNK) * HH + 2 * LH + 4,
+      minX: (x0 - y0 - CHUNK) * HW - 40, maxX: (x0 - y0 + CHUNK) * HW + 40,
+      minY: (x0 + y0) * HH - RISE - TREE_MARGIN, maxY: (x0 + y0 + 2 * CHUNK) * HH + 8,
     };
   }
 
-  private buildChunk(scale: number, cx: number, cy: number, withObjects: boolean): CacheEntry {
+  private buildChunk(scale: number, cx: number, cy: number): CacheEntry {
     const w = this.world;
     const bnd = this.chunkBounds(cx, cy);
     const c = document.createElement('canvas');
@@ -190,24 +214,14 @@ export class Renderer {
     const g = c.getContext('2d')!;
     g.setTransform(scale, 0, 0, scale, -bnd.minX * scale, -bnd.minY * scale);
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
-    const n = Math.min(CHUNK, w.size - x0), m = Math.min(CHUNK, w.size - y0);
-    // pierścień sąsiednich kafelków (tylko teren) zakrywa szczeliny między obrazami chunków
-    for (let s = -2; s <= n + m; s++) {
-      const a = Math.max(-1, s - m), z = Math.min(n, s + 1);
-      for (let lx = a; lx <= z; lx++) {
-        const ly = s - lx;
-        if (ly < -1 || ly > m) continue;
-        const ring = lx < 0 || ly < 0 || lx >= n || ly >= m;
-        if (ring && w.inBounds(x0 + lx, y0 + ly)) this.drawTile(g, x0 + lx, y0 + ly, 0);
-        else if (!ring) this.drawTile(g, x0 + lx, y0 + ly, 0);
-      }
-      if (withObjects) {
-        for (let lx = Math.max(0, s - (m - 1)); lx <= Math.min(n - 1, s); lx++) if (w.obj(x0 + lx, y0 + s - lx)) this.drawObject(g, x0 + lx, y0 + s - lx);
+    for (let s = 0; s <= 2 * CHUNK - 2; s++) {
+      for (let lx = Math.max(0, s - (CHUNK - 1)); lx <= Math.min(CHUNK - 1, s); lx++) {
+        const x = x0 + lx, y = y0 + s - lx;
+        if (w.inBounds(x, y) && w.obj(x, y)) this.drawObject(g, x, y, 0, false);
       }
     }
     const px = c.width * c.height;
     this.cachePx += px;
-    this.stats.built++;
     return { canvas: c, rev: w.chunk(cx, cy).revision, used: this.frame, px };
   }
 
@@ -220,53 +234,102 @@ export class Renderer {
     }
   }
 
+  // ---------- efekty ----------
+
+  private emit(p: Partial<Particle> & { x: number; y: number }) {
+    if (this.particles.length >= MAX_PARTICLES) return;
+    this.particles.push({ vx: 0, vy: 0, life: 0, max: 1, r0: 1, r1: 3, color: '#ccc', alpha: 0.5, ...p });
+  }
+
+  private updateEffects(dt: number, v: { l: number; r: number; t: number; b: number }, time: number) {
+    const w = this.world;
+    for (const b of this.game.buildings) {
+      if (!b.done || (b.kind !== 'house' && b.kind !== 'townhall' && b.kind !== 'barracks')) continue;
+      const sp = this.bldSprites[b.kind][b.team];
+      const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - w.footprint(b.x, b.y, b.size).h * LH;
+      const top = sy + b.size * HH - (sp.ay - 44);
+      if (sx < v.l - 100 || sx > v.r + 100 || top < v.t - 100 || top > v.b + 100) continue;
+      const next = this.smokeT.get(b.id) ?? 0;
+      if (time < next) continue;
+      this.smokeT.set(b.id, time + 0.22 + Math.random() * 0.2);
+      this.emit({ x: sx + b.size * 7, y: top + 10, vx: 4 + Math.random() * 4, vy: -13 - Math.random() * 5, max: 3.4, r0: 3, r1: 10, color: '#d2cbbd', alpha: 0.5 });
+    }
+    for (const u of this.game.units) {
+      const prev = this.lastHp.get(u.id);
+      const [sx, sy] = toScreen(u.x, u.y, u.z);
+      const on = sx > v.l - 30 && sx < v.r + 30 && sy > v.t - 30 && sy < v.b + 60;
+      if (on && prev !== undefined && u.hp < prev) {
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 40;
+          this.emit({ x: sx, y: sy - 18, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, max: 0.35, r0: 1.4, r1: 0.4, color: i % 2 ? '#f2e2b8' : '#b8322a', alpha: 0.95 });
+        }
+      }
+      this.lastHp.set(u.id, u.hp);
+      if (on && u.moving && Math.random() < dt * 3) {
+        const t = w.terrain(Math.floor(u.x), Math.floor(u.y));
+        if (t === T.DIRT || t === T.DRY || t === T.SAND) this.emit({ x: sx + (Math.random() - 0.5) * 6, y: sy - 1, vx: (Math.random() - 0.5) * 6, vy: -5, max: 0.8, r0: 1.5, r1: 4.5, color: '#b49a6a', alpha: 0.4 });
+      }
+    }
+    if (this.lastHp.size > this.game.units.length * 2 + 50) {
+      const alive = new Set(this.game.units.map(u => u.id));
+      for (const id of this.lastHp.keys()) if (!alive.has(id)) this.lastHp.delete(id);
+    }
+    for (const p of this.particles) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.99; }
+    this.particles = this.particles.filter(p => p.life < p.max);
+  }
+
+  private drawParticles(g: CanvasRenderingContext2D) {
+    for (const p of this.particles) {
+      const f = p.life / p.max;
+      g.globalAlpha = p.alpha * (1 - f) * Math.min(1, p.life * 8);
+      g.fillStyle = p.color;
+      g.beginPath(); g.arc(p.x, p.y, p.r0 + (p.r1 - p.r0) * f, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
   // ---------- klatka ----------
 
   render(time: number, sel: Selection, hover: [number, number] | null, markers: Marker[], ghost: Ghost | null) {
     const selected = sel.units;
     this.frame++;
-    const g = this.ctx, cam = this.cam, w = this.world;
-    const k = this.dpr * cam.zoom;
+    const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
+    this.lastTime = time;
+    const cam = this.cam, w = this.world, z = cam.zoom;
+    const fx = this.effects && z >= 0.45;
+    this.terrain.render(cam, this.dpr, time, this.showGrid, this.effects);
+    this.stats.terrainChunks = this.terrain.stats.chunks;
+
+    const g = this.ctx;
+    const k = this.dpr * z;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#121a1f';
-    g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    g.clearRect(0, 0, this.canvas.width, this.canvas.height);
     g.setTransform(k, 0, 0, k, this.canvas.width / 2 - cam.x * k, this.canvas.height / 2 - cam.y * k);
     g.imageSmoothingEnabled = true;
 
     const v = this.viewRect();
-    const z = cam.zoom;
-    const anim = Math.floor(time * 1.6) & 3;
-    const direct = z >= 0.75;
     const baked = z < 0.375;
-    this.stats.tiles = 0;
-
-    // zakres widocznych kafelków: s = x + y (rząd), d = x − y (kolumna)
-    const sMin = Math.floor(v.t / HH) - 2, sMax = Math.ceil((v.b + FACE_MARGIN + TREE_MARGIN) / HH) + 2;
-    const dMin = Math.floor(v.l / HW) - 2, dMax = Math.ceil(v.r / HW) + 2;
+    const sway = fx && z >= 0.6;
     const entities: Entity[] = [];
-    const lowTiles: number[] = []; // kandydaci na zasłanianie: kafelki wyższe od sąsiada z tyłu
 
-    const visitTiles = (ground: boolean) => {
+    if (!baked) {
+      this.stats.mode = 'obiekty na bieżąco';
+      // zakres widocznych kafelków: s = x + y (rząd), d = x − y (kolumna)
+      const sMin = Math.floor(v.t / HH) - 2, sMax = Math.ceil((v.b + RISE + TREE_MARGIN) / HH) + 2;
+      const dMin = Math.floor(v.l / HW) - 2, dMax = Math.ceil(v.r / HW) + 2;
       for (let s = Math.max(0, sMin); s <= Math.min(2 * w.size - 2, sMax); s++) {
         let d = dMin; if (((d + s) & 1) !== 0) d++;
         for (; d <= dMax; d += 2) {
           const x = (s + d) >> 1, y = (s - d) >> 1;
           if (x < 0 || y < 0 || x >= w.size || y >= w.size) continue;
-          if (ground) { this.drawTile(g, x, y, anim); this.stats.tiles++; }
-          if (!baked) {
-            if (w.obj(x, y)) entities.push({ d: x + y + 0.6, k: 0, x, y });
-            const h = w.height(x, y);
-            if (h > 0 && (w.height(x - 1, y) < h || w.height(x, y - 1) < h || w.height(x - 1, y - 1) < h)) lowTiles.push(x, y, h);
-          }
+          const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
+          if (!w.hasChunk(cx, cy)) continue; // teren jeszcze się generuje
+          if (w.obj(x, y)) entities.push({ d: x + y + 0.6, k: 0, x, y });
+          else if (fx) this.drawDecor(g, x, y);
         }
       }
-    };
-
-    if (direct) {
-      this.stats.mode = 'kafelki na bieżąco';
-      visitTiles(true);
     } else {
-      const scale = Math.min(1, (z >= 0.375 ? 0.5 : z >= 0.1875 ? 0.25 : 0.125) * this.dpr);
+      const scale = Math.min(1, (z >= 0.1875 ? 0.25 : 0.125) * this.dpr);
       this.stats.mode = `obrazy chunków ×${scale}`;
       const n = w.chunksPerSide;
       const missing: [number, number, number][] = [];
@@ -274,11 +337,12 @@ export class Renderer {
       for (let cs = 0; cs <= 2 * n - 2; cs++) {
         for (let cx = Math.max(0, cs - n + 1); cx <= Math.min(n - 1, cs); cx++) {
           const cy = cs - cx;
+          if (!w.hasChunk(cx, cy)) continue;
           const b = this.chunkBounds(cx, cy);
           if (b.maxX < v.l || b.minX > v.r || b.maxY < v.t || b.minY > v.b) continue;
-          const key = `${scale}|${baked ? 1 : 0}|${cx}|${cy}`;
+          const key = `${scale}|${cx}|${cy}`;
           let e = this.cache.get(key) || null;
-          if (e && w.hasChunk(cx, cy) && e.rev !== w.chunk(cx, cy).revision) { this.cache.delete(key); this.cachePx -= e.px; e = null; }
+          if (e && e.rev !== w.chunk(cx, cy).revision) { this.cache.delete(key); this.cachePx -= e.px; e = null; }
           if (!e) {
             const mx = (b.minX + b.maxX) / 2 - cam.x, my = (b.minY + b.maxY) / 2 - cam.y;
             missing.push([cx, cy, mx * mx + my * my]);
@@ -290,11 +354,10 @@ export class Renderer {
       const t0 = performance.now();
       const built = new Map<string, CacheEntry>();
       for (let i = 0; i < missing.length; i++) {
-        if (i >= 2 && performance.now() - t0 > 9) break;
+        if (i >= 2 && performance.now() - t0 > 6) break;
         const [cx, cy] = missing[i];
-        const e = this.buildChunk(scale, cx, cy, baked);
-        const key = `${scale}|${baked ? 1 : 0}|${cx}|${cy}`;
-        this.cache.set(key, e); built.set(`${cx}|${cy}`, e);
+        const e = this.buildChunk(scale, cx, cy);
+        this.cache.set(`${scale}|${cx}|${cy}`, e); built.set(`${cx}|${cy}`, e);
       }
       for (const [cx, cy, e0] of draw) {
         const e = e0 || built.get(`${cx}|${cy}`);
@@ -305,94 +368,54 @@ export class Renderer {
       }
       this.stats.cached = this.cache.size;
       this.evict();
-      if (!baked) visitTiles(false);
     }
 
-    // siatka i podświetlenie kafelka pod kursorem
-    if (this.showGrid && direct) {
-      g.strokeStyle = 'rgba(20,14,6,0.22)'; g.lineWidth = 1 / z;
-      g.beginPath();
-      for (let s = Math.max(0, sMin); s <= Math.min(2 * w.size - 2, sMax); s++) {
-        let d = dMin; if (((d + s) & 1) !== 0) d++;
-        for (; d <= dMax; d += 2) {
-          const x = (s + d) >> 1, y = (s - d) >> 1;
-          if (!w.inBounds(x, y)) continue;
-          const sx = (x - y) * HW, sy = (x + y) * HH - w.height(x, y) * LH;
-          g.moveTo(sx, sy); g.lineTo(sx + HW, sy + HH); g.lineTo(sx, sy + TH); g.lineTo(sx - HW, sy + HH); g.closePath();
-        }
-      }
-      g.stroke();
-    }
     for (const b of this.game.buildings) if (b.kind === 'farm') this.drawBuilding(g, b, sel.building === b.id);
     if (hover && !ghost) {
-      const [hx, hy] = hover;
-      const sx = (hx - hy) * HW, sy = (hx + hy) * HH - w.height(hx, hy) * LH;
-      g.strokeStyle = 'rgba(255,236,170,0.9)'; g.lineWidth = Math.max(1, 1.5 / z);
-      g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + HW, sy + HH); g.lineTo(sx, sy + TH); g.lineTo(sx - HW, sy + HH); g.closePath(); g.stroke();
+      this.outline(g, hover[0], hover[1], 1);
+      g.strokeStyle = 'rgba(255,236,170,0.9)'; g.lineWidth = Math.max(1, 1.5 / z); g.stroke();
     }
     for (const m of markers) {
       const age = time - m.t;
       if (age > 0.9) continue;
-      const [sx, sy] = toScreen(m.x + 0.5, m.y + 0.5, m.z);
+      const [sx, sy] = toScreen(m.x + 0.5, m.y + 0.5, w.height(m.x, m.y));
       const r = 1 - age / 0.9;
       g.strokeStyle = `rgba(120,250,110,${r})`; g.lineWidth = 2 / Math.max(z, 0.5);
       g.beginPath(); g.ellipse(sx, sy, 6 + 16 * r, 3 + 8 * r, 0, 0, Math.PI * 2); g.stroke();
     }
-
     if (ghost) this.drawGhost(g, ghost);
     const sb = sel.building !== null ? this.game.building(sel.building) : undefined;
     if (sb && sb.rally) {
       const [rx, ry] = sb.rally;
-      const [fx, fy] = toScreen(rx + 0.5, ry + 0.5, w.height(rx, ry));
+      const [px, py] = toScreen(rx + 0.5, ry + 0.5, w.height(rx, ry));
       g.strokeStyle = '#4a3420'; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 22); g.stroke();
-      g.fillStyle = TEAM_COLORS[sb.team]; g.beginPath(); g.moveTo(fx, fy - 22); g.lineTo(fx + 11, fy - 18); g.lineTo(fx, fy - 14); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 22); g.stroke();
+      g.fillStyle = TEAM_COLORS[sb.team]; g.beginPath(); g.moveTo(px, py - 22); g.lineTo(px + 11, py - 18); g.lineTo(px, py - 14); g.closePath(); g.fill();
     }
 
-    // jednostki i budynki
-    const units = this.game.units;
-    const behind = new Map<number, number>();
-    const mark = (x: number, y: number, h: number) => {
-      const key = y * w.size + x; const o = behind.get(key);
-      if (o === undefined || h < o) behind.set(key, h);
-    };
-    for (const u of units) {
+    // jednostki, budynki, polegli: wspólne sortowanie według głębi
+    for (const u of this.game.units) {
       const [sx, sy] = toScreen(u.x, u.y, u.z);
       if (sx < v.l - 40 || sx > v.r + 40 || sy < v.t - 10 || sy > v.b + 60) continue;
       entities.push({ d: u.x + u.y - 0.4, k: 2, x: 0, y: 0, ref: u });
-      mark(Math.floor(u.x), Math.floor(u.y), u.z);
     }
     for (const b of this.game.buildings) if (b.kind !== 'farm') entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
-    for (const c of this.game.corpses) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c as unknown as Unit });
-    if (!baked) {
-      for (const e of entities) if (e.k === 0) mark(e.x, e.y, w.height(e.x, e.y));
-      for (let i = 0; i < lowTiles.length; i += 3) {
-        const x = lowTiles[i], y = lowTiles[i + 1], h = lowTiles[i + 2];
-        const R = Math.ceil(1 + h * 0.65);
-        let hit = false;
-        for (let dy = 0; dy <= R && !hit; dy++) for (let dx = 0; dx <= R; dx++) {
-          if (!dx && !dy) continue;
-          const hb = behind.get((y - dy) * w.size + (x - dx));
-          if (hb !== undefined && hb < h) { hit = true; break; }
-        }
-        if (hit) entities.push({ d: x + y + 0.1, k: 1, x, y });
-      }
-    }
+    for (const c of this.game.corpses) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
     for (const e of entities) {
-      if (e.k === 0) this.drawObject(g, e.x, e.y);
-      else if (e.k === 1) this.drawTile(g, e.x, e.y, anim);
+      if (e.k === 0) this.drawObject(g, e.x, e.y, time, sway);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
-        const c = e.ref as unknown as { x: number; y: number; z: number; type: Unit['type']; team: number; dir: number; t: number };
+        const c = e.ref as Corpse;
         const a = Math.max(0, 1 - (this.game.time - c.t) / 3);
         const [sx, sy] = toScreen(c.x, c.y, c.z);
-        const sp = this.unitSprites[c.type][c.team][c.dir * 5 + 4];
-        g.save(); g.globalAlpha = a * 0.8;
-        g.translate(sx, sy - 4); g.rotate(1.35); g.scale(0.9, 0.9);
-        g.drawImage(sp.img, -sp.ax, -sp.ay + 8, sp.w, sp.h);
+        const sp = this.unitSprites[c.type][c.team][c.dir * UNIT_FRAMES + 4];
+        const fall = Math.min(1, (this.game.time - c.t) * 4);
+        g.save(); g.globalAlpha = a * 0.85;
+        g.translate(sx, sy - 2); g.rotate(1.35 * fall); g.scale(0.9, 0.9);
+        g.drawImage(sp.img, -sp.ax, -sp.ay + 8 * fall, sp.w, sp.h);
         g.restore();
       } else {
         const u = e.ref as Unit;
@@ -407,8 +430,9 @@ export class Renderer {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;
           g.beginPath(); g.ellipse(sx, sy, 11, 5.5, 0, 0, Math.PI * 2); g.stroke();
         }
-        const frame = u.moving ? Math.floor(u.walk * 2) & 3 : u.working ? Math.floor(time * 7 + u.id) & 3 : 4;
-        const sp = this.unitSprites[u.type][u.team][u.dir * 5 + frame];
+        const frame = u.moving ? Math.floor(u.walk * 2) & 3
+          : u.working ? 5 + Math.floor(time * ACTION_RATE[u.type] + u.id * 0.37) % 3 : 4;
+        const sp = this.unitSprites[u.type][u.team][u.dir * UNIT_FRAMES + frame];
         g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
         if (u.carryN > 0 && u.carry) {
           g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
@@ -423,14 +447,16 @@ export class Renderer {
     g.strokeStyle = '#3b2a18'; g.lineWidth = 1.3;
     for (const p of this.game.projectiles) {
       const f = p.t / p.dur;
-      const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, z = p.sz + (p.tz - p.sz) * f;
-      const [ax, ay] = toScreen(x, y, z);
+      const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, pz = p.sz + (p.tz - p.sz) * f;
+      const [ax, ay] = toScreen(x, y, pz);
       const lift = 18 + Math.sin(f * Math.PI) * 26;
       const f2 = Math.min(1, f + 0.06);
-      const [bx, by] = toScreen(p.sx + (p.tx - p.sx) * f2, p.sy + (p.ty - p.sy) * f2, z);
+      const [bx, by] = toScreen(p.sx + (p.tx - p.sx) * f2, p.sy + (p.ty - p.sy) * f2, pz);
       const lift2 = 18 + Math.sin(f2 * Math.PI) * 26;
       g.beginPath(); g.moveTo(ax, ay - lift); g.lineTo(bx, by - lift2); g.stroke();
     }
+    if (fx) { this.updateEffects(dt, v, time); this.drawParticles(g); }
+    else this.particles = [];
   }
 
   private hpBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, f: number) {
@@ -440,33 +466,28 @@ export class Renderer {
     g.fillRect(x - w / 2, y, w * f, 3);
   }
 
-  private footprint(g: CanvasRenderingContext2D, x: number, y: number, n: number, h: number) {
-    const [ax, ay] = [(x - y) * HW, (x + y) * HH - h * LH];
-    g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + n * HW, ay + n * HH); g.lineTo(ax, ay + n * TH); g.lineTo(ax - n * HW, ay + n * HH); g.closePath();
-  }
-
   private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
     const sp = this.bldSprites[b.kind][b.team];
-    const h = this.world.height(b.x, b.y);
+    const h = this.world.footprint(b.x, b.y, b.size).h;
     const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH;
     if (selected) {
-      this.footprint(g, b.x, b.y, b.size, h);
+      this.outline(g, b.x, b.y, b.size);
       g.strokeStyle = '#8af06a'; g.lineWidth = 2; g.stroke();
     }
     if (b.done) g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
     else {
       // plac budowy: palisada z pali i budynek "rosnący" od podstawy
-      this.footprint(g, b.x, b.y, b.size, h);
+      this.outline(g, b.x, b.y, b.size);
       g.fillStyle = 'rgba(120,92,60,0.55)'; g.fill();
       g.strokeStyle = 'rgba(80,56,30,0.9)'; g.lineWidth = 1.2; g.setLineDash([4, 3]); g.stroke(); g.setLineDash([]);
       const p = Math.max(0.04, b.progress);
-      const bottom = sy + b.size * TH, visTop = sy + b.size * HH - (sp.ay - 44);
+      const bottom = sy + b.size * HH * 2, visTop = sy + b.size * HH - (sp.ay - 44);
       const cut = bottom - p * (bottom - visTop);
       g.save(); g.beginPath(); g.rect(sx - sp.ax, cut, sp.w, bottom - cut + 4); g.clip();
       g.globalAlpha = 0.9; g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
       g.restore();
       g.strokeStyle = '#8a6a40'; g.lineWidth = 1.6;
-      for (const [px, py] of [[sx - b.size * HW + 8, sy + b.size * HH], [sx, sy + b.size * TH - 4], [sx + b.size * HW - 8, sy + b.size * HH], [sx, sy + 6]]) {
+      for (const [px, py] of [[sx - b.size * HW + 8, sy + b.size * HH], [sx, sy + b.size * HH * 2 - 4], [sx + b.size * HW - 8, sy + b.size * HH], [sx, sy + 6]]) {
         g.beginPath(); g.moveTo(px, py); g.lineTo(px, Math.max(cut, py - 30)); g.stroke();
       }
     }
@@ -479,13 +500,15 @@ export class Renderer {
   }
 
   private drawGhost(g: CanvasRenderingContext2D, gh: Ghost) {
-    const n = BUILDINGS[gh.kind].size;
-    const h = this.world.inBounds(gh.x, gh.y) ? this.world.height(gh.x, gh.y) : 0;
+    const n = BUILDINGS[gh.kind].size, w = this.world;
     for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
-      this.footprint(g, gh.x + dx, gh.y + dy, 1, this.world.inBounds(gh.x + dx, gh.y + dy) ? this.world.height(gh.x + dx, gh.y + dy) : 0);
+      if (!w.inBounds(gh.x + dx, gh.y + dy)) continue;
+      this.outline(g, gh.x + dx, gh.y + dy, 1);
       g.fillStyle = gh.ok ? 'rgba(120,240,100,0.28)' : 'rgba(240,80,60,0.35)'; g.fill();
     }
+    if (!w.inBounds(gh.x, gh.y)) return;
     const sp = this.bldSprites[gh.kind][0];
+    const h = w.footprint(gh.x, gh.y, n).h;
     const sx = (gh.x - gh.y) * HW, sy = (gh.x + gh.y) * HH - h * LH;
     g.save(); g.globalAlpha = 0.55; g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h); g.restore();
   }

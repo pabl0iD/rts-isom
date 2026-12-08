@@ -355,10 +355,10 @@ export function renderUnits(teams = [0, 1, 2, 3]): UnitSprites {
   for (const type of ['peasant', 'swordsman', 'archer'] as UnitType[]) {
     out[type] = [0, 1, 2, 3].map(team => {
       const arr: Sprite[] = [];
-      for (let dir = 0; dir < 8; dir++) for (let f = 0; f < 5; f++) {
+      for (let dir = 0; dir < 8; dir++) for (let f = 0; f < 8; f++) {
         if (!teams.includes(team)) { arr.push(arr[0] ?? { img: document.createElement('canvas'), ax: 18, ay: 42, w: 36, h: 48 }); continue; }
         const s = scene(1.5);
-        const fig = figure(type, team, Math.sin((f / 4) * Math.PI * 2), f === 4);
+        const fig = figure(type, team, Math.sin((f / 4) * Math.PI * 2), f >= 4);
         fig.rotation.y = yawForDir(dir);
         s.add(fig);
         arr.push(shoot(s, 36, 48, 18, 42));

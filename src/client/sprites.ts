@@ -119,6 +119,119 @@ function rocks(seed: number, gold: boolean): Sprite {
 
 export interface ObjectSprites { [obj: number]: Sprite[]; }
 
+// ---------- drobne ozdoby terenu (nie wpływają na rozgrywkę) ----------
+
+export type DecorKind = 'tuft' | 'dryTuft' | 'flowers' | 'pebbles' | 'mushrooms' | 'fern' | 'log' | 'reeds' | 'lily';
+
+function tuft(seed: number, light: string, dark: string): Sprite {
+  return make(18, 14, 9, 12, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 9; i++) {
+      const x = 4 + r() * 10, h = 5 + r() * 6, lean = (r() - 0.5) * 5;
+      g.strokeStyle = r() > 0.5 ? light : dark; g.lineWidth = 1.1;
+      g.beginPath(); g.moveTo(x, 12); g.quadraticCurveTo(x + lean * 0.3, 12 - h * 0.6, x + lean, 12 - h); g.stroke();
+    }
+  });
+}
+
+function flowers(seed: number): Sprite {
+  return make(20, 14, 10, 11, g => {
+    const r = mulberry32(seed);
+    const col = ['#f2efe2', '#f0cf4a', '#b67ad0', '#e2685a'][Math.floor(r() * 4)];
+    for (let i = 0; i < 6; i++) {
+      const x = 3 + r() * 14, y = 5 + r() * 6;
+      g.strokeStyle = '#4f7a2c'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 4); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.arc(x, y, 1.4, 0, 7); g.fill();
+      g.fillStyle = '#f6e27a'; g.fillRect(x - 0.4, y - 0.4, 0.8, 0.8);
+    }
+  });
+}
+
+function pebbles(seed: number): Sprite {
+  return make(18, 10, 9, 7, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 4; i++) {
+      const x = 3 + r() * 12, y = 4 + r() * 4, w = 1.5 + r() * 2;
+      ellipse(g, x + 0.8, y + 0.8, w, w * 0.6, 'rgba(20,14,6,0.25)');
+      const gr = g.createLinearGradient(x - w, y - w, x + w, y + w);
+      gr.addColorStop(0, '#c6bdae'); gr.addColorStop(1, '#7c7468');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, w, w * 0.65, 0, 0, 7); g.fill();
+    }
+  });
+}
+
+function mushrooms(seed: number): Sprite {
+  return make(16, 12, 8, 10, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 3; i++) {
+      const x = 3 + r() * 10, y = 9 - r() * 2, red = r() > 0.5;
+      g.fillStyle = '#efe6d2'; g.fillRect(x - 0.6, y - 3, 1.2, 3);
+      g.fillStyle = red ? '#c0392b' : '#a07850'; g.beginPath(); g.ellipse(x, y - 3, 2.2, 1.4, 0, Math.PI, 0); g.fill();
+      if (red) { g.fillStyle = '#fff'; g.fillRect(x - 0.8, y - 4, 0.7, 0.7); }
+    }
+  });
+}
+
+function fern(seed: number): Sprite {
+  return make(22, 14, 11, 12, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI + 0.3 + (i / 5) * (Math.PI - 0.6) + (r() - 0.5) * 0.2, len = 7 + r() * 3;
+      g.strokeStyle = i % 2 ? '#3f6a2a' : '#5a8a36'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(11, 12); g.quadraticCurveTo(11 + Math.cos(a) * len * 0.5, 12 + Math.sin(a) * len * 0.9, 11 + Math.cos(a) * len, 12 + Math.sin(a) * len * 0.55); g.stroke();
+    }
+  });
+}
+
+function log(): Sprite {
+  return make(26, 12, 13, 9, g => {
+    ellipse(g, 14, 9.5, 11, 2.5, 'rgba(20,14,6,0.25)');
+    g.save(); g.translate(13, 7); g.rotate(-0.35);
+    g.fillStyle = '#6a4a2a'; g.fillRect(-10, -2.2, 20, 4.4);
+    g.fillStyle = '#7e5a34'; g.fillRect(-10, -2.2, 20, 1.4);
+    g.fillStyle = '#c4a070'; g.beginPath(); g.ellipse(10, 0, 1.4, 2.2, 0, 0, 7); g.fill();
+    g.strokeStyle = '#8a6a40'; g.lineWidth = 0.5; g.beginPath(); g.ellipse(10, 0, 0.7, 1.2, 0, 0, 7); g.stroke();
+    g.restore();
+  });
+}
+
+function reeds(seed: number): Sprite {
+  return make(16, 22, 8, 20, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 7; i++) {
+      const x = 3 + r() * 10, h = 10 + r() * 8, lean = (r() - 0.5) * 3;
+      g.strokeStyle = r() > 0.4 ? '#6f8a3c' : '#8a9a4a'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, 20); g.lineTo(x + lean, 20 - h); g.stroke();
+      if (r() > 0.55) { g.fillStyle = '#6a4424'; g.fillRect(x + lean - 0.9, 20 - h - 1, 1.8, 4); }
+    }
+  });
+}
+
+function lily(seed: number): Sprite {
+  return make(18, 10, 9, 6, g => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < 3; i++) {
+      const x = 3 + r() * 12, y = 3 + r() * 4;
+      g.fillStyle = '#4f7f3a'; g.beginPath(); g.ellipse(x, y, 2.6, 1.4, 0, 0.3, Math.PI * 2 - 0.1); g.lineTo(x, y); g.fill();
+      if (r() > 0.6) { g.fillStyle = '#f4e8f0'; g.beginPath(); g.arc(x + 0.5, y - 0.5, 0.9, 0, 7); g.fill(); }
+    }
+  });
+}
+
+export function buildDecorSprites(): Record<DecorKind, Sprite[]> {
+  return {
+    tuft: [tuft(1, '#8fb04a', '#5a7a2c'), tuft(2, '#9ab84e', '#4f7028'), tuft(3, '#7fa040', '#5f8030')],
+    dryTuft: [tuft(4, '#c8b86a', '#9a8a4a'), tuft(5, '#d2c278', '#a89850')],
+    flowers: [flowers(6), flowers(7), flowers(8), flowers(9)],
+    pebbles: [pebbles(10), pebbles(11)],
+    mushrooms: [mushrooms(12), mushrooms(13)],
+    fern: [fern(14), fern(15)],
+    log: [log()],
+    reeds: [reeds(16), reeds(17)],
+    lily: [lily(18), lily(19)],
+  };
+}
+
 export function buildObjectSprites(): ObjectSprites {
   return {
     1: [oak(11), oak(22), oak(33)],
@@ -137,7 +250,10 @@ const UNIT_LOOK: Record<UnitType, { tunic: string; pants: string }> = {
   archer: { tunic: '#556f36', pants: '#4f4030' },
 };
 
-function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir: number, frame: number) {
+/** Klatki jednostki w jednym kierunku: 0–3 marsz, 4 postój, 5–7 akcja (cios, napięcie łuku, rąbanie). */
+export const UNIT_FRAMES = 8;
+
+function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir: number, frame: number, act = -1) {
   const a = dir * Math.PI / 4;
   const fx = Math.cos(a), fy = Math.sin(a);
   const L = [fy, -fx], R = [-fy, fx];
@@ -158,7 +274,17 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
   }
 
   const hand = (v: number[], sw: number): [number, number] => [cx + v[0] * 6.2 - fx * sw, 29.5 + v[1] * 3 + fy * sw * 0.4];
-  const lh = hand(L, swing * 0.6), rh = hand(R, -swing * 0.6);
+  let lh = hand(L, swing * 0.6), rh = hand(R, -swing * 0.6);
+  // kierunek broni trzymanej w prawej dłoni; w klatkach akcji ręka wykonuje zamach
+  let wv: [number, number] = [fx * 4, -11];
+  if (act >= 0 && type !== 'archer') {
+    rh = [cx + R[0] * 5 + fx * (act * 3 - 1), 29.5 + R[1] * 3 + [-9, -3, 1][act]];
+    wv = act === 0 ? [-fx * 3, -12] : act === 1 ? [fx * 9, -8] : [fx * 11, 3 + fy * 4];
+  }
+  if (act >= 0 && type === 'archer') {
+    lh = [cx + fx * 7 + L[0] * 1.5, 27.5 + fy * 2.5];
+    rh = act < 2 ? [cx + fx * (act ? -1 : 1.5), 27.5 + fy] : [cx + fx * 4, 28.5 + fy * 2];
+  }
 
   // przedmioty: to, co jest "za" postacią (y < 0), rysujemy przed tułowiem
   const items: { y: number; draw: () => void }[] = [];
@@ -173,15 +299,21 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
     items.push({ y: R[1], draw: () => {
       g.strokeStyle = '#5b4630'; g.lineWidth = 2; g.beginPath(); g.moveTo(rh[0], rh[1]); g.lineTo(rh[0] + fx * 1.5, rh[1] + 1.5); g.stroke();
       g.strokeStyle = '#dfe3e8'; g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(rh[0], rh[1]); g.lineTo(rh[0] + fx * 4, rh[1] - 11); g.stroke();
+      g.beginPath(); g.moveTo(rh[0], rh[1]); g.lineTo(rh[0] + wv[0], rh[1] + wv[1]); g.stroke();
       g.strokeStyle = '#9a8a5a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(rh[0] - 2.2, rh[1] - 1); g.lineTo(rh[0] + 2.2, rh[1] - 1); g.stroke();
     } });
   } else if (type === 'archer') {
     items.push({ y: L[1], draw: () => {
       g.strokeStyle = '#6b4a24'; g.lineWidth = 1.8;
       g.beginPath(); g.moveTo(lh[0] + fx * 2, lh[1] - 10); g.quadraticCurveTo(lh[0] + fx * 6 + L[0] * 2, lh[1], lh[0] + fx * 2, lh[1] + 8); g.stroke();
-      g.strokeStyle = 'rgba(240,230,200,0.8)'; g.lineWidth = 0.5;
-      g.beginPath(); g.moveTo(lh[0] + fx * 2, lh[1] - 10); g.lineTo(lh[0] + fx * 2, lh[1] + 8); g.stroke();
+      g.strokeStyle = 'rgba(240,230,200,0.85)'; g.lineWidth = 0.5;
+      g.beginPath(); g.moveTo(lh[0] + fx * 2, lh[1] - 10);
+      if (act === 0 || act === 1) g.lineTo(rh[0], rh[1]);
+      g.lineTo(lh[0] + fx * 2, lh[1] + 8); g.stroke();
+      if (act === 0 || act === 1) {
+        g.strokeStyle = '#e8e0cc'; g.lineWidth = 0.9;
+        g.beginPath(); g.moveTo(rh[0], rh[1]); g.lineTo(lh[0] + fx * 6, lh[1] + fy * 1.5); g.stroke();
+      }
     } });
     items.push({ y: -fy * 0.9, draw: () => {
       g.save(); g.translate(cx - fx * 4 + 2, 25); g.rotate(0.35);
@@ -191,10 +323,11 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
     } });
   } else {
     items.push({ y: R[1], draw: () => {
+      const tx = rh[0] + wv[0] * 0.85, ty = rh[1] + wv[1] * 0.85;
       g.strokeStyle = '#7a5a34'; g.lineWidth = 1.8;
-      g.beginPath(); g.moveTo(rh[0], rh[1] + 2); g.lineTo(rh[0] + fx * 3, rh[1] - 10); g.stroke();
+      g.beginPath(); g.moveTo(rh[0] - wv[0] * 0.15, rh[1] - wv[1] * 0.15); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = '#a7a9ad';
-      g.beginPath(); g.moveTo(rh[0] + fx * 3, rh[1] - 10); g.lineTo(rh[0] + fx * 3 + 4, rh[1] - 12); g.lineTo(rh[0] + fx * 3 + 4, rh[1] - 7); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx + 4, ty - 2); g.lineTo(tx + 4, ty + 3); g.closePath(); g.fill();
     } });
   }
   items.sort((p, q) => p.y - q.y);
@@ -250,7 +383,7 @@ function shade(hex: string, k: number): string {
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-/** unitSprites[type][team][dir * 5 + klatka]; klatka 0-3 to marsz, 4 to postój. */
+/** unitSprites[type][team][dir * UNIT_FRAMES + klatka]. */
 export type UnitSprites = Record<UnitType, Sprite[][]>;
 
 export function buildUnitSprites(): UnitSprites {
@@ -259,7 +392,9 @@ export function buildUnitSprites(): UnitSprites {
     out[type] = [0, 1, 2, 3].map(team => {
       const arr: Sprite[] = [];
       for (let dir = 0; dir < 8; dir++) {
-        for (let f = 0; f < 5; f++) arr.push(make(36, 48, 18, 42, g => drawUnit(g, type, team, dir, f === 4 ? -1 : f), 0.75));
+        for (let f = 0; f < UNIT_FRAMES; f++) {
+          arr.push(make(36, 48, 18, 42, g => drawUnit(g, type, team, dir, f >= 4 ? -1 : f, f >= 5 ? f - 5 : -1), 0.75));
+        }
       }
       return arr;
     });

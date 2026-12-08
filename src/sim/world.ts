@@ -1,13 +1,15 @@
 // Świat gry: dane kafelków trzymane w chunkach 32×32, generowanych dopiero przy pierwszym użyciu.
 import { MapGen, MapParams } from './mapgen';
-import { O, TERRAIN, objectBlocks } from './terrain';
+import { O, T, TERRAIN, objectBlocks } from './terrain';
 
 export const CHUNK = 32;
 const CHUNK_AREA = CHUNK * CHUNK;
+const CW = CHUNK + 1;
 
 export interface ChunkData {
   terrain: Uint8Array;
-  height: Uint8Array;
+  /** Wysokości narożników kafelków ((CHUNK+1)², w poziomach); kafelek to łagodna powierzchnia między nimi. */
+  corners: Float32Array;
   obj: Uint8Array;
   look: Uint8Array;
   /** Zajęte przez budynek. */
@@ -54,7 +56,7 @@ export class World {
 
   private generateChunk(cx: number, cy: number): ChunkData {
     const c: ChunkData = {
-      terrain: new Uint8Array(CHUNK_AREA), height: new Uint8Array(CHUNK_AREA),
+      terrain: new Uint8Array(CHUNK_AREA), corners: new Float32Array(CW * CW),
       obj: new Uint8Array(CHUNK_AREA), look: new Uint8Array(CHUNK_AREA),
       block: new Uint8Array(CHUNK_AREA), revision: 0,
     };
@@ -65,11 +67,46 @@ export class World {
         if (x >= this.size || y >= this.size) continue;
         const t = this.gen.tile(x, y);
         const i = ly * CHUNK + lx;
-        c.terrain[i] = t.terrain; c.height[i] = t.height; c.obj[i] = t.obj; c.look[i] = t.look;
+        c.terrain[i] = t.terrain; c.obj[i] = t.obj; c.look[i] = t.look;
       }
+    }
+    // narożniki: przy wodzie i na brzegu mapy poziom 0, gdzie indziej łagodny teren z generatora
+    const water = (x: number, y: number): boolean => {
+      if (!this.inBounds(x, y)) return true;
+      const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
+      return t === T.DEEP || t === T.SHALLOW;
+    };
+    for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
+      const x = x0 + i, y = y0 + j;
+      const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
+      c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
     }
     this.generatedTiles += CHUNK_AREA;
     return c;
+  }
+
+  /** Wysokość narożnika kafelków (x, y ∈ 0..size). */
+  corner(x: number, y: number): number {
+    x = Math.max(0, Math.min(this.size, x)); y = Math.max(0, Math.min(this.size, y));
+    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK));
+    return this.chunk(cx, cy).corners[(y - cy * CHUNK) * CW + (x - cx * CHUNK)];
+  }
+
+  /** Wysokość powierzchni w dowolnym punkcie (kafelki jako współrzędne zmiennoprzecinkowe). */
+  surface(fx: number, fy: number): number {
+    const x = Math.max(0, Math.min(this.size - 1e-6, fx)), y = Math.max(0, Math.min(this.size - 1e-6, fy));
+    const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy;
+    const a = this.corner(ix, iy), b = this.corner(ix + 1, iy), c = this.corner(ix, iy + 1), d = this.corner(ix + 1, iy + 1);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+
+  /** Średnia wysokość podstawy n×n i jej nierówność (różnica skrajnych narożników). */
+  footprint(x: number, y: number, n: number): { h: number; uneven: number } {
+    let sum = 0, lo = Infinity, hi = -Infinity;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const h = this.corner(x + i, y + j); sum += h; lo = Math.min(lo, h); hi = Math.max(hi, h);
+    }
+    return { h: sum / ((n + 1) * (n + 1)), uneven: hi - lo };
   }
 
   private at(x: number, y: number): [ChunkData, number] {
@@ -82,9 +119,10 @@ export class World {
     const [c, i] = this.at(x, y); return c.terrain[i];
   }
 
+  /** Wysokość kafelka: średnia z jego czterech narożników. */
   height(x: number, y: number): number {
     if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y); return c.height[i];
+    return (this.corner(x, y) + this.corner(x + 1, y) + this.corner(x, y + 1) + this.corner(x + 1, y + 1)) / 4;
   }
 
   obj(x: number, y: number): number {
@@ -120,7 +158,7 @@ export class World {
     return TERRAIN[c.terrain[i]].cost;
   }
 
-  /** Ruch między sąsiednimi kafelkami: uskok większy niż 1 poziom jest nie do przejścia. */
+  /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
   canStep(x0: number, y0: number, x1: number, y1: number): boolean {
     return this.walkCost(x1, y1) > 0 && Math.abs(this.height(x1, y1) - this.height(x0, y0)) <= 1;
   }

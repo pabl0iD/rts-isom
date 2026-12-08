@@ -123,10 +123,11 @@ const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.ROCK, T.SNOW]);
 export function canPlaceAt(w: World, buildings: Building[], units: Unit[], kind: BuildingKind, x: number, y: number): boolean {
   const n = BUILDINGS[kind].size;
   if (!w.inBounds(x, y) || !w.inBounds(x + n - 1, y + n - 1)) return false;
-  const h = w.height(x, y);
+  // budować można na płaskim albo lekko nachylonym terenie
+  if (w.footprint(x, y, n).uneven > 0.7) return false;
   for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
     const tx = x + dx, ty = y + dy;
-    if (w.height(tx, ty) !== h || LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
+    if (LAND_BAD.has(w.terrain(tx, ty)) || w.obj(tx, ty) !== O.NONE || w.walkCost(tx, ty) === 0) return false;
     for (const b of buildings) if (tx >= b.x && ty >= b.y && tx < b.x + b.size && ty < b.y + b.size) return false;
   }
   for (const u of units) {
@@ -334,7 +335,7 @@ export class Game {
 
   private createUnit(type: UnitType, team: number, tx: number, ty: number): Unit {
     const u: Unit = {
-      id: this.nextId++, type, team, x: tx + 0.5, y: ty + 0.5, z: this.world.height(tx, ty),
+      id: this.nextId++, type, team, x: tx + 0.5, y: ty + 0.5, z: this.world.surface(tx + 0.5, ty + 0.5),
       path: [], pathIndex: 0, dir: 2, walk: 0, moving: false, working: false,
       hp: UNITS[type].hp, cd: 0, order: IDLE, carry: null, carryN: 0, timer: 0, think: Math.random() * 0.4, goal: -1,
       stuck: 0, lastX: tx + 0.5, lastY: ty + 0.5,
@@ -674,8 +675,8 @@ export class Game {
       case 'gather': this.updateGather(u, o, dt); break;
       case 'build': this.updateBuild(u, o, dt); break;
     }
-    const h = this.world.height(Math.floor(u.x), Math.floor(u.y));
-    u.z += (h - u.z) * Math.min(1, dt * 10);
+    const h = this.world.surface(u.x, u.y);
+    u.z += (h - u.z) * Math.min(1, dt * 12);
   }
 
   private updateAttack(u: Unit, o: Extract<Order, { k: 'attack' }>, dt: number) {
@@ -708,7 +709,7 @@ export class Game {
         const dmg = damage(def.atk, armor, !!def.ranged && !!b);
         if (def.ranged) {
           this.projectiles.push({
-            sx: u.x, sy: u.y, sz: u.z, unit: t?.id, bld: b?.id, tx, ty, tz: t ? t.z : this.world.height(b!.x, b!.y),
+            sx: u.x, sy: u.y, sz: u.z, unit: t?.id, bld: b?.id, tx, ty, tz: t ? t.z : this.world.footprint(b!.x, b!.y, b!.size).h,
             dmg, t: 0, dur: 0.12 + dist / 10, team: u.team, from: u.id,
           });
         } else if (t) this.hitUnit(t, dmg, u);
