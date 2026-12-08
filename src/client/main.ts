@@ -1,31 +1,33 @@
-// Punkt wejścia klienta: generowanie świata, sterowanie, pętla gry.
+// Punkt wejścia klienta: interfejs, sterowanie i pętla gry.
+// Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do Game (w kroku 3 pójdą przez sieć do serwera).
+import { Command, Game, HUMAN } from '../sim/game';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
-import { freeTilesAround } from '../sim/pathfinding';
-import { OBJECT_NAMES, T, TERRAIN } from '../sim/terrain';
-import { UNIT_TYPES, Unit, UnitType, createUnit, orderMove, updateUnits } from '../sim/units';
-import { World } from '../sim/world';
+import {
+  BUILDINGS, BUILD_MENU, BuildingKind, Cost, OBJECT_RES, RES_LIST, RES_NAMES, UNITS, UnitType, costText,
+} from '../sim/rules';
+import { OBJECT_NAMES, TERRAIN } from '../sim/terrain';
 import { buildTileArt } from './art';
 import { HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
-import { MAX_ZOOM, MIN_ZOOM, Marker, Renderer } from './renderer';
-import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
+import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
+import { buildBuildingSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
   const canvas = $<HTMLCanvasElement>('view');
   const seedIn = $<HTMLInputElement>('seed'), sizeIn = $<HTMLSelectElement>('size'), typeIn = $<HTMLSelectElement>('type');
-  const info = $('info'), selBox = $('sel'), loading = $('loading'), genStat = $('genStat');
+  const info = $('info'), loading = $('loading'), genStat = $('genStat');
+  const resBar = $('res'), msgBox = $('msgs'), cmdBox = $('cmd');
 
-  const renderer = new Renderer(canvas, buildTileArt(), buildObjectSprites(), buildUnitSprites());
-  const halls = [buildTownHall(0), buildTownHall(1)];
+  const renderer = new Renderer(canvas, buildTileArt(), buildObjectSprites(), buildUnitSprites(), buildBuildingSprites());
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
 
-  let world: World;
-  let units: Unit[] = [];
-  const selected = new Set<number>();
+  let game: Game;
+  const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  let time = 0;
+  let mode: { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } = { k: 'normal' };
+  let clock = 0;
 
   // ---------- ustawienia generatora ----------
   for (const s of MAP_SIZES) sizeIn.add(new Option(s.label, String(s.size)));
@@ -35,125 +37,258 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
   let saved: Partial<MapParams> = {};
   try { saved = JSON.parse(localStorage.getItem('rts-iso-settings') || '{}'); } catch { /* brak pamięci przeglądarki */ }
   seedIn.value = saved.seed || 'gniezno-966';
-  sizeIn.value = String(saved.size || 512);
+  sizeIn.value = String(saved.size || 256);
   typeIn.value = saved.type || 'kontynent';
-
-  // ---------- nowa gra ----------
-  function findSpawn(w: World): [number, number] {
-    const c = Math.floor(w.size / 2);
-    const good = (x: number, y: number, strict: boolean) => {
-      const b0 = w.gen.base(x, y);
-      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-        const b = w.gen.base(x + dx, y + dy);
-        if (b.height !== b0.height) return false;
-        if (b.terrain === T.DEEP || b.terrain === T.SHALLOW || b.terrain === T.ROCK || b.terrain === T.SNOW || b.terrain === T.SAND) return false;
-        if (strict && b.terrain === T.FOREST) return false;
-      }
-      return true;
-    };
-    for (const strict of [true, false]) {
-      for (let r = 0; r < w.size / 2 - 8; r += 3) {
-        const steps = Math.max(1, Math.floor(r / 3) * 8);
-        for (let i = 0; i < steps; i++) {
-          const a = (i / steps) * Math.PI * 2;
-          const x = Math.round(c + Math.cos(a) * r), y = Math.round(c + Math.sin(a) * r);
-          if (x > 8 && y > 8 && x < w.size - 8 && y < w.size - 8 && good(x, y, strict)) return [x, y];
-        }
-      }
-    }
-    return [c, c];
-  }
-
-  function spawnGroup(team: number, ax: number, ay: number, list: [UnitType, number][]) {
-    const total = list.reduce((s, [, n]) => s + n, 0);
-    const spots = freeTilesAround(world, ax, ay, total, 10);
-    let i = 0;
-    for (const [type, n] of list) for (let k = 0; k < n && i < spots.length; k++, i++) {
-      const u = createUnit(world, type, team, spots[i][0], spots[i][1]);
-      u.dir = team ? 6 : 2;
-      units.push(u);
-    }
-  }
 
   function newGame() {
     const params: MapParams = { seed: seedIn.value.trim() || randomSeed(), size: Number(sizeIn.value), type: typeIn.value as MapType };
     seedIn.value = params.seed;
     try { localStorage.setItem('rts-iso-settings', JSON.stringify(params)); } catch { /* bez zapisu */ }
     loading.classList.add('on');
+    $('end').classList.remove('on');
     setTimeout(() => {
       const t0 = performance.now();
-      world = new World(params);
-      renderer.setWorld(world);
-      minimap.build(world);
-      const [sx, sy] = findSpawn(world);
-      for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) if (dx * dx + dy * dy <= 52) world.setObj(sx + dx, sy + dy, 0);
-      const bx = sx - 1, by = sy - 1;
-      for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) world.setBlock(bx + dx, by + dy, true);
-      renderer.buildings = [{ x: bx, y: by, team: 0, sprite: halls[0] }];
-      units = [];
-      spawnGroup(0, sx + 3, sy + 3, [['swordsman', 5], ['archer', 3], ['peasant', 4]]);
-      spawnGroup(1, sx + 12, sy - 4, [['swordsman', 3], ['archer', 2]]);
-      renderer.units = units;
-      selected.clear();
-      markers.length = 0;
-      const [cx, cy] = toScreen(sx + 2, sy + 2, world.height(sx, sy));
+      game = new Game(params);
+      renderer.setGame(game);
+      minimap.build(game.world);
+      sel.units.clear(); sel.building = null; markers.length = 0; mode = { k: 'normal' };
+      const [sx, sy] = game.spawn;
+      const [cx, cy] = toScreen(sx + 2, sy + 2, game.world.height(sx, sy));
       renderer.cam = { x: cx, y: cy, zoom: 1 };
-      const ms = performance.now() - t0;
-      genStat.innerHTML = '';
-      genStat.append(`Świat ${params.size}×${params.size} gotowy w `, Object.assign(document.createElement('b'), { textContent: `${Math.round(ms)} ms` }),
-        '. Kafelki powstają dopiero, gdy na nie spojrzysz.');
+      genStat.textContent = `Świat ${params.size}×${params.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
+      if (!game.enemySpawn) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
-      updateSelection();
+      ($('genBox') as HTMLDetailsElement).open = false;
+      cmdSig = '';
     }, 30);
   }
 
   $('gen').addEventListener('click', newGame);
+  $('endBtn').addEventListener('click', newGame);
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); newGame(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter') newGame(); });
 
-  // ---------- zaznaczanie i rozkazy ----------
-  function updateSelection() {
-    const sel = units.filter(u => selected.has(u.id));
-    if (!sel.length) { selBox.classList.remove('on'); return; }
+  const send = (c: Command) => game.command(HUMAN, c);
+  const selUnits = () => game.units.filter(u => sel.units.has(u.id));
+  const affordable = (c: Cost) => RES_LIST.every(r => (c[r] || 0) <= game.players[HUMAN].res[r]);
+
+  // ---------- panel rozkazów ----------
+  interface Btn { label: string; sub: string; poor?: boolean; active?: boolean; act: () => void; }
+  let buttons: Btn[] = [];
+  let cmdSig = '';
+  let queueBar: HTMLElement | null = null;
+
+  function panelModel(): { title: string; meta: string; btns: Btn[]; queue?: { names: string[]; bld: number } } | null {
+    const P = game.players[HUMAN];
+    const b = sel.building !== null ? game.building(sel.building) : undefined;
+    if (b) {
+      const def = BUILDINGS[b.kind];
+      if (b.team !== HUMAN) return { title: `${def.name} (wróg)`, meta: `Wytrzymałość ${Math.ceil(b.hp)} / ${def.hp}`, btns: [] };
+      if (!b.done) return { title: def.name, meta: `W budowie: ${Math.floor(b.progress * 100)}% · zaznacz chłopów i kliknij PPM na budowę, by pomogli`, btns: [] };
+      const btns: Btn[] = (def.trains || []).map(t => ({
+        label: UNITS[t].name, sub: costText(UNITS[t].cost), poor: !affordable(UNITS[t].cost),
+        act: () => send({ t: 'train', bld: b.id, unit: t }),
+      }));
+      if (b.queue.length) btns.push({ label: 'Anuluj', sub: 'ostatnią w kolejce', act: () => send({ t: 'cancel', bld: b.id }) });
+      const meta = `${def.info} · wytrzymałość ${Math.ceil(b.hp)} / ${def.hp}${def.trains ? ' · PPM na mapie: punkt zbiórki' : ''}`;
+      return { title: def.name, meta, btns, queue: def.trains ? { names: b.queue.map(t => UNITS[t].name), bld: b.id } : undefined };
+    }
+    const us = selUnits();
+    if (!us.length) return null;
     const counts = new Map<UnitType, number>();
-    for (const u of sel) counts.set(u.type, (counts.get(u.type) || 0) + 1);
-    selBox.textContent = [...counts].map(([t, n]) => `${n} × ${UNIT_TYPES[t].name}`).join(' · ') + ' · PPM: marsz';
-    selBox.classList.add('on');
+    for (const u of us) counts.set(u.type, (counts.get(u.type) || 0) + 1);
+    let title: string, meta: string;
+    if (us.length === 1) {
+      const u = us[0], d = UNITS[u.type];
+      title = d.name;
+      meta = `Zdrowie ${Math.ceil(u.hp)} / ${d.hp} · atak ${d.atk} · pancerz ${d.armor}${d.ranged ? ` · zasięg ${d.range}` : ''}`;
+      if (u.carryN && u.carry) meta += ` · niesie ${u.carryN} ${RES_NAMES[u.carry].toLowerCase()}`;
+    } else {
+      title = `Oddział: ${us.length}`;
+      meta = [...counts].map(([t, n]) => `${n} × ${UNITS[t].name}`).join(' · ');
+    }
+    const btns: Btn[] = [];
+    if (counts.has('peasant')) {
+      for (const k of BUILD_MENU) {
+        const d = BUILDINGS[k];
+        btns.push({
+          label: d.name, sub: costText(d.cost), poor: !affordable(d.cost), active: mode.k === 'place' && mode.kind === k,
+          act: () => { mode = { k: 'place', kind: k }; cmdSig = ''; },
+        });
+      }
+      meta += ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie';
+    }
+    const army = us.some(u => !UNITS[u.type].gatherer);
+    if (army) btns.push({ label: 'Atak w marszu', sub: 'wskaż cel', active: mode.k === 'amove', act: () => { mode = { k: 'amove' }; cmdSig = ''; } });
+    btns.push({ label: 'Stój', sub: 'przerwij rozkaz', act: () => send({ t: 'stop', ids: us.map(u => u.id) }) });
+    void P;
+    return { title, meta, btns };
   }
 
-  function issueMove(px: number, py: number) {
-    const sel = units.filter(u => selected.has(u.id));
-    if (!sel.length) return;
-    const t = renderer.pickTile(...renderer.screenToWorld(px, py));
-    if (!t) return;
-    orderMove(world, sel, t[0], t[1]);
-    markers.push({ x: t[0], y: t[1], z: world.height(t[0], t[1]), t: time });
-    if (markers.length > 8) markers.shift();
+  function updatePanel() {
+    const m = panelModel();
+    if (!m) { cmdBox.classList.remove('on'); buttons = []; cmdSig = ''; return; }
+    const sig = JSON.stringify([m.title, m.meta, m.btns.map(b => [b.label, b.sub, b.poor, b.active]), m.queue?.names]);
+    if (sig !== cmdSig) {
+      cmdSig = sig;
+      buttons = m.btns;
+      cmdBox.replaceChildren();
+      const h = document.createElement('h2'); h.textContent = m.title;
+      const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = m.meta;
+      const row = document.createElement('div'); row.className = 'btns';
+      const hotkeys = ['1', '2', '3', '4', '5', '6', '7'];
+      m.btns.forEach((b, i) => {
+        const el = document.createElement('button'); el.type = 'button';
+        if (b.poor) el.classList.add('poor');
+        if (b.active) el.classList.add('active');
+        const top = document.createElement('span');
+        const key = b.label === 'Stój' ? 'X' : b.label === 'Atak w marszu' ? 'Q' : hotkeys[i];
+        const kbd = document.createElement('kbd'); kbd.textContent = key;
+        top.append(kbd, b.label);
+        const sub = document.createElement('small'); sub.textContent = b.sub;
+        el.append(top, sub);
+        el.addEventListener('click', () => { b.act(); updatePanel(); });
+        row.append(el);
+      });
+      cmdBox.append(h, meta, row);
+      queueBar = null;
+      if (m.queue) {
+        const q = document.createElement('div'); q.className = 'queue';
+        if (m.queue.names.length) {
+          const label = document.createElement('span'); label.textContent = `Szkoli: ${m.queue.names[0]}`;
+          const bar = document.createElement('div'); bar.className = 'bar';
+          queueBar = document.createElement('b'); bar.append(queueBar);
+          const rest = document.createElement('span'); rest.textContent = m.queue.names.length > 1 ? `dalej: ${m.queue.names.slice(1).join(', ')}` : '';
+          q.append(label, bar, rest);
+        } else q.textContent = 'Kolejka pusta';
+        cmdBox.append(q);
+      }
+      cmdBox.classList.add('on');
+    }
+    const b = sel.building !== null ? game.building(sel.building) : undefined;
+    if (queueBar && b && b.queue.length) {
+      queueBar.style.width = `${Math.min(100, (b.qt / UNITS[b.queue[0]].time) * 100)}%`;
+      queueBar.style.background = b.stalled ? '#d6402e' : '';
+    }
   }
 
+  function updateResources() {
+    const P = game.players[HUMAN];
+    resBar.replaceChildren();
+    RES_LIST.forEach((r, i) => {
+      const s = document.createElement('span');
+      const ic = document.createElement('i'); ic.style.background = RES_COLOR[i];
+      s.append(ic, `${RES_NAMES[r]} `, Object.assign(document.createElement('b'), { textContent: String(Math.floor(P.res[r])) }));
+      resBar.append(s);
+    });
+    const pop = document.createElement('span');
+    pop.append('Ludność ', Object.assign(document.createElement('b'), { textContent: `${P.pop} / ${P.popCap}` }));
+    resBar.append(pop);
+    const w = game.nextWaveIn;
+    if (w !== null) {
+      const s = document.createElement('span'); s.className = 'wave';
+      s.textContent = `Fala wroga za ${Math.floor(w / 60)}:${String(Math.floor(w % 60)).padStart(2, '0')}`;
+      resBar.append(s);
+    }
+  }
+
+  function updateMessages() {
+    const recent = game.messages.filter(m => game.time - m.t < 6).slice(-4);
+    msgBox.replaceChildren(...recent.map(m => Object.assign(document.createElement('div'), { className: m.kind, textContent: m.text })));
+  }
+
+  // ---------- zaznaczanie i rozkazy ----------
   function clickSelect(px: number, py: number, add: boolean) {
-    const u = renderer.pickUnit(...renderer.screenToWorld(px, py), units.filter(u => u.team === 0));
-    if (!add) selected.clear();
-    if (u) { if (add && selected.has(u.id)) selected.delete(u.id); else selected.add(u.id); }
-    updateSelection();
-    return !!u;
+    const [wx, wy] = renderer.screenToWorld(px, py);
+    const u = renderer.pickUnit(wx, wy, game.units);
+    if (u && u.team === HUMAN) {
+      if (!add) sel.units.clear();
+      sel.building = null;
+      if (add && sel.units.has(u.id)) sel.units.delete(u.id); else sel.units.add(u.id);
+      return;
+    }
+    const b = renderer.pickBuilding(wx, wy);
+    sel.units.clear();
+    sel.building = b ? b.id : null;
   }
 
   function boxSelect(x0: number, y0: number, x1: number, y1: number, add: boolean) {
-    if (!add) selected.clear();
+    if (!add) sel.units.clear();
+    sel.building = null;
     const [ax, ay] = renderer.screenToWorld(Math.min(x0, x1), Math.min(y0, y1));
     const [bx, by] = renderer.screenToWorld(Math.max(x0, x1), Math.max(y0, y1));
-    for (const u of units) {
-      if (u.team !== 0) continue;
+    for (const u of game.units) {
+      if (u.team !== HUMAN) continue;
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      if (sx >= ax && sx <= bx && sy - 14 >= ay && sy - 14 <= by) selected.add(u.id);
+      if (sx >= ax && sx <= bx && sy - 14 >= ay && sy - 14 <= by) sel.units.add(u.id);
     }
-    updateSelection();
+  }
+
+  function addMarker(x: number, y: number) {
+    markers.push({ x, y, z: game.world.height(x, y), t: clock });
+    if (markers.length > 8) markers.shift();
+  }
+
+  /** Rozkaz zależny od tego, co jest pod kursorem (PPM). */
+  function contextOrder(px: number, py: number) {
+    if (mode.k !== 'normal') { mode = { k: 'normal' }; cmdSig = ''; return; }
+    const [wx, wy] = renderer.screenToWorld(px, py);
+    const tile = renderer.pickTile(wx, wy);
+    const b0 = sel.building !== null ? game.building(sel.building) : undefined;
+    if (b0 && b0.team === HUMAN) {
+      if (tile && BUILDINGS[b0.kind].trains) { send({ t: 'rally', bld: b0.id, x: tile[0], y: tile[1] }); addMarker(tile[0], tile[1]); }
+      return;
+    }
+    const ids = selUnits().map(u => u.id);
+    if (!ids.length) return;
+    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => u.team !== HUMAN));
+    if (eu) { send({ t: 'attack', ids, unit: eu.id }); return; }
+    const b = renderer.pickBuilding(wx, wy);
+    if (b && b.team !== HUMAN) { send({ t: 'attack', ids, bld: b.id }); return; }
+    if (b && !b.done) {
+      send({ t: 'help', ids, bld: b.id });
+      const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);
+      if (others.length && tile) send({ t: 'move', ids: others, x: tile[0], y: tile[1] });
+      return;
+    }
+    if (!tile) return;
+    if ((b && b.kind === 'farm') || OBJECT_RES[game.world.obj(tile[0], tile[1])]) {
+      send({ t: 'gather', ids, x: tile[0], y: tile[1] });
+      addMarker(tile[0], tile[1]);
+      return;
+    }
+    send({ t: 'move', ids, x: tile[0], y: tile[1] });
+    addMarker(tile[0], tile[1]);
+  }
+
+  function ghost(): Ghost | null {
+    if (mode.k !== 'place' || !hover) return null;
+    const n = BUILDINGS[mode.kind].size;
+    const x = hover[0] - Math.floor((n - 1) / 2), y = hover[1] - Math.floor((n - 1) / 2);
+    return { kind: mode.kind, x, y, ok: game.canPlace(mode.kind, x, y) && affordable(BUILDINGS[mode.kind].cost) };
+  }
+
+  /** LPM w trybie specjalnym: postaw budynek albo atakuj w marszu. Zwraca true, gdy kliknięcie zostało zużyte. */
+  function modeClick(shift: boolean): boolean {
+    if (mode.k === 'place') {
+      const g = ghost();
+      if (g) {
+        send({ t: 'build', ids: selUnits().map(u => u.id), kind: g.kind, x: g.x, y: g.y });
+        if (!shift) { mode = { k: 'normal' }; cmdSig = ''; }
+      }
+      return true;
+    }
+    if (mode.k === 'amove') {
+      if (hover) { send({ t: 'amove', ids: selUnits().map(u => u.id), x: hover[0], y: hover[1] }); addMarker(hover[0], hover[1]); }
+      mode = { k: 'normal' }; cmdSig = '';
+      return true;
+    }
+    return false;
   }
 
   // ---------- kamera ----------
   function clampCam() {
-    const c = renderer.cam, s = world.size;
+    const c = renderer.cam, s = game.world.size;
     c.x = Math.max(-s * HW, Math.min(s * HW, c.x));
     c.y = Math.max(0, Math.min(s * TH, c.y));
   }
@@ -168,16 +303,17 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
   }
 
   function centerOnSelection() {
-    const sel = units.filter(u => selected.has(u.id));
-    if (!sel.length) return;
+    const us = selUnits();
+    const b = sel.building !== null ? game.building(sel.building) : undefined;
     let x = 0, y = 0, z = 0;
-    for (const u of sel) { x += u.x; y += u.y; z += u.z; }
-    const [sx, sy] = toScreen(x / sel.length, y / sel.length, z / sel.length);
-    renderer.cam.x = sx; renderer.cam.y = sy;
+    if (us.length) { for (const u of us) { x += u.x; y += u.y; z += u.z; } x /= us.length; y /= us.length; z /= us.length; }
+    else if (b) { x = b.x + b.size / 2; y = b.y + b.size / 2; z = game.world.height(b.x, b.y); }
+    else return;
+    [renderer.cam.x, renderer.cam.y] = toScreen(x, y, z);
   }
 
   // ---------- wejście: mysz, dotyk ----------
-  let mouse = { x: -1, y: -1, inside: false };
+  const mouse = { x: -1, y: -1, inside: false };
   let drag: { x0: number; y0: number; x1: number; y1: number; mode: 'select' | 'pan'; moved: boolean; t: number } | null = null;
   const touches = new Map<number, { x: number; y: number }>();
   let pinch = 0;
@@ -187,43 +323,41 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
   canvas.addEventListener('pointerleave', () => { mouse.inside = false; hover = null; });
 
   canvas.addEventListener('pointerdown', e => {
+    if (!game) return;
     canvas.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch') {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size === 2) {
-        const [a, b] = [...touches.values()];
-        pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null;
-      } else drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: 'pan', moved: false, t: performance.now() };
+      if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; }
+      else drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: 'pan', moved: false, t: performance.now() };
       return;
     }
-    if (e.button === 2) { issueMove(e.clientX, e.clientY); return; }
+    if (e.button === 2) { contextOrder(e.clientX, e.clientY); return; }
     if (e.button === 1) { e.preventDefault(); drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: 'pan', moved: false, t: 0 }; return; }
-    if (e.button === 0) drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: 'select', moved: false, t: 0 };
+    if (e.button === 0) {
+      if (modeClick(e.shiftKey)) return;
+      drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, mode: 'select', moved: false, t: 0 };
+    }
   });
 
   canvas.addEventListener('pointermove', e => {
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true;
-    if (world) hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
+    if (game) hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
     if (e.pointerType === 'touch') {
-      const prev = touches.get(e.pointerId);
-      if (!prev) return;
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
-        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         const [a, b] = [...touches.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (pinch > 0) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch);
         pinch = d;
         return;
       }
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
     if (!drag) return;
     const dx = e.clientX - drag.x1, dy = e.clientY - drag.y1;
     drag.x1 = e.clientX; drag.y1 = e.clientY;
     if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) drag.moved = true;
-    if (drag.mode === 'pan') {
-      renderer.cam.x -= dx / renderer.cam.zoom; renderer.cam.y -= dy / renderer.cam.zoom; clampCam();
-    }
+    if (drag.mode === 'pan') { renderer.cam.x -= dx / renderer.cam.zoom; renderer.cam.y -= dy / renderer.cam.zoom; clampCam(); }
   });
 
   canvas.addEventListener('pointerup', e => {
@@ -231,10 +365,16 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
       touches.delete(e.pointerId);
       if (touches.size < 2) pinch = 0;
       if (drag && !drag.moved && performance.now() - drag.t < 350) {
-        // stuknięcie: w jednostkę zaznacza ją, w teren wysyła tam zaznaczonych
-        const hit = renderer.pickUnit(...renderer.screenToWorld(e.clientX, e.clientY), units.filter(u => u.team === 0));
-        if (hit) { selected.clear(); selected.add(hit.id); updateSelection(); }
-        else issueMove(e.clientX, e.clientY);
+        hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
+        if (!modeClick(false)) {
+          // stuknięcie: w swoją jednostkę lub budynek zaznacza, gdzie indziej wydaje rozkaz
+          const [wx, wy] = renderer.screenToWorld(e.clientX, e.clientY);
+          const u = renderer.pickUnit(wx, wy, game.units.filter(v => v.team === HUMAN));
+          const b = renderer.pickBuilding(wx, wy);
+          if (u || (b && b.team === HUMAN && !(sel.units.size && !b.done))) clickSelect(e.clientX, e.clientY, false);
+          else if (sel.units.size || sel.building !== null) contextOrder(e.clientX, e.clientY);
+          else clickSelect(e.clientX, e.clientY, false);
+        }
       }
       drag = null;
       return;
@@ -249,39 +389,47 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+    if (game) zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
   }, { passive: false });
 
-  // minimapa
   const miniCanvas = $<HTMLCanvasElement>('mini');
   let miniDrag = false;
   const miniJump = (e: PointerEvent) => {
     const r = miniCanvas.getBoundingClientRect();
     const [tx, ty] = minimap.miniToTile(e.clientX - r.left, e.clientY - r.top);
-    const [sx, sy] = toScreen(tx, ty, 0);
-    renderer.cam.x = sx; renderer.cam.y = sy; clampCam();
+    [renderer.cam.x, renderer.cam.y] = toScreen(tx, ty, 0);
+    clampCam();
   };
   miniCanvas.addEventListener('pointerdown', e => { miniDrag = true; miniCanvas.setPointerCapture(e.pointerId); miniJump(e); });
   miniCanvas.addEventListener('pointermove', e => { if (miniDrag) miniJump(e); });
   miniCanvas.addEventListener('pointerup', () => { miniDrag = false; });
 
-  // klawiatura
   const keys = new Set<string>();
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (tag === 'INPUT' || tag === 'SELECT' || !game) return;
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'a') {
       e.preventDefault();
-      for (const u of units) if (u.team === 0) selected.add(u.id);
-      updateSelection(); return;
+      sel.building = null;
+      for (const u of game.units) if (u.team === HUMAN && !UNITS[u.type].gatherer) sel.units.add(u.id);
+      return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     keys.add(k);
+    if (/^[1-7]$/.test(k)) {
+      const idx = Number(k) - 1;
+      const numbered = buttons.filter(b => b.label !== 'Stój' && b.label !== 'Atak w marszu');
+      numbered[idx]?.act(); updatePanel();
+    }
+    if (k === 'x') buttons.find(b => b.label === 'Stój')?.act();
+    if (k === 'q') buttons.find(b => b.label === 'Atak w marszu')?.act();
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
     if (k === ' ') { e.preventDefault(); centerOnSelection(); }
     if (k === '+' || k === '=') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 1.25);
     if (k === '-' || k === '_') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 0.8);
-    if (k === 'escape') { selected.clear(); updateSelection(); }
+    if (k === 'escape') { if (mode.k !== 'normal') mode = { k: 'normal' }; else { sel.units.clear(); sel.building = null; } cmdSig = ''; }
+    if (k === 'backspace' && sel.building !== null) send({ t: 'cancel', bld: sel.building });
     if (k.startsWith('arrow')) e.preventDefault();
   });
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -295,27 +443,27 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
     renderer.dpr = dpr;
   }
 
-  let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, infoT = 0;
+  let last = performance.now(), fpsT = 0, fpsN = 0, fps = 0, uiT = 0, acc = 0;
+  const STEP = 1 / 30;
   const fmt = (n: number) => n.toLocaleString('pl-PL');
 
   function updateInfo() {
-    const z = renderer.cam.zoom;
     let tile = 'Najedź na mapę';
-    if (hover && world) {
+    const w = game.world;
+    if (hover) {
       const [x, y] = hover;
-      const o = world.obj(x, y);
-      tile = `Kafelek <b>${x}, ${y}</b> · ${TERRAIN[world.terrain(x, y)].name} · poziom <b>${world.height(x, y)}</b>${o ? ' · ' + OBJECT_NAMES[o] : ''}`;
+      const o = w.obj(x, y);
+      const left = OBJECT_RES[o] ? ` (zostało ${game.resourceLeft(x, y)})` : '';
+      tile = `Kafelek <b>${x}, ${y}</b> · ${TERRAIN[w.terrain(x, y)].name} · poziom <b>${w.height(x, y)}</b>${o ? ' · ' + OBJECT_NAMES[o] + left : ''}`;
     }
-    const all = world.chunksPerSide ** 2;
-    info.innerHTML = `${tile}<br>Zoom <b>${Math.round(z * 100)}%</b> · ${renderer.stats.mode} · <b>${fps}</b> kl./s<br>`
-      + `Chunki: <b>${fmt(world.chunkCount)}</b> z <b>${fmt(all)}</b> wygenerowanych · obiekty w kadrze: <b>${fmt(renderer.stats.entities)}</b>`;
+    info.innerHTML = `${tile}<br>Zoom <b>${Math.round(renderer.cam.zoom * 100)}%</b> · <b>${fps}</b> kl./s · chunki <b>${fmt(w.chunkCount)}</b> z <b>${fmt(w.chunksPerSide ** 2)}</b>`;
   }
 
   function frame(now: number) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now; time += dt;
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now; clock += dt;
     resize();
-    if (world) {
+    if (game) {
       const c = renderer.cam, sp = 900 * dt / c.zoom;
       let vx = 0, vy = 0;
       if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
@@ -329,22 +477,41 @@ import { buildObjectSprites, buildTownHall, buildUnitSprites } from './sprites';
       }
       if (vx || vy) { c.x += vx * sp; c.y += vy * sp; clampCam(); }
 
-      updateUnits(world, units, dt);
-      renderer.render(time, selected, hover, markers);
+      acc += dt;
+      let n = 0;
+      while (acc >= STEP && n < 6) { game.step(STEP); acc -= STEP; n++; }
+      if (n === 6) acc = 0;
+      // zaznaczenie nie może wskazywać poległych
+      for (const id of sel.units) if (!game.unit(id)) sel.units.delete(id);
+      if (sel.building !== null && !game.building(sel.building)) sel.building = null;
+
+      canvas.style.cursor = mode.k === 'amove' ? 'crosshair' : mode.k === 'place' ? 'copy' : 'default';
+      renderer.render(clock, sel, hover, markers, ghost());
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
-      minimap.render(units, corners);
+      minimap.render(game.units, corners, game.buildings);
 
       fpsN++; fpsT += dt;
       if (fpsT >= 0.5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0; }
-      infoT += dt;
-      if (infoT > 0.2) { infoT = 0; updateInfo(); }
+      uiT += dt;
+      if (uiT > 0.2) {
+        uiT = 0;
+        updateInfo(); updateResources(); updateMessages(); updatePanel();
+        if (game.outcome && !$('end').classList.contains('on')) {
+          $('endTitle').textContent = game.outcome === 'win' ? 'Zwycięstwo!' : 'Porażka';
+          $('endText').textContent = game.outcome === 'win'
+            ? `Obóz wroga zrównany z ziemią po ${Math.floor(game.time / 60)} min ${Math.floor(game.time % 60)} s.`
+            : 'Twoja osada upadła. Spróbuj ponownie, może z innym seedem.';
+          $('end').classList.add('on');
+        }
+      } else if (queueBar) updatePanel();
     }
     requestAnimationFrame(frame);
   }
 
+  // uchwyt do testów automatycznych i konsoli
+  (window as unknown as { rts: object }).rts = { get game() { return game; }, renderer, sel, send: (c: Command) => send(c) };
   if (innerWidth < 1200) ($('help') as HTMLDetailsElement).open = false;
-  if (matchMedia('(max-width:600px)').matches) ($('genBox') as HTMLDetailsElement).open = false;
   newGame();
   requestAnimationFrame(frame);
 }

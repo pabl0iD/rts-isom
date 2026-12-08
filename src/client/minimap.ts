@@ -1,7 +1,7 @@
 // Minimapa w kształcie rombu (jak w klasycznych RTS-ach). Próbkuje generator, więc nie wymusza
 // wygenerowania wszystkich chunków nawet na mapie 2048×2048.
 import { T } from '../sim/terrain';
-import { Unit } from '../sim/units';
+import { Building, Unit } from '../sim/game';
 import { World } from '../sim/world';
 import { PALETTE } from './art';
 import { toTile } from './iso';
@@ -65,7 +65,7 @@ export class Minimap {
     return [(a + b) / 2, (b - a) / 2];
   }
 
-  render(units: Unit[], corners: [number, number][]) {
+  render(units: Unit[], corners: [number, number][], buildings: Building[] = []) {
     if (!this.world) return;
     const dpr = this.resize();
     const g = this.g, k = this.k, s = this.step;
@@ -76,6 +76,12 @@ export class Minimap {
     g.imageSmoothingEnabled = true;
     g.drawImage(this.base, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const b of buildings) {
+      const [mx, my] = this.tileToMini(b.x + b.size / 2, b.y + b.size / 2);
+      g.fillStyle = b.team ? '#ff5a45' : '#62a0ff';
+      g.strokeStyle = 'rgba(10,6,2,0.9)'; g.lineWidth = 1;
+      g.fillRect(mx - 3, my - 3, 6, 6); g.strokeRect(mx - 3, my - 3, 6, 6);
+    }
     for (const u of units) {
       const [mx, my] = this.tileToMini(u.x, u.y);
       g.fillStyle = u.team ? '#ff5a45' : '#62a0ff';

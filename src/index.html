@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Izometryczny RTS: prototyp silnika</title>
-<meta name="claude:search" content="Prototyp przeglądarkowej strategii czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów. Generuje z seeda proceduralne mapy od 128×128 do 2048×2048 kafelków z rzekami, lasami, wzgórzami i złożami; można zaznaczać jednostki i wydawać im rozkazy marszu. Ma minimapę w kształcie rombu i panel generatora świata.">
+<title>Izometryczny RTS: prototyp</title>
+<meta name="claude:search" content="Prototyp przeglądarkowej strategii czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów. Na proceduralnej mapie z seeda (do 2048×2048) chłopi zbierają drewno, kamień, złoto i żywność, stawiają domy, farmy, magazyny i koszary, a miecznicy i łucznicy bronią osady przed falami wroga. Ma minimapę w kształcie rombu, panel rozkazów i pasek surowców.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
@@ -39,47 +39,51 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 button:hover{filter:brightness(1.15)}
 .stat{margin-top:10px;font-size:13px;color:var(--muted)}
 .stat b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
-.top details summary{display:none}
-@media (max-width:600px){
-  .top{width:auto;right:12px;padding:8px 12px}
-  .top details summary{display:block;cursor:pointer;font-family:Cinzel,Georgia,serif;color:#f4dfa8;list-style:none;min-height:28px}
-  .top h1,.top .sub{display:none}
-}
+.top{width:auto;padding:8px 12px}
+.top details[open]{width:276px}
+.top summary{cursor:pointer;font-family:Cinzel,Georgia,serif;color:#f4dfa8;min-height:26px;line-height:26px}
+.top h1{display:none}
+@media (max-width:600px){.top details[open]{width:auto}}
 </style>
 <section class="top frame" aria-label="Generator świata">
-  <details id="genBox" open>
-    <summary>Generator świata</summary>
+  <details id="genBox">
+    <summary>Nowa gra</summary>
     <h1>Generator świata</h1>
-    <p class="sub">Prototyp silnika izometrycznego · krok 1 z 7</p>
+    <p class="sub">Prototyp · krok 2 z 7: ekonomia, budowa i walka</p>
     <label for="seed">Seed mapy</label>
     <div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed">Losuj</button></div>
     <label for="size">Rozmiar</label>
     <select id="size"></select>
     <label for="type">Typ mapy</label>
     <select id="type"></select>
-    <button id="gen" class="primary" type="button">Generuj świat</button>
+    <button id="gen" class="primary" type="button">Nowa gra na tej mapie</button>
     <p class="stat" id="genStat"></p>
   </details>
 </section>
 
 <style>
-.help{position:fixed;right:12px;top:12px;width:300px;padding:10px 14px;z-index:2;font-size:14px}
+.help{position:fixed;right:12px;top:12px;padding:8px 14px;z-index:2;font-size:14px}
+.help[open]{width:310px}
 .help summary{cursor:pointer;font-family:Cinzel,Georgia,serif;color:#f4dfa8;min-height:24px}
 .help dl{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:5px 10px;margin:8px 0 2px}
 .help dt{color:#f4dfa8;white-space:nowrap}
 .help dd{margin:0;color:var(--muted)}
 @media (max-width:600px){.help{top:auto;bottom:150px;right:12px;width:220px}}
 </style>
-<details class="help frame" id="help" open>
+<details class="help frame" id="help">
   <summary>Sterowanie</summary>
   <dl>
-    <dt>LPM</dt><dd>zaznacz; przeciągnij, by objąć grupę</dd>
-    <dt>PPM</dt><dd>rozkaz marszu</dd>
+    <dt>LPM</dt><dd>zaznacz jednostkę lub budynek; przeciągnij, by objąć grupę</dd>
+    <dt>PPM</dt><dd>rozkaz zależny od celu: marsz, atak, zbieranie surowca, pomoc przy budowie; dla budynku punkt zbiórki</dd>
+    <dt>1–5</dt><dd>przyciski panelu rozkazów (budowa, szkolenie)</dd>
+    <dt>Q</dt><dd>atak w marszu: kliknij cel na mapie</dd>
+    <dt>X</dt><dd>stój</dd>
+    <dt>Esc</dt><dd>anuluj stawianie budynku</dd>
     <dt>WASD / strzałki</dt><dd>przesuwanie mapy, też kursorem przy krawędzi</dd>
     <dt>Środk. przycisk</dt><dd>przeciąganie mapy</dd>
     <dt>Kółko, + / −</dt><dd>przybliżanie</dd>
     <dt>Spacja</dt><dd>skok do zaznaczonych</dd>
-    <dt>Ctrl + A</dt><dd>zaznacz wszystkie swoje</dd>
+    <dt>Ctrl + A</dt><dd>zaznacz całe wojsko</dd>
     <dt>G</dt><dd>siatka kafelków</dd>
     <dt>Dotyk</dt><dd>przesuń palcem, uszczypnij, stuknij</dd>
   </dl>
@@ -88,14 +92,45 @@ button:hover{filter:brightness(1.15)}
 <style>
 .info{position:fixed;left:12px;bottom:12px;padding:8px 12px;z-index:2;font-size:13px;color:var(--muted);max-width:min(440px,calc(100vw - 300px))}
 .info b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
-.sel{position:fixed;left:50%;transform:translateX(-50%);top:12px;padding:8px 14px;z-index:2;font-size:14px;display:none;max-width:calc(100vw - 24px)}
-.sel.on{display:block}
 .mini{position:fixed;right:12px;bottom:12px;padding:8px;z-index:2}
 .mini canvas{display:block;width:264px;height:136px;cursor:crosshair;touch-action:none}
-@media (max-width:600px){.mini canvas{width:180px;height:94px}.info{max-width:calc(100vw - 220px);bottom:12px}.sel{top:auto;bottom:122px}}
+@media (max-width:600px){.mini canvas{width:180px;height:94px}.info{max-width:calc(100vw - 220px);bottom:12px}}
 </style>
 <div class="info frame" id="info" aria-live="off"></div>
-<div class="sel frame" id="sel"></div>
+
+<style>
+.res{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:2;display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 16px;font-size:15px;align-items:center;justify-content:center;max-width:calc(100vw - 420px)}
+.res span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.res i{width:11px;height:11px;border-radius:2px;display:inline-block;box-shadow:0 0 0 1px #120c06}
+.res .wave{color:#f0a080}
+.msgs{position:fixed;left:50%;transform:translateX(-50%);top:96px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none}
+.msgs div{white-space:nowrap;background:rgba(20,13,7,.85);border:1px solid var(--brass2);border-radius:4px;padding:4px 12px;font-size:14px}
+.msgs .warn{color:#f3d28a}.msgs .alert{color:#ff9a80;border-color:#a0402c}
+.cmd{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:2;width:min(560px,calc(100vw - 600px));min-width:340px;padding:10px 14px;display:none}
+.cmd.on{display:block}
+.cmd h2{font-size:16px;margin-bottom:2px}
+.cmd .meta{font-size:13px;color:var(--muted);margin-bottom:8px}
+.cmd .btns{display:flex;flex-wrap:wrap;gap:6px}
+.cmd button{font-size:14px;min-height:44px;padding:4px 10px;text-align:left;line-height:1.2;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+.cmd button small{color:var(--muted);font-size:12px}
+.cmd button.poor small{color:#e08a70}
+.cmd button kbd{font:11px/1 "Alegreya Sans",sans-serif;color:var(--brass);margin-right:4px}
+.cmd button.active{outline:2px solid var(--ok)}
+.queue{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.queue .bar{flex:1 1 120px;height:6px;background:#140d06;border:1px solid var(--brass2);border-radius:3px;overflow:hidden;min-width:80px}
+.queue .bar b{display:block;height:100%;background:#e8c86a;width:0}
+.end{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(10,7,4,.6)}
+.end.on{display:grid}
+.end div{padding:28px 36px;text-align:center}
+.end h2{font-size:40px;margin-bottom:6px}
+.end p{color:var(--muted);margin:0 0 16px}
+@media (max-width:1100px){.res{max-width:calc(100vw - 24px);top:auto;bottom:160px;font-size:14px}.msgs{top:12px}.cmd{width:calc(100vw - 24px);min-width:0;bottom:auto;top:56px}}
+@media (max-width:600px){.cmd{top:52px}.res{bottom:116px}}
+</style>
+<div class="res frame" id="res"></div>
+<div class="msgs" id="msgs" aria-live="polite"></div>
+<div class="cmd frame" id="cmd"></div>
+<div class="end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endBtn" type="button">Zagraj jeszcze raz</button></div></div>
 <div class="mini frame"><canvas id="mini" aria-label="Minimapa: kliknij, aby przenieść widok"></canvas></div>
 
 <style>

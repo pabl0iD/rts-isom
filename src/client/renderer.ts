@@ -2,14 +2,16 @@
 // Zoom ≥ 0.75: każdy kafelek rysowany na bieżąco (animowana woda, siatka, pełne zasłanianie).
 // Mniejszy zoom: gotowe obrazy chunków 32×32 w kilku skalach, budowane stopniowo i trzymane w pamięci podręcznej (LRU).
 import { MAX_LEVEL } from '../sim/mapgen';
+import { Building, Game, Unit } from '../sim/game';
+import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
 import { O, T, TERRAIN } from '../sim/terrain';
-import { Unit } from '../sim/units';
 import { CHUNK, World } from '../sim/world';
 import { TEX_H, TEX_W, TileArt, cliffColors } from './art';
 import { HH, HW, LH, TH, toScreen, toTile } from './iso';
-import { ObjectSprites, Sprite, UnitSprites } from './sprites';
+import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites } from './sprites';
 
-export interface Building { x: number; y: number; team: number; sprite: Sprite; }
+export interface Selection { units: Set<number>; building: number | null; }
+export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; }
 export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
 
@@ -20,6 +22,7 @@ const TREE_MARGIN = 96;
 const FACE_MARGIN = MAX_LEVEL * LH;
 const CACHE_LIMIT_PX = 40e6;
 export const MIN_ZOOM = 0.1;
+export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e'];
 export const MAX_ZOOM = 2;
 
 export class Renderer {
@@ -27,19 +30,33 @@ export class Renderer {
   cam: Camera = { x: 0, y: 0, zoom: 1 };
   dpr = 1;
   world!: World;
-  units: Unit[] = [];
-  buildings: Building[] = [];
+  game!: Game;
   showGrid = false;
   stats = { mode: '', tiles: 0, entities: 0, cached: 0, built: 0 };
   private cache = new Map<string, CacheEntry>();
   private cachePx = 0;
   private frame = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly art: TileArt, readonly objs: ObjectSprites, readonly unitSprites: UnitSprites) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly art: TileArt, readonly objs: ObjectSprites,
+    readonly unitSprites: UnitSprites, readonly bldSprites: Record<BuildingKind, Sprite[]>) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
   }
 
-  setWorld(w: World) { this.world = w; this.cache.clear(); this.cachePx = 0; }
+  setGame(game: Game) { this.game = game; this.world = game.world; this.cache.clear(); this.cachePx = 0; }
+
+  pickBuilding(wx: number, wy: number): Building | null {
+    const t = this.pickTile(wx, wy);
+    let best: Building | null = null;
+    for (const b of this.game.buildings) {
+      if (t && t[0] >= b.x && t[1] >= b.y && t[0] < b.x + b.size && t[1] < b.y + b.size) return b;
+      // trafienie w ściany i dach nad podstawą
+      const sp = this.bldSprites[b.kind][b.team];
+      const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - this.world.height(b.x, b.y) * LH;
+      const half = b.size * HW * 0.7;
+      if (b.kind !== 'farm' && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
+    }
+    return best;
+  }
 
   get cssW() { return this.canvas.width / this.dpr; }
   get cssH() { return this.canvas.height / this.dpr; }
@@ -194,7 +211,8 @@ export class Renderer {
 
   // ---------- klatka ----------
 
-  render(time: number, selected: Set<number>, hover: [number, number] | null, markers: Marker[]) {
+  render(time: number, sel: Selection, hover: [number, number] | null, markers: Marker[], ghost: Ghost | null) {
+    const selected = sel.units;
     this.frame++;
     const g = this.ctx, cam = this.cam, w = this.world;
     const k = this.dpr * cam.zoom;
@@ -294,7 +312,8 @@ export class Renderer {
       }
       g.stroke();
     }
-    if (hover) {
+    for (const b of this.game.buildings) if (b.kind === 'farm') this.drawBuilding(g, b, sel.building === b.id);
+    if (hover && !ghost) {
       const [hx, hy] = hover;
       const sx = (hx - hy) * HW, sy = (hx + hy) * HH - w.height(hx, hy) * LH;
       g.strokeStyle = 'rgba(255,236,170,0.9)'; g.lineWidth = Math.max(1, 1.5 / z);
@@ -309,19 +328,31 @@ export class Renderer {
       g.beginPath(); g.ellipse(sx, sy, 6 + 16 * r, 3 + 8 * r, 0, 0, Math.PI * 2); g.stroke();
     }
 
+    if (ghost) this.drawGhost(g, ghost);
+    const sb = sel.building !== null ? this.game.building(sel.building) : undefined;
+    if (sb && sb.rally) {
+      const [rx, ry] = sb.rally;
+      const [fx, fy] = toScreen(rx + 0.5, ry + 0.5, w.height(rx, ry));
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 22); g.stroke();
+      g.fillStyle = TEAM_COLORS[sb.team]; g.beginPath(); g.moveTo(fx, fy - 22); g.lineTo(fx + 11, fy - 18); g.lineTo(fx, fy - 14); g.closePath(); g.fill();
+    }
+
     // jednostki i budynki
+    const units = this.game.units;
     const behind = new Map<number, number>();
     const mark = (x: number, y: number, h: number) => {
       const key = y * w.size + x; const o = behind.get(key);
       if (o === undefined || h < o) behind.set(key, h);
     };
-    for (const u of this.units) {
+    for (const u of units) {
       const [sx, sy] = toScreen(u.x, u.y, u.z);
       if (sx < v.l - 40 || sx > v.r + 40 || sy < v.t - 10 || sy > v.b + 60) continue;
       entities.push({ d: u.x + u.y - 0.4, k: 2, x: 0, y: 0, ref: u });
       mark(Math.floor(u.x), Math.floor(u.y), u.z);
     }
-    for (const b of this.buildings) entities.push({ d: b.x + b.y + 2.6, k: 3, x: b.x, y: b.y, ref: b });
+    for (const b of this.game.buildings) if (b.kind !== 'farm') entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
+    for (const c of this.game.corpses) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c as unknown as Unit });
     if (!baked) {
       for (const e of entities) if (e.k === 0) mark(e.x, e.y, w.height(e.x, e.y));
       for (let i = 0; i < lowTiles.length; i += 3) {
@@ -342,10 +373,16 @@ export class Renderer {
     for (const e of entities) {
       if (e.k === 0) this.drawObject(g, e.x, e.y);
       else if (e.k === 1) this.drawTile(g, e.x, e.y, anim);
-      else if (e.k === 3) {
-        const b = e.ref as Building;
-        const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - w.height(b.x, b.y) * LH;
-        g.drawImage(b.sprite.img, sx - b.sprite.ax, sy - b.sprite.ay, b.sprite.w, b.sprite.h);
+      else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
+      else if (e.k === 4) {
+        const c = e.ref as unknown as { x: number; y: number; z: number; type: Unit['type']; team: number; dir: number; t: number };
+        const a = Math.max(0, 1 - (this.game.time - c.t) / 3);
+        const [sx, sy] = toScreen(c.x, c.y, c.z);
+        const sp = this.unitSprites[c.type][c.team][c.dir * 5 + 4];
+        g.save(); g.globalAlpha = a * 0.8;
+        g.translate(sx, sy - 4); g.rotate(1.35); g.scale(0.9, 0.9);
+        g.drawImage(sp.img, -sp.ax, -sp.ay + 8, sp.w, sp.h);
+        g.restore();
       } else {
         const u = e.ref as Unit;
         const [sx, sy] = toScreen(u.x, u.y, u.z);
@@ -354,15 +391,92 @@ export class Renderer {
           g.fillRect(sx - 6, sy - 14, 12, 14);
           continue;
         }
-        if (selected.has(u.id)) {
+        const isSel = selected.has(u.id);
+        if (isSel) {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;
           g.beginPath(); g.ellipse(sx, sy, 11, 5.5, 0, 0, Math.PI * 2); g.stroke();
         }
-        const frame = u.moving ? Math.floor(u.walk * 2) & 3 : 4;
+        const frame = u.moving ? Math.floor(u.walk * 2) & 3 : u.working ? Math.floor(time * 7 + u.id) & 3 : 4;
         const sp = this.unitSprites[u.type][u.team][u.dir * 5 + frame];
         g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+        if (u.carryN > 0 && u.carry) {
+          g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
+          g.strokeStyle = 'rgba(30,20,10,0.8)'; g.lineWidth = 0.8;
+          g.beginPath(); g.arc(sx + 7, sy - 22, 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
+        }
+        const max = UNITS[u.type].hp;
+        if (isSel || u.hp < max) this.hpBar(g, sx, sy - 40, 20, u.hp / max);
       }
     }
+    // pociski
+    g.strokeStyle = '#3b2a18'; g.lineWidth = 1.3;
+    for (const p of this.game.projectiles) {
+      const f = p.t / p.dur;
+      const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, z = p.sz + (p.tz - p.sz) * f;
+      const [ax, ay] = toScreen(x, y, z);
+      const lift = 18 + Math.sin(f * Math.PI) * 26;
+      const f2 = Math.min(1, f + 0.06);
+      const [bx, by] = toScreen(p.sx + (p.tx - p.sx) * f2, p.sy + (p.ty - p.sy) * f2, z);
+      const lift2 = 18 + Math.sin(f2 * Math.PI) * 26;
+      g.beginPath(); g.moveTo(ax, ay - lift); g.lineTo(bx, by - lift2); g.stroke();
+    }
+  }
+
+  private hpBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, f: number) {
+    f = Math.max(0, Math.min(1, f));
+    g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 5);
+    g.fillStyle = f > 0.6 ? '#6fd04a' : f > 0.3 ? '#e0b032' : '#d6402e';
+    g.fillRect(x - w / 2, y, w * f, 3);
+  }
+
+  private footprint(g: CanvasRenderingContext2D, x: number, y: number, n: number, h: number) {
+    const [ax, ay] = [(x - y) * HW, (x + y) * HH - h * LH];
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + n * HW, ay + n * HH); g.lineTo(ax, ay + n * TH); g.lineTo(ax - n * HW, ay + n * HH); g.closePath();
+  }
+
+  private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
+    const sp = this.bldSprites[b.kind][b.team];
+    const h = this.world.height(b.x, b.y);
+    const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH;
+    if (selected) {
+      this.footprint(g, b.x, b.y, b.size, h);
+      g.strokeStyle = '#8af06a'; g.lineWidth = 2; g.stroke();
+    }
+    if (b.done) g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+    else {
+      // plac budowy: palisada z pali i budynek "rosnący" od podstawy
+      this.footprint(g, b.x, b.y, b.size, h);
+      g.fillStyle = 'rgba(120,92,60,0.55)'; g.fill();
+      g.strokeStyle = 'rgba(80,56,30,0.9)'; g.lineWidth = 1.2; g.setLineDash([4, 3]); g.stroke(); g.setLineDash([]);
+      const p = Math.max(0.04, b.progress);
+      const bottom = sy + b.size * TH, visTop = sy + b.size * HH - (sp.ay - 44);
+      const cut = bottom - p * (bottom - visTop);
+      g.save(); g.beginPath(); g.rect(sx - sp.ax, cut, sp.w, bottom - cut + 4); g.clip();
+      g.globalAlpha = 0.9; g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+      g.restore();
+      g.strokeStyle = '#8a6a40'; g.lineWidth = 1.6;
+      for (const [px, py] of [[sx - b.size * HW + 8, sy + b.size * HH], [sx, sy + b.size * TH - 4], [sx + b.size * HW - 8, sy + b.size * HH], [sx, sy + 6]]) {
+        g.beginPath(); g.moveTo(px, py); g.lineTo(px, Math.max(cut, py - 30)); g.stroke();
+      }
+    }
+    const def = BUILDINGS[b.kind];
+    if (selected || b.hp < def.hp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / def.hp);
+    if (!b.done) {
+      g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(sx - 20, sy - (b.kind === 'farm' ? 4 : sp.ay - 42), 40, 4);
+      g.fillStyle = '#e8c86a'; g.fillRect(sx - 19, sy - (b.kind === 'farm' ? 3 : sp.ay - 43), 38 * b.progress, 2);
+    }
+  }
+
+  private drawGhost(g: CanvasRenderingContext2D, gh: Ghost) {
+    const n = BUILDINGS[gh.kind].size;
+    const h = this.world.inBounds(gh.x, gh.y) ? this.world.height(gh.x, gh.y) : 0;
+    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
+      this.footprint(g, gh.x + dx, gh.y + dy, 1, this.world.inBounds(gh.x + dx, gh.y + dy) ? this.world.height(gh.x + dx, gh.y + dy) : 0);
+      g.fillStyle = gh.ok ? 'rgba(120,240,100,0.28)' : 'rgba(240,80,60,0.35)'; g.fill();
+    }
+    const sp = this.bldSprites[gh.kind][0];
+    const sx = (gh.x - gh.y) * HW, sy = (gh.x + gh.y) * HH - h * LH;
+    g.save(); g.globalAlpha = 0.55; g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h); g.restore();
   }
 
   /** Prostokąt zaznaczania w pikselach ekranu. */

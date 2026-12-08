@@ -1,7 +1,7 @@
 // Proceduralne sprite'y: drzewa, złoża, jednostki w 8 kierunkach i budynek.
 // To grafika zastępcza; docelowo zostaną podmienione na prerenderowane modele 3D o tych samych kotwicach.
 import { mulberry32 } from '../sim/rng';
-import { UnitType } from '../sim/units';
+import { BuildingKind, UnitType } from '../sim/rules';
 import { ART } from './iso';
 
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
@@ -267,70 +267,176 @@ export function buildUnitSprites(): UnitSprites {
   return out;
 }
 
-// ---------- budynek: ratusz 3×3 ----------
+// ---------- budynki ----------
 
-export function buildTownHall(team: number): Sprite {
-  // kotwica = górny wierzchołek podstawy 3×3 (romb 192×96)
-  return make(212, 200, 106, 96, g => {
-    const ox = 106, oy = 96;
-    const P = (x: number, y: number, z = 0): [number, number] => [ox + x, oy + y - z];
-    const poly = (pts: [number, number][], fill: string | CanvasGradient, stroke?: string) => {
-      g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.closePath();
+type Pt = [number, number];
+
+interface HouseStyle {
+  wallH: number; roofH: number;
+  wallL: string; wallR: string; lines: 'brick' | 'timber' | 'plank';
+  roofL: string; roofR: string; roofBack: string; roofLines: string;
+  door: number; windows: number; flag: boolean; overhang: number;
+}
+
+/** Budynek na podstawie n×n: ściany, dach czterospadowy, drzwi, okna i chorągiew drużyny. */
+function house(n: number, team: number, st: HouseStyle, extra?: (g: CanvasRenderingContext2D, ox: number, oy: number) => void): Sprite {
+  const W = n * 64 + 24, top = st.wallH + st.roofH + 44;
+  const H = top + n * 32 + 8;
+  return make(W, H, W / 2, top, g => {
+    const ox = W / 2, oy = top;
+    const P = (x: number, y: number, z = 0): Pt => [ox + x, oy + y - z];
+    const up = (p: Pt, z: number): Pt => [p[0], p[1] - z];
+    const poly = (pts: Pt[], fill: string | CanvasGradient, stroke?: string) => {
+      g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.closePath();
       g.fillStyle = fill; g.fill(); if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
     };
-    // plac z ubitej ziemi
-    poly([P(0, 0), P(96, 48), P(0, 96), P(-96, 48)], 'rgba(120,94,62,0.55)');
-    const H = 42;
-    const r = P(80, 48), b = P(0, 88), l = P(-80, 48);
-    const up = (p: [number, number], z: number): [number, number] => [p[0], p[1] - z];
-    ellipse(g, ox + 30, oy + 80, 70, 16, 'rgba(20,14,6,0.25)');
-    // ściany
-    poly([l, b, up(b, H), up(l, H)], '#b9ab90');
-    poly([b, r, up(r, H), up(b, H)], '#8a7c66');
-    g.strokeStyle = 'rgba(60,48,34,0.35)'; g.lineWidth = 0.8;
-    for (let z = 7; z < H; z += 7) {
-      g.beginPath(); g.moveTo(l[0], l[1] - z); g.lineTo(b[0], b[1] - z); g.lineTo(r[0], r[1] - z); g.stroke();
-    }
-    for (let k = 0; k < 6; k++) {
-      for (let z = 0; z < H; z += 7) {
-        const f = (k + ((z / 7) % 2) * 0.5) / 6;
-        const lx = l[0] + (b[0] - l[0]) * f, ly = l[1] + (b[1] - l[1]) * f - z;
-        g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly - 7); g.stroke();
-        const rx = b[0] + (r[0] - b[0]) * f, ry = b[1] + (r[1] - b[1]) * f - z;
-        g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx, ry - 7); g.stroke();
+    const lerp = (a: Pt, b: Pt, f: number): Pt => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    const c = n * 16, hw = n * 32 - 12, hh = hw / 2;
+    poly([P(0, 0), P(n * 32, c), P(0, n * 32), P(-n * 32, c)], 'rgba(110,86,58,0.5)');
+    ellipse(g, ox + hw * 0.35, oy + c + hh * 0.8, hw * 0.85, hh * 0.5, 'rgba(20,14,6,0.22)');
+    extra?.(g, ox, oy);
+    const r = P(hw, c), b = P(0, c + hh), l = P(-hw, c);
+    const Hw = st.wallH;
+    poly([l, b, up(b, Hw), up(l, Hw)], st.wallL);
+    poly([b, r, up(r, Hw), up(b, Hw)], st.wallR);
+    g.lineWidth = 0.8;
+    if (st.lines === 'brick') {
+      g.strokeStyle = 'rgba(60,48,34,0.35)';
+      for (let z = 7; z < Hw; z += 7) { g.beginPath(); g.moveTo(l[0], l[1] - z); g.lineTo(b[0], b[1] - z); g.lineTo(r[0], r[1] - z); g.stroke(); }
+      const cols = n * 2;
+      for (let k = 0; k < cols; k++) for (let z = 0; z < Hw - 1; z += 7) {
+        const f = (k + ((z / 7) % 2) * 0.5) / cols;
+        for (const [a, e] of [[l, b], [b, r]] as [Pt, Pt][]) {
+          const p = lerp(a, e, f); g.beginPath(); g.moveTo(p[0], p[1] - z); g.lineTo(p[0], p[1] - Math.min(Hw, z + 7)); g.stroke();
+        }
+      }
+    } else if (st.lines === 'timber') {
+      g.strokeStyle = '#5a3e24'; g.lineWidth = 1.6;
+      for (const [a, e] of [[l, b], [b, r]] as [Pt, Pt][]) {
+        g.beginPath(); g.moveTo(a[0], a[1] - Hw * 0.5); g.lineTo(e[0], e[1] - Hw * 0.5); g.stroke();
+        for (let f = 0; f <= 1.001; f += 1 / (n * 2)) { const p = lerp(a, e, f); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0], p[1] - Hw); g.stroke(); }
+        for (let f = 0; f < 0.99; f += 1 / (n * 2)) {
+          const p = lerp(a, e, f), q = lerp(a, e, f + 1 / (n * 2));
+          g.beginPath(); g.moveTo(p[0], p[1] - Hw * 0.5); g.lineTo(q[0], q[1] - Hw); g.stroke();
+        }
+      }
+    } else {
+      g.strokeStyle = 'rgba(40,26,12,0.45)';
+      for (const [a, e] of [[l, b], [b, r]] as [Pt, Pt][]) for (let f = 0.06; f < 1; f += 0.07) {
+        const p = lerp(a, e, f); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0], p[1] - Hw); g.stroke();
       }
     }
-    // brama i okna
-    const door = (f: number, w: number, h: number) => {
-      const dx = l[0] + (b[0] - l[0]) * f, dy = l[1] + (b[1] - l[1]) * f;
-      g.fillStyle = '#3a2716';
-      g.beginPath(); g.moveTo(dx - w, dy + w * 0.5); g.lineTo(dx - w, dy + w * 0.5 - h); g.quadraticCurveTo(dx, dy - h - 6, dx + w, dy - w * 0.5 - h); g.lineTo(dx + w, dy - w * 0.5); g.closePath(); g.fill();
-    };
-    door(0.55, 7, 18);
+    // drzwi na lewej (oświetlonej) ścianie
+    const d = lerp(l, b, 0.55), dw = Math.min(8, 3 + n * 2), dh = Math.min(Hw - 6, st.door);
+    g.fillStyle = '#3a2716';
+    g.beginPath(); g.moveTo(d[0] - dw, d[1] + dw * 0.5); g.lineTo(d[0] - dw, d[1] + dw * 0.5 - dh);
+    g.quadraticCurveTo(d[0], d[1] - dh - 5, d[0] + dw, d[1] - dw * 0.5 - dh); g.lineTo(d[0] + dw, d[1] - dw * 0.5); g.closePath(); g.fill();
     g.fillStyle = '#2c2014';
-    for (const f of [0.2, 0.85]) { const x = l[0] + (b[0] - l[0]) * f, y = l[1] + (b[1] - l[1]) * f - 28; g.fillRect(x - 2, y - 4, 4, 7); }
-    for (const f of [0.25, 0.55, 0.85]) { const x = b[0] + (r[0] - b[0]) * f, y = b[1] + (r[1] - b[1]) * f - 26; g.fillRect(x - 2, y - 4, 4, 7); }
-    // dach czterospadowy
-    const o = 8, RH = 44;
-    const rt = up(P(0, 8 - o), H), rr = up(P(80 + o * 2, 48), H), rb = up(P(0, 88 + o), H), rl = up(P(-80 - o * 2, 48), H);
-    const apex = up(P(0, 48), H + RH);
-    poly([rt, rr, apex], '#6e3322'); poly([rt, rl, apex], '#7c3a27');
+    for (let k = 0; k < st.windows; k++) {
+      const f = (k + 0.5) / st.windows;
+      const p = lerp(b, r, f); g.fillRect(p[0] - 2, p[1] - Hw * 0.62 - 3, 4, 6);
+    }
+    // dach
+    const o = st.overhang, RH = st.roofH;
+    const rt = up(P(0, c - hh - o), Hw), rr = up(P(hw + o * 2, c), Hw), rb = up(P(0, c + hh + o), Hw), rl = up(P(-hw - o * 2, c), Hw);
+    const apex = up(P(0, c), Hw + RH);
+    poly([rt, rr, apex], st.roofBack); poly([rt, rl, apex], st.roofBack);
     const lg = g.createLinearGradient(rl[0], rl[1], rb[0], rb[1]);
-    lg.addColorStop(0, '#b4613f'); lg.addColorStop(1, '#9a4f33');
-    poly([rl, rb, apex], lg, 'rgba(60,24,12,0.6)');
-    poly([rb, rr, apex], '#7a3b27', 'rgba(60,24,12,0.6)');
-    g.strokeStyle = 'rgba(60,24,12,0.35)'; g.lineWidth = 0.8;
+    lg.addColorStop(0, st.roofL); lg.addColorStop(1, st.roofR);
+    poly([rl, rb, apex], lg, 'rgba(40,20,10,0.5)');
+    poly([rb, rr, apex], st.roofR, 'rgba(40,20,10,0.5)');
+    g.strokeStyle = st.roofLines; g.lineWidth = 0.8;
     for (let k = 1; k < 6; k++) {
       const f = k / 6;
-      g.beginPath(); g.moveTo(rl[0] + (apex[0] - rl[0]) * f, rl[1] + (apex[1] - rl[1]) * f); g.lineTo(rb[0] + (apex[0] - rb[0]) * f, rb[1] + (apex[1] - rb[1]) * f); g.stroke();
-      g.beginPath(); g.moveTo(rr[0] + (apex[0] - rr[0]) * f, rr[1] + (apex[1] - rr[1]) * f); g.lineTo(rb[0] + (apex[0] - rb[0]) * f, rb[1] + (apex[1] - rb[1]) * f); g.stroke();
+      for (const [a, e] of [[rl, rb], [rr, rb]] as [Pt, Pt][]) {
+        const p = lerp(a, apex, f), q = lerp(e, apex, f);
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+      }
     }
-    // maszt z chorągwią
-    g.strokeStyle = '#4a3420'; g.lineWidth = 1.6;
-    g.beginPath(); g.moveTo(apex[0], apex[1]); g.lineTo(apex[0], apex[1] - 30); g.stroke();
-    g.fillStyle = TEAM_COLORS[team];
-    g.beginPath(); g.moveTo(apex[0], apex[1] - 30); g.quadraticCurveTo(apex[0] + 12, apex[1] - 31, apex[0] + 22, apex[1] - 26);
-    g.lineTo(apex[0] + 18, apex[1] - 22); g.quadraticCurveTo(apex[0] + 10, apex[1] - 21, apex[0], apex[1] - 19); g.closePath(); g.fill();
-    g.fillStyle = '#f2e3b0'; g.beginPath(); g.arc(apex[0] + 9, apex[1] - 25, 2, 0, 7); g.fill();
+    if (st.flag) {
+      const pole = 22 + n * 3;
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(apex[0], apex[1]); g.lineTo(apex[0], apex[1] - pole); g.stroke();
+      g.fillStyle = TEAM_COLORS[team];
+      const fy = apex[1] - pole, fw = 10 + n * 4;
+      g.beginPath(); g.moveTo(apex[0], fy); g.quadraticCurveTo(apex[0] + fw * 0.55, fy - 1, apex[0] + fw, fy + 4);
+      g.lineTo(apex[0] + fw * 0.82, fy + 8); g.quadraticCurveTo(apex[0] + fw * 0.45, fy + 9, apex[0], fy + 11); g.closePath(); g.fill();
+      g.fillStyle = '#f2e3b0'; g.beginPath(); g.arc(apex[0] + fw * 0.4, fy + 5, 1.8, 0, 7); g.fill();
+    } else {
+      // mały proporzec drużyny przy drzwiach
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(d[0] - dw - 4, d[1] + 4); g.lineTo(d[0] - dw - 4, d[1] - 24); g.stroke();
+      g.fillStyle = TEAM_COLORS[team];
+      g.beginPath(); g.moveTo(d[0] - dw - 4, d[1] - 24); g.lineTo(d[0] - dw + 6, d[1] - 21); g.lineTo(d[0] - dw - 4, d[1] - 17); g.closePath(); g.fill();
+    }
   });
+}
+
+function farm(team: number): Sprite {
+  const n = 3, W = n * 64 + 24, top = 30;
+  return make(W, top + n * 32 + 8, W / 2, top, g => {
+    const ox = W / 2, oy = top;
+    const P = (x: number, y: number): Pt => [ox + (x - y) * 32, oy + (x + y) * 16];
+    g.beginPath(); const q = [P(0.15, 0.15), P(2.85, 0.15), P(2.85, 2.85), P(0.15, 2.85)];
+    g.moveTo(...q[0]); for (const p of q.slice(1)) g.lineTo(...p); g.closePath();
+    g.fillStyle = '#7a5836'; g.fill();
+    // bruzdy z dojrzałym zbożem
+    for (let i = 0; i < 9; i++) {
+      const t = 0.3 + i * 0.29;
+      const a = P(t, 0.25), b = P(t, 2.75);
+      g.strokeStyle = '#5e4128'; g.lineWidth = 3; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke();
+      g.strokeStyle = i % 2 ? '#d2b452' : '#c4a444'; g.lineWidth = 1.6;
+      for (let k = 0; k < 14; k++) {
+        const f = 0.04 + k * 0.07, p: Pt = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + 0.6, p[1] - 5); g.stroke();
+      }
+    }
+    // płot
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 1.4;
+    const corners = [P(0.05, 0.05), P(2.95, 0.05), P(2.95, 2.95), P(0.05, 2.95)];
+    for (let k = 0; k < 4; k++) {
+      const a = corners[k], b = corners[(k + 1) % 4];
+      g.beginPath(); g.moveTo(a[0], a[1] - 4); g.lineTo(b[0], b[1] - 4); g.stroke();
+      for (let f = 0; f <= 1.001; f += 1 / 6) { const p: Pt = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0], p[1] - 6); g.stroke(); }
+    }
+    // strach na wróble w barwach drużyny
+    const s = P(2.2, 0.8);
+    g.strokeStyle = '#5a3e24'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(s[0], s[1] - 18); g.moveTo(s[0] - 6, s[1] - 13); g.lineTo(s[0] + 6, s[1] - 13); g.stroke();
+    g.fillStyle = TEAM_COLORS[team]; g.fillRect(s[0] - 3, s[1] - 14, 6, 7);
+    g.fillStyle = '#cfae5e'; g.beginPath(); g.arc(s[0], s[1] - 18, 2.6, 0, 7); g.fill();
+  });
+}
+
+const STONE = { wallL: '#b9ab90', wallR: '#8a7c66' };
+const RED_ROOF = { roofL: '#b4613f', roofR: '#7a3b27', roofBack: '#6e3322', roofLines: 'rgba(60,24,12,0.35)' };
+
+export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
+  const make2 = (f: (team: number) => Sprite) => [f(0), f(1)];
+  return {
+    townhall: make2(t => house(3, t, { wallH: 42, roofH: 44, ...STONE, lines: 'brick', ...RED_ROOF, door: 18, windows: 3, flag: true, overhang: 8 })),
+    house: make2(t => house(2, t, {
+      wallH: 24, roofH: 30, wallL: '#e0cfa6', wallR: '#b7a47c', lines: 'timber',
+      roofL: '#d2b062', roofR: '#9c7d3a', roofBack: '#8a6c30', roofLines: 'rgba(90,64,20,0.45)', door: 14, windows: 2, flag: false, overhang: 7,
+    })),
+    storehouse: make2(t => house(2, t, {
+      wallH: 26, roofH: 22, wallL: '#93703f', wallR: '#6e522e', lines: 'plank',
+      roofL: '#6f5a46', roofR: '#4c3d30', roofBack: '#3f3328', roofLines: 'rgba(20,14,8,0.45)', door: 18, windows: 0, flag: false, overhang: 6,
+    }, (g, ox, oy) => {
+      // beczki i skrzynie przed magazynem
+      for (const [x, y] of [[-40, 62], [-30, 70], [34, 70]]) {
+        g.fillStyle = '#7a5530'; g.fillRect(ox + x - 4, oy + y - 9, 8, 9);
+        g.strokeStyle = '#3e2a16'; g.lineWidth = 1; g.strokeRect(ox + x - 4, oy + y - 9, 8, 9);
+      }
+    })),
+    barracks: make2(t => house(3, t, {
+      wallH: 32, roofH: 30, ...STONE, lines: 'brick',
+      roofL: '#8c6a4a', roofR: '#5e4430', roofBack: '#4e3826', roofLines: 'rgba(30,20,10,0.4)', door: 20, windows: 3, flag: true, overhang: 8,
+    }, (g, ox, oy) => {
+      // stojak z włóczniami
+      g.strokeStyle = '#6b4a2a'; g.lineWidth = 1.3;
+      for (let k = 0; k < 4; k++) { const x = ox - 70 + k * 6, y = oy + 66 + k * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 2, y - 24); g.stroke(); g.fillStyle = '#c8ccd2'; g.beginPath(); g.moveTo(x + 2, y - 24); g.lineTo(x + 0.5, y - 29); g.lineTo(x + 3.5, y - 29); g.closePath(); g.fill(); }
+    })),
+    farm: make2(farm),
+  };
 }
