@@ -10,6 +10,7 @@ import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
 import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
+import type { SpritePack } from './pack';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 export interface RenderState {
@@ -59,9 +60,17 @@ export class Renderer {
   private smokeT = new Map<number, number>();
   private lastTime = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly terrain: TerrainGL, readonly objs: ObjectSprites,
-    readonly unitSprites: UnitSprites, readonly bldSprites: Record<BuildingKind, Sprite[]>, readonly decor: Record<DecorKind, Sprite[]>) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly terrain: TerrainGL, public objs: ObjectSprites,
+    public unitSprites: UnitSprites, public bldSprites: Record<BuildingKind, Sprite[]>, readonly decor: Record<DecorKind, Sprite[]>) {
     this.ctx = canvas.getContext('2d')!;
+  }
+
+  /** Podmienia grafikę na sprite'y z modeli 3D (tylko te, które są w arkuszach). */
+  useSprites(p: SpritePack) {
+    this.unitSprites = { ...this.unitSprites, ...p.units };
+    this.bldSprites = { ...this.bldSprites, ...p.buildings };
+    this.objs = { ...this.objs, ...p.objects };
+    this.cache.clear(); this.cachePx = 0;
   }
 
   setGame(game: RenderState) {

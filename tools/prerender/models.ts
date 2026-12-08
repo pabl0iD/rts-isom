@@ -6,9 +6,9 @@ import { mulberry32 } from '../../src/sim/rng';
 import type { BuildingKind, UnitType } from '../../src/sim/rules';
 import type { ObjectSprites, Sprite, UnitSprites } from '../../src/client/sprites';
 
-const ART = 2;
+export const ART = 2;
 /** Piksele (przy zoomie 1) na jednostkę świata: kafelek 1×1 ma przekątną 64 px. */
-const PX = 64 / Math.SQRT2;
+export const PX = 64 / Math.SQRT2;
 const ELEV = Math.PI / 6; // 30°: daje romby 2:1
 const TEAM = [0x2f63c0, 0xc0392b, 0x3d8f3a, 0x8a4bb8];
 
@@ -26,7 +26,7 @@ function setupRenderer() {
 }
 
 /** Scena z oświetleniem jak w grze: ciepłe słońce z lewej góry, chłodne światło nieba, cień na przezroczystym gruncie. */
-function scene(shadowSize: number): THREE.Scene {
+export function scene(shadowSize: number): THREE.Scene {
   const s = new THREE.Scene();
   s.add(new THREE.HemisphereLight(0xdfe8ff, 0x5a4630, 1.15));
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.6);
@@ -46,7 +46,7 @@ function scene(shadowSize: number): THREE.Scene {
 }
 
 /** Renderuje scenę do sprite'a w×h (px przy zoomie 1) tak, by punkt świata (ox, 0, oz) trafił w kotwicę (ax, ay). */
-function shoot(s: THREE.Scene, w: number, h: number, ax: number, ay: number, ox = 0, oz = 0): Sprite {
+export function shoot(s: THREE.Scene, w: number, h: number, ax: number, ay: number, ox = 0, oz = 0): Sprite {
   setupRenderer();
   renderer.setSize(w * ART, h * ART, false);
   const k = PX;
@@ -344,7 +344,7 @@ function figure(type: UnitType, team: number, step: number, idle: boolean): THRE
 }
 
 /** Kierunek ekranowy 0..7 (0 = w prawo, 2 = w dół) → obrót postaci wokół osi pionowej. */
-function yawForDir(dir: number): number {
+export function yawForDir(dir: number): number {
   const a = dir * Math.PI / 4;
   const vx = (Math.cos(a) + 2 * Math.sin(a)) / 2, vy = (2 * Math.sin(a) - Math.cos(a)) / 2; // kafelki: x → +X, y → +Z
   return Math.atan2(vx, vy);

@@ -1,0 +1,21 @@
+{
+  "units": {
+    "peasant":   { "file": "peasant.glb",   "height": 0.85, "yaw": 0, "clips": { "walk": "Walking", "idle": "Idle", "action": "Attack" } },
+    "swordsman": { "file": "swordsman.glb", "height": 0.88, "yaw": 0, "clips": { "walk": "Walking", "idle": "Idle", "action": "Attack" } },
+    "archer":    { "file": "archer.glb",    "height": 0.85, "yaw": 0, "clips": { "walk": "Walking", "idle": "Idle", "action": "Attack" } }
+  },
+  "buildings": {
+    "townhall":   { "file": "townhall.glb",   "fit": 0.9,  "yaw": 0, "flag": true },
+    "barracks":   { "file": "barracks.glb",   "fit": 0.9,  "yaw": 0, "flag": true },
+    "house":      { "file": "house.glb",      "fit": 0.85, "yaw": 0 },
+    "storehouse": { "file": "storehouse.glb", "fit": 0.85, "yaw": 0 },
+    "farm":       { "file": "farm.glb",       "fit": 0.95, "yaw": 0, "team": null }
+  },
+  "objects": {
+    "oak":   { "files": ["oak1.glb", "oak2.glb", "oak3.glb"] },
+    "pine":  { "files": ["pine1.glb", "pine2.glb", "pine3.glb"] },
+    "bush":  { "files": ["bush.glb"] },
+    "stone": { "files": ["stone1.glb", "stone2.glb"] },
+    "gold":  { "files": ["gold1.glb", "gold2.glb"] }
+  }
+}

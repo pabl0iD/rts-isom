@@ -13,6 +13,7 @@ import { LocalSession, NetSession, Session } from './session';
 import { NetClient, defaultServerUrl } from './net';
 import { TEAM_COLORS, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
+import { loadSpritePack } from './pack';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -28,6 +29,8 @@ import { TerrainGL } from './terrain';
     throw e;
   }
   const renderer = new Renderer(canvas, terrain, buildObjectSprites(), buildUnitSprites(), buildBuildingSprites(), buildDecorSprites());
+  // sprite'y z modeli 3D (jeśli build je osadził) zastępują grafikę rysowaną kodem
+  loadSpritePack().then(p => { if (p) renderer.useSprites(p); }).catch(e => console.warn('Arkusze sprite\'ów:', e));
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
 
   let game: Session;

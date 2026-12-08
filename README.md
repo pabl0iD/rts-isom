@@ -88,7 +88,21 @@ server/
   main.ts              serwer meczowy: HTTP + WebSocket, pokoje, pętla gry
 test/
   sim.test.ts          test symulacji uruchamiany w Node
+tools/
+  sprites/             modele .glb → arkusze sprite'ów (Chrome przez playwright-core)
+  prerender/           próbka modeli składanych w kodzie i wspólne ustawienie kamery i światła
+assets/
+  models/              pliki .glb i manifest.json
+  sprites/             wygenerowane arkusze (osadzane przy buildzie)
+docs/
+  modele-ai.md         instrukcja: narzędzia, licencje, prompty
 ```
+
+## Modele 3D z AI
+
+`npm run sprites` renderuje modele `.glb` z `assets/models` do arkuszy sprite'ów (8 kierunków, klatki animacji,
+maska koloru drużyny), a `npm run build` osadza je w grze. Brakujące modele zastępuje grafika rysowana kodem.
+Jakimi narzędziami generować, z jakimi promptami i na jakiej licencji: `docs/modele-ai.md`.
 
 ## Najważniejsze decyzje
 
