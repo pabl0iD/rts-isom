@@ -1,11 +1,29 @@
-# Izometryczny RTS: prototyp (krok 3 z 7)
+# Korona: izometryczny RTS (krok 4 z 7)
 
-Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w ciepłym średniowiecznym stylu klasycznych RTS-ów.
+Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
 
-- **krok 1, silnik:** proceduralne mapy z seeda (od 128×128 do 2048×2048), renderer izometryczny, jednostki w 8 kierunkach;
-- **krok 2, rdzeń symulacji:** cztery surowce, zbieranie i odnoszenie, budowa, produkcja jednostek z limitem ludności, walka wręcz i na dystans, rozpychanie jednostek oraz prosty przeciwnik wysyłający fale ataku;
-- **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 4 graczy, tryby Podbój i Bitwa, powrót do gry po rozłączeniu.
+- **krok 1, silnik:** proceduralne mapy z seeda (od 128×128 do 2048×2048), teren w WebGL2, jednostki w 8 kierunkach;
+- **krok 2, rdzeń symulacji:** ekonomia, budowa, produkcja, walka wręcz i na dystans;
+- **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 4 graczy, powrót po rozłączeniu;
+- **krok 4, Najazd Hord:** do 4 graczy razem odpiera fale szkieletów nadciągające z krańców mapy.
+
+W tej iteracji doszły też: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
+klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+## Tryby gry
+
+| Tryb | Gdzie | Gracze | Cel |
+|---|---|---|---|
+| Obrona przed falami | z komputerem | 1 | przetrwaj fale z obozu wroga i zniszcz go |
+| Najazd Hord | z komputerem lub przez sieć | 1–4 razem | przetrwajcie wszystkie fale Hordy (3–30, domyślnie 12); co piąta fala ma olbrzyma |
+| Podbój | przez sieć | 2–4 | każdy na każdego, pełna ekonomia |
+| Bitwa | przez sieć | 2–4 | same armie, szybki mecz |
+
+**Królobójstwo** (Podbój, Bitwa): każdy ma króla; jego śmierć to koniec gry dla właściciela.
+**Mgła wojny:** nieodkryty teren jest czarny, odkryty przygaszony, a wrogów widać tylko w zasięgu wzroku twoich
+jednostek i budynków. Sojusznicy w Najeździe dzielą widok. W grze sieciowej mgłę liczy serwer i nie wysyła
+wrogów, których gracz nie widzi.
 
 ## Gra przez sieć
 
@@ -13,38 +31,47 @@ Gotowe są:
 npm start          # albo: node dist/server.cjs   (nie wymaga npm install)
 ```
 
-Serwer startuje na http://localhost:8080 (inny port: `PORT=9000 npm start`). Otwórz ten adres w przeglądarce,
-w panelu „Nowa gra” wybierz „Przez sieć”, załóż pokój i podaj znajomym czteroliterowy kod.
+Serwer startuje na http://localhost:8080 (inny port: `PORT=9000 npm start`). Otwórz ten adres, wybierz „Przez sieć”,
+załóż pokój i podaj znajomym czteroliterowy kod. W pokoju każdy wybiera frakcję, gospodarz tryb i opcje, działa czat.
 
 - **Ta sama sieć (LAN):** znajomi otwierają `http://<adres-IP-twojego-komputera>:8080`.
-- **Przez internet:** najprościej postawić serwer na VPS (wystarczy Node 18+ i plik `dist/server.cjs` z `dist/index.html`)
-  albo wystawić lokalny port tunelem, np. `cloudflared tunnel --url http://localhost:8080`.
-- **Tryby:** Podbój (pełna ekonomia, wygrywa ostatni gracz z budynkami lub wojskiem) i Bitwa (każdy dostaje 10 mieczników
-  i 6 łuczników, wygrywa ostatnia armia).
+- **Przez internet:** instrukcja krok po kroku dla VPS (systemd, HTTPS przez Caddy): [docs/serwer-vps.md](docs/serwer-vps.md).
 - **Rozłączenie:** wejdź do tego samego pokoju pod tym samym imieniem, a wrócisz na swoje miejsce.
 
-Serwer jest autorytatywny: liczy grę tym samym kodem `src/sim/game.ts`, przyjmuje od graczy tylko komendy
-i 15 razy na sekundę rozsyła każdemu migawkę stanu. Klient wygładza ruch jednostek między migawkami.
-Wersja opublikowana na claude.ai działa tylko w trybie z komputerem, bo strona artefaktu nie może łączyć się z innymi serwerami.
+Serwer jest autorytatywny: liczy grę tym samym kodem `src/sim/game.ts`, przyjmuje tylko komendy i 15 razy na sekundę
+wysyła każdemu binarną migawkę. Migawka jest różnicowa (jednostka trafia do niej tylko, gdy się zmieniła), więc
+nawet przy tysiącach jednostek ruch sieciowy pozostaje mały. Wersja opublikowana na claude.ai działa tylko z komputerem.
 
-## Zasady (zestaw startowy)
+## Zasady
+
+| Frakcja | Jednostka unikalna | Bonus |
+|---|---|---|
+| Europejczycy | Rycerz (ciężka jazda) | budynki o 25% wytrzymalsze |
+| Azjaci | Ninja (szybki zabójca) | chłopi zbierają o 20% szybciej |
+| Arabowie | Czarownik (czar obszarowy) | szkolenie o 20% szybsze |
 
 | Jednostka | Koszt | Zdrowie | Atak | Pancerz | Uwagi |
 |---|---|---|---|---|---|
 | Chłop | 50 żywności | 40 | 3 | 0 | zbiera, buduje |
-| Miecznik | 60 żywności, 20 złota | 95 | 9 | 2 | walczy wręcz |
-| Łucznik | 40 drewna, 30 złota | 50 | 6 | 0 | zasięg 5, słaby na budynki |
+| Miecznik | 60 żywności, 25 żelaza | 95 | 9 | 2 | piechota |
+| Kusznik | 45 drewna, 20 żelaza | 55 | 8 | 0 | zasięg 5,5, słaby na budynki |
+| Jeździec | 80 żywności, 40 złota, 20 żelaza | 125 | 8 | 1 | szybki, ×1,5 obrażeń strzelcom |
+| Rycerz | 100 żywności, 60 złota, 50 żelaza | 210 | 14 | 4 | tylko Europejczycy |
+| Ninja | 70 żywności, 50 złota | 75 | 15 | 0 | tylko Azjaci |
+| Czarownik | 50 żywności, 90 złota | 50 | 11 | 0 | tylko Arabowie, czar rani wszystkich przy celu |
 
 | Budynek | Koszt | Rozmiar | Działanie |
 |---|---|---|---|
-| Dom | 50 drewna | 2×2 | +5 ludności |
+| Dom | 60 drewna | 2×2 | +10 ludności |
 | Farma | 60 drewna | 3×3 | niewyczerpana żywność |
 | Magazyn | 80 drewna | 2×2 | punkt oddawania surowców |
-| Koszary | 150 drewna, 50 kamienia | 3×3 | szkoli mieczników i łuczników |
-| Ratusz | 300 drewna, 200 kamienia | 3×3 | szkoli chłopów, przyjmuje surowce, +10 ludności |
+| Koszary | 150 drewna, 50 kamienia | 3×3 | piechota, kusznicy, ninja, czarownicy |
+| Stajnia | 175 drewna, 60 kamienia | 3×3 | jeźdźcy, rycerze |
+| Zamek | 300 drewna, 250 kamienia | 3×3 | chłopi, przyjmuje surowce, +20 ludności |
+| Mur | 5 kamienia za odcinek | 1×1 | stawiany przeciąganiem linii |
+| Brama | 25 kamienia, 15 drewna | 1×1 | przepuszcza swoich i sojuszników; można ją wstawić w mur |
 
-Wszystkie liczby są w `src/sim/rules.ts`. Wróg wysyła pierwszą falę po 3,5 minuty, potem co 2 minuty coraz większą.
-Zwycięstwo: zniszcz wszystkie budynki i jednostki wroga.
+Limit: 1000 jednostek na gracza. Wszystkie liczby są w `src/sim/rules.ts`.
 
 ## Uruchomienie
 
@@ -53,7 +80,7 @@ npm install
 npm run build      # tworzy dist/index.html: jeden samodzielny plik
 npm run dev        # przebudowuje przy każdej zmianie
 npm run typecheck
-npm test           # symulacja bez przeglądarki: ekonomia, budowa i walka na kilku mapach
+npm test           # symulacja bez przeglądarki: ekonomia, walka, mury, królobójstwo, mgła, Najazd, wydajność
 ```
 
 Gotowy `dist/index.html` można otworzyć bezpośrednio w przeglądarce.
@@ -98,11 +125,19 @@ docs/
   modele-ai.md         instrukcja: narzędzia, licencje, prompty
 ```
 
-## Modele 3D z AI
+## Grafika: modele KayKit
 
-`npm run sprites` renderuje modele `.glb` z `assets/models` do arkuszy sprite'ów (8 kierunków, klatki animacji,
-maska koloru drużyny), a `npm run build` osadza je w grze. Brakujące modele zastępuje grafika rysowana kodem.
-Jakimi narzędziami generować, z jakimi promptami i na jakiej licencji: `docs/modele-ai.md`.
+Postacie, szkielety Hordy, budynki, drzewa i skały pochodzą z darmowych paczek KayKit (CC0, Kay Lousberg).
+Konie, korona króla, mury z bramami i grudki kruszców są modelowane kodem w tym samym stylu.
+Gotowe arkusze sprite'ów leżą w `assets/sprites` i trafiają do gry przy `npm run build`. Żeby wyrenderować je od nowa:
+
+```bash
+bash tools/sprites/kaykit.sh        # pobiera modele z GitHuba do assets/models/kaykit
+npm run sprites:kaykit              # renderuje arkusze (manifest: assets/models/manifest.kaykit.json)
+npm run build
+```
+
+Własne modele (np. wygenerowane przez AI) też da się podpiąć tym torem: `docs/modele-ai.md`.
 
 ## Najważniejsze decyzje
 
@@ -118,11 +153,13 @@ Jakimi narzędziami generować, z jakimi promptami i na jakiej licencji: `docs/m
   wynikają z seeda, więc każdy gracz widzi to samo. Drzewa kołyszą się na wietrze, z kominów leci dym,
   spod stóp kurz, przy trafieniu iskry. Jednostki mają klatki marszu, postoju i akcji (cios, napięcie łuku, rąbanie).
   Przy dużym oddaleniu drzewa trafiają do gotowych obrazów chunków (LRU). Klawisz E wyłącza efekty.
-- **Grafika zastępcza.** Wszystko jest malowane kodem. Docelowe, prerenderowane sprite'y można podmienić bez zmian w silniku, bo kotwice i podział na kierunki zostają te same.
+- **Grafika zastępcza.** Gdy brak arkuszy sprite'ów, wszystko jest malowane kodem; arkusze podmieniają ją bez zmian w silniku.
+- **Wydajność przy tysiącach jednostek.** A* na tablicach typowanych z budżetem węzłów na krok, wspólne trasy dla
+  grup (jeden przywódca liczy drogę, reszta do niej dochodzi), siatka przestrzenna do szukania wrogów i rozpychania.
+  2000 jednostek w marszu to ok. 3 ms na krok symulacji.
 
 ## Następne kroki
 
-4. Najazd Hord w kooperacji.
 5. Ultra mapy w pełni: HPA*, flow fields, uproszczona symulacja odległych regionów.
 6. Serwer świata i Wielka Wojna.
 7. Korona.

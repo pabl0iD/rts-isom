@@ -8,7 +8,8 @@ import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
 import { O, T } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
-import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites } from './sprites';
+import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites } from './sprites';
+import type { Vision } from '../sim/vision';
 import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
 
@@ -20,11 +21,17 @@ export interface RenderState {
   readonly projectiles: Projectile[];
   readonly corpses: Corpse[];
   readonly time: number;
+  /** Mgła wojny gracza (null: widać wszystko). */
+  readonly vision: Vision | null;
+  readonly me: number;
   building(id: number): Building | undefined;
+  allyOf(team: number): number;
+  /** Indeks barwy drużyny w TEAM_COLORS i arkuszach sprite'ów. */
+  color(team: number): number;
 }
 
 export interface Selection { units: Set<number>; building: number | null; }
-export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; }
+export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; /** Linia muru: kafelki i czy każdy jest wolny. */ tiles?: [number, number, boolean][]; }
 export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
 
@@ -38,9 +45,9 @@ const CACHE_LIMIT_PX = 40e6;
 const MAX_PARTICLES = 700;
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 2;
-export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e'];
-/** Tempo animacji akcji (klatek na sekundę) dla każdego typu jednostki. */
-const ACTION_RATE = { peasant: 5, swordsman: 6, archer: 3 };
+export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e', '#7d8a96'];
+/** Tempo animacji akcji (klatek na sekundę); domyślnie 6. */
+const ACTION_RATE: Partial<Record<string, number>> = { peasant: 5, crossbowman: 2.5, skrogue: 2.5, sorcerer: 2.2, skmage: 2.2, skgiant: 3.5 };
 
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
@@ -59,6 +66,7 @@ export class Renderer {
   private lastHp = new Map<number, number>();
   private smokeT = new Map<number, number>();
   private lastTime = 0;
+  walls: WallSprites = WALLS_FALLBACK();
 
   constructor(readonly canvas: HTMLCanvasElement, readonly terrain: TerrainGL, public objs: ObjectSprites,
     public unitSprites: UnitSprites, public bldSprites: Record<BuildingKind, Sprite[]>, readonly decor: Record<DecorKind, Sprite[]>) {
@@ -70,7 +78,25 @@ export class Renderer {
     this.unitSprites = { ...this.unitSprites, ...p.units };
     this.bldSprites = { ...this.bldSprites, ...p.buildings };
     this.objs = { ...this.objs, ...p.objects };
+    if (p.walls) this.walls = p.walls;
     this.cache.clear(); this.cachePx = 0;
+  }
+
+  /** Czy gracz widzi tę jednostkę (swoi i sojusznicy zawsze, wrogowie tylko poza mgłą). */
+  seesUnit(u: { x: number; y: number; team: number }): boolean {
+    const v = this.game.vision;
+    return !v || this.game.allyOf(u.team) === this.game.allyOf(this.game.me) || v.visible(u.x, u.y);
+  }
+
+  seesBuilding(b: Building): boolean {
+    const v = this.game.vision;
+    return !v || this.game.allyOf(b.team) === this.game.allyOf(this.game.me) || v.seenBuildings.has(b.id) || v.visibleRect(b.x, b.y, b.size);
+  }
+
+  private unitSprite(u: { type: string; team: number }, frame: number): Sprite {
+    const set = this.unitSprites[u.type as keyof UnitSprites] ?? this.unitSprites.swordsman;
+    const byTeam = set[this.game.color(u.team)] ?? set[0];
+    return byTeam[frame] ?? byTeam[0];
   }
 
   setGame(game: RenderState) {
@@ -106,8 +132,10 @@ export class Renderer {
   pickUnit(wx: number, wy: number, units: Unit[]): Unit | null {
     let best: Unit | null = null, bd = -Infinity;
     for (const u of units) {
+      if (!this.seesUnit(u)) continue;
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      if (wx > sx - 11 && wx < sx + 11 && wy > sy - 38 && wy < sy + 4 && u.x + u.y > bd) { best = u; bd = u.x + u.y; }
+      const big = UNITS[u.type].radius ?? 0.55, hw = 11 * big / 0.55, top = UNITS[u.type].mounted ? 46 : u.type === 'skgiant' ? 60 : 36;
+      if (wx > sx - hw && wx < sx + hw && wy > sy - top && wy < sy + 4 && u.x + u.y > bd) { best = u; bd = u.x + u.y; }
     }
     return best;
   }
@@ -116,12 +144,13 @@ export class Renderer {
     const t = this.pickTile(wx, wy);
     let best: Building | null = null;
     for (const b of this.game.buildings) {
+      if (!this.seesBuilding(b)) continue;
       if (t && t[0] >= b.x && t[1] >= b.y && t[0] < b.x + b.size && t[1] < b.y + b.size) return b;
       // trafienie w ściany i dach nad podstawą
-      const sp = this.bldSprites[b.kind][b.team];
+      const sp = this.bldSprites[b.kind][this.game.color(b.team)];
       const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - this.world.footprint(b.x, b.y, b.size).h * LH;
       const half = b.size * HW * 0.7;
-      if (b.kind !== 'farm' && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
+      if (b.kind !== 'farm' && b.size > 1 && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
     }
     return best;
   }
@@ -253,8 +282,8 @@ export class Renderer {
   private updateEffects(dt: number, v: { l: number; r: number; t: number; b: number }, time: number) {
     const w = this.world;
     for (const b of this.game.buildings) {
-      if (!b.done || (b.kind !== 'house' && b.kind !== 'townhall' && b.kind !== 'barracks')) continue;
-      const sp = this.bldSprites[b.kind][b.team];
+      if (!b.done || (b.kind !== 'house' && b.kind !== 'townhall' && b.kind !== 'barracks' && b.kind !== 'stable') || !this.seesBuilding(b)) continue;
+      const sp = this.bldSprites[b.kind][this.game.color(b.team)];
       const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - w.footprint(b.x, b.y, b.size).h * LH;
       const top = sy + b.size * HH - (sp.ay - 44);
       if (sx < v.l - 100 || sx > v.r + 100 || top < v.t - 100 || top > v.b + 100) continue;
@@ -266,7 +295,7 @@ export class Renderer {
     for (const u of this.game.units) {
       const prev = this.lastHp.get(u.id);
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      const on = sx > v.l - 30 && sx < v.r + 30 && sy > v.t - 30 && sy < v.b + 60;
+      const on = this.seesUnit(u) && sx > v.l - 30 && sx < v.r + 30 && sy > v.t - 30 && sy < v.b + 60;
       if (on && prev !== undefined && u.hp < prev) {
         for (let i = 0; i < 6; i++) {
           const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 40;
@@ -320,6 +349,8 @@ export class Renderer {
     const baked = z < 0.375;
     const sway = fx && z >= 0.6;
     const entities: Entity[] = [];
+    const fog = this.game.vision;
+    this.terrain.setFog(fog);
 
     if (!baked) {
       this.stats.mode = 'obiekty na bieżąco';
@@ -333,6 +364,7 @@ export class Renderer {
           if (x < 0 || y < 0 || x >= w.size || y >= w.size) continue;
           const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
           if (!w.hasChunk(cx, cy)) continue; // teren jeszcze się generuje
+          if (fog && !fog.isExplored(x, y)) continue;
           if (w.obj(x, y)) entities.push({ d: x + y + 0.6, k: 0, x, y });
           else if (fx) this.drawDecor(g, x, y);
         }
@@ -379,7 +411,7 @@ export class Renderer {
       this.evict();
     }
 
-    for (const b of this.game.buildings) if (b.kind === 'farm') this.drawBuilding(g, b, sel.building === b.id);
+    for (const b of this.game.buildings) if (b.kind === 'farm' && this.seesBuilding(b)) this.drawBuilding(g, b, sel.building === b.id);
     if (hover && !ghost) {
       this.outline(g, hover[0], hover[1], 1);
       g.strokeStyle = 'rgba(255,236,170,0.9)'; g.lineWidth = Math.max(1, 1.5 / z); g.stroke();
@@ -399,17 +431,23 @@ export class Renderer {
       const [px, py] = toScreen(rx + 0.5, ry + 0.5, w.height(rx, ry));
       g.strokeStyle = '#4a3420'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(px, py); g.lineTo(px, py - 22); g.stroke();
-      g.fillStyle = TEAM_COLORS[sb.team]; g.beginPath(); g.moveTo(px, py - 22); g.lineTo(px + 11, py - 18); g.lineTo(px, py - 14); g.closePath(); g.fill();
+      g.fillStyle = TEAM_COLORS[this.game.color(sb.team)]; g.beginPath(); g.moveTo(px, py - 22); g.lineTo(px + 11, py - 18); g.lineTo(px, py - 14); g.closePath(); g.fill();
     }
 
     // jednostki, budynki, polegli: wspólne sortowanie według głębi
     for (const u of this.game.units) {
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      if (sx < v.l - 40 || sx > v.r + 40 || sy < v.t - 10 || sy > v.b + 60) continue;
+      if (sx < v.l - 60 || sx > v.r + 60 || sy < v.t - 10 || sy > v.b + 80) continue;
+      if (!this.seesUnit(u)) continue;
       entities.push({ d: u.x + u.y - 0.4, k: 2, x: 0, y: 0, ref: u });
     }
-    for (const b of this.game.buildings) if (b.kind !== 'farm') entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
-    for (const c of this.game.corpses) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
+    for (const b of this.game.buildings) {
+      if (b.kind === 'farm' || !this.seesBuilding(b)) continue;
+      const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH;
+      if (sx < v.l - 200 || sx > v.r + 200 || sy < v.t - 60 || sy > v.b + 300 + RISE) continue;
+      entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
+    }
+    for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
@@ -420,7 +458,7 @@ export class Renderer {
         const c = e.ref as Corpse;
         const a = Math.max(0, 1 - (this.game.time - c.t) / 3);
         const [sx, sy] = toScreen(c.x, c.y, c.z);
-        const sp = this.unitSprites[c.type][c.team][c.dir * UNIT_FRAMES + 4];
+        const sp = this.unitSprite(c, c.dir * UNIT_FRAMES + 4);
         const fall = Math.min(1, (this.game.time - c.t) * 4);
         g.save(); g.globalAlpha = a * 0.85;
         g.translate(sx, sy - 2); g.rotate(1.35 * fall); g.scale(0.9, 0.9);
@@ -430,18 +468,19 @@ export class Renderer {
         const u = e.ref as Unit;
         const [sx, sy] = toScreen(u.x, u.y, u.z);
         if (tiny) {
-          g.fillStyle = selected.has(u.id) ? '#9cff7a' : TEAM_COLORS[u.team];
+          g.fillStyle = selected.has(u.id) ? '#9cff7a' : TEAM_COLORS[this.game.color(u.team)];
           g.fillRect(sx - 6, sy - 14, 12, 14);
           continue;
         }
         const isSel = selected.has(u.id);
+        const rr = (UNITS[u.type].radius ?? 0.55) / 0.55;
         if (isSel) {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;
-          g.beginPath(); g.ellipse(sx, sy, 11, 5.5, 0, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.ellipse(sx, sy, 10 * rr, 5 * rr, 0, 0, Math.PI * 2); g.stroke();
         }
         const frame = u.moving ? Math.floor(u.walk * 2) & 3
-          : u.working ? 5 + Math.floor(time * ACTION_RATE[u.type] + u.id * 0.37) % 3 : 4;
-        const sp = this.unitSprites[u.type][u.team][u.dir * UNIT_FRAMES + frame];
+          : u.working ? 5 + Math.floor(time * (ACTION_RATE[u.type] ?? 6) + u.id * 0.37) % 3 : 4;
+        const sp = this.unitSprite(u, u.dir * UNIT_FRAMES + frame);
         g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
         if (u.carryN > 0 && u.carry) {
           g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
@@ -449,13 +488,24 @@ export class Renderer {
           g.beginPath(); g.arc(sx + 7, sy - 22, 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
         }
         const max = UNITS[u.type].hp;
-        if (isSel || u.hp < max) this.hpBar(g, sx, sy - 40, 20, u.hp / max);
+        if (isSel || u.hp < max) this.hpBar(g, sx, sy - Math.min(sp.ay, 40 * rr + 4), 18 * Math.min(1.6, rr), u.hp / max);
       }
     }
     // pociski
     g.strokeStyle = '#3b2a18'; g.lineWidth = 1.3;
     for (const p of this.game.projectiles) {
       const f = p.t / p.dur;
+      if (fog && !fog.visible(p.sx + (p.tx - p.sx) * f, p.sy + (p.ty - p.sy) * f)) continue;
+      if (p.kind === 1) {
+        // czar: świecąca kula lecąca łukiem
+        const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, pz = p.sz + (p.tz - p.sz) * f;
+        const [ax, ay] = toScreen(x, y, pz);
+        const lift = 20 + Math.sin(f * Math.PI) * 18;
+        const grd = g.createRadialGradient(ax, ay - lift, 0, ax, ay - lift, 7);
+        grd.addColorStop(0, 'rgba(255,240,255,1)'); grd.addColorStop(0.4, 'rgba(190,110,255,0.85)'); grd.addColorStop(1, 'rgba(120,40,200,0)');
+        g.fillStyle = grd; g.beginPath(); g.arc(ax, ay - lift, 7, 0, Math.PI * 2); g.fill();
+        continue;
+      }
       const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, pz = p.sz + (p.tz - p.sz) * f;
       const [ax, ay] = toScreen(x, y, pz);
       const lift = 18 + Math.sin(f * Math.PI) * 26;
@@ -475,8 +525,35 @@ export class Renderer {
     g.fillRect(x - w / 2, y, w * f, 3);
   }
 
+  /** Odcinek muru: słup i ramiona do sąsiednich odcinków (te z tyłu przed słupem, te z przodu po nim). */
+  private drawWall(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
+    const W = this.walls, w = this.world;
+    const h = w.footprint(b.x, b.y, 1).h;
+    const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH + HH;
+    const linked = (dx: number, dy: number) => this.game.buildings.some(o => o !== b && o.team === b.team && (o.kind === 'wall' || o.kind === 'gate') && o.x === b.x + dx && o.y === b.y + dy);
+    const links = WALL_DIRS.map(([dx, dy]) => linked(dx, dy));
+    if (selected) { this.outline(g, b.x, b.y, 1); g.strokeStyle = '#8af06a'; g.lineWidth = 2; g.stroke(); }
+    g.save();
+    if (!b.done) g.globalAlpha = 0.35 + 0.5 * b.progress;
+    const put = (sp: Sprite) => g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+    if (b.kind === 'gate') {
+      // brama w poprzek: ułożona wzdłuż muru, który ją otacza
+      const alongY = (links[2] || links[6]) && !(links[0] || links[4]);
+      const set = W.gate[alongY ? 1 : 0];
+      put(set[this.game.color(b.team)] ?? set[0]);
+    } else {
+      const back = [4, 5, 6, 3, 7], front = [0, 1, 2];
+      for (const i of back) if (links[i]) put(W.arms[i]);
+      put(W.post);
+      for (const i of front) if (links[i]) put(W.arms[i]);
+    }
+    g.restore();
+    if (selected || b.hp < b.maxHp) this.hpBar(g, sx, sy - 44, 22, b.hp / b.maxHp);
+  }
+
   private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
-    const sp = this.bldSprites[b.kind][b.team];
+    if (b.kind === 'wall' || b.kind === 'gate') { this.drawWall(g, b, selected); return; }
+    const sp = this.bldSprites[b.kind][this.game.color(b.team)];
     const h = this.world.footprint(b.x, b.y, b.size).h;
     const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH;
     if (selected) {
@@ -500,8 +577,7 @@ export class Renderer {
         g.beginPath(); g.moveTo(px, py); g.lineTo(px, Math.max(cut, py - 30)); g.stroke();
       }
     }
-    const def = BUILDINGS[b.kind];
-    if (selected || b.hp < def.hp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / def.hp);
+    if (selected || b.hp < b.maxHp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / b.maxHp);
     if (!b.done) {
       g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(sx - 20, sy - (b.kind === 'farm' ? 4 : sp.ay - 42), 40, 4);
       g.fillStyle = '#e8c86a'; g.fillRect(sx - 19, sy - (b.kind === 'farm' ? 3 : sp.ay - 43), 38 * b.progress, 2);
@@ -510,6 +586,18 @@ export class Renderer {
 
   private drawGhost(g: CanvasRenderingContext2D, gh: Ghost) {
     const n = BUILDINGS[gh.kind].size, w = this.world;
+    if (gh.tiles) {
+      for (const [x, y, ok] of gh.tiles) {
+        if (!w.inBounds(x, y)) continue;
+        this.outline(g, x, y, 1);
+        g.fillStyle = ok ? 'rgba(120,240,100,0.3)' : 'rgba(240,80,60,0.35)'; g.fill();
+        if (!ok) continue;
+        const sp = this.walls.post;
+        const sx = (x - y) * HW, sy = (x + y) * HH - w.footprint(x, y, 1).h * LH + HH;
+        g.save(); g.globalAlpha = 0.5; g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h); g.restore();
+      }
+      return;
+    }
     for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
       if (!w.inBounds(gh.x + dx, gh.y + dy)) continue;
       this.outline(g, gh.x + dx, gh.y + dy, 1);

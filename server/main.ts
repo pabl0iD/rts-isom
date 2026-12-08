@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ClientMsg, ServerMsg, encodeSnapshot } from '../src/net/protocol';
+import { ClientMsg, ClientView, DEFAULT_OPTIONS, MatchOptions, ServerMsg, encodeSnapshot } from '../src/net/protocol';
 import { Game, MAX_PLAYERS, MODE_NAMES, Mode } from '../src/sim/game';
+import { FACTION_LIST, FactionId } from '../src/sim/rules';
 import { MAP_SIZES, MapParams } from '../src/sim/mapgen';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -15,13 +16,14 @@ const TICK = 1 / 30;
 const SNAPSHOT_EVERY = 2;
 const HTML_PATH = join(dirname(__filename), 'index.html');
 
-interface Player { name: string; ws: WebSocket | null; }
+interface Player { name: string; ws: WebSocket | null; faction: FactionId; view: ClientView; lastChat: number; }
 interface Room {
   code: string;
   host: number;
   players: Player[];
   params: MapParams;
   mode: Mode;
+  opts: MatchOptions;
   game: Game | null;
   timer: ReturnType<typeof setInterval> | null;
   since: number;
@@ -45,26 +47,52 @@ function send(ws: WebSocket | null, m: ServerMsg) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
 }
 
+/** Migawka jako ramka binarna. Gdy łącze nie nadąża (duży bufor), pomijamy migawkę: następna i tak niesie różnice. */
+function sendSnapshot(room: Room, i: number, keys: number[]) {
+  const p = room.players[i];
+  if (!p.ws || p.ws.readyState !== WebSocket.OPEN) return;
+  if (p.ws.bufferedAmount > 2_000_000) return;
+  p.ws.send(encodeSnapshot(room.game!, i, room.since, keys, p.view));
+}
+
+const MODES: Mode[] = ['podboj', 'bitwa', 'najazd'];
+const faction = (f: unknown): FactionId => (FACTION_LIST.includes(f as FactionId) ? f as FactionId : 'europa');
+function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
+  return {
+    regicide: o?.regicide ?? DEFAULT_OPTIONS.regicide,
+    fog: o?.fog ?? DEFAULT_OPTIONS.fog,
+    waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
+  };
+}
+const minPlayers = (m: Mode) => (m === 'najazd' ? 1 : 2);
+
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
 
 function broadcastLobby(room: Room) {
   room.players.forEach((p, i) => send(p.ws, {
-    t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode,
-    players: room.players.map(q => ({ name: q.name, connected: !!q.ws })),
+    t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode, opts: room.opts,
+    players: room.players.map(q => ({ name: q.name, connected: !!q.ws, faction: q.faction })),
   }));
 }
 
 function sendStart(room: Room, i: number) {
   const g = room.game!;
   send(room.players[i].ws, {
-    t: 'start', params: room.params, mode: room.mode, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
+    t: 'start', params: room.params, mode: room.mode, opts: room.opts, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
+    factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai),
   });
   // pełna migawka od razu, żeby klient nie czekał
-  send(room.players[i].ws, encodeSnapshot(g, i, -1, []));
+  room.players[i].view.reset();
+  const since = room.since; room.since = Math.max(-1, g.time - 3);
+  sendSnapshot(room, i, []);
+  room.since = since;
 }
 
 function startGame(room: Room) {
-  room.game = new Game(room.params, { mode: room.mode, players: room.players.length, names: room.players.map(p => p.name) });
+  room.game = new Game(room.params, {
+    mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
+    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves,
+  });
   room.game.world.dirty = [];
   room.since = room.game.time;
   room.players.forEach((_, i) => sendStart(room, i));
@@ -84,7 +112,7 @@ function tick(room: Room) {
     room.ticks++;
     if (room.ticks % SNAPSHOT_EVERY === 0) {
       const keys = g.world.dirty; g.world.dirty = [];
-      room.players.forEach((p, i) => send(p.ws, encodeSnapshot(g, i, room.since, keys)));
+      room.players.forEach((_, i) => sendSnapshot(room, i, keys));
       room.since = g.time;
     }
   }
@@ -93,9 +121,9 @@ function tick(room: Room) {
     room.endT ??= now;
     if (now - room.endT > 5000) {
       const keys = g.world.dirty; g.world.dirty = [];
-      room.players.forEach((p, i) => send(p.ws, encodeSnapshot(g, i, room.since, keys)));
+      room.players.forEach((_, i) => sendSnapshot(room, i, keys));
       clearInterval(room.timer); room.timer = null;
-      log(`pokój ${room.code}: koniec, wygrywa ${g.winner !== null ? g.names[g.winner] : 'nikt'}`);
+      log(`pokój ${room.code}: koniec, wygrywa ${g.winnerName ?? 'nikt'}`);
     }
   }
 }
@@ -136,10 +164,10 @@ function handle(ws: WebSocket, m: ClientMsg) {
   switch (m.t) {
     case 'create': {
       if (c) leave(ws);
-      const mode: Mode = m.mode === 'bitwa' ? 'bitwa' : 'podboj';
+      const mode: Mode = MODES.includes(m.mode) ? m.mode : 'podboj';
       const room: Room = {
-        code: newCode(), host: 0, players: [{ name: String(m.name || 'Gracz').slice(0, 20), ws }],
-        params: sanitizeParams(m.params), mode, game: null, timer: null, since: 0, ticks: 0, last: 0, acc: 0,
+        code: newCode(), host: 0, players: [{ name: String(m.name || 'Gracz').slice(0, 20), ws, faction: faction(m.faction), view: new ClientView(), lastChat: 0 }],
+        params: sanitizeParams(m.params), mode, opts: sanitizeOpts(m.opts), game: null, timer: null, since: 0, ticks: 0, last: 0, acc: 0,
       };
       rooms.set(room.code, room);
       clients.set(ws, { room, index: 0 });
@@ -162,15 +190,45 @@ function handle(ws: WebSocket, m: ClientMsg) {
         return sendStart(room, i);
       }
       if (room.players.length >= MAX_PLAYERS) return send(ws, { t: 'error', text: `Pokój jest pełny (najwyżej ${MAX_PLAYERS} graczy)` });
-      room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, ws });
+      room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, ws, faction: faction(m.faction), view: new ClientView(), lastChat: 0 });
       clients.set(ws, { room, index: room.players.length - 1 });
       broadcastLobby(room);
       break;
     }
     case 'start': {
       if (!c || c.room.game || c.index !== c.room.host) return;
-      if (c.room.players.length < 2) return send(ws, { t: 'error', text: 'Do gry potrzeba co najmniej dwóch graczy' });
+      if (c.room.players.length < minPlayers(c.room.mode)) return send(ws, { t: 'error', text: 'Do tego trybu potrzeba co najmniej dwóch graczy' });
       startGame(c.room);
+      break;
+    }
+    case 'setup': {
+      if (!c || c.room.game || c.index !== c.room.host) return;
+      if (m.params) c.room.params = sanitizeParams(m.params);
+      if (m.mode && MODES.includes(m.mode)) c.room.mode = m.mode;
+      if (m.opts) c.room.opts = sanitizeOpts(m.opts);
+      broadcastLobby(c.room);
+      break;
+    }
+    case 'faction': {
+      if (!c || c.room.game) return;
+      c.room.players[c.index].faction = faction(m.faction);
+      broadcastLobby(c.room);
+      break;
+    }
+    case 'chat': {
+      if (!c) return;
+      const p = c.room.players[c.index];
+      const text = String(m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const now = Date.now();
+      if (!text || now - p.lastChat < 400) return;
+      p.lastChat = now;
+      const g = c.room.game;
+      // do sojuszników: tylko drużyny z tym samym numerem sojuszu (w lobby: do wszystkich)
+      const allies = !!m.allies && !!g;
+      c.room.players.forEach((q, i) => {
+        if (allies && g!.allyOf(i) !== g!.allyOf(c.index)) return;
+        send(q.ws, { t: 'chat', from: p.name, team: c.index, text, allies });
+      });
       break;
     }
     case 'leave': leave(ws); break;

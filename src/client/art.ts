@@ -11,11 +11,12 @@ export const PALETTE: Pal[] = [];
 PALETTE[T.DEEP] = { base: [40, 86, 112], dark: [30, 70, 96], light: [86, 138, 158] };
 PALETTE[T.SHALLOW] = { base: [74, 134, 144], dark: [60, 116, 128], light: [130, 182, 182] };
 PALETTE[T.SAND] = { base: [212, 188, 132], dark: [184, 158, 104], light: [234, 214, 166] };
-PALETTE[T.GRASS] = { base: [110, 140, 60], dark: [80, 108, 42], light: [146, 170, 78] };
-PALETTE[T.MEADOW] = { base: [90, 132, 52], dark: [64, 104, 38], light: [126, 162, 66] };
-PALETTE[T.DRY] = { base: [166, 150, 92], dark: [136, 120, 70], light: [192, 176, 112] };
-PALETTE[T.DIRT] = { base: [136, 104, 68], dark: [104, 78, 50], light: [166, 132, 92] };
-PALETTE[T.FOREST] = { base: [70, 94, 44], dark: [50, 72, 34], light: [124, 100, 52] };
+// barwy jak w Tzarze: oliwkowa, lekko przyprószona trawa zamiast jaskrawej zieleni
+PALETTE[T.GRASS] = { base: [104, 126, 60], dark: [70, 90, 40], light: [142, 154, 84] };
+PALETTE[T.MEADOW] = { base: [88, 118, 50], dark: [60, 88, 36], light: [124, 146, 70] };
+PALETTE[T.DRY] = { base: [160, 144, 92], dark: [126, 110, 68], light: [188, 172, 116] };
+PALETTE[T.DIRT] = { base: [128, 100, 68], dark: [96, 74, 50], light: [160, 130, 94] };
+PALETTE[T.FOREST] = { base: [66, 84, 42], dark: [46, 62, 32], light: [118, 96, 54] };
 PALETTE[T.ROCK] = { base: [126, 118, 106], dark: [90, 84, 76], light: [164, 156, 142] };
 PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 250, 252] };
 
@@ -42,7 +43,9 @@ function paint(t: number): Uint8ClampedArray {
     const x = px / N, y = py / N;
     const big = fbm(x, y, [4, 8, 16]), mid = fbm(x, y, [16, 32]), fine = n(x, y, 64);
     let c: RGB = pal.base;
-    let k = 1 + (big - 0.5) * 0.18 + (mid - 0.5) * 0.12 + (fine - 0.5) * 0.06;
+    // ziarno: losowy szum co piksel daje fakturę zbliżoną do fotograficznych tekstur z RTS-ów z tamtych lat
+    const grain = hash2(px, py, 4242 + t) - 0.5;
+    let k = 1 + (big - 0.5) * 0.2 + (mid - 0.5) * 0.14 + (fine - 0.5) * 0.1 + grain * (water ? 0.03 : 0.11);
     if (water) {
       const wave = Math.sin((x + y) * Math.PI * 2 * 6 + big * 9) * 0.5 + 0.5;
       if (wave > 0.82) c = mix(c, pal.light, (wave - 0.82) * 3.5);
@@ -62,6 +65,8 @@ function paint(t: number): Uint8ClampedArray {
       if (mid > 0.62) c = mix(c, pal.light, 0.35);
       else if (mid < 0.36) c = mix(c, pal.dark, 0.4);
       if (t === T.DIRT && big < 0.42) c = mix(c, PALETTE[T.DRY].base, 0.3);
+      // prześwity ziemi w trawie i runie
+      if ((t === T.GRASS || t === T.FOREST || t === T.DRY) && big < 0.36) c = mix(c, PALETTE[T.DIRT].base, Math.min(0.55, (0.36 - big) * 5));
     }
     const i = (py * N + px) * 4;
     d[i] = c[0] * k; d[i + 1] = c[1] * k; d[i + 2] = c[2] * k; d[i + 3] = 255;
@@ -73,7 +78,7 @@ function paint(t: number): Uint8ClampedArray {
   const rnd = (k: number) => hash2(k, t, 777);
   // źdźbła trawy, kwiaty, liście, kamyki: drobne szczegóły, które przy zbliżeniu dają fakturę
   if (t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.FOREST) {
-    const count = t === T.DRY ? 500 : t === T.FOREST ? 600 : 1400;
+    const count = t === T.DRY ? 900 : t === T.FOREST ? 900 : 2600;
     for (let b = 0; b < count; b++) {
       const x = Math.floor(rnd(b * 3) * N), y = Math.floor(rnd(b * 3 + 1) * N);
       const len = 3 + Math.floor(rnd(b * 3 + 2) * 5), light = rnd(b * 7) > 0.5;

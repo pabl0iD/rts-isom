@@ -6,7 +6,9 @@ import { ART } from './iso';
 
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
-export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e'];
+/** Barwy drużyn: niebieski, czerwony, zielony, żółty; piąta (fiolet) należy do Hordy. */
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96'];
+export const HORDE_COLOR = 4;
 const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10'];
 
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
@@ -244,11 +246,11 @@ export function buildObjectSprites(): ObjectSprites {
 
 // ---------- jednostki ----------
 
-const UNIT_LOOK: Record<UnitType, { tunic: string; pants: string }> = {
+const UNIT_LOOK = {
   peasant: { tunic: '#8c6a43', pants: '#5d4a33' },
   swordsman: { tunic: '#8d9096', pants: '#4a4a52' },
-  archer: { tunic: '#556f36', pants: '#4f4030' },
-};
+  crossbowman: { tunic: '#556f36', pants: '#4f4030' },
+} as Record<UnitType, { tunic: string; pants: string }>;
 
 /** Klatki jednostki w jednym kierunku: 0–3 marsz, 4 postój, 5–7 akcja (cios, napięcie łuku, rąbanie). */
 export const UNIT_FRAMES = 8;
@@ -277,11 +279,11 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
   let lh = hand(L, swing * 0.6), rh = hand(R, -swing * 0.6);
   // kierunek broni trzymanej w prawej dłoni; w klatkach akcji ręka wykonuje zamach
   let wv: [number, number] = [fx * 4, -11];
-  if (act >= 0 && type !== 'archer') {
+  if (act >= 0 && type !== 'crossbowman') {
     rh = [cx + R[0] * 5 + fx * (act * 3 - 1), 29.5 + R[1] * 3 + [-9, -3, 1][act]];
     wv = act === 0 ? [-fx * 3, -12] : act === 1 ? [fx * 9, -8] : [fx * 11, 3 + fy * 4];
   }
-  if (act >= 0 && type === 'archer') {
+  if (act >= 0 && type === 'crossbowman') {
     lh = [cx + fx * 7 + L[0] * 1.5, 27.5 + fy * 2.5];
     rh = act < 2 ? [cx + fx * (act ? -1 : 1.5), 27.5 + fy] : [cx + fx * 4, 28.5 + fy * 2];
   }
@@ -302,7 +304,7 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
       g.beginPath(); g.moveTo(rh[0], rh[1]); g.lineTo(rh[0] + wv[0], rh[1] + wv[1]); g.stroke();
       g.strokeStyle = '#9a8a5a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(rh[0] - 2.2, rh[1] - 1); g.lineTo(rh[0] + 2.2, rh[1] - 1); g.stroke();
     } });
-  } else if (type === 'archer') {
+  } else if (type === 'crossbowman') {
     items.push({ y: L[1], draw: () => {
       g.strokeStyle = '#6b4a24'; g.lineWidth = 1.8;
       g.beginPath(); g.moveTo(lh[0] + fx * 2, lh[1] - 10); g.quadraticCurveTo(lh[0] + fx * 6 + L[0] * 2, lh[1], lh[0] + fx * 2, lh[1] + 8); g.stroke();
@@ -359,7 +361,7 @@ function drawUnit(g: CanvasRenderingContext2D, type: UnitType, team: number, dir
     g.fillStyle = '#c8ccd2'; g.beginPath(); g.arc(hx - 1.5, hy - 3, 1.4, 0, 7); g.fill();
     if (facing) { g.fillStyle = '#6d727a'; g.fillRect(hx + fx * 1.6 - 0.6, hy - 1, 1.2, 3.5); }
     else { g.fillStyle = '#7d828a'; g.beginPath(); g.arc(hx, hy, 4.6, 0, 7); g.fill(); }
-  } else if (type === 'archer') {
+  } else if (type === 'crossbowman') {
     g.fillStyle = team1;
     g.beginPath(); g.arc(hx, hy - 0.5, 5.2, Math.PI * 0.95, Math.PI * 2.05); g.lineTo(hx + 4.5, hy + 4); g.lineTo(hx - 4.5, hy + 4); g.closePath(); g.fill();
     if (!facing) { g.beginPath(); g.arc(hx, hy, 5, 0, 7); g.fill(); }
@@ -386,10 +388,16 @@ function shade(hex: string, k: number): string {
 /** unitSprites[type][team][dir * UNIT_FRAMES + klatka]. */
 export type UnitSprites = Record<UnitType, Sprite[][]>;
 
+/** Zastępcza grafika rysowana kodem: trzy wzory, reszta jednostek je pożycza (arkusze z modeli mają wszystkie). */
+const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
+  horseman: 'swordsman', knight: 'swordsman', ninja: 'swordsman', king: 'swordsman', sorcerer: 'crossbowman',
+  skeleton: 'peasant', skwarrior: 'swordsman', skrogue: 'crossbowman', skmage: 'crossbowman', skgiant: 'swordsman',
+};
+
 export function buildUnitSprites(): UnitSprites {
   const out = {} as UnitSprites;
-  for (const type of ['peasant', 'swordsman', 'archer'] as UnitType[]) {
-    out[type] = [0, 1, 2, 3].map(team => {
+  for (const type of ['peasant', 'swordsman', 'crossbowman'] as UnitType[]) {
+    out[type] = TEAM_COLORS.map((_, team) => {
       const arr: Sprite[] = [];
       for (let dir = 0; dir < 8; dir++) {
         for (let f = 0; f < UNIT_FRAMES; f++) {
@@ -399,6 +407,7 @@ export function buildUnitSprites(): UnitSprites {
       return arr;
     });
   }
+  for (const [t, base] of Object.entries(UNIT_ALIAS)) out[t as UnitType] = out[base];
   return out;
 }
 
@@ -547,7 +556,7 @@ const STONE = { wallL: '#b9ab90', wallR: '#8a7c66' };
 const RED_ROOF = { roofL: '#b4613f', roofR: '#7a3b27', roofBack: '#6e3322', roofLines: 'rgba(60,24,12,0.35)' };
 
 export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
-  const make2 = (f: (team: number) => Sprite) => [0, 1, 2, 3].map(f);
+  const make2 = (f: (team: number) => Sprite) => TEAM_COLORS.map((_, i) => f(i));
   return {
     townhall: make2(t => house(3, t, { wallH: 42, roofH: 44, ...STONE, lines: 'brick', ...RED_ROOF, door: 18, windows: 3, flag: true, overhang: 8 })),
     house: make2(t => house(2, t, {
@@ -572,6 +581,69 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       g.strokeStyle = '#6b4a2a'; g.lineWidth = 1.3;
       for (let k = 0; k < 4; k++) { const x = ox - 70 + k * 6, y = oy + 66 + k * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 2, y - 24); g.stroke(); g.fillStyle = '#c8ccd2'; g.beginPath(); g.moveTo(x + 2, y - 24); g.lineTo(x + 0.5, y - 29); g.lineTo(x + 3.5, y - 29); g.closePath(); g.fill(); }
     })),
+    stable: make2(t => house(3, t, {
+      wallH: 26, roofH: 30, wallL: '#a07a48', wallR: '#77582f', lines: 'plank',
+      roofL: '#b98d4c', roofR: '#86622e', roofBack: '#6e4f24', roofLines: 'rgba(60,40,14,0.4)', door: 22, windows: 0, flag: true, overhang: 8,
+    })),
     farm: make2(farm),
+    // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
+    wall: make2(() => WALLS_FALLBACK().post),
+    gate: make2(t => WALLS_FALLBACK().gate[0][t]),
   };
+}
+
+// ---------- mury ----------
+
+/** Mur składany z części: słup na środku kafelka i ramiona do sąsiednich odcinków (8 kierunków). */
+export interface WallSprites { post: Sprite; arms: Sprite[]; gate: Sprite[][]; }
+/** Kierunki ramion muru w kolejności indeksów: przesunięcie kafelka (dx, dy). */
+export const WALL_DIRS: [number, number][] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+
+let wallsCache: WallSprites | null = null;
+/** Mur narysowany kodem: kamienne graniastosłupy z blankami. */
+export function WALLS_FALLBACK(): WallSprites {
+  if (wallsCache) return wallsCache;
+  const W = 96, H = 96, AX = 48, AY = 64;
+  const P = (x: number, y: number, h: number): [number, number] => [AX + (x - y) * 32, AY + (x + y) * 16 - h];
+  const stone = { top: '#c9bfa8', left: '#a89c84', right: '#7d725f' };
+  /** Graniastosłup o podstawie czworokąta (kafelki, środek kafelka = 0,0) i wysokości h (px). */
+  const prism = (g: CanvasRenderingContext2D, q: [number, number][], h: number, c = stone) => {
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4];
+      // ściana widoczna, gdy jej normalna patrzy w stronę widza (+x +y)
+      const nx = b[1] - a[1], ny = a[0] - b[0];
+      if (nx + ny <= 0) continue;
+      g.fillStyle = nx > ny ? c.right : c.left;
+      g.beginPath();
+      g.moveTo(...P(a[0], a[1], 0)); g.lineTo(...P(b[0], b[1], 0)); g.lineTo(...P(b[0], b[1], h)); g.lineTo(...P(a[0], a[1], h));
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(40,30,20,0.35)'; g.lineWidth = 0.7; g.stroke();
+    }
+    g.fillStyle = c.top;
+    g.beginPath(); q.forEach((p, i) => (i ? g.lineTo : g.moveTo).call(g, ...P(p[0], p[1], h))); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(40,30,20,0.35)'; g.stroke();
+  };
+  const quad = (x0: number, y0: number, x1: number, y1: number, t: number): [number, number][] => {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, nx = -dy / L * t, ny = dx / L * t;
+    return [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]];
+  };
+  const post = make(W, H, AX, AY, g => {
+    prism(g, [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]], 30);
+    for (const [x, y] of [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]] as [number, number][]) prism(g, quad(x * 0.8, y * 0.8, x * 0.8 + 0.001, y * 0.8, 0.07).map(([a, b]) => [a - 0.035, b]) as [number, number][], 36);
+  });
+  const arms = WALL_DIRS.map(([dx, dy]) => make(W, H, AX, AY, g => {
+    prism(g, quad(0, 0, dx * 0.5, dy * 0.5, 0.13), 24);
+    for (let k = 1; k <= 2; k++) { const f = k / 3 * 0.5; prism(g, quad(dx * f - dx * 0.04, dy * f - dy * 0.04, dx * f + dx * 0.04, dy * f + dy * 0.04, 0.13), 29); }
+  }));
+  const gate = [[1, 0], [0, 1]].map(([dx, dy]) => TEAM_COLORS.map(col => make(W, H, AX, AY, g => {
+    const tx = -dy, ty = dx;
+    prism(g, quad(-dx * 0.5, -dy * 0.5, -dx * 0.22, -dy * 0.22, 0.17), 34);
+    prism(g, quad(dx * 0.22, dy * 0.22, dx * 0.5, dy * 0.5, 0.17), 34);
+    prism(g, quad(-dx * 0.22, -dy * 0.22, dx * 0.22, dy * 0.22, 0.17).map(([a, b]) => [a, b]) as [number, number][], 34, { top: '#c9bfa8', left: '#6a4a2a', right: '#56391f' });
+    const [fx, fy] = P(tx * 0.18, ty * 0.18, 40);
+    g.strokeStyle = '#4a3420'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(fx, fy + 6); g.lineTo(fx, fy - 10); g.stroke();
+    g.fillStyle = col; g.fillRect(fx, fy - 10, 9, 6);
+  })));
+  wallsCache = { post, arms, gate };
+  return wallsCache;
 }

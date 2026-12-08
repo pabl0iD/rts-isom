@@ -28,10 +28,10 @@ export const TERRAIN: TerrainInfo[] = [
   { name: 'Śnieg', cost: 0, priority: 9 },
 ];
 
-export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5 } as const;
+export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6 } as const;
 export type MapObject = (typeof O)[keyof typeof O];
 
-export const OBJECT_NAMES = ['', 'Dąb', 'Sosna', 'Krzew jagodowy', 'Złoże kamienia', 'Złoże złota'];
+export const OBJECT_NAMES = ['', 'Dąb', 'Sosna', 'Krzew jagodowy', 'Złoże kamienia', 'Złoże złota', 'Złoże żelaza'];
 
 /** Czy obiekt blokuje ruch jednostek. Krzewy nie blokują. */
 export function objectBlocks(o: number): boolean {

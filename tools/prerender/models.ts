@@ -26,8 +26,13 @@ function setupRenderer() {
 }
 
 /** Scena z oświetleniem jak w grze: ciepłe słońce z lewej góry, chłodne światło nieba, cień na przezroczystym gruncie. */
+/** Sceny poprzednich ujęć: ich mapy cieni trzeba zwolnić, inaczej po kilkuset renderach WebGL traci kontekst. */
+const oldScenes: THREE.Scene[] = [];
+
 export function scene(shadowSize: number): THREE.Scene {
+  for (const old of oldScenes.splice(0)) old.traverse(o => { const l = o as THREE.DirectionalLight; if (l.isDirectionalLight) l.shadow.dispose(); });
   const s = new THREE.Scene();
+  oldScenes.push(s);
   s.add(new THREE.HemisphereLight(0xdfe8ff, 0x5a4630, 1.15));
   const sun = new THREE.DirectionalLight(0xfff0d0, 2.6);
   sun.position.set(-3, 9, 7);
@@ -310,7 +315,7 @@ function figure(type: UnitType, team: number, step: number, idle: boolean): THRE
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.083, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.9), std(0xa0a6ae, 0.35, 0.85));
     helm.position.y = 0.73; g.add(helm);
     g.add(box(0.015, 0.07, 0.02, std(0x80868e, 0.4, 0.8), 0, 0.7, 0.08));
-  } else if (type === 'archer') {
+  } else if (type === 'crossbowman') {
     const hood = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 8, Math.PI * 0.15, Math.PI * 1.7), std(tc));
     hood.position.y = 0.73; hood.rotation.y = Math.PI; g.add(hood);
   } else {
@@ -332,7 +337,7 @@ function figure(type: UnitType, team: number, step: number, idle: boolean): THRE
     shield.rotation.z = Math.PI / 2; shield.position.set(-0.04, -0.17, 0.05); left.add(shield);
     const boss = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), std(0xd8d2c4, 0.3, 0.8)); boss.position.set(-0.06, -0.17, 0.05); left.add(boss);
     const blade = box(0.02, 0.34, 0.05, std(0xdfe3e8, 0.25, 0.9), 0, -0.27, 0.18); blade.rotation.x = Math.PI / 2.4; right.add(blade);
-  } else if (type === 'archer') {
+  } else if (type === 'crossbowman') {
     const bow = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.012, 6, 16, Math.PI * 0.9), std(0x6b4a24));
     bow.rotation.set(0, Math.PI / 2, Math.PI / 2 + 0.15); bow.position.set(0, -0.26, 0.04); left.add(bow);
     const quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.26, 8), std(0x6a4a2a)); quiver.position.set(0.06, 0.55, -0.13); quiver.rotation.x = 0.3; g.add(quiver);

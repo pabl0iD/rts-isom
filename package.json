@@ -1,6 +1,6 @@
 {
   "name": "rts-isom",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Izometryczna strategia czasu rzeczywistego w przeglądarce. Krok 1: silnik izometryczny i generator map.",
   "type": "module",
@@ -10,7 +10,9 @@
     "dev": "node build.mjs --watch",
     "test": "esbuild test/sim.test.ts --bundle --platform=node --format=esm --outfile=test/.out.mjs --log-level=warning && node test/.out.mjs",
     "start": "node dist/server.cjs",
-    "sprites": "node tools/sprites/run.mjs"
+    "sprites": "node tools/sprites/run.mjs",
+    "sprites:kaykit": "node tools/sprites/run.mjs assets/models/kaykit assets/sprites",
+    "test:net": "npm run build && esbuild test/net.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.net.mjs --log-level=warning && node test/.net.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

@@ -1,3 +1,5 @@
 node_modules/
 test/.out.mjs
 tools/prerender/.bundle.js
+assets/models/kaykit/
+test/.net.mjs

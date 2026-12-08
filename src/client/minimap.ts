@@ -6,6 +6,7 @@ import { World } from '../sim/world';
 import { PALETTE } from './art';
 import { TEAM_COLORS } from './sprites';
 import { toTile } from './iso';
+import { Vision } from '../sim/vision';
 
 const MAX_SAMPLES = 256;
 
@@ -16,6 +17,11 @@ export class Minimap {
   private step = 1;
   private world!: World;
   private wpx = 0; private hpx = 0;
+  private fogCanvas = document.createElement('canvas');
+  private fogRev = -1;
+  private fogT = 0;
+  /** Miejsce ostatniego alarmu: miga na minimapie. */
+  ping: { x: number; y: number; t: number } | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.g = canvas.getContext('2d')!;
@@ -41,6 +47,23 @@ export class Minimap {
       }
     }
     bg.putImageData(img, 0, 0);
+    this.fogCanvas.width = n; this.fogCanvas.height = n;
+    this.fogRev = -1;
+  }
+
+  /** Mgła na minimapie: przeliczana najwyżej dwa razy na sekundę (próbkowanie co `step` kafelków). */
+  private updateFog(v: Vision | null) {
+    const now = performance.now();
+    if (!v || (v.revision === this.fogRev) || now - this.fogT < 500) return;
+    this.fogRev = v.revision; this.fogT = now;
+    const n = this.n, g = this.fogCanvas.getContext('2d')!, img = g.createImageData(n, n), S = this.world.size;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.floor((i + 0.5) * this.step), y = Math.floor((j + 0.5) * this.step);
+      const st = v.state(y * S + x), o = (j * n + i) * 4;
+      img.data[o] = 8; img.data[o + 1] = 9; img.data[o + 2] = 10;
+      img.data[o + 3] = st === 2 ? 0 : st === 1 ? 120 : 255;
+    }
+    g.putImageData(img, 0, 0);
   }
 
   private resize() {
@@ -66,7 +89,8 @@ export class Minimap {
     return [(a + b) / 2, (b - a) / 2];
   }
 
-  render(units: Unit[], corners: [number, number][], buildings: Building[] = []) {
+  render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
+    seesUnit: (u: Unit) => boolean, seesBld: (b: Building) => boolean) {
     if (!this.world) return;
     const dpr = this.resize();
     const g = this.g, k = this.k, s = this.step;
@@ -76,17 +100,29 @@ export class Minimap {
     g.setTransform(dpr * k * s, dpr * k * s / 2, -dpr * k * s, dpr * k * s / 2, dpr * this.wpx / 2, dpr * oy);
     g.imageSmoothingEnabled = true;
     g.drawImage(this.base, 0, 0);
+    if (vision) { this.updateFog(vision); g.drawImage(this.fogCanvas, 0, 0); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const b of buildings) {
+      if (!seesBld(b)) continue;
       const [mx, my] = this.tileToMini(b.x + b.size / 2, b.y + b.size / 2);
-      g.fillStyle = TEAM_COLORS[b.team];
+      g.fillStyle = TEAM_COLORS[color(b.team)];
+      if (b.size === 1) { g.fillRect(mx - 1, my - 1, 2, 2); continue; }
       g.strokeStyle = 'rgba(10,6,2,0.9)'; g.lineWidth = 1;
       g.fillRect(mx - 3, my - 3, 6, 6); g.strokeRect(mx - 3, my - 3, 6, 6);
     }
     for (const u of units) {
+      if (!seesUnit(u)) continue;
       const [mx, my] = this.tileToMini(u.x, u.y);
-      g.fillStyle = TEAM_COLORS[u.team];
+      g.fillStyle = TEAM_COLORS[color(u.team)];
       g.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    }
+    if (this.ping) {
+      const age = (performance.now() - this.ping.t) / 1000;
+      if (age < 4) {
+        const [mx, my] = this.tileToMini(this.ping.x, this.ping.y);
+        g.strokeStyle = `rgba(255,90,60,${1 - age / 4})`; g.lineWidth = 2;
+        g.beginPath(); g.arc(mx, my, 4 + (age % 1) * 12, 0, Math.PI * 2); g.stroke();
+      } else this.ping = null;
     }
     g.strokeStyle = 'rgba(255,240,200,0.95)'; g.lineWidth = 1.2;
     g.beginPath();

@@ -1,6 +1,6 @@
 // Renderuje modele z assets/models (opis w manifest.json) do arkuszy sprite'ów w assets/sprites.
 // Użycie: npm run sprites   (potrzebny zainstalowany Chrome; inną przeglądarkę wskaż zmienną CHROME_PATH)
-// Opcjonalnie: node tools/sprites/run.mjs <katalog z modelami> <katalog wyjściowy>
+// Opcjonalnie: node tools/sprites/run.mjs <katalog z modelami> <katalog wyjściowy> [manifest]
 import * as esbuild from 'esbuild';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -9,10 +9,10 @@ import { chromium } from 'playwright-core';
 
 const modelsDir = process.argv[2] || 'assets/models';
 const outDir = process.argv[3] || 'assets/sprites';
-const manifest = JSON.parse(await readFile(join(modelsDir, 'manifest.json'), 'utf8'));
+const manifest = JSON.parse(await readFile(process.argv[4] || join(modelsDir, 'manifest.json'), 'utf8'));
 
 const wanted = new Set();
-for (const u of Object.values(manifest.units ?? {})) wanted.add(u.file);
+for (const u of Object.values(manifest.units ?? {})) { wanted.add(u.file); for (const a of u.attach ?? []) wanted.add(a.file); }
 for (const b of Object.values(manifest.buildings ?? {})) for (const f of b.teamFiles ?? [b.file]) wanted.add(f);
 for (const o of Object.values(manifest.objects ?? {})) for (const f of o.files) wanted.add(f);
 const files = {};

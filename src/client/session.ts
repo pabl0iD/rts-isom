@@ -1,9 +1,11 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
 import { Building, Command, Corpse, Game, GameMessage, Mode, Player, Projectile, Unit, canPlaceAt } from '../sim/game';
-import { BuildingKind, RES_LIST, UNITS } from '../sim/rules';
+import { BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
+import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
-import { Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeProjectiles, decodeUnit } from '../net/protocol';
+import { MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeProjectiles, decodeUnit } from '../net/protocol';
+import { HORDE_COLOR } from './sprites';
 
 export interface Session {
   readonly online: boolean;
@@ -11,6 +13,7 @@ export interface Session {
   readonly mode: Mode;
   readonly world: World;
   readonly names: string[];
+  readonly factions: FactionId[];
   readonly units: Unit[];
   readonly buildings: Building[];
   readonly projectiles: Projectile[];
@@ -21,13 +24,21 @@ export interface Session {
   readonly messages: GameMessage[];
   readonly spawn: [number, number];
   readonly nextWaveIn: number | null;
+  /** Fala: [numer, ile wszystkich] (0 = bez końca). */
+  readonly waveInfo: [number, number] | null;
   readonly outcome: 'win' | 'lose' | null;
   readonly winnerName: string | null;
   readonly hasEnemy: boolean;
+  readonly vision: Vision | null;
+  readonly regicide: boolean;
+  readonly defeated: boolean[];
   unit(id: number): Unit | undefined;
   building(id: number): Building | undefined;
   resourceLeft(x: number, y: number): number | null;
   canPlace(kind: BuildingKind, x: number, y: number): boolean;
+  allyOf(team: number): number;
+  isAi(team: number): boolean;
+  color(team: number): number;
   send(c: Command): void;
   update(dt: number): void;
 }
@@ -42,6 +53,7 @@ export class LocalSession implements Session {
   get mode() { return this.game.mode; }
   get world() { return this.game.world; }
   get names() { return this.game.names; }
+  get factions() { return this.game.players.map(p => p.faction); }
   get units() { return this.game.units; }
   get buildings() { return this.game.buildings; }
   get projectiles() { return this.game.projectiles; }
@@ -51,13 +63,20 @@ export class LocalSession implements Session {
   get messages() { return this.game.messages.filter(m => m.team === this.me || m.team === -1); }
   get spawn() { return this.game.spawns[this.me]; }
   get nextWaveIn() { return this.game.nextWaveIn; }
+  get waveInfo() { return this.game.waveInfo; }
   get outcome() { return this.game.outcomeFor(this.me); }
-  get winnerName() { return this.game.winner !== null ? this.game.names[this.game.winner] : null; }
+  get winnerName() { return this.game.winnerName; }
   get hasEnemy() { return !!this.game.enemySpawn; }
+  get vision() { return this.game.over ? null : this.game.visionFor(this.me); }
+  get regicide() { return this.game.regicide; }
+  get defeated() { return this.game.defeated; }
   unit(id: number) { return this.game.unit(id); }
   building(id: number) { return this.game.building(id); }
   resourceLeft(x: number, y: number) { return this.game.resourceLeft(x, y); }
-  canPlace(kind: BuildingKind, x: number, y: number) { return this.game.canPlace(kind, x, y); }
+  canPlace(kind: BuildingKind, x: number, y: number) { return this.game.canPlace(kind, x, y, this.me); }
+  allyOf(team: number) { return this.game.allyOf(team); }
+  isAi(team: number) { return !!this.game.players[team]?.ai; }
+  color(team: number) { return this.game.mode === 'najazd' && this.isAi(team) ? HORDE_COLOR : team % 4; }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
     this.acc += dt;
@@ -76,76 +95,108 @@ export class NetSession implements Session {
   readonly mode: Mode;
   readonly world: World;
   readonly names: string[];
+  readonly factions: FactionId[];
   readonly spawn: [number, number];
+  readonly opts: MatchOptions;
   units: Unit[] = [];
   buildings: Building[] = [];
   projectiles: Projectile[] = [];
   corpses: Corpse[] = [];
   time = 0;
-  player: Player = { res: { food: 0, wood: 0, stone: 0, gold: 0 }, pop: 0, popCap: 0 };
+  player: Player;
   messages: GameMessage[] = [];
   nextWaveIn: number | null = null;
+  waveInfo: [number, number] | null = null;
   readonly hasEnemy = true;
-  private defeated: number[] = [];
-  private winner = -1;
+  defeated: boolean[] = [];
+  private winAlliance = -1;
+  private winTeam = -1;
+  private readonly allies: number[];
+  private readonly ai: boolean[];
   private um = new Map<number, NetUnit>();
   private bm = new Map<number, Building>();
+  private fog: Vision | null;
+  private fogT = 0;
+  private unitsDirty = true;
 
   constructor(start: StartMsg, private readonly sendFn: (c: Command) => void) {
     this.me = start.team;
     this.mode = start.mode;
     this.names = start.names;
+    this.factions = start.factions;
+    this.allies = start.allies;
+    this.ai = start.ai;
+    this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
+    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false };
     for (const [x, y, o] of start.objs) this.world.setObj(x, y, o);
+    // mgłę liczymy u siebie z własnych i sojuszniczych jednostek; wrogów i tak przysyła tylko to, co serwer uznał za widoczne
+    this.fog = start.opts.fog ? new Vision(this.world.size) : null;
   }
 
+  get regicide() { return this.opts.regicide && (this.mode === 'podboj' || this.mode === 'bitwa'); }
+  get vision() { return this.outcome ? null : this.fog; }
   get outcome(): 'win' | 'lose' | null {
-    if (this.winner === this.me) return 'win';
-    if (this.defeated[this.me] || this.winner >= 0) return 'lose';
+    if (this.winAlliance >= 0) return this.allies[this.me] === this.winAlliance && !this.defeated[this.me] ? 'win' : 'lose';
+    if (this.defeated[this.me]) return 'lose';
     return null;
   }
-  get winnerName() { return this.winner >= 0 ? this.names[this.winner] : null; }
+  get winnerName() {
+    if (this.winTeam >= 0) return this.names[this.winTeam];
+    if (this.winAlliance < 0) return null;
+    if (this.mode === 'najazd') return this.winAlliance === this.allies[this.me] ? 'Obrońcy' : 'Horda';
+    const t = this.allies.indexOf(this.winAlliance);
+    return t >= 0 ? this.names[t] : null;
+  }
 
   apply(s: Snapshot) {
-    this.time = s.time;
-    const seen = new Set<number>();
-    for (let i = 0; i < s.u.length; i += 11) {
-      const id = s.u[i];
-      seen.add(id);
+    const info = s.info;
+    this.time = info.time;
+    const a = s.units;
+    for (let i = 0; i < a.length; i += SNAP_UNIT_FIELDS) {
+      const id = a[i];
       let u = this.um.get(id);
       const fresh = !u;
-      u = decodeUnit(s.u, i, u) as NetUnit;
-      u.tx = s.u[i + 3] / 100; u.ty = s.u[i + 4] / 100; u.tz = s.u[i + 5] / 100;
+      u = decodeUnit(a, i, u) as NetUnit;
+      u.tx = a[i + 3]; u.ty = a[i + 4]; u.tz = a[i + 5];
       if (fresh || Math.hypot(u.tx - u.x, u.ty - u.y) > 3) { u.x = u.tx; u.y = u.ty; u.z = u.tz; }
       this.um.set(id, u);
     }
-    for (const id of [...this.um.keys()]) if (!seen.has(id)) this.um.delete(id);
+    for (const id of s.gone) this.um.delete(id);
     this.units = [...this.um.values()];
     const bseen = new Set<number>();
-    for (const a of s.b) {
-      const id = a[0] as number;
+    for (const b of info.b) {
+      const id = b[0] as number;
       bseen.add(id);
-      this.bm.set(id, decodeBuilding(a, this.bm.get(id)));
+      const bb = decodeBuilding(b, this.bm.get(id));
+      this.bm.set(id, bb);
+      if (this.fog && this.allies[bb.team] !== this.allies[this.me]) this.fog.seenBuildings.add(id);
     }
     for (const id of [...this.bm.keys()]) if (!bseen.has(id)) this.bm.delete(id);
     this.buildings = [...this.bm.values()];
-    this.projectiles = decodeProjectiles(s.p);
-    this.corpses.push(...decodeCorpses(s.d, s.time));
-    for (let i = 0; i < s.o.length; i += 3) this.world.setObj(s.o[i], s.o[i + 1], s.o[i + 2]);
-    RES_LIST.forEach((r, i) => { this.player.res[r] = s.res[i]; });
-    [this.player.pop, this.player.popCap] = s.pop;
-    for (const [text, kind] of s.m) this.messages.push({ text, kind, t: s.time, team: this.me });
-    if (this.messages.length > 50) this.messages.splice(0, this.messages.length - 30);
-    this.defeated = s.def;
-    this.winner = s.win;
-    this.nextWaveIn = s.wave >= 0 ? s.wave : null;
+    this.projectiles = decodeProjectiles(info.p);
+    this.corpses.push(...decodeCorpses(info.d, info.time));
+    for (let i = 0; i < info.o.length; i += 3) this.world.setObj(info.o[i], info.o[i + 1], info.o[i + 2]);
+    RES_LIST.forEach((r, i) => { this.player.res[r] = info.res[i]; });
+    [this.player.pop, this.player.popCap] = info.pop;
+    for (const [text, kind, x, y] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined });
+    if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
+    this.defeated = info.def.map(x => x === 1);
+    this.winAlliance = info.win;
+    this.winTeam = info.wt;
+    this.nextWaveIn = info.wave >= 0 ? info.wave : null;
+    this.waveInfo = info.wv;
+    this.unitsDirty = true;
   }
 
   unit(id: number) { return this.um.get(id); }
   building(id: number) { return this.bm.get(id); }
   resourceLeft() { return null; }
-  canPlace(kind: BuildingKind, x: number, y: number) { return canPlaceAt(this.world, this.buildings, this.units, kind, x, y); }
+  canPlace(kind: BuildingKind, x: number, y: number) { return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, this.me); }
+  allyOf(team: number) { return this.allies[team] ?? -1; }
+  isAi(team: number) { return !!this.ai[team]; }
+  color(team: number) { return this.mode === 'najazd' && this.isAi(team) ? HORDE_COLOR : team % 4; }
   send(c: Command) { this.sendFn(c); }
 
   update(dt: number) {
@@ -157,5 +208,17 @@ export class NetSession implements Session {
     }
     for (const p of this.projectiles) p.t = Math.min(p.dur, p.t + dt);
     if (this.corpses.length && this.time - this.corpses[0].t > 3) this.corpses = this.corpses.filter(c => this.time - c.t <= 3);
+    this.fogT -= dt;
+    if (this.fog && this.fogT <= 0 && this.unitsDirty) {
+      this.fogT = 0.2; this.unitsDirty = false;
+      const ally = this.allies[this.me], src: { x: number; y: number; r: number }[] = [];
+      // o kafelek szerzej niż na serwerze: wróg na skraju widoku nie miga
+      for (const u of this.um.values()) if (this.allies[u.team] === ally) src.push({ x: u.tx, y: u.ty, r: UNITS[u.type].sight + 1 });
+      for (const b of this.bm.values()) if (this.allies[b.team] === ally) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: (b.done ? 4 + b.size : 2) + 1 });
+      this.fog.update(src);
+    }
   }
 }
+
+/** Czy budynek jest murem albo bramą (rysowane i stawiane inaczej). */
+export const isWall = (k: BuildingKind) => !!(BUILDINGS[k].wall || BUILDINGS[k].gate);

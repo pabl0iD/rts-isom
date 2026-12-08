@@ -1,10 +1,13 @@
 # Autorzy i licencje grafiki
 
-Cała obecna grafika (teren, jednostki, budynki, drzewa, ozdoby) jest rysowana kodem w tym repozytorium.
+| Co | Źródło | Licencja |
+|---|---|---|
+| Postacie (chłop, miecznik, kusznik, ninja, czarownik, król, jeźdźcy) | [KayKit Character Pack: Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), Kay Lousberg | CC0 |
+| Szkielety Hordy i ich broń | [KayKit Character Pack: Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 |
+| Budynki, drzewa, skały | [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), Kay Lousberg | CC0 |
+| Konie, korona, mury i bramy, kruszce, teren, ozdoby | kod w tym repozytorium | jak repozytorium |
+| Dźwięk i muzyka | syntezowane w kodzie (`src/client/audio.ts`) | jak repozytorium |
 
-Gdy dojdą modele 3D wygenerowane przez AI (zob. `docs/modele-ai.md`), wpisz je tutaj:
+CC0 nie wymaga wzmianki, ale chętnie dziękujemy: www.kaylousberg.com.
 
-| Plik | Narzędzie | Licencja | Wymagana wzmianka |
-|---|---|---|---|
-| _(przykład)_ `swordsman.glb` | Meshy (plan darmowy) | CC BY 4.0 | „Model created with Meshy – CC BY 4.0 License” |
-| _(przykład)_ `townhall.glb` | TRELLIS (Microsoft) | MIT | nie, ale mile widziana |
+Gdy dojdą modele wygenerowane przez AI (zob. `docs/modele-ai.md`), wpisz je tutaj razem z wymaganą wzmianką.

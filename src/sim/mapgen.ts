@@ -119,7 +119,9 @@ export class MapGen {
     } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
+      const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
       if (g > 0.83 && r < 0.55 && b.height >= 1) obj = O.GOLD;
+      else if (ir > 0.82 && r < 0.55 && b.height >= 1) obj = O.IRON;
       else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
       else if (t === T.MEADOW && r < 0.03) obj = O.BUSH;
       else if ((t === T.GRASS || t === T.MEADOW) && r < 0.022) obj = O.OAK;

@@ -1,7 +1,7 @@
 // Wczytywanie arkuszy sprite'ów wyrenderowanych z modeli 3D (tools/sprites). Build osadza je w stronie jako
 // window.__SPRITES__. Czego brakuje w arkuszach, to zostaje narysowane kodem (sprites.ts).
 import type { BuildingKind, UnitType } from '../sim/rules';
-import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites } from './sprites';
+import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites, WallSprites } from './sprites';
 
 type Rect = [number, number, number, number, number];
 interface Box { w: number; h: number; ax: number; ay: number; }
@@ -11,6 +11,7 @@ interface PackJson {
   units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[] }>;
   buildings: Record<string, Box & { c?: Rect; m?: Rect | null; teams?: Rect[] }>;
   objects: Record<string, (Box & { c: Rect })[]>;
+  walls?: Box & { post: Rect; arms: Rect[]; gate: { c: Rect; m: Rect | null }[] };
 }
 
 declare global { interface Window { __SPRITES__?: { json: PackJson; images: Record<string, string> } } }
@@ -19,6 +20,7 @@ export interface SpritePack {
   units: Partial<UnitSprites>;
   buildings: Partial<Record<BuildingKind, Sprite[]>>;
   objects: ObjectSprites;
+  walls: WallSprites | null;
   count: number;
 }
 
@@ -50,7 +52,7 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
     g.globalCompositeOperation = 'destination-in'; g.drawImage(base, 0, 0);
     return c;
   };
-  const pack: SpritePack = { units: {}, buildings: {}, objects: {}, count: 0 };
+  const pack: SpritePack = { units: {}, buildings: {}, objects: {}, walls: null, count: 0 };
   for (const [type, u] of Object.entries(p.json.units)) {
     const frames = u.frames.map(f => ({ base: cut(f.c, 'color'), mask: f.m ? cut(f.m, 'mask') : null }));
     pack.units[type as UnitType] = TEAM_COLORS.map(col => frames.map(f => ({ img: tinted(f.base, f.mask, col), ax: u.ax, ay: u.ay, w: u.w, h: u.h })));
@@ -69,6 +71,16 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
   }
   for (const [id, list] of Object.entries(p.json.objects)) {
     pack.objects[Number(id)] = list.map(o => ({ img: cut(o.c, 'color'), ax: o.ax, ay: o.ay, w: o.w, h: o.h }));
+    pack.count++;
+  }
+  const wl = p.json.walls;
+  if (wl) {
+    const sp = (img: HTMLCanvasElement): Sprite => ({ img, ax: wl.ax, ay: wl.ay, w: wl.w, h: wl.h });
+    pack.walls = {
+      post: sp(cut(wl.post, 'color')),
+      arms: wl.arms.map(r => sp(cut(r, 'color'))),
+      gate: wl.gate.map(gt => { const base = cut(gt.c, 'color'), mask = gt.m ? cut(gt.m, 'mask') : null; return TEAM_COLORS.map(col => sp(tinted(base, mask, col))); }),
+    };
     pack.count++;
   }
   return pack;

@@ -6,6 +6,7 @@ import { TERRAIN_COUNT } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { TEX_SIZE, buildTerrainTextures } from './art';
 import { HH, HW, LH } from './iso';
+import { FOG_EXPLORED, FOG_VISIBLE, Vision } from '../sim/vision';
 
 const VS = `#version 300 es
 precision highp float;
@@ -49,6 +50,7 @@ uniform float uTime;
 uniform float uSize;
 uniform float uGrid;
 uniform float uClouds;
+uniform sampler2D uFog;
 out vec4 outColor;
 const vec3 SUN = normalize(vec3(-0.3, 0.9, 0.7));
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -93,6 +95,9 @@ void main() {
     if (ti.r <= 1u) wet += w[k];
   }
   col /= max(sum, 1e-4);
+  // duże plamy barwy na przestrzeni kilkunastu kafelków: teren nie wygląda jak powtarzany wzór
+  float macro = vnoise(p * 0.055) * 0.6 + vnoise(p * 0.13 + 7.0) * 0.4;
+  col *= mix(mix(vec3(0.9, 0.93, 0.9), vec3(1.07, 1.04, 0.93), macro), vec3(1.0), wet);
   // stromizny odsłaniają ziemię albo skałę
   vec3 N = normalize(vN);
   float slope = 1.0 - N.y;
@@ -113,6 +118,11 @@ void main() {
   // przesuwające się cienie chmur
   float cl = vnoise(p * 0.035 + uTime * vec2(0.012, 0.007)) * 0.65 + vnoise(p * 0.09 + uTime * vec2(0.02, 0.011)) * 0.35;
   col *= 1.0 - smoothstep(0.56, 0.74, cl) * 0.17 * uClouds;
+  // mgła wojny: nieodkryte czarne, odkryte przygaszone i wyblakłe, widoczne w pełnych barwach
+  float fv = texture(uFog, p / uSize).r;
+  float seen = smoothstep(0.08, 0.42, fv), vis = smoothstep(0.6, 0.92, fv);
+  vec3 dim = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.45) * 0.5;
+  col = mix(vec3(0.035, 0.04, 0.045), mix(dim, col, vis), seen);
   if (uGrid > 0.0) {
     vec2 fp = fract(p);
     vec2 e = min(fp, 1.0 - fp) / max(fwidth(p), vec2(1e-4));
@@ -131,6 +141,9 @@ export class TerrainGL {
   private instData = new Float32Array(2 * 4096);
   private heightTex: WebGLTexture | null = null;
   private infoTex: WebGLTexture | null = null;
+  private fogTex: WebGLTexture | null = null;
+  private fogRev = -1;
+  private fogSrc: Vision | null = null;
   private terrainTex: WebGLTexture;
   private world: World | null = null;
   private uploaded = new Set<number>();
@@ -142,7 +155,7 @@ export class TerrainGL {
     if (!gl) throw new Error('Ta przeglądarka nie obsługuje WebGL2, potrzebnego do rysowania terenu.');
     this.gl = gl;
     this.prog = this.program(VS, FS);
-    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds']) this.u[name] = gl.getUniformLocation(this.prog, name);
+    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog']) this.u[name] = gl.getUniformLocation(this.prog, name);
     this.inst = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     gl.bufferData(gl.ARRAY_BUFFER, this.instData.byteLength, gl.DYNAMIC_DRAW);
@@ -216,6 +229,48 @@ export class TerrainGL {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     const empty = new Uint8Array(S * S * 4).fill(255);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, S, S, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, empty);
+    // mgła wojny: jeden bajt na kafelek, filtrowanie liniowe daje miękkie brzegi
+    if (this.fogTex) gl.deleteTexture(this.fogTex);
+    this.fogTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.fogTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, S, S);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, S, S, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(S * S).fill(255));
+    this.fogRev = -1; this.fogSrc = null;
+  }
+
+  /** Przenosi zmieniony fragment mgły wojny do tekstury (null: wszystko widoczne). */
+  setFog(v: Vision | null) {
+    const gl = this.gl, w = this.world;
+    if (!w || !this.fogTex) return;
+    if (v !== this.fogSrc) {
+      this.fogSrc = v; this.fogRev = -1;
+      if (v) v.dirty = { x0: 0, y0: 0, x1: w.size - 1, y1: w.size - 1 };
+      else {
+        gl.bindTexture(gl.TEXTURE_2D, this.fogTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w.size, w.size, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(w.size * w.size).fill(255));
+      }
+    }
+    if (!v || v.revision === this.fogRev) return;
+    this.fogRev = v.revision;
+    const d = v.takeDirty();
+    if (!d) return;
+    const W = d.x1 - d.x0 + 1, H = d.y1 - d.y0 + 1, S = w.size;
+    const buf = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      const row = (d.y0 + y) * S + d.x0;
+      for (let x = 0; x < W; x++) {
+        const st = v.state(row + x);
+        buf[y * W + x] = st === FOG_VISIBLE ? 255 : st === FOG_EXPLORED ? 120 : 0;
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.fogTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, d.x0, d.y0, W, H, gl.RED, gl.UNSIGNED_BYTE, buf);
   }
 
   private nearest() {
@@ -288,6 +343,7 @@ export class TerrainGL {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.heightTex); gl.uniform1i(this.u.uHeight, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.infoTex); gl.uniform1i(this.u.uInfo, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.terrainTex); gl.uniform1i(this.u.uTex, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.fogTex); gl.uniform1i(this.u.uFog, 3);
     gl.uniform2f(this.u.uCam, cam.x, cam.y);
     gl.uniform2f(this.u.uScale, (2 * z * dpr) / this.canvas.width, (2 * z * dpr) / this.canvas.height);
     gl.uniform1f(this.u.uSize, w.size);

@@ -12,8 +12,10 @@ export interface ChunkData {
   corners: Float32Array;
   obj: Uint8Array;
   look: Uint8Array;
-  /** Zajęte przez budynek. */
+  /** Zajęte przez budynek: 0 wolne, 1 zablokowane, 2 + s brama sojuszu s (przechodzą tylko jego jednostki). */
   block: Uint8Array;
+  /** Wysokość kafelka (średnia narożników), liczona raz: A* pyta o nią miliony razy. */
+  h: Float32Array;
   /** Rośnie przy każdej zmianie: renderer wie, że trzeba odświeżyć podręczny obraz. */
   revision: number;
 }
@@ -22,7 +24,8 @@ export class World {
   readonly size: number;
   readonly chunksPerSide: number;
   readonly gen: MapGen;
-  private chunks = new Map<number, ChunkData>();
+  private chunks: (ChunkData | undefined)[];
+  private made = 0;
   generatedTiles = 0;
   /** Wszystkie zmiany obiektów od początku gry i te od ostatniej migawki (dla sieci). */
   readonly changed = new Map<number, number>();
@@ -32,9 +35,10 @@ export class World {
     this.size = params.size;
     this.chunksPerSide = Math.ceil(params.size / CHUNK);
     this.gen = new MapGen(params);
+    this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
   }
 
-  get chunkCount(): number { return this.chunks.size; }
+  get chunkCount(): number { return this.made; }
 
   inBounds(x: number, y: number): boolean {
     return x >= 0 && y >= 0 && x < this.size && y < this.size;
@@ -42,23 +46,24 @@ export class World {
 
   chunk(cx: number, cy: number): ChunkData {
     const key = cy * this.chunksPerSide + cx;
-    let c = this.chunks.get(key);
+    let c = this.chunks[key];
     if (!c) {
       c = this.generateChunk(cx, cy);
-      this.chunks.set(key, c);
+      this.chunks[key] = c;
+      this.made++;
     }
     return c;
   }
 
   hasChunk(cx: number, cy: number): boolean {
-    return this.chunks.has(cy * this.chunksPerSide + cx);
+    return !!this.chunks[cy * this.chunksPerSide + cx];
   }
 
   private generateChunk(cx: number, cy: number): ChunkData {
     const c: ChunkData = {
       terrain: new Uint8Array(CHUNK_AREA), corners: new Float32Array(CW * CW),
       obj: new Uint8Array(CHUNK_AREA), look: new Uint8Array(CHUNK_AREA),
-      block: new Uint8Array(CHUNK_AREA), revision: 0,
+      block: new Uint8Array(CHUNK_AREA), h: new Float32Array(CHUNK_AREA), revision: 0,
     };
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
     for (let ly = 0; ly < CHUNK; ly++) {
@@ -80,6 +85,10 @@ export class World {
       const x = x0 + i, y = y0 + j;
       const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
       c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
+    }
+    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+      const k = j * CW + i;
+      c.h[j * CHUNK + i] = (c.corners[k] + c.corners[k + 1] + c.corners[k + CW] + c.corners[k + CW + 1]) / 4;
     }
     this.generatedTiles += CHUNK_AREA;
     return c;
@@ -122,7 +131,7 @@ export class World {
   /** Wysokość kafelka: średnia z jego czterech narożników. */
   height(x: number, y: number): number {
     if (!this.inBounds(x, y)) return 0;
-    return (this.corner(x, y) + this.corner(x + 1, y) + this.corner(x, y + 1) + this.corner(x + 1, y + 1)) / 4;
+    const [c, i] = this.at(x, y); return c.h[i];
   }
 
   obj(x: number, y: number): number {
@@ -145,21 +154,34 @@ export class World {
     }
   }
 
-  setBlock(x: number, y: number, v: boolean): void {
+  /** true/false: budynek albo wolne; liczba: brama dla sojuszu o tym numerze. */
+  setBlock(x: number, y: number, v: boolean | number): void {
     if (!this.inBounds(x, y)) return;
-    const [c, i] = this.at(x, y); c.block[i] = v ? 1 : 0; c.revision++;
+    const [c, i] = this.at(x, y);
+    c.block[i] = v === true ? 1 : v === false ? 0 : 2 + v;
+    c.revision++;
   }
 
-  /** Koszt wejścia na kafelek; 0 oznacza przeszkodę. */
-  walkCost(x: number, y: number): number {
+  blockAt(x: number, y: number): number {
+    if (!this.inBounds(x, y)) return 1;
+    const [c, i] = this.at(x, y); return c.block[i];
+  }
+
+  /** Koszt wejścia na kafelek dla sojuszu `ally` (−1: bramy zamknięte); 0 oznacza przeszkodę. */
+  walkCost(x: number, y: number, ally = -1): number {
     if (!this.inBounds(x, y)) return 0;
     const [c, i] = this.at(x, y);
-    if (c.block[i] || objectBlocks(c.obj[i])) return 0;
+    const b = c.block[i];
+    if ((b && b - 2 !== ally) || objectBlocks(c.obj[i])) return 0;
     return TERRAIN[c.terrain[i]].cost;
   }
 
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
-  canStep(x0: number, y0: number, x1: number, y1: number): boolean {
-    return this.walkCost(x1, y1) > 0 && Math.abs(this.height(x1, y1) - this.height(x0, y0)) <= 1;
+  canStep(x0: number, y0: number, x1: number, y1: number, ally = -1): boolean {
+    if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
+    const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
+    const b = c.block[i];
+    if ((b && b - 2 !== ally) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
+    return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 }

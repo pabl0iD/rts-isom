@@ -1,14 +1,15 @@
 // Połączenie z serwerem meczowym przez WebSocket.
 import { Command, Mode } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
-import { ClientMsg, LobbyPlayer, ServerMsg, Snapshot, StartMsg } from '../net/protocol';
+import { ChatMsg, ClientMsg, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, decodeSnapshot } from '../net/protocol';
 
-export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; }
+export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; }
 
 export interface NetHandlers {
   lobby(l: LobbyState): void;
   start(s: StartMsg): void;
   snapshot(s: Snapshot): void;
+  chat(m: ChatMsg): void;
   error(text: string): void;
   closed(): void;
 }
@@ -35,12 +36,18 @@ export class NetClient {
     let ws: WebSocket;
     try { ws = new WebSocket(url); } catch { this.h.error('Niepoprawny adres serwera'); return; }
     this.ws = ws;
+    ws.binaryType = 'arraybuffer';
     let opened = false;
     ws.onopen = () => { opened = true; for (const m of this.queue.splice(0)) ws.send(JSON.stringify(m)); };
     ws.onmessage = e => {
+      // migawki przychodzą jako ramki binarne, reszta jako JSON
+      if (e.data instanceof ArrayBuffer) {
+        try { this.h.snapshot(decodeSnapshot(e.data)); } catch (err) { console.warn('Zła migawka', err); }
+        return;
+      }
       let m: ServerMsg;
       try { m = JSON.parse(String(e.data)); } catch { return; }
-      if (m.t === 's') this.h.snapshot(m);
+      if (m.t === 'chat') this.h.chat(m);
       else if (m.t === 'lobby') this.h.lobby(m);
       else if (m.t === 'start') this.h.start(m);
       else if (m.t === 'error') this.h.error(m.text);
