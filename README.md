@@ -25,6 +25,23 @@ klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z m
 jednostek i budynków. Sojusznicy w Najeździe dzielą widok. W grze sieciowej mgłę liczy serwer i nie wysyła
 wrogów, których gracz nie widzi.
 
+## Gra w przeglądarce: GitHub Pages
+
+Każde wypchnięcie na `main` publikuje grę pod adresem **https://pabl0id.github.io/rts-isom/**
+(workflow `.github/workflows/pages.yml`). Jednorazowo trzeba to włączyć: *Settings → Pages → Build and deployment →
+Source: GitHub Actions*.
+
+GitHub Pages serwuje tylko pliki, więc sama strona daje grę z komputerem (Obrona, Najazd w pojedynkę). Do gry
+przez sieć potrzebny jest serwer meczowy z HTTPS (instrukcja: [docs/serwer-vps.md](docs/serwer-vps.md)). Stronę z Pages
+można z nim połączyć linkiem z parametrem `serwer`, np.:
+
+```
+https://pabl0id.github.io/rts-isom/?serwer=korona.twojadomena.pl
+```
+
+Taki link od razu otwiera kartę „Przez sieć” z wpisanym adresem `wss://korona.twojadomena.pl/ws`. Bez parametru adres
+wpisuje się ręcznie i przeglądarka go zapamiętuje. Strona https może łączyć się tylko z serwerem `wss://`.
+
 ## Gra przez sieć
 
 ```bash

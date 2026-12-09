@@ -15,12 +15,22 @@ export interface NetHandlers {
 }
 
 /** Domyślny adres serwera: ten sam host, z którego otwarto grę, albo lokalny serwer. */
+/** Strona leży na hostingu statycznym (GitHub Pages, claude.ai): serwera gry nie ma pod tym samym adresem. */
+export function staticHost(): boolean {
+  const h = location.hostname;
+  return !location.protocol.startsWith('http') || /(^|\.)(github\.io|claude\.ai|claudeusercontent\.com)$/.test(h);
+}
+
+/**
+ * Adres serwera gry. Kolejność: parametr w linku (?serwer=wss://…), potem ten sam host co strona
+ * (gdy grę serwuje serwer meczowy), a na hostingu statycznym pusty adres do wpisania.
+ */
 export function defaultServerUrl(): string {
+  const fromLink = new URLSearchParams(location.search).get('serwer');
+  if (fromLink) return fromLink.includes('://') ? fromLink : `wss://${fromLink.replace(/\/+$/, '')}/ws`;
   const { protocol, host } = location;
-  if ((protocol === 'http:' || protocol === 'https:') && host && !host.endsWith('claude.ai') && !host.endsWith('claudeusercontent.com')) {
-    return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
-  }
-  return 'ws://localhost:8080/ws';
+  if (!staticHost()) return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+  return location.hostname.endsWith('github.io') ? '' : 'ws://localhost:8080/ws';
 }
 
 export class NetClient {

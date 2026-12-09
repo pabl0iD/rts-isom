@@ -11,7 +11,7 @@ import { HH, HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
 import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, Session, isWall } from './session';
-import { LobbyState, NetClient, defaultServerUrl } from './net';
+import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
 import { loadSpritePack } from './pack';
@@ -173,7 +173,10 @@ import { GameAudio } from './audio';
   let netPrefs: { name?: string; server?: string } = {};
   try { netPrefs = JSON.parse(localStorage.getItem('rts-iso-net') || '{}'); } catch { /* brak pamięci */ }
   nameIn.value = netPrefs.name || `Gracz${100 + Math.floor(Math.random() * 900)}`;
-  serverIn.value = netPrefs.server && !location.protocol.startsWith('http') ? netPrefs.server : defaultServerUrl();
+  // link z ?serwer= ma pierwszeństwo; na hostingu statycznym pamiętamy ostatnio wpisany adres
+  const linkServer = new URLSearchParams(location.search).has('serwer');
+  serverIn.value = !linkServer && netPrefs.server && staticHost() ? netPrefs.server : defaultServerUrl();
+  serverIn.placeholder = 'wss://twoj-serwer.pl/ws';
   let serverUrl = '';
   const lobbyChat = $('lobbyChat');
   interface ChatLine { from: string; text: string; team: number; allies: boolean; t: number; }
@@ -242,6 +245,11 @@ import { GameAudio } from './audio';
 
   function online(msg: Parameters<NetClient['send']>[0]) {
     const url = serverIn.value.trim();
+    if (!url) { genStat.textContent = 'Wpisz adres serwera gry (wss://…/ws). Stronę na GitHub Pages da się podłączyć do serwera na VPS.'; serverIn.focus(); return; }
+    if (location.protocol === 'https:' && url.startsWith('ws://') && !/^ws:\/\/(localhost|127\.)/.test(url)) {
+      genStat.textContent = 'Strona otwarta przez https może łączyć się tylko z serwerem wss:// (z certyfikatem, np. przez Caddy).';
+      return;
+    }
     try { localStorage.setItem('rts-iso-net', JSON.stringify({ name: nameIn.value.trim(), server: url })); } catch { /* bez zapisu */ }
     if (!net.connected || url !== serverUrl) { serverUrl = url; net.connect(url); }
     genStat.textContent = 'Łączę z serwerem…';
@@ -261,7 +269,7 @@ import { GameAudio } from './audio';
     inp.value = '';
   });
   // gra otwarta z serwera meczowego: od razu karta gry sieciowej
-  if (location.protocol.startsWith('http') && !/claude(usercontent)?\.(ai|com)$/.test(location.hostname)) netTab = true;
+  if (!staticHost() || linkServer) netTab = true;
 
   // ---------- czat w grze ----------
   const chatBox = $('chatbox'), chatIn = $<HTMLInputElement>('chatIn'), chatAllies = $('chatAllies'), chatLog = $('chatlog');

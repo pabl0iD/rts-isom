@@ -125,6 +125,12 @@ systemctl reload caddy
 
 Otwórz `https://korona.twojadomena.pl`. Gra sama ustawi adres serwera na `wss://korona.twojadomena.pl/ws`, więc znajomym wystarczy podać ten link i kod pokoju.
 
+### Strona z GitHub Pages zamiast z serwera
+
+Grę można też otwierać z GitHub Pages, a serwer zostawić tylko do meczów. Wtedy znajomym wysyłasz link
+`https://pabl0id.github.io/rts-isom/?serwer=korona.twojadomena.pl`. Serwer musi mieć HTTPS (punkt 6), bo strona z Pages
+łączy się tylko przez `wss://`.
+
 ## 7. Aktualizacja gry
 
 Po nowych zmianach w repozytorium:
