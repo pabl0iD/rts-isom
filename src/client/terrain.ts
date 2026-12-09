@@ -82,17 +82,19 @@ void main() {
   vec2 f = fract(q);
   vec2 n = vec2(vnoise(p * 2.7), vnoise(p * 2.7 + 17.3)) - 0.5 + (vec2(vnoise(p * 7.0), vnoise(p * 7.0 + 5.1)) - 0.5) * 0.35;
   vec2 g = smoothstep(0.18, 0.82, clamp(f + n * 0.6, 0.0, 1.0));
-  float w[4] = float[4]((1.0 - g.x) * (1.0 - g.y), g.x * (1.0 - g.y), (1.0 - g.x) * g.y, g.x * g.y);
-  ivec2 o[4] = ivec2[4](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1));
+  // wagi czterech sąsiednich kafelków jako vec4 (sterowniki ARM Mali odrzucają konstruktory tablic float[4](...))
+  highp vec4 w = vec4((1.0 - g.x) * (1.0 - g.y), g.x * (1.0 - g.y), (1.0 - g.x) * g.y, g.x * g.y);
   vec3 col = vec3(0.0);
   float sum = 0.0, wet = 0.0;
   for (int k = 0; k < 4; k++) {
-    uvec4 ti = info(i0 + o[k]);
+    ivec2 o = ivec2(k & 1, k >> 1);
+    float wk0 = k == 0 ? w.x : k == 1 ? w.y : k == 2 ? w.z : w.w;
+    uvec4 ti = info(i0 + o);
     if (ti.r == 255u) ti = center;
     vec3 c = ground(ti.r, ti.g, p);
-    float wk = w[k] * w[k] * (0.55 + dot(c, vec3(0.4)));
+    float wk = wk0 * wk0 * (0.55 + dot(c, vec3(0.4)));
     col += c * wk; sum += wk;
-    if (ti.r <= 1u) wet += w[k];
+    if (ti.r <= 1u) wet += wk0;
   }
   col /= max(sum, 1e-4);
   // duże plamy barwy na przestrzeni kilkunastu kafelków: teren nie wygląda jak powtarzany wzór
