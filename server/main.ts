@@ -251,6 +251,16 @@ const http = createServer((req, res) => {
     }
     return;
   }
+  // pliki aplikacji instalowanej (manifest, service worker, ikony) obok strony gry
+  const pwaFile = req.url?.match(/^\/(manifest\.webmanifest|sw\.js|(?:apple-touch-icon|icon(?:-maskable)?-\d+)\.png)$/)?.[1];
+  if (pwaFile) {
+    try {
+      const type = pwaFile.endsWith('.png') ? 'image/png' : pwaFile.endsWith('.js') ? 'text/javascript' : 'application/manifest+json';
+      res.writeHead(200, { 'content-type': type, 'cache-control': pwaFile === 'sw.js' ? 'no-cache' : 'max-age=86400' });
+      res.end(readFileSync(join(dirname(__filename), pwaFile)));
+    } catch { res.writeHead(404); res.end(); }
+    return;
+  }
   if (req.url === '/health') { res.writeHead(200); res.end(`ok, pokoje: ${rooms.size}`); return; }
   res.writeHead(404); res.end();
 });

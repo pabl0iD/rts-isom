@@ -31,7 +31,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       # na Pages trafia tylko strona gry (serwer meczowy działa osobno, np. na VPS)
-      - run: mkdir site && cp dist/index.html site/ && touch site/.nojekyll
+      - run: mkdir site && cp dist/index.html dist/manifest.webmanifest dist/sw.js dist/*.png site/ && touch site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

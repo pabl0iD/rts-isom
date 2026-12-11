@@ -2,7 +2,8 @@
 // (kod JS wklejany jest do szablonu src/index.html w miejsce znacznika /*BUNDLE*/)
 // oraz serwer meczowy dist/server.cjs, który działa bez npm install.
 import * as esbuild from 'esbuild';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
@@ -20,8 +21,57 @@ async function inline(result) {
     console.log(`arkusze sprite'ów: ${json.sheets.length} (${(tag.length / 1024 / 1024).toFixed(1)} MB)`);
   }
   await mkdir('dist', { recursive: true });
-  await writeFile('dist/index.html', tpl.replace('/*BUNDLE*/', () => js));
+  const html = tpl.replace('/*BUNDLE*/', () => js);
+  await writeFile('dist/index.html', html);
   console.log(`dist/index.html gotowy (${(js.length / 1024).toFixed(0)} KB JS)`);
+  await pwa(createHash('sha1').update(html).digest('hex').slice(0, 10));
+}
+
+/** Aplikacja instalowana z przeglądarki: manifest, ikony i service worker (gra działa też bez internetu). */
+async function pwa(version) {
+  const icons = (await readdir('assets/pwa')).filter(f => f.endsWith('.png'));
+  for (const f of icons) await copyFile('assets/pwa/' + f, 'dist/' + f);
+  const manifest = {
+    name: 'Korona: izometryczny RTS', short_name: 'Korona', lang: 'pl',
+    description: 'Strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara.',
+    start_url: './', scope: './', display: 'fullscreen', display_override: ['fullscreen', 'standalone'], orientation: 'any',
+    background_color: '#1b130b', theme_color: '#2a1e13',
+    icons: [
+      { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: 'icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+      { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  };
+  await writeFile('dist/manifest.webmanifest', JSON.stringify(manifest, null, 2));
+  const files = ['./', './index.html', './manifest.webmanifest', ...icons.map(f => './' + f)];
+  await writeFile('dist/sw.js', `// Service worker gry Korona (wersja ${version}): strona z pamięci, gdy nie ma sieci.
+const CACHE = 'korona-${version}';
+const FILES = ${JSON.stringify(files)};
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('korona-') && k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === location.origin && req.mode === 'navigate') {
+    // strona: najpierw sieć (nowa wersja), bez sieci z pamięci
+    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r; })
+      .catch(() => caches.match('./index.html')));
+    return;
+  }
+  if (url.origin === location.origin || url.hostname.endsWith('gstatic.com') || url.hostname.endsWith('googleapis.com')) {
+    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => {
+      if (r.ok || r.type === 'opaque') { const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return r;
+    })));
+  }
+});
+`);
+  console.log(`PWA: manifest, ${icons.length} ikon, sw.js (${version})`);
 }
 
 const options = {

@@ -1142,6 +1142,40 @@ import { GameAudio } from './audio';
     loading.classList.add('on');
   });
 
+  // ---------- aplikacja instalowana (PWA) i przycisk „Wstecz” ----------
+  // manifest i service worker tylko tam, gdzie leżą obok strony (GitHub Pages, własny serwer), nie w podglądzie claude.ai
+  if (location.protocol === 'https:' || location.hostname === 'localhost') {
+    if (!/claude(usercontent)?\.(ai|com)$/.test(location.hostname)) {
+      for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'apple-touch-icon.png']]) {
+        document.head.append(el('link', { rel, href }));
+      }
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker:', e));
+    }
+  }
+  let installPrompt: (Event & { prompt(): Promise<void> }) | null = null;
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e as Event & { prompt(): Promise<void> };
+    $('installBtn').classList.remove('hidden');
+  });
+  $('installBtn').addEventListener('click', async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    installPrompt = null;
+    $('installBtn').classList.add('hidden');
+  });
+  // „Wstecz” (przycisk albo gest Androida) nie zamyka gry: otwiera menu albo zamyka otwarte okno
+  history.pushState({ korona: 1 }, '');
+  addEventListener('popstate', () => {
+    history.pushState({ korona: 1 }, '');
+    const open = [helpBox, diploBox, endBox].find(isOpen);
+    if (open) { modal(open, false); return; }
+    if (isOpen(chatBox)) { closeChat(); return; }
+    if (isOpen(menu)) { if (game) modal(menu, false); return; }
+    void autosave();
+    renderMenu(); modal(menu, true);
+  });
+
   // uchwyt do testów automatycznych i konsoli
   (window as unknown as { rts: object }).rts = {
     get game() { return game; }, get local() { return game instanceof LocalSession ? game.game : null; }, renderer, sel, audio,
