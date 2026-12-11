@@ -15,7 +15,7 @@
    COLOUR and TYPE: ciemny dąb, mosiądz, pergaminowy tekst; Cinzel w nagłówkach, Alegreya Sans w treści */
 :root{color-scheme:dark;--wood:#2a1e13;--wood2:#3a2a1a;--wood3:#1b130b;--brass:#c9a04a;--brass2:#7a5a2c;--ink:#f0e3c4;--muted:#bba985;--ok:#8af06a;--bar:176px;--top:40px;--safe-b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:#121a1f;color:var(--ink);font:15px/1.4 "Alegreya Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#121a1f;color:var(--ink);font:15px/1.4 "Alegreya Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .frame{background:linear-gradient(180deg,var(--wood2),var(--wood));border:1px solid var(--brass2);box-shadow:0 0 0 1px #120c06,inset 0 0 0 1px rgba(201,160,74,.22),0 8px 24px rgba(0,0,0,.45);border-radius:6px}
 h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;margin:0;color:#f4dfa8;letter-spacing:.02em}
@@ -39,7 +39,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 /* ---------- górna listwa ---------- */
 .topbar{position:fixed;left:0;right:0;top:0;height:var(--top);z-index:3;display:flex;align-items:center;gap:6px;padding:0 6px;border-radius:0;border-width:0 0 1px}
 .res{display:flex;gap:4px 14px;align-items:center;flex:1;overflow:hidden;font-size:15px;padding-left:4px}
-.res span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.res span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums;flex:none}
+.res span span{flex:none}
 .res i{width:11px;height:11px;border-radius:2px;display:inline-block;box-shadow:0 0 0 1px #120c06;flex:none}
 .res b{font-weight:500}
 .res .wave{color:#f0a080}
@@ -48,10 +49,12 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .tb{min-height:30px;height:30px;padding:2px 10px;font-size:14px;background:var(--wood3)}
 .tb.off{color:var(--muted);text-decoration:line-through}
 .tb.on{border-color:var(--brass)}
-@media (max-width:900px){.res .lbl{display:none}.res{gap:4px 10px;font-size:14px}}
+@media (max-width:1500px){.res span.lbl{display:none}.res .day{display:inline-flex!important}.res{gap:4px 12px;font-size:14px}}
 @media (max-width:560px){:root{--top:58px}.topbar{flex-wrap:wrap;height:auto;min-height:var(--top);padding:3px 6px;gap:4px}.res{flex-basis:100%;order:2;gap:2px 9px;font-size:13px;flex-wrap:wrap}.tb{height:26px;min-height:26px;padding:0 7px;font-size:12px}#helpBtn{display:none}}
 
 /* ---------- dolna listwa (jak w Tzarze) ---------- */
+.topbar,.bar,.msgs,.chatbox,.tip{touch-action:manipulation}
+.modal{touch-action:pan-y;overscroll-behavior:contain}
 .bar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + var(--safe-b));padding-bottom:var(--safe-b);z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding-left:8px;padding-right:8px;padding-top:8px;border-radius:0;border-width:1px 0 0}
 .mini{position:relative;align-self:start;background:#0d0a06;border:1px solid var(--brass2);border-radius:4px;padding:3px}
 .mini canvas{display:block;width:272px;height:150px;cursor:crosshair;touch-action:none}
@@ -132,6 +135,17 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .loading{position:fixed;inset:0;display:grid;place-items:center;z-index:7;background:rgba(10,8,5,.55);font-family:Cinzel,Georgia,serif;font-size:22px;color:#f4dfa8;pointer-events:none;opacity:0;transition:opacity .2s}
 .loading.on{opacity:1}
 
+.row.wrap{flex-wrap:wrap}
+.row.wrap button,.row.wrap select{flex:1 1 auto;width:auto;min-height:36px;font-size:14px}
+.saves ul,.diplo ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
+.saves li,.diplo li{display:flex;gap:8px;align-items:center;background:var(--wood3);border:1px solid var(--brass2);border-radius:4px;padding:5px 8px;font-size:14px}
+.saves li span,.diplo li span{flex:1}
+.saves li small,.diplo li small{color:var(--muted)}
+.saves li button,.diplo li button{min-height:30px;padding:2px 10px;font-size:13px}
+.diplo li i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #120c06;flex:none}
+.diplo li .on{border-color:var(--ok);color:#c8ffb4}
+.continue{width:100%;margin-top:8px;white-space:normal;text-align:left;background:linear-gradient(180deg,#3d6b2a,#284a1a);border-color:#7ab35a;font-weight:500}
+
 /* ---------- mniejsze ekrany i dotyk ---------- */
 @media (max-width:1100px){.mini canvas{width:220px;height:122px}.cmds{grid-template-columns:repeat(4,58px);grid-auto-rows:46px}}
 @media (max-width:760px),(max-height:520px){:root{--bar:128px}.mini canvas{width:170px;height:96px}.cmds{grid-template-columns:repeat(4,52px);grid-auto-rows:38px;gap:3px}.cmds button canvas{width:26px;height:26px}.cmds button svg{width:20px;height:20px;top:2px}.cmds button .lb{font-size:10px}.sel h2{font-size:15px}.sel h2 canvas{width:30px;height:33px}.group button{width:30px;height:34px}.group button canvas{width:28px;height:32px}.cards{grid-template-columns:1fr}.cards button{min-height:0}}
@@ -144,10 +158,11 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
+  <button class="tb hidden" id="diploBtn" type="button" title="Sojusze i trybuty">Dyplomacja</button>
   <button class="tb" id="sfxBtn" type="button" title="Efekty dźwiękowe">Dźwięk</button>
   <button class="tb" id="musicBtn" type="button" title="Muzyka">Muzyka</button>
   <button class="tb" id="helpBtn" type="button">Sterowanie</button>
-  <button class="tb on" id="menuBtn" type="button">Nowa gra</button>
+  <button class="tb on" id="menuBtn" type="button">Menu</button>
 </header>
 
 <footer class="bar frame" id="bar">
@@ -165,6 +180,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <div class="frame">
     <h2>Korona</h2>
     <p class="sub">Strategia w rzucie izometrycznym: wybierz frakcję, tryb i mapę</p>
+    <button type="button" class="continue hidden" id="continueBtn"></button>
     <div class="tabs" role="tablist">
       <button id="tabLocal" class="on" type="button">Z komputerem</button>
       <button id="tabNet" type="button">Przez sieć</button>
@@ -177,6 +193,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <label id="optFog"><input type="checkbox" id="fog" checked> Mgła wojny</label>
       <label id="optRegicide"><input type="checkbox" id="regicide" checked> Królobójstwo</label>
       <label id="optWaves">Fal: <input type="number" id="waves" min="3" max="30" value="12"></label>
+      <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
     </div>
     <div class="grid2" style="margin-top:4px">
       <div><label for="seed">Seed mapy</label><div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed" style="min-height:40px">⟳</button></div></div>
@@ -196,6 +213,16 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <div class="row"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="np. KRAK"><button id="join" type="button">Dołącz</button></div>
     </div>
     <p class="stat" id="genStat"></p>
+    <section class="saves" id="saves">
+      <label>Zapis gry</label>
+      <div class="row wrap">
+        <button type="button" id="saveBtn">Zapisz bieżącą grę</button>
+        <button type="button" id="exportBtn" title="Plik do przeniesienia na inne urządzenie">Pobierz plik zapisu</button>
+        <button type="button" id="importBtn">Wczytaj z pliku</button>
+        <input type="file" id="importFile" accept=".korona,.json,application/json" hidden>
+      </div>
+      <ul id="saveList"></ul>
+    </section>
     <button type="button" id="menuHelp" style="margin-top:6px;font-size:14px;min-height:34px">Sterowanie</button>
   </div>
 </div>
@@ -212,6 +239,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label><input type="checkbox" id="lFog"> Mgła wojny</label>
         <label id="lRegicideL"><input type="checkbox" id="lRegicide"> Królobójstwo</label>
         <label id="lWavesL">Fal: <input type="number" id="lWaves" min="3" max="30"></label>
+        <label><input type="checkbox" id="lBeasts"> Bestie i artefakty</label>
       </div>
     </div>
     <label>Czat</label>
@@ -238,10 +266,32 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Strzałki</dt><dd>przesuwanie mapy, też kursorem przy krawędzi i środkowym przyciskiem</dd>
       <dt>Kółko, + / −</dt><dd>przybliżanie</dd>
       <dt>G · Shift+E</dt><dd>siatka kafelków · efekty</dd>
+      <dt>Hodowla</dt><dd>zbuduj Zagrodę, kup krowy, świnie i owce; dorosłe dają mleko albo wełnę, a PPM chłopami na zwierzę to ubój</dd>
+      <dt>Technologie</dt><dd>zaznacz Kuźnię, Zamek, Koszary, Stajnię lub Zagrodę: badania są w siatce rozkazów</dd>
+      <dt>Awanse</dt><dd>żołnierz za zabitych wrogów zostaje Weteranem, Elitą, a potem Bohaterem (złote belki nad paskiem zdrowia)</dd>
+      <dt>Artefakty</dt><dd>świecące postumenty pilnują golemy, wilki i niedźwiedzie; pokonaj strażników i podejdź, by zdobyć premię dla całej armii</dd>
+      <dt>Noc</dt><dd>co 8 minut zapada noc: wzrok jednostek słabnie, widać tylko to, co blisko</dd>
+      <dt>Zapis</dt><dd>gra z komputerem zapisuje się sama co minutę i przy zamknięciu karty; w Menu są ręczne zapisy i plik do przeniesienia</dd>
       <dt>Esc · Backspace</dt><dd>anuluj tryb lub zaznaczenie · anuluj ostatnie szkolenie</dd>
       <dt>Dotyk</dt><dd>stuknij swoje, by zaznaczyć; stuknij cel, by wydać rozkaz; przesuwaj palcem; uszczypnij, by przybliżyć; przytrzymaj i przeciągnij, by objąć grupę; dwa stuknięcia w swoją jednostkę: wszyscy tego typu</dd>
     </dl>
     <button class="primary" id="helpClose" type="button">Zamknij</button>
+  </div>
+</div>
+
+<div class="modal hidden diplo" id="diplo">
+  <div class="frame">
+    <h2>Dyplomacja</h2>
+    <p class="sub">Sojusz działa, gdy obie strony go chcą: sojusznicy nie walczą ze sobą, dzielą widok i przechodzą przez swoje bramy. Gdy zostaną sami sojusznicy, wygrywają razem.</p>
+    <ul id="diploList"></ul>
+    <label>Trybut</label>
+    <div class="row wrap">
+      <select id="tribTo" aria-label="Dla kogo"></select>
+      <select id="tribRes" aria-label="Surowiec"></select>
+      <select id="tribAmt" aria-label="Ile"><option>50</option><option selected>100</option><option>200</option><option>500</option></select>
+      <button type="button" id="tribSend">Wyślij</button>
+    </div>
+    <button class="primary" id="diploClose" type="button">Zamknij</button>
   </div>
 </div>
 

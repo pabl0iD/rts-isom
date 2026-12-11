@@ -7,8 +7,9 @@ import { ART } from './iso';
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
 /** Barwy drużyn: niebieski, czerwony, zielony, żółty; piąta (fiolet) należy do Hordy. */
-export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96'];
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96', '#7a6048'];
 export const HORDE_COLOR = 4;
+export const BEAST_COLOR = 5;
 const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10'];
 
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
@@ -392,6 +393,7 @@ export type UnitSprites = Record<UnitType, Sprite[][]>;
 const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
   horseman: 'swordsman', knight: 'swordsman', ninja: 'swordsman', king: 'swordsman', sorcerer: 'crossbowman',
   skeleton: 'peasant', skwarrior: 'swordsman', skrogue: 'crossbowman', skmage: 'crossbowman', skgiant: 'swordsman',
+  treant: 'swordsman', cow: 'peasant', pig: 'peasant', sheep: 'peasant', wolf: 'peasant', bear: 'swordsman', golem: 'swordsman',
 };
 
 export function buildUnitSprites(): UnitSprites {
@@ -586,6 +588,11 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       roofL: '#b98d4c', roofR: '#86622e', roofBack: '#6e4f24', roofLines: 'rgba(60,40,14,0.4)', door: 22, windows: 0, flag: true, overhang: 8,
     })),
     farm: make2(farm),
+    forge: make2(t => house(2, t, {
+      wallH: 18, roofH: 16, wallL: '#8d8a84', wallR: '#6c6a65', lines: 'brick',
+      roofL: '#5a5450', roofR: '#433e3a', roofBack: '#38332f', roofLines: 'rgba(20,16,12,0.4)', door: 14, windows: 0, flag: false, overhang: 4,
+    })),
+    pen: make2(farm),
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),

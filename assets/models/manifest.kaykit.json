@@ -1,46 +1,422 @@
 {
   "walls": true,
   "units": {
-    "peasant": { "file": "Barbarian.glb", "height": 0.66, "hide": ["1H_Axe_Offhand", "Barbarian_Round_Shield", "2H_Axe", "Mug", "Barbarian_Hat"], "teamMeshes": ["Barbarian_Cape"],
-      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "1H_Melee_Attack_Chop" } },
-    "swordsman": { "file": "Knight.glb", "height": 0.7, "hide": ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"], "teamMeshes": ["Knight_Cape"],
-      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "1H_Melee_Attack_Slice_Diagonal" } },
-    "crossbowman": { "file": "Rogue_Hooded.glb", "height": 0.68, "hide": ["Knife_Offhand", "1H_Crossbow", "Knife", "Throwable"], "teamMeshes": ["Rogue_Cape"],
-      "clips": { "walk": "Walking_A", "idle": "2H_Ranged_Aiming", "action": "2H_Ranged_Shoot" } },
-    "ninja": { "file": "Rogue.glb", "height": 0.68, "hide": ["1H_Crossbow", "2H_Crossbow", "Throwable"], "teamMeshes": ["Rogue_Cape"],
-      "clips": { "walk": "Running_A", "idle": "Idle", "action": "Dualwield_Melee_Attack_Slice" } },
-    "sorcerer": { "file": "Mage.glb", "height": 0.7, "hide": ["Spellbook", "Spellbook_open", "1H_Wand"], "teamMeshes": ["Mage_Cape"],
-      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "Spellcast_Shoot" } },
-    "king": { "file": "Knight.glb", "height": 0.76, "crown": true, "hide": ["1H_Sword_Offhand", "Round_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword", "Knight_Helmet"], "teamMeshes": ["Knight_Cape", "Badge_Shield"],
-      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "1H_Melee_Attack_Slice_Diagonal" } },
-    "horseman": { "file": "Barbarian.glb", "height": 0.6, "mount": "horse", "hide": ["1H_Axe_Offhand", "2H_Axe", "Mug"], "teamMeshes": ["Barbarian_Cape"],
-      "clips": { "walk": "Idle", "idle": "Idle", "action": "1H_Melee_Attack_Chop" } },
-    "knight": { "file": "Knight.glb", "height": 0.62, "mount": "warhorse", "hide": ["1H_Sword_Offhand", "Round_Shield", "Rectangle_Shield", "Spike_Shield", "2H_Sword"], "teamMeshes": ["Knight_Cape"],
-      "clips": { "walk": "Idle", "idle": "Idle", "action": "1H_Melee_Attack_Slice_Diagonal" } },
-    "skeleton": { "file": "Skeleton_Minion.glb", "height": 0.64, "team": null, "attach": [{ "file": "Skeleton_Axe.glb", "bone": "handslot.r" }],
-      "clips": { "walk": "Walking_D_Skeletons", "idle": "Idle", "action": "1H_Melee_Attack_Chop" } },
-    "skwarrior": { "file": "Skeleton_Warrior.glb", "height": 0.72, "team": null, "attach": [{ "file": "Skeleton_Blade.glb", "bone": "handslot.r" }, { "file": "Skeleton_Shield_Small_A.glb", "bone": "handslot.l" }],
-      "clips": { "walk": "Walking_A", "idle": "Idle_Combat", "action": "1H_Melee_Attack_Slice_Diagonal" } },
-    "skrogue": { "file": "Skeleton_Rogue.glb", "height": 0.66, "team": null, "attach": [{ "file": "Skeleton_Crossbow.glb", "bone": "handslot.r" }],
-      "clips": { "walk": "Walking_A", "idle": "1H_Ranged_Aiming", "action": "1H_Ranged_Shoot" } },
-    "skmage": { "file": "Skeleton_Mage.glb", "height": 0.7, "team": null, "attach": [{ "file": "Skeleton_Staff.glb", "bone": "handslot.r" }],
-      "clips": { "walk": "Walking_A", "idle": "Idle", "action": "Spellcast_Shoot" } },
-    "skgiant": { "file": "Skeleton_Warrior.glb", "height": 1.25, "team": null, "box": [56, 70, 28, 62], "attach": [{ "file": "Skeleton_Axe.glb", "bone": "handslot.r" }],
-      "clips": { "walk": "Walking_C", "idle": "Idle_Combat", "action": "1H_Melee_Attack_Jump_Chop" } }
+    "peasant": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      }
+    },
+    "swordsman": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "2H_Sword"
+      ],
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "crossbowman": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.68,
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      }
+    },
+    "ninja": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "hide": [
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Throwable"
+      ],
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "clips": {
+        "walk": "Running_A",
+        "idle": "Idle",
+        "action": "Dualwield_Melee_Attack_Slice"
+      }
+    },
+    "sorcerer": {
+      "file": "Mage.glb",
+      "height": 0.7,
+      "hide": [
+        "Spellbook",
+        "Spellbook_open",
+        "1H_Wand"
+      ],
+      "teamMeshes": [
+        "Mage_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Spellcast_Shoot"
+      }
+    },
+    "king": {
+      "file": "Knight.glb",
+      "height": 0.76,
+      "crown": true,
+      "hide": [
+        "1H_Sword_Offhand",
+        "Round_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "teamMeshes": [
+        "Knight_Cape",
+        "Badge_Shield"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "horseman": {
+      "file": "Barbarian.glb",
+      "height": 0.6,
+      "mount": "horse",
+      "hide": [
+        "1H_Axe_Offhand",
+        "2H_Axe",
+        "Mug"
+      ],
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      }
+    },
+    "knight": {
+      "file": "Knight.glb",
+      "height": 0.62,
+      "mount": "warhorse",
+      "hide": [
+        "1H_Sword_Offhand",
+        "Round_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "2H_Sword"
+      ],
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "skeleton": {
+      "file": "Skeleton_Minion.glb",
+      "height": 0.64,
+      "team": null,
+      "attach": [
+        {
+          "file": "Skeleton_Axe.glb",
+          "bone": "handslot.r"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_D_Skeletons",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      }
+    },
+    "skwarrior": {
+      "file": "Skeleton_Warrior.glb",
+      "height": 0.72,
+      "team": null,
+      "attach": [
+        {
+          "file": "Skeleton_Blade.glb",
+          "bone": "handslot.r"
+        },
+        {
+          "file": "Skeleton_Shield_Small_A.glb",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle_Combat",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "skrogue": {
+      "file": "Skeleton_Rogue.glb",
+      "height": 0.66,
+      "team": null,
+      "attach": [
+        {
+          "file": "Skeleton_Crossbow.glb",
+          "bone": "handslot.r"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "1H_Ranged_Aiming",
+        "action": "1H_Ranged_Shoot"
+      }
+    },
+    "skmage": {
+      "file": "Skeleton_Mage.glb",
+      "height": 0.7,
+      "team": null,
+      "attach": [
+        {
+          "file": "Skeleton_Staff.glb",
+          "bone": "handslot.r"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Spellcast_Shoot"
+      }
+    },
+    "skgiant": {
+      "file": "Skeleton_Warrior.glb",
+      "height": 1.25,
+      "team": null,
+      "box": [
+        56,
+        70,
+        28,
+        62
+      ],
+      "attach": [
+        {
+          "file": "Skeleton_Axe.glb",
+          "bone": "handslot.r"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_C",
+        "idle": "Idle_Combat",
+        "action": "1H_Melee_Attack_Jump_Chop"
+      }
+    },
+    "treant": {
+      "proc": "treant",
+      "height": 1.05,
+      "box": [
+        56,
+        72,
+        28,
+        62
+      ]
+    },
+    "cow": {
+      "proc": "cow",
+      "height": 0.5,
+      "box": [
+        48,
+        44,
+        24,
+        34
+      ]
+    },
+    "pig": {
+      "proc": "pig",
+      "height": 0.36,
+      "box": [
+        44,
+        38,
+        22,
+        30
+      ]
+    },
+    "sheep": {
+      "proc": "sheep",
+      "height": 0.42,
+      "box": [
+        44,
+        40,
+        22,
+        31
+      ]
+    },
+    "wolf": {
+      "proc": "wolf",
+      "height": 0.46,
+      "box": [
+        48,
+        42,
+        24,
+        33
+      ]
+    },
+    "bear": {
+      "proc": "bear",
+      "height": 0.62,
+      "box": [
+        56,
+        50,
+        28,
+        38
+      ]
+    },
+    "golem": {
+      "proc": "golem",
+      "height": 1.25,
+      "box": [
+        60,
+        74,
+        30,
+        64
+      ]
+    }
   },
   "buildings": {
-    "townhall": { "teamFiles": ["building_castle_blue.glb", "building_castle_red.glb", "building_castle_green.glb", "building_castle_yellow.glb"], "fit": 0.78 },
-    "barracks": { "teamFiles": ["building_barracks_blue.glb", "building_barracks_red.glb", "building_barracks_green.glb", "building_barracks_yellow.glb"], "fit": 0.9 },
-    "stable": { "teamFiles": ["building_tavern_blue.glb", "building_tavern_red.glb", "building_tavern_green.glb", "building_tavern_yellow.glb"], "fit": 0.86 },
-    "house": { "teamFiles": ["building_home_A_blue.glb", "building_home_A_red.glb", "building_home_A_green.glb", "building_home_A_yellow.glb"], "fit": 0.9 },
-    "storehouse": { "teamFiles": ["building_lumbermill_blue.glb", "building_lumbermill_red.glb", "building_lumbermill_green.glb", "building_lumbermill_yellow.glb"], "fit": 0.92 },
-    "farm": { "file": "building_grain.glb", "fit": 1.0, "team": null }
+    "townhall": {
+      "teamFiles": [
+        "building_castle_blue.glb",
+        "building_castle_red.glb",
+        "building_castle_green.glb",
+        "building_castle_yellow.glb"
+      ],
+      "fit": 0.78
+    },
+    "barracks": {
+      "teamFiles": [
+        "building_barracks_blue.glb",
+        "building_barracks_red.glb",
+        "building_barracks_green.glb",
+        "building_barracks_yellow.glb"
+      ],
+      "fit": 0.9
+    },
+    "stable": {
+      "teamFiles": [
+        "building_tavern_blue.glb",
+        "building_tavern_red.glb",
+        "building_tavern_green.glb",
+        "building_tavern_yellow.glb"
+      ],
+      "fit": 0.86
+    },
+    "house": {
+      "teamFiles": [
+        "building_home_A_blue.glb",
+        "building_home_A_red.glb",
+        "building_home_A_green.glb",
+        "building_home_A_yellow.glb"
+      ],
+      "fit": 0.9
+    },
+    "storehouse": {
+      "teamFiles": [
+        "building_lumbermill_blue.glb",
+        "building_lumbermill_red.glb",
+        "building_lumbermill_green.glb",
+        "building_lumbermill_yellow.glb"
+      ],
+      "fit": 0.92
+    },
+    "farm": {
+      "file": "building_grain.glb",
+      "fit": 1.0,
+      "team": null
+    },
+    "forge": {
+      "teamFiles": [
+        "building_blacksmith_blue.glb",
+        "building_blacksmith_red.glb",
+        "building_blacksmith_green.glb",
+        "building_blacksmith_yellow.glb"
+      ],
+      "fit": 0.92
+    },
+    "pen": {
+      "proc": "pen",
+      "props": [
+        "barrel.glb",
+        "sack.glb",
+        "bucket_water.glb"
+      ]
+    }
   },
   "objects": {
-    "oak": { "files": ["tree_single_A.glb", "tree_single_B.glb"] },
-    "pine": { "files": ["trees_A_small.glb", "trees_B_small.glb"] },
-    "stone": { "files": ["rock_single_A.glb", "rock_single_B.glb", "rock_single_C.glb", "rock_single_D.glb"] },
-    "gold": { "files": ["rock_single_B.glb", "rock_single_E.glb"], "tint": "#d8c49a", "nuggets": "#f5c542" },
-    "iron": { "files": ["rock_single_C.glb", "rock_single_A.glb"], "tint": "#b4a49a", "nuggets": "#c4683a" }
+    "oak": {
+      "files": [
+        "tree_single_A.glb",
+        "tree_single_B.glb"
+      ]
+    },
+    "pine": {
+      "files": [
+        "trees_A_small.glb",
+        "trees_B_small.glb"
+      ]
+    },
+    "stone": {
+      "files": [
+        "rock_single_A.glb",
+        "rock_single_B.glb",
+        "rock_single_C.glb",
+        "rock_single_D.glb"
+      ]
+    },
+    "gold": {
+      "files": [
+        "rock_single_B.glb",
+        "rock_single_E.glb"
+      ],
+      "tint": "#d8c49a",
+      "nuggets": "#f5c542"
+    },
+    "iron": {
+      "files": [
+        "rock_single_C.glb",
+        "rock_single_A.glb"
+      ],
+      "tint": "#b4a49a",
+      "nuggets": "#c4683a"
+    }
   }
 }

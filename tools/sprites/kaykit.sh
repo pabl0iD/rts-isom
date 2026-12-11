@@ -20,7 +20,7 @@ fetch() { # repozytorium, katalog w nim
 fetch KayKit-Character-Pack-Adventures-1.0 addons/kaykit_character_pack_adventures/Characters/gltf
 fetch KayKit-Character-Pack-Skeletons-1.0 addons/kaykit_character_pack_skeletons
 fetch KayKit-Medieval-Hexagon-Pack-1.0 addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings
-git -C "$TMP/KayKit-Medieval-Hexagon-Pack-1.0" sparse-checkout add addons/kaykit_medieval_hexagon_pack/Assets/gltf/decoration/nature >/dev/null
+git -C "$TMP/KayKit-Medieval-Hexagon-Pack-1.0" sparse-checkout add addons/kaykit_medieval_hexagon_pack/Assets/gltf/decoration/nature addons/kaykit_medieval_hexagon_pack/Assets/gltf/decoration/props >/dev/null
 
 ADV="$TMP/KayKit-Character-Pack-Adventures-1.0/addons/kaykit_character_pack_adventures/Characters/gltf"
 SK="$TMP/KayKit-Character-Pack-Skeletons-1.0/addons/kaykit_character_pack_skeletons"
@@ -31,9 +31,10 @@ cp "$SK"/Characters/gltf/Skeleton_{Minion,Warrior,Rogue,Mage}.glb "$OUT/"
 PY="python3 $ROOT/tools/sprites/gltf2glb.py $OUT"
 $PY "$SK"/Assets/gltf/Skeleton_{Blade,Axe,Staff,Crossbow,Shield_Small_A}.gltf
 for c in blue red green yellow; do
-  $PY "$HEX"/buildings/$c/building_{castle,barracks,home_A,lumbermill,tavern}_$c.gltf
+  $PY "$HEX"/buildings/$c/building_{castle,barracks,home_A,lumbermill,tavern,blacksmith}_$c.gltf
 done
 $PY "$HEX"/buildings/neutral/building_grain.gltf
+$PY "$HEX"/decoration/props/{barrel,sack,bucket_water}.gltf
 $PY "$HEX"/decoration/nature/{tree_single_A,tree_single_B,trees_A_small,trees_B_small,rock_single_A,rock_single_B,rock_single_C,rock_single_D,rock_single_E}.gltf
 cp "$ROOT/assets/models/manifest.kaykit.json" "$OUT/manifest.json"
 echo "gotowe: $(ls "$OUT" | wc -l) plików w $OUT"

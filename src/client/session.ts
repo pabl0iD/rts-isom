@@ -1,11 +1,12 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
-import { Building, Command, Corpse, Game, GameMessage, Mode, Player, Projectile, Unit, canPlaceAt } from '../sim/game';
-import { BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
+import { Building, Command, Corpse, Game, GameMessage, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
+import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
-import { MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeProjectiles, decodeUnit } from '../net/protocol';
-import { HORDE_COLOR } from './sprites';
+import { MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeUnit } from '../net/protocol';
+import { ARTIFACT_LIST } from '../sim/rules';
+import { BEAST_COLOR, HORDE_COLOR } from './sprites';
 
 export interface Session {
   readonly online: boolean;
@@ -32,7 +33,13 @@ export interface Session {
   readonly vision: Vision | null;
   readonly regicide: boolean;
   readonly defeated: boolean[];
+  /** Artefakty leżące na mapie (w odkrytym terenie). */
+  readonly relics: Relic[];
   unit(id: number): Unit | undefined;
+  /** Czy drużyny są sobie przyjazne (ta sama drużyna albo obustronny sojusz). */
+  friendly(a: number, b: number): boolean;
+  /** Czy drużyna a chce sojuszu z b (dyplomacja). */
+  wantsAlly(a: number, b: number): boolean;
   building(id: number): Building | undefined;
   resourceLeft(x: number, y: number): number | null;
   canPlace(kind: BuildingKind, x: number, y: number): boolean;
@@ -70,13 +77,16 @@ export class LocalSession implements Session {
   get vision() { return this.game.over ? null : this.game.visionFor(this.me); }
   get regicide() { return this.game.regicide; }
   get defeated() { return this.game.defeated; }
+  get relics() { return this.game.relics; }
+  friendly(a: number, b: number) { return this.game.friends(a, b); }
+  wantsAlly(a: number, b: number) { return !!this.game.allied[a]?.[b]; }
   unit(id: number) { return this.game.unit(id); }
   building(id: number) { return this.game.building(id); }
   resourceLeft(x: number, y: number) { return this.game.resourceLeft(x, y); }
   canPlace(kind: BuildingKind, x: number, y: number) { return this.game.canPlace(kind, x, y, this.me); }
   allyOf(team: number) { return this.game.allyOf(team); }
   isAi(team: number) { return !!this.game.players[team]?.ai; }
-  color(team: number) { return this.game.mode === 'najazd' && this.isAi(team) ? HORDE_COLOR : team % 4; }
+  color(team: number) { return teamColor(this.game.mode, team, this.isAi(team), team === this.game.beastTeam); }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
     this.acc += dt;
@@ -109,8 +119,9 @@ export class NetSession implements Session {
   waveInfo: [number, number] | null = null;
   readonly hasEnemy = true;
   defeated: boolean[] = [];
-  private winAlliance = -1;
-  private winTeam = -1;
+  relics: Relic[] = [];
+  private winners: number[] | null = null;
+  private al: number[] = [];
   private readonly allies: number[];
   private readonly ai: boolean[];
   private um = new Map<number, NetUnit>();
@@ -129,7 +140,8 @@ export class NetSession implements Session {
     this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
-    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false };
+    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: { ...BASE_MODS, income: {} } };
+    this.al = start.allies.map(a => start.allies.reduce((m, b, j) => (a === b ? m | (1 << j) : m), 0));
     for (const [x, y, o] of start.objs) this.world.setObj(x, y, o);
     // mgłę liczymy u siebie z własnych i sojuszniczych jednostek; wrogów i tak przysyła tylko to, co serwer uznał za widoczne
     this.fog = start.opts.fog ? new Vision(this.world.size) : null;
@@ -138,16 +150,15 @@ export class NetSession implements Session {
   get regicide() { return this.opts.regicide && (this.mode === 'podboj' || this.mode === 'bitwa'); }
   get vision() { return this.outcome ? null : this.fog; }
   get outcome(): 'win' | 'lose' | null {
-    if (this.winAlliance >= 0) return this.allies[this.me] === this.winAlliance && !this.defeated[this.me] ? 'win' : 'lose';
+    if (this.winners) return this.winners.includes(this.me) ? 'win' : 'lose';
     if (this.defeated[this.me]) return 'lose';
     return null;
   }
   get winnerName() {
-    if (this.winTeam >= 0) return this.names[this.winTeam];
-    if (this.winAlliance < 0) return null;
-    if (this.mode === 'najazd') return this.winAlliance === this.allies[this.me] ? 'Obrońcy' : 'Horda';
-    const t = this.allies.indexOf(this.winAlliance);
-    return t >= 0 ? this.names[t] : null;
+    const w = this.winners;
+    if (!w || !w.length) return null;
+    if (this.mode === 'najazd') return this.ai[w[0]] ? 'Horda' : 'Obrońcy';
+    return w.map(t => this.names[t]).join(' i ');
   }
 
   apply(s: Snapshot) {
@@ -171,7 +182,7 @@ export class NetSession implements Session {
       bseen.add(id);
       const bb = decodeBuilding(b, this.bm.get(id));
       this.bm.set(id, bb);
-      if (this.fog && this.allies[bb.team] !== this.allies[this.me]) this.fog.seenBuildings.add(id);
+      if (this.fog && !this.friendly(bb.team, this.me)) this.fog.seenBuildings.add(id);
     }
     for (const id of [...this.bm.keys()]) if (!bseen.has(id)) this.bm.delete(id);
     this.buildings = [...this.bm.values()];
@@ -183,8 +194,11 @@ export class NetSession implements Session {
     for (const [text, kind, x, y] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined });
     if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
     this.defeated = info.def.map(x => x === 1);
-    this.winAlliance = info.win;
-    this.winTeam = info.wt;
+    this.winners = info.win;
+    this.al = info.al;
+    this.player.techs = decodeTechs(info.tech);
+    this.player.relics = decodeRelicKinds(info.rel);
+    this.relics = info.rl.map(([id, k, x, y]) => ({ id, kind: ARTIFACT_LIST[k], x, y }));
     this.nextWaveIn = info.wave >= 0 ? info.wave : null;
     this.waveInfo = info.wv;
     this.unitsDirty = true;
@@ -195,8 +209,10 @@ export class NetSession implements Session {
   resourceLeft() { return null; }
   canPlace(kind: BuildingKind, x: number, y: number) { return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, this.me); }
   allyOf(team: number) { return this.allies[team] ?? -1; }
+  friendly(a: number, b: number) { return a === b || (!!((this.al[a] >> b) & 1) && !!((this.al[b] >> a) & 1)); }
+  wantsAlly(a: number, b: number) { return !!((this.al[a] >> b) & 1); }
   isAi(team: number) { return !!this.ai[team]; }
-  color(team: number) { return this.mode === 'najazd' && this.isAi(team) ? HORDE_COLOR : team % 4; }
+  color(team: number) { return teamColor(this.mode, team, this.isAi(team), this.names[team] === 'Bestie'); }
   send(c: Command) { this.sendFn(c); }
 
   update(dt: number) {
@@ -211,13 +227,19 @@ export class NetSession implements Session {
     this.fogT -= dt;
     if (this.fog && this.fogT <= 0 && this.unitsDirty) {
       this.fogT = 0.2; this.unitsDirty = false;
-      const ally = this.allies[this.me], src: { x: number; y: number; r: number }[] = [];
+      const src: { x: number; y: number; r: number }[] = [];
       // o kafelek szerzej niż na serwerze: wróg na skraju widoku nie miga
-      for (const u of this.um.values()) if (this.allies[u.team] === ally) src.push({ x: u.tx, y: u.ty, r: UNITS[u.type].sight + 1 });
-      for (const b of this.bm.values()) if (this.allies[b.team] === ally) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: (b.done ? 4 + b.size : 2) + 1 });
+      for (const u of this.um.values()) if (this.friendly(u.team, this.me)) src.push({ x: u.tx, y: u.ty, r: UNITS[u.type].sight + 1 });
+      for (const b of this.bm.values()) if (this.friendly(b.team, this.me)) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: (b.done ? 4 + b.size : 2) + 1 });
       this.fog.update(src);
     }
   }
+}
+
+/** Barwa drużyny: gracze po kolei, Horda fioletowa, bestie brązowe. */
+export function teamColor(mode: Mode, team: number, ai: boolean, beast: boolean): number {
+  if (beast) return BEAST_COLOR;
+  return mode === 'najazd' && ai ? HORDE_COLOR : team % 4;
 }
 
 /** Czy budynek jest murem albo bramą (rysowane i stawiane inaczej). */

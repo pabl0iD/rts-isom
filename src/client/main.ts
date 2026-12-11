@@ -1,10 +1,12 @@
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Game, MODE_INFO, MODE_NAMES, Mode, wallLine } from '../sim/game';
+import { Command, Game, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import {
-  BUILDINGS, BUILD_MENU, BuildingKind, Cost, FACTIONS, FACTION_LIST, FactionId, OBJECT_RES, RES_LIST, RES_NAMES, UNITS, UnitType, canTrain, costText,
+  ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, OBJECT_RES, RANKS, RES_LIST, RES_NAMES, Res, TECHS,
+  UNITS, UnitType, canTrain, costText, daylight,
 } from '../sim/rules';
+import { deleteSave, listSaves, readSave, writeSave } from './saves';
 import { OBJECT_NAMES, TERRAIN } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
 import { HH, HW, TH, toScreen } from './iso';
@@ -102,12 +104,15 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('fog').checked = opts.fog;
     $<HTMLInputElement>('regicide').checked = opts.regicide;
     $<HTMLInputElement>('waves').value = String(opts.waves);
+    $<HTMLInputElement>('beasts').checked = opts.beasts;
+    void refreshSaves();
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
     $('tabLocal').classList.toggle('on', !netTab); $('tabNet').classList.toggle('on', netTab);
     $('gen').textContent = `Graj: ${MODE_NAMES[localMode].toLowerCase()}`;
   }
   $<HTMLInputElement>('fog').addEventListener('change', e => { opts.fog = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('regicide').addEventListener('change', e => { opts.regicide = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
   $('tabNet').addEventListener('click', () => { netTab = true; renderMenu(); });
@@ -130,6 +135,7 @@ import { GameAudio } from './audio';
     modal(endBox, false); modal(lobbyBox, false);
     cmdSig = ''; selSig = '';
     $('chatBtn').classList.toggle('hidden', !s.online);
+    $('diploBtn').classList.toggle('hidden', !s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa'));
   }
 
   function newGame(keepMenu = false) {
@@ -141,7 +147,7 @@ import { GameAudio } from './audio';
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const t0 = performance.now();
       net.close();
-      startSession(new LocalSession(new Game(p, { mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves })), keepMenu);
+      startSession(new LocalSession(new Game(p, { mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
       if (!game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
@@ -200,9 +206,10 @@ import { GameAudio } from './audio';
     const host = l.you === l.host;
     const setup = (patch: Partial<{ mode: Mode; opts: MatchOptions }>) => net.send({ t: 'setup', mode: patch.mode ?? l.mode, opts: patch.opts ?? l.opts });
     cardButtons($('lobbyModes'), (['podboj', 'bitwa', 'najazd'] as Mode[]).map(m => ({ id: m, title: MODE_NAMES[m], text: MODE_INFO[m] })), l.mode, m => setup({ mode: m }), !host);
-    const lf = $<HTMLInputElement>('lFog'), lr = $<HTMLInputElement>('lRegicide'), lw = $<HTMLInputElement>('lWaves');
-    lf.checked = l.opts.fog; lr.checked = l.opts.regicide; lw.value = String(l.opts.waves);
-    lf.disabled = lr.disabled = lw.disabled = !host;
+    const lf = $<HTMLInputElement>('lFog'), lr = $<HTMLInputElement>('lRegicide'), lw = $<HTMLInputElement>('lWaves'), lb = $<HTMLInputElement>('lBeasts');
+    lf.checked = l.opts.fog; lr.checked = l.opts.regicide; lw.value = String(l.opts.waves); lb.checked = l.opts.beasts !== false;
+    lf.disabled = lr.disabled = lw.disabled = lb.disabled = !host;
+    lb.onchange = () => setup({ opts: { ...l.opts, beasts: lb.checked } });
     lf.onchange = () => setup({ opts: { ...l.opts, fog: lf.checked } });
     lr.onchange = () => setup({ opts: { ...l.opts, regicide: lr.checked } });
     lw.onchange = () => setup({ opts: { ...l.opts, waves: Number(lw.value) || 12 } });
@@ -322,6 +329,7 @@ import { GameAudio } from './audio';
     wall: '<path d="M3 8h18v10H3zM3 13h18M8 8v5M14 8v5M11 13v5M17 13v5M3 8V5h3v3M10.5 8V5h3v3M18 8V5h3v3"/>',
     gate: '<path d="M4 20V7l8-3 8 3v13M9 20v-6a3 3 0 016 0v6"/>',
     army: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
+    tech: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9"/>',
   };
   const svgIcon = (name: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name]; return s; };
 
@@ -337,13 +345,28 @@ import { GameAudio } from './audio';
     if (b) {
       if (b.team !== game.me || !b.done) return cells;
       const def = BUILDINGS[b.kind];
-      (def.trains || []).filter(t => canTrain(t, game.player.faction)).forEach((t, i) => {
+      const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction));
+      trains.forEach((t, i) => {
         cells[i] = {
           label: UNITS[t].name, tip: UNITS[t].info ?? '', cost: UNITS[t].cost, poor: !affordable(UNITS[t].cost),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });
+      // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
+      const techs = (def.research || []).filter(t => !game.player.techs.includes(t));
+      techs.forEach((t, i) => {
+        const tech = TECHS[t], at = (trains.length ? 4 : 0) + i;
+        if (at > 10) return;
+        const locked = !!tech.req && !game.player.techs.includes(tech.req);
+        const busy = game.buildings.some(o => o.team === game.me && o.research === t);
+        cells[at] = {
+          label: tech.name, tip: `${tech.info}${locked ? ` · najpierw: ${TECHS[tech.req!].name}` : ''}${busy ? ' · trwa badanie' : ''}`,
+          cost: tech.cost, poor: locked || !affordable(tech.cost), active: b.research === t,
+          icon: () => svgIcon('tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
+        };
+      });
       if (b.queue.length) cells[11] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
+      else if (b.research) cells[11] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
       return cells;
     }
     const us = selUnits();
@@ -359,8 +382,8 @@ import { GameAudio } from './audio';
         };
       });
     }
-    if (us.some(u => !UNITS[u.type].gatherer)) {
-      cells[8] = { label: 'Atak', tip: 'Atak w marszu: idź i walcz po drodze ze wszystkim, co napotkasz', active: mode.k === 'amove', icon: () => svgIcon('amove'), act: () => { mode = { k: 'amove' }; cmdSig = ''; } };
+    if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
+      cells[10] = { label: 'Atak', tip: 'Atak w marszu: idź i walcz po drodze ze wszystkim, co napotkasz', active: mode.k === 'amove', icon: () => svgIcon('amove'), act: () => { mode = { k: 'amove' }; cmdSig = ''; } };
     }
     cells[11] = { label: 'Stój', tip: 'Przerwij rozkaz', icon: () => svgIcon('stop'), act: () => send({ t: 'stop', ids: us.map(u => u.id) }) };
     return cells;
@@ -396,19 +419,19 @@ import { GameAudio } from './audio';
 
   // ---------- panel zaznaczenia ----------
   let selSig = '';
-  let qbar: HTMLElement | null = null, hpFill: HTMLElement | null = null, metaLine: HTMLElement | null = null;
+  let qbar: HTMLElement | null = null, hpFill: HTMLElement | null = null, metaLine: HTMLElement | null = null, rbar: HTMLElement | null = null;
 
   function updateSel() {
     const b = sel.building !== null ? game.building(sel.building) : undefined;
     const us = selUnits();
-    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, us.length === 1 ? us[0].id : us.map(u => u.type).sort().join(), myColor()]);
+    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length]);
     if (sig !== selSig) {
       selSig = sig;
-      qbar = hpFill = metaLine = null;
+      qbar = hpFill = metaLine = rbar = null;
       const kids: Node[] = [];
       if (b) {
         const def = BUILDINGS[b.kind];
-        const enemy = game.allyOf(b.team) !== game.allyOf(game.me);
+        const enemy = !game.friendly(b.team, game.me);
         kids.push(el('h2', {}, icon('bld', b.kind, 40, 44, game.color(b.team)), `${def.name}${enemy ? ` (${game.names[b.team]})` : b.team !== game.me ? ` (sojusznik)` : ''}`));
         const hp = el('div', { className: 'hp' }); hpFill = el('b'); hp.append(hpFill); kids.push(hp);
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
@@ -416,6 +439,12 @@ import { GameAudio } from './audio';
           if (!b.done) kids.push(el('div', { className: 'hint', textContent: 'Zaznacz chłopów i kliknij PPM na budowę, by pomogli.' }));
           else {
             kids.push(el('div', { className: 'hint', textContent: def.info + (def.trains ? ' · PPM na mapie: punkt zbiórki' : '') }));
+            if (b.research) {
+              const q = el('div', { className: 'queue' });
+              const bar = el('div', { className: 'qbar' }); rbar = el('b'); bar.append(rbar);
+              q.append(`Badanie: ${TECHS[b.research].name}`, bar);
+              kids.push(q);
+            }
             if (def.trains) {
               const q = el('div', { className: 'queue' });
               if (b.queue.length) {
@@ -428,7 +457,7 @@ import { GameAudio } from './audio';
         }
       } else if (us.length === 1) {
         const u = us[0], d = UNITS[u.type];
-        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), d.name));
+        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), d.name + (u.rank ? ` · ${RANKS[u.rank].name}` : '')));
         const hp = el('div', { className: 'hp' }); hpFill = el('b'); hp.append(hpFill); kids.push(hp);
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
         if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') }));
@@ -459,13 +488,23 @@ import { GameAudio } from './audio';
       if (hpFill) { hpFill.style.width = `${Math.max(0, Math.min(100, b.hp / b.maxHp * 100))}%`; hpFill.style.background = b.hp / b.maxHp > 0.5 ? '' : '#d6402e'; }
       if (metaLine) metaLine.innerHTML = b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`;
       if (qbar && b.queue.length) { qbar.style.width = `${Math.min(100, (b.qt / UNITS[b.queue[0]].time) * 100)}%`; qbar.style.background = b.stalled ? '#d6402e' : ''; }
+      if (rbar && b.research) rbar.style.width = `${Math.min(100, (b.rt / TECHS[b.research].time) * 100)}%`;
     } else if (us.length === 1 && metaLine) {
-      const u = us[0], d = UNITS[u.type];
-      if (hpFill) hpFill.style.width = `${Math.max(0, u.hp / d.hp * 100)}%`;
-      metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${d.hp}</b> · atak <b>${d.atk}</b> · pancerz <b>${d.armor}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''}`
-        + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '');
+      const u = us[0], d = UNITS[u.type], max = u.maxHp || d.hp;
+      if (hpFill) hpFill.style.width = `${Math.max(0, u.hp / max * 100)}%`;
+      const lg = game instanceof LocalSession ? game.game : null;
+      if (d.animal) {
+        const grown = u.age >= d.animal.grow;
+        metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · ${grown ? '<b>dorosła</b>' : `rośnie: <b>${Math.floor(Math.min(1, u.age / d.animal.grow) * 100)}%</b>`}`
+          + (lg ? ` · mięsa <b>${u.stock}</b>` : '');
+      } else {
+        const atk = lg ? lg.atkOf(u) : d.atk, arm = lg ? lg.armorOf(u) : d.armor;
+        metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${atk}</b> · pancerz <b>${arm}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''}`
+          + (u.rank < 3 && !d.gatherer && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
+          + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '');
+      }
     } else if (us.length > 1 && metaLine) {
-      const hp = us.reduce((s, u) => s + u.hp, 0), max = us.reduce((s, u) => s + UNITS[u.type].hp, 0);
+      const hp = us.reduce((s, u) => s + u.hp, 0), max = us.reduce((s, u) => s + (u.maxHp || UNITS[u.type].hp), 0);
       metaLine.innerHTML = `Łączne zdrowie <b>${Math.round(hp / max * 100)}%</b>`;
     }
   }
@@ -485,6 +524,14 @@ import { GameAudio } from './audio';
       const t = w !== null ? ` · za ${Math.floor(w / 60)}:${String(Math.floor(w % 60)).padStart(2, '0')}` : '';
       parts.push(el('span', { className: 'wave', textContent: wi[1] ? `Fala ${wi[0]}/${wi[1]}${t}` : `Fala ${wi[0] + 1}${t}` }));
     }
+    {
+      const light = daylight(game.time), phase = (game.time % DAY_LENGTH) / DAY_LENGTH;
+      const night = light < 0.5;
+      // czas do zmiany pory: dzień kończy się na 0,66 doby, noc na 0,96
+      const next = night ? (0.96 - phase + (phase > 0.96 ? 1 : 0)) * DAY_LENGTH : (0.66 - phase + (phase > 0.66 ? 1 : 0)) * DAY_LENGTH;
+      parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));
+    }
+    if (game.player.relics.length) parts.push(el('span', { title: game.player.relics.map(r => `${ARTIFACTS[r].name}: ${ARTIFACTS[r].info}`).join('\n'), textContent: `✦ ${game.player.relics.length}` }));
     if (game.regicide) {
       const king = game.units.find(u => u.team === game.me && u.type === 'king');
       parts.push(el('span', { className: 'king', textContent: king ? `Król ${Math.round(king.hp / UNITS.king.hp * 100)}%` : 'Król poległ' }));
@@ -610,11 +657,13 @@ import { GameAudio } from './audio';
     const ids = selUnits().map(u => u.id);
     if (!ids.length) return;
     audio.play('order', 0.6);
-    const myAlly = game.allyOf(game.me);
-    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.allyOf(u.team) !== myAlly));
+    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => !game.friendly(u.team, game.me)));
     if (eu) { send({ t: 'attack', ids, unit: eu.id }); return; }
+    // własne dorosłe zwierzę: chłopi idą na ubój
+    const an = renderer.pickUnit(wx, wy, game.units.filter(u => u.team === game.me && UNITS[u.type].animal));
+    if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
     const b = renderer.pickBuilding(wx, wy);
-    if (b && game.allyOf(b.team) !== myAlly) { send({ t: 'attack', ids, bld: b.id }); return; }
+    if (b && !game.friendly(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
     if (b && !b.done && b.team === game.me) {
       send({ t: 'help', ids, bld: b.id });
       const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);
@@ -799,6 +848,7 @@ import { GameAudio } from './audio';
     const [wx, wy] = renderer.screenToWorld(px, py);
     const u = renderer.pickUnit(wx, wy, game.units.filter(v => v.team === game.me));
     const now = performance.now();
+    if (u && UNITS[u.type].animal && selUnits().some(v => UNITS[v.type].gatherer)) { contextOrder(px, py); return; }
     if (u) {
       if (lastTap.id === u.id && now - lastTap.t < 380) selectSameType(u.type);
       else { sel.units.clear(); sel.building = null; sel.units.add(u.id); selectionChanged(); }
@@ -975,6 +1025,123 @@ import { GameAudio } from './audio';
     requestAnimationFrame(frame);
   }
 
+  // ---------- dyplomacja ----------
+  const diploBox = $('diplo');
+  function renderDiplo() {
+    const list = $('diploList'), to = $<HTMLSelectElement>('tribTo'), res = $<HTMLSelectElement>('tribRes');
+    const others = game.names.map((n, t) => ({ n, t })).filter(({ t }) => t !== game.me && !game.isAi(t));
+    list.replaceChildren(...others.map(({ n, t }) => {
+      const dot = el('i'); dot.style.background = TEAM_COLORS[game.color(t)];
+      const mine = game.wantsAlly(game.me, t), theirs = game.wantsAlly(t, game.me);
+      const state = game.defeated[t] ? 'pokonany' : mine && theirs ? 'sojusznik' : theirs ? 'proponuje sojusz' : mine ? 'czekam na odpowiedź' : 'wróg';
+      const btn = el('button', { type: 'button', className: mine ? 'on' : '', textContent: mine ? 'Zerwij sojusz' : theirs ? 'Przyjmij sojusz' : 'Zaproponuj sojusz', disabled: game.defeated[t] });
+      btn.addEventListener('click', () => { send({ t: 'diplo', to: t, ally: !mine }); setTimeout(renderDiplo, 250); });
+      return el('li', {}, dot, el('span', {}, n, ' ', el('small', { textContent: `· ${FACTIONS[game.factions[t]].name} · ${state}` })), btn);
+    }));
+    const keep = to.value;
+    to.replaceChildren(...others.filter(o => !game.defeated[o.t]).map(o => new Option(o.n, String(o.t))));
+    if (keep) to.value = keep;
+    if (!res.options.length) for (const r of RES_LIST) res.add(new Option(RES_NAMES[r], r));
+  }
+  $('diploBtn').addEventListener('click', () => { renderDiplo(); modal(diploBox, true); });
+  $('diploClose').addEventListener('click', () => modal(diploBox, false));
+  diploBox.addEventListener('pointerdown', e => { if (e.target === diploBox) modal(diploBox, false); });
+  $('tribSend').addEventListener('click', () => {
+    const to = Number($<HTMLSelectElement>('tribTo').value), r = $<HTMLSelectElement>('tribRes').value as Res, n = Number($<HTMLSelectElement>('tribAmt').value);
+    if (Number.isFinite(to)) send({ t: 'tribute', to, res: r, amount: n });
+    audio.play('order', 0.6);
+  });
+
+  // ---------- zapis gry ----------
+  const local = () => (game instanceof LocalSession ? game.game : null);
+  const saveTitle = (g: Game) => `${MODE_NAMES[g.mode]} · ${FACTIONS[g.players[0].faction].name} · ${g.params.seed}`;
+  const fmtTime = (s: number) => `${Math.floor(s / 60)} min`;
+  async function refreshSaves() {
+    const lg = local();
+    $<HTMLButtonElement>('saveBtn').disabled = $<HTMLButtonElement>('exportBtn').disabled = !lg || lg.over;
+    let saves: Awaited<ReturnType<typeof listSaves>> = [];
+    try { saves = await listSaves(); } catch { $('saves').classList.add('hidden'); return; }
+    const auto = saves.find(m => m.slot === 'auto');
+    const cont = $('continueBtn');
+    cont.classList.toggle('hidden', !auto);
+    if (auto) cont.textContent = `Kontynuuj: ${auto.title}, ${fmtTime(auto.time)} gry (autozapis ${new Date(auto.when).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })})`;
+    $('saveList').replaceChildren(...saves.map(m => {
+      const load = el('button', { type: 'button', textContent: 'Wczytaj' });
+      load.addEventListener('click', () => void loadSlot(m.slot));
+      const kids: Node[] = [el('span', {}, m.slot === 'auto' ? 'Autozapis' : m.title, ' ', el('small', { textContent: `· ${fmtTime(m.time)} gry · ${new Date(m.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` })), load];
+      if (m.slot !== 'auto') {
+        const del = el('button', { type: 'button', textContent: 'Usuń' });
+        del.addEventListener('click', async () => { await deleteSave(m.slot); void refreshSaves(); });
+        kids.push(del);
+      }
+      return el('li', {}, ...kids);
+    }));
+  }
+  function startFromSave(d: SaveData) {
+    net.close();
+    const g = loadGame(d);
+    seedIn.value = d.params.seed;
+    startSession(new LocalSession(g));
+    // kamera na pierwszy własny budynek lub jednostkę
+    const b = g.buildings.find(x => x.team === 0), u = g.units.find(x => x.team === 0);
+    if (b) centerAt(b.x + 1, b.y + 1, g.world.height(b.x, b.y)); else if (u) centerAt(u.x, u.y, u.z);
+    game.messages.push({ text: `Wczytano grę: ${fmtTime(g.time)}`, kind: 'info', t: g.time, team: 0 });
+  }
+  async function loadSlot(slot: string) {
+    try {
+      const d = await readSave(slot);
+      if (d) startFromSave(d);
+    } catch (e) { genStat.textContent = `Nie udało się wczytać: ${e instanceof Error ? e.message : e}`; }
+  }
+  async function autosave() {
+    const lg = local();
+    if (!lg || lg.over || lg.time < 10) return;
+    try { await writeSave('auto', saveTitle(lg), lg.toSave()); } catch (e) { console.warn('Autozapis', e); }
+  }
+  $('continueBtn').addEventListener('click', () => void loadSlot('auto'));
+  $('saveBtn').addEventListener('click', async () => {
+    const lg = local();
+    if (!lg) return;
+    const saves = await listSaves().catch(() => []);
+    // trzy miejsca na zapis ręczny: nadpisujemy najstarszy
+    const slots = ['zapis-1', 'zapis-2', 'zapis-3'];
+    const free = slots.find(sl => !saves.some(m => m.slot === sl)) ?? slots.map(sl => saves.find(m => m.slot === sl)!).sort((a, b) => a.when - b.when)[0].slot;
+    await writeSave(free, saveTitle(lg), lg.toSave());
+    genStat.textContent = 'Gra zapisana.';
+    void refreshSaves();
+  });
+  $('exportBtn').addEventListener('click', () => {
+    const lg = local();
+    if (!lg) return;
+    const blob = new Blob([JSON.stringify(lg.toSave())], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `korona-${lg.params.seed}-${Math.floor(lg.time / 60)}min.korona` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  $('importBtn').addEventListener('click', () => $<HTMLInputElement>('importFile').click());
+  $<HTMLInputElement>('importFile').addEventListener('change', async e => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    try { startFromSave(JSON.parse(await f.text())); }
+    catch (err) { genStat.textContent = `To nie jest poprawny zapis gry (${err instanceof Error ? err.message : err}).`; }
+    (e.target as HTMLInputElement).value = '';
+  });
+  // autozapis co minutę i zawsze, gdy karta znika z ekranu (telefon potrafi ją potem zamknąć)
+  setInterval(() => void autosave(), 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void autosave(); });
+  addEventListener('pagehide', () => void autosave());
+  addEventListener('beforeunload', e => {
+    const lg = local();
+    if (lg && !lg.over && lg.time > 30) { void autosave(); e.preventDefault(); e.returnValue = ''; }
+    else if (game?.online && !game.outcome) { e.preventDefault(); e.returnValue = ''; }
+  });
+  ground.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    void autosave();
+    loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.';
+    loading.classList.add('on');
+  });
+
   // uchwyt do testów automatycznych i konsoli
   (window as unknown as { rts: object }).rts = {
     get game() { return game; }, get local() { return game instanceof LocalSession ? game.game : null; }, renderer, sel, audio,
@@ -982,6 +1149,7 @@ import { GameAudio } from './audio';
     select: (ids: number[]) => { sel.units = new Set(ids); sel.building = null; selectionChanged(); },
     selectBuilding: (id: number) => { sel.units.clear(); sel.building = id; selectionChanged(); },
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
+    autosave, loadSlot,
   };
   renderMenu();
   newGame(true);

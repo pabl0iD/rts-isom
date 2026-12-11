@@ -62,6 +62,7 @@ function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
     regicide: o?.regicide ?? DEFAULT_OPTIONS.regicide,
     fog: o?.fog ?? DEFAULT_OPTIONS.fog,
     waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
+    beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
   };
 }
 const minPlayers = (m: Mode) => (m === 'najazd' ? 1 : 2);
@@ -91,7 +92,7 @@ function sendStart(room: Room, i: number) {
 function startGame(room: Room) {
   room.game = new Game(room.params, {
     mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves,
+    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts,
   });
   room.game.world.dirty = [];
   room.since = room.game.time;
@@ -226,7 +227,7 @@ function handle(ws: WebSocket, m: ClientMsg) {
       // do sojuszników: tylko drużyny z tym samym numerem sojuszu (w lobby: do wszystkich)
       const allies = !!m.allies && !!g;
       c.room.players.forEach((q, i) => {
-        if (allies && g!.allyOf(i) !== g!.allyOf(c.index)) return;
+        if (allies && !g!.friends(i, c.index)) return;
         send(q.ws, { t: 'chat', from: p.name, team: c.index, text, allies });
       });
       break;

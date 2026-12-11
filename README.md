@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (krok 4 z 7)
+# Korona: izometryczny RTS (krok 4 z 7, wersja 0.5)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -8,8 +8,22 @@ Gotowe są:
 - **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 4 graczy, powrót po rozłączeniu;
 - **krok 4, Najazd Hord:** do 4 graczy razem odpiera fale szkieletów nadciągające z krańców mapy.
 
-W tej iteracji doszły też: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
+W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W tej iteracji:
+
+- **Zapis gry:** autozapis co minutę i przy zamknięciu karty, trzy miejsca na zapis ręczny, plik `.korona` do przeniesienia
+  na inne urządzenie (Menu → Zapis gry). Po wczytaniu gra toczy się dokładnie tak samo.
+- **Hodowla:** Zagroda (do 6 zwierząt): krowy dają mleko, owce wełnę (złoto), świnie szybko rosną; dorosłe zwierzę chłopi mogą ubić.
+- **Technologie:** 13 badań w Kuźni, Zamku, Koszarach, Stajni i Zagrodzie (broń, zbroje, bełty, podkowy, narzędzia, taczki,
+  murarstwo, medycyna, hodowla).
+- **Awanse:** za zabitych wrogów żołnierz zostaje Weteranem, Elitą i Bohaterem (więcej ataku, zdrowia i pancerza).
+- **Królestwo Natury:** czwarta frakcja z Drzewcami, leczeniem przy drzewach i szybszym drwalstwem.
+- **Bestie i artefakty:** golemy, wilki i niedźwiedzie strzegą pięciu artefaktów, które dają premie całej armii.
+- **Dyplomacja:** sojusze (obustronne), trybuty, wspólne zwycięstwo sojuszników (w Podboju i Bitwie przez sieć).
+- **Cykl dobowy:** doba trwa 8 minut; nocą jest ciemniej, palą się światła, a wzrok jednostek słabnie.
+- **Telefony:** strona nie odświeża się już gestem przeciągnięcia, a grafika zajmuje czterokrotnie mniej pamięci.
 
 ## Tryby gry
 

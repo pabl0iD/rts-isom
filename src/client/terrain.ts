@@ -51,6 +51,7 @@ uniform float uSize;
 uniform float uGrid;
 uniform float uClouds;
 uniform sampler2D uFog;
+uniform float uLight;
 out vec4 outColor;
 const vec3 SUN = normalize(vec3(-0.3, 0.9, 0.7));
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -120,6 +121,8 @@ void main() {
   // przesuwające się cienie chmur
   float cl = vnoise(p * 0.035 + uTime * vec2(0.012, 0.007)) * 0.65 + vnoise(p * 0.09 + uTime * vec2(0.02, 0.011)) * 0.35;
   col *= 1.0 - smoothstep(0.56, 0.74, cl) * 0.17 * uClouds;
+  // noc: chłodne, ciemne barwy (dzień = 1)
+  col *= mix(vec3(0.3, 0.36, 0.6), vec3(1.0), uLight);
   // mgła wojny: nieodkryte czarne, odkryte przygaszone i wyblakłe, widoczne w pełnych barwach
   float fv = texture(uFog, p / uSize).r;
   float seen = smoothstep(0.08, 0.42, fv), vis = smoothstep(0.6, 0.92, fv);
@@ -146,6 +149,8 @@ export class TerrainGL {
   private fogTex: WebGLTexture | null = null;
   private fogRev = -1;
   private fogSrc: Vision | null = null;
+  /** Jasność doby: 1 dzień, 0 noc. */
+  light = 1;
   private terrainTex: WebGLTexture;
   private world: World | null = null;
   private uploaded = new Set<number>();
@@ -157,7 +162,7 @@ export class TerrainGL {
     if (!gl) throw new Error('Ta przeglądarka nie obsługuje WebGL2, potrzebnego do rysowania terenu.');
     this.gl = gl;
     this.prog = this.program(VS, FS);
-    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog']) this.u[name] = gl.getUniformLocation(this.prog, name);
+    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog', 'uLight']) this.u[name] = gl.getUniformLocation(this.prog, name);
     this.inst = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     gl.bufferData(gl.ARRAY_BUFFER, this.instData.byteLength, gl.DYNAMIC_DRAW);
@@ -346,6 +351,7 @@ export class TerrainGL {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.infoTex); gl.uniform1i(this.u.uInfo, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.terrainTex); gl.uniform1i(this.u.uTex, 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.fogTex); gl.uniform1i(this.u.uFog, 3);
+    gl.uniform1f(this.u.uLight, this.light);
     gl.uniform2f(this.u.uCam, cam.x, cam.y);
     gl.uniform2f(this.u.uScale, (2 * z * dpr) / this.canvas.width, (2 * z * dpr) / this.canvas.height);
     gl.uniform1f(this.u.uSize, w.size);

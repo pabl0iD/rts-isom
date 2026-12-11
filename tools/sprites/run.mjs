@@ -12,8 +12,8 @@ const outDir = process.argv[3] || 'assets/sprites';
 const manifest = JSON.parse(await readFile(process.argv[4] || join(modelsDir, 'manifest.json'), 'utf8'));
 
 const wanted = new Set();
-for (const u of Object.values(manifest.units ?? {})) { wanted.add(u.file); for (const a of u.attach ?? []) wanted.add(a.file); }
-for (const b of Object.values(manifest.buildings ?? {})) for (const f of b.teamFiles ?? [b.file]) wanted.add(f);
+for (const u of Object.values(manifest.units ?? {})) { if (u.file) wanted.add(u.file); for (const a of u.attach ?? []) wanted.add(a.file); }
+for (const b of Object.values(manifest.buildings ?? {})) for (const f of [...(b.teamFiles ?? [b.file]), ...(b.props ?? [])]) if (f) wanted.add(f);
 for (const o of Object.values(manifest.objects ?? {})) for (const f of o.files) wanted.add(f);
 const files = {};
 for (const f of wanted) if (f && existsSync(join(modelsDir, f))) files[f] = (await readFile(join(modelsDir, f))).toString('base64');

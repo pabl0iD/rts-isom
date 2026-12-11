@@ -185,8 +185,8 @@ export class GameAudio {
   observe(s: Session, L: Listener, dt: number) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     this.budget = Math.min(10, this.budget + dt * 14);
-    const vis = s.vision, me = s.allyOf(s.me);
-    const seen = (x: number, y: number, team: number) => !vis || s.allyOf(team) === me || vis.visible(x, y);
+    const vis = s.vision;
+    const seen = (x: number, y: number, team: number) => !vis || s.friendly(team, s.me) || vis.visible(x, y);
     const fire = (name: Sfx, x: number, y: number, z: number, vol: number) => {
       if (this.budget < 1) return;
       const [v, p] = this.spatial(L, x, y, z);

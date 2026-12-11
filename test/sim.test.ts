@@ -1,7 +1,7 @@
 // Test symulacji bez przeglądarki: ekonomia, budowa, produkcja i walka na kilku seedach.
 // Uruchom: npm test
-import { Game, HUMAN, wallLine } from '../src/sim/game';
-import { BUILDINGS } from '../src/sim/rules';
+import { Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
+import { BUILDINGS, DAY_LENGTH, TECHS, UNITS, daylight } from '../src/sim/rules';
 import { MapType } from '../src/sim/mapgen';
 
 let failures = 0;
@@ -65,15 +65,15 @@ for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], [
     if (mode === 'bitwa') {
       // wszyscy ruszają na środek mapy z atakiem w marszu
       for (let t = 0; t < players; t++) g.command(t, { t: 'amove', ids: g.units.filter(u => u.team === t).map(u => u.id), x: size / 2, y: size / 2 });
-      for (let i = 0; i < 30 * 300 && g.winner === null; i++) {
+      for (let i = 0; i < 30 * 300 && g.winners === null; i++) {
         g.step(1 / 30);
         if (i % (30 * 20) === 0) for (let t = 0; t < players; t++) {
-          const foe = g.units.find(u => u.team !== t);
+          const foe = g.units.find(u => u.team !== t && !g.players[u.team].ai);
           if (foe) g.command(t, { t: 'amove', ids: g.units.filter(u => u.team === t).map(u => u.id), x: Math.floor(foe.x), y: Math.floor(foe.y) });
         }
       }
-      check(g.winner !== null, `${seed} bitwa ${players} graczy: brak zwycięzcy po ${Math.round(g.time)} s`);
-      console.log(`${seed} bitwa ${players} graczy: wygrywa ${g.winner !== null ? g.names[g.winner] : '—'} po ${Math.round(g.time)} s`);
+      check(g.winners !== null, `${seed} bitwa ${players} graczy: brak zwycięzcy po ${Math.round(g.time)} s`);
+      console.log(`${seed} bitwa ${players} graczy: wygrywa ${g.winnerName ?? '—'} po ${Math.round(g.time)} s`);
     } else {
       console.log(`${seed} podbój ${players} graczy: bazy ${g.spawns.map(s => s.join(',')).join(' | ')}, odstęp min. ${minDist.toFixed(0)}`);
     }
@@ -104,9 +104,9 @@ for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], [
   g.command(0, { t: 'build', ids: peas, kind: 'gate', x: gx, y: gy });
   const gate = g.buildings.find(b => b.kind === 'gate');
   check(!!gate && !g.buildings.some(b => b.kind === 'wall' && b.x === gx && b.y === gy), 'brama zastąpiła odcinek muru');
-  check(g.world.walkCost(gx, gy, g.allyOf(0)) > 0 && g.world.walkCost(gx, gy, g.allyOf(1)) === 0, 'brama: swoi przechodzą, wrogowie nie');
+  check(g.world.walkCost(gx, gy, g.passMask(0)) > 0 && g.world.walkCost(gx, gy, g.passMask(1)) === 0, 'brama: swoi przechodzą, wrogowie nie');
   // wróg nie przejdzie przez mur ani bramę
-  check(g.world.walkCost(line[1][0], line[1][1], g.allyOf(0)) === 0, 'mur blokuje też właściciela');
+  check(g.world.walkCost(line[1][0], line[1][1], g.passMask(0)) === 0, 'mur blokuje też właściciela');
   // skos: wallLine przyciąga do osi
   const diag = wallLine(10, 10, 15, 14);
   check(diag.length === 6 && diag[5][0] - diag[5][1] === 0, `skośny mur: ${JSON.stringify(diag[5])}`);
@@ -121,7 +121,7 @@ for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], [
   check(g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!.maxHp === Math.round(BUILDINGS.townhall.hp * 1.25), 'Europejczycy: zamek wytrzymalszy');
   if (k1) k1.hp = 0;
   g.step(1 / 30);
-  check(g.defeated[1] && g.winner === 0, `po śmierci króla: pokonany ${g.defeated[1]}, zwycięzca ${g.winner}`);
+  check(g.defeated[1] && !!g.winners?.includes(0), `po śmierci króla: pokonany ${g.defeated[1]}, zwycięzca ${g.winnerName}`);
 }
 
 // ---------- mgła wojny ----------
@@ -139,7 +139,7 @@ for (const players of [1, 3]) {
   const H = g.horde.team;
   check(H === players && g.players[H].ai, 'Horda jest ostatnią drużyną komputera');
   check(g.horde.spawns.length >= 1, `miejsca nadejścia Hordy: ${g.horde.spawns.length}`);
-  check(players === 1 || g.visionFor(0) === g.visionFor(players - 1), 'sojusznicy dzielą widok');
+  check(players === 1 || g.visionFor(0)!.visible(g.spawns[players - 1][0], g.spawns[players - 1][1]), 'sojusznicy dzielą widok');
   check(!g.isEnemy(0, players - 1) && g.isEnemy(0, H), 'gracze są sojusznikami, Horda wrogiem');
   // obrońcy stoją wojskiem przy zamkach; podkręcamy armię, żeby sprawdzić rozstrzygnięcie
   const spawnG = (g as unknown as { spawnGroup(t: number, x: number, y: number, l: [string, number][]): unknown[] }).spawnGroup.bind(g);
@@ -171,6 +171,94 @@ for (const players of [1, 3]) {
   const ms = (Date.now() - t0) / (30 * 20);
   console.log(`wydajność: ${n} jednostek, średnio ${ms.toFixed(2)} ms na krok (budżet 33 ms), zostało ${g.units.length}`);
   check(ms < 25, `krok symulacji za wolny: ${ms.toFixed(1)} ms przy ${n} jednostkach`);
+}
+
+// ---------- technologie, hodowla, awanse ----------
+{
+  const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false });
+  const P = g.players[0];
+  P.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000, iron: 5000 };
+  const [sx, sy] = g.spawns[0];
+  const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant').map(u => u.id);
+  let spot: [number, number] | null = null;
+  for (let r = 3; r < 20 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r && !spot; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    if (g.canPlace('forge', sx + dx, sy + dy) && g.canPlace('pen', sx + dx + 3, sy + dy)) spot = [sx + dx, sy + dy];
+  }
+  check(!!spot, 'miejsce na kuźnię i zagrodę');
+  g.command(0, { t: 'build', ids: peas, kind: 'forge', x: spot![0], y: spot![1] });
+  g.command(0, { t: 'build', ids: peas, kind: 'pen', x: spot![0] + 3, y: spot![1] });
+  for (let i = 0; i < 30 * 90; i++) g.step(1 / 30);
+  const forge = g.buildings.find(b => b.kind === 'forge')!, pen = g.buildings.find(b => b.kind === 'pen')!;
+  check(forge?.done && pen?.done, `kuźnia i zagroda zbudowane: ${forge?.done} ${pen?.done}`);
+  const sword = g.units.find(u => u.team === 0 && u.type === 'swordsman')!;
+  const atk0 = g.atkOf(sword);
+  g.command(0, { t: 'research', bld: forge.id, tech: 'ostrza2' });
+  check(!forge.research, 'Stal damasceńska wymaga Hartowanych ostrzy');
+  g.command(0, { t: 'research', bld: forge.id, tech: 'ostrza1' });
+  for (let i = 0; i < 30 * (TECHS.ostrza1.time + 1); i++) g.step(1 / 30);
+  check(P.techs.includes('ostrza1') && g.atkOf(sword) === atk0 + 2, `technologia działa: atak ${atk0} → ${g.atkOf(sword)}`);
+  g.command(0, { t: 'train', bld: pen.id, unit: 'cow' });
+  g.command(0, { t: 'train', bld: pen.id, unit: 'sheep' });
+  for (let i = 0; i < 30 * 60; i++) g.step(1 / 30);
+  const cow = g.units.find(u => u.type === 'cow');
+  check(!!cow && cow.home === pen.id, 'krowa w zagrodzie');
+  const pop = P.pop;
+  check(pop === g.units.filter(u => u.team === 0 && !UNITS[u.type].animal).length, 'zwierzęta nie liczą się do ludności');
+  for (let i = 0; i < 30 * 100; i++) g.step(1 / 30);
+  check(Math.abs(cow!.x - pen.x - 1.5) < 2.5 && Math.abs(cow!.y - pen.y - 1.5) < 2.5, `krowa nie ucieka z zagrody (${cow!.x.toFixed(1)},${cow!.y.toFixed(1)})`);
+  const food0 = P.res.food;
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  check(P.res.food > food0, `dorosła krowa daje mleko: ${food0} → ${P.res.food}`);
+  g.command(0, { t: 'gather', ids: peas.slice(0, 2), x: Math.floor(cow!.x), y: Math.floor(cow!.y), animal: cow!.id });
+  for (let i = 0; i < 30 * 420 && g.unit(cow!.id); i++) g.step(1 / 30);
+  check(!g.unit(cow!.id), 'ubój: krowa zjedzona do końca');
+  // awans: miecznik zabija słabe szkielety
+  const foe = (g as unknown as { spawnGroup(t: number, x: number, y: number, l: [string, number][]): { hp: number }[] }).spawnGroup;
+  const victims = foe.call(g, 1, Math.floor(sword.x) + 1, Math.floor(sword.y), [['skeleton', 3]]);
+  for (const v of victims) v.hp = 1;
+  g.command(0, { t: 'amove', ids: [sword.id], x: Math.floor(sword.x) + 1, y: Math.floor(sword.y) });
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  check(sword.rank >= 1 && sword.maxHp > UNITS.swordsman.hp, `awans miecznika: stopień ${sword.rank}, zdrowie maks. ${sword.maxHp}`);
+  console.log(`hodowla i technologie: ${P.techs.join(', ')}, miecznik stopnia ${sword.rank}`);
+
+  // zapis i wczytanie: stan odtworzony co do jednostki
+  const save = JSON.parse(JSON.stringify(g.toSave()));
+  const g2 = loadGame(save);
+  check(g2.units.length === g.units.length && g2.buildings.length === g.buildings.length && g2.time === g.time, `wczytany zapis: ${g2.units.length} jednostek, ${g2.buildings.length} budynków`);
+  check(g2.players[0].techs.includes('ostrza1') && g2.atkOf(g2.unit(sword.id)!) === g.atkOf(sword), 'zapis pamięta technologie i awanse');
+  for (let i = 0; i < 30 * 30; i++) { g.step(1 / 30); g2.step(1 / 30); }
+  const same = g.units.length === g2.units.length && Math.abs(g.players[0].res.food - g2.players[0].res.food) < 1e-6;
+  check(same, `po wczytaniu gra toczy się tak samo (jednostki ${g.units.length}/${g2.units.length}, żywność ${g.players[0].res.food}/${g2.players[0].res.food})`);
+  console.log(`zapis gry: ${JSON.stringify(save).length} bajtów`);
+}
+
+// ---------- bestie, artefakty, dyplomacja, doba ----------
+{
+  const g = new Game({ seed: 'bestie-8', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 3 });
+  const B = g.beastTeam;
+  check(B === 3 && g.relics.length >= 2, `legowiska: ${g.relics.length}, bestii ${g.units.filter(u => u.team === B).length}`);
+  check(g.relics.every(r => g.spawns.every(s => Math.hypot(s[0] - r.x, s[1] - r.y) >= 34)), 'artefakty z dala od baz');
+  const r = g.relics[0];
+  for (const u of g.units) if (u.team === B && Math.hypot(u.x - r.x, u.y - r.y) < 8) u.hp = 0;
+  const hero = g.units.find(u => u.team === 0 && u.type === 'swordsman')!;
+  hero.x = r.x + 0.5; hero.y = r.y + 1.5;
+  for (let i = 0; i < 30; i++) g.step(1 / 30);
+  check(g.players[0].relics.length === 1, `artefakt zdobyty: ${g.players[0].relics.join(',')}`);
+  // dyplomacja: sojusz działa, gdy chcą obie strony
+  g.command(0, { t: 'diplo', to: 1, ally: true });
+  check(g.isEnemy(0, 1), 'jednostronna propozycja to jeszcze nie sojusz');
+  g.command(1, { t: 'diplo', to: 0, ally: true });
+  check(!g.isEnemy(0, 1) && g.visionFor(0)!.visible(g.spawns[1][0], g.spawns[1][1]), 'sojusz: wspólny widok');
+  const w0 = g.players[0].res.wood;
+  g.command(0, { t: 'tribute', to: 1, res: 'wood', amount: 100 });
+  check(g.players[0].res.wood === w0 - 100, 'trybut wysłany');
+  // gracz 3 odpada: sojusz 1 i 2 wygrywa razem
+  for (const u of g.units) if (u.team === 2) u.hp = 0;
+  for (const b of g.buildings) if (b.team === 2) b.hp = 0;
+  g.step(1 / 30);
+  check(!!g.winners && g.winners.length === 2, `wspólne zwycięstwo sojuszników: ${g.winnerName}`);
+  check(daylight(0) === 1 && daylight(DAY_LENGTH * 0.8) === 0, 'doba: dzień na starcie, noc pod koniec doby');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

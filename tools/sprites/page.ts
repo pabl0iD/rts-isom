@@ -22,9 +22,11 @@ export interface UnitSpec {
   crown?: boolean;
   /** Rozmiar sprite'a i kotwica: [szer., wys., kotwica x, kotwica y] w px przy zoomie 1. */
   box?: [number, number, number, number];
+  /** Model narysowany kodem zamiast pliku (zwierzęta, bestie, drzewiec). */
+  proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Zagroda: płot narysowany kodem i rekwizyty z plików. */ proc?: 'pen'; props?: string[]; }
 export interface ObjectSpec { files: string[]; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -38,7 +40,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2 };
+const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
@@ -253,6 +255,172 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
   return new THREE.AnimationClip(`rider-${upper?.name ?? 'sit'}`, upper?.duration ?? sit.duration, tracks);
 }
 
+// ---------- zwierzęta i bestie ----------
+
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant';
+interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[]; }
+
+/** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
+function quadruped(o: { len: number; w: number; h: number; y: number; leg: number; legW: number; coat: number; dark: number; head: [number, number, number]; neck?: number }): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const coat = flat(o.coat), dark = flat(o.dark);
+  body.add(box(o.w, o.h, o.len, coat, 0, o.y, 0));
+  const head = new THREE.Group(); head.position.set(0, o.y + o.h * 0.25 + (o.neck ?? 0), o.len / 2 + o.head[2] * 0.35); body.add(head);
+  head.add(box(o.head[0], o.head[1], o.head[2], coat, 0, 0, o.head[2] * 0.3));
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const pv = new THREE.Group(); pv.position.set(x * (o.w / 2 - o.legW / 2), o.y - o.h / 2 + 0.02, z * (o.len / 2 - o.legW));
+    pv.add(box(o.legW, o.leg, o.legW, coat, 0, -o.leg / 2, 0));
+    pv.add(box(o.legW * 1.05, 0.04, o.legW * 1.1, dark, 0, -o.leg + 0.02, 0));
+    body.add(pv); legs.push(pv);
+  }
+  return { root, body, head, legs, arms: [], biped: false, teamNames: [] };
+}
+
+function makeCreature(kind: ProcKind): Creature {
+  switch (kind) {
+    case 'cow': {
+      const c = quadruped({ len: 0.56, w: 0.26, h: 0.26, y: 0.42, leg: 0.3, legW: 0.07, coat: 0xf4f1ea, dark: 0x2a2420, head: [0.16, 0.16, 0.2], neck: 0.04 });
+      const black = flat(0x26221f), pink = flat(0xe9a3a0);
+      // łaty, pysk, rogi, wymię
+      c.body.add(box(0.27, 0.14, 0.16, black, 0, 0.47, -0.08), box(0.2, 0.1, 0.12, black, 0.04, 0.46, 0.16));
+      c.head.add(box(0.13, 0.08, 0.06, pink, 0, -0.04, 0.17), box(0.25, 0.025, 0.025, flat(0xe8dcc2), 0, 0.08, 0.04));
+      c.body.add(box(0.1, 0.06, 0.1, pink, 0, 0.27, -0.1));
+      c.body.add(box(0.03, 0.2, 0.03, black, 0, 0.4, -0.3));
+      return c;
+    }
+    case 'pig': {
+      const c = quadruped({ len: 0.44, w: 0.24, h: 0.22, y: 0.27, leg: 0.15, legW: 0.07, coat: 0xeda7a2, dark: 0x8a5a55, head: [0.17, 0.16, 0.14] });
+      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8), flat(0xd98580));
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.02, 0.13); c.head.add(snout);
+      for (const x of [-0.06, 0.06]) { const e = box(0.05, 0.05, 0.02, flat(0xd98580), x, 0.1, 0.02); e.rotation.x = -0.5; c.head.add(e); }
+      return c;
+    }
+    case 'sheep': {
+      const c = quadruped({ len: 0.4, w: 0.22, h: 0.2, y: 0.32, leg: 0.2, legW: 0.05, coat: 0x2e2b2a, dark: 0x1a1817, head: [0.11, 0.13, 0.14], neck: 0.02 });
+      // runo: kępki wełny wokół tułowia
+      const wool = flat(0xf3efe4, 1);
+      c.body.children[0].visible = false;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), wool);
+        b.position.set(Math.cos(a) * 0.09, 0.34 + Math.sin(a * 2) * 0.05 + (i % 3) * 0.02, -0.16 + (i / 14) * 0.34);
+        c.body.add(b);
+      }
+      return c;
+    }
+    case 'wolf': {
+      const c = quadruped({ len: 0.48, w: 0.16, h: 0.18, y: 0.34, leg: 0.26, legW: 0.05, coat: 0x7c7f86, dark: 0x34363a, head: [0.13, 0.13, 0.2], neck: 0.06 });
+      c.head.add(box(0.08, 0.07, 0.12, flat(0x9a9da3), 0, -0.03, 0.18));
+      for (const x of [-0.04, 0.04]) c.head.add(box(0.035, 0.08, 0.03, flat(0x5d6066), x, 0.1, 0.02));
+      const eye = flat(0xffd24a, 0.4); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x6a4a00);
+      for (const x of [-0.04, 0.04]) c.head.add(box(0.025, 0.02, 0.01, eye, x, 0.03, 0.135));
+      const tail = box(0.05, 0.05, 0.22, flat(0x6a6d73), 0, 0.38, -0.32); tail.rotation.x = 0.5; c.body.add(tail);
+      return c;
+    }
+    case 'bear': {
+      const c = quadruped({ len: 0.64, w: 0.34, h: 0.34, y: 0.44, leg: 0.28, legW: 0.11, coat: 0x5c3d25, dark: 0x2a1a10, head: [0.22, 0.2, 0.22], neck: 0.04 });
+      c.body.add(box(0.36, 0.14, 0.24, flat(0x543621), 0, 0.62, 0.12));
+      c.head.add(box(0.11, 0.09, 0.1, flat(0x8a6a4a), 0, -0.04, 0.16));
+      for (const x of [-0.08, 0.08]) c.head.add(box(0.05, 0.05, 0.03, flat(0x4a3020), x, 0.12, 0));
+      return c;
+    }
+    case 'golem': {
+      const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+      const stone = flat(0x8f8a82), dark = flat(0x6d6962), moss = flat(0x5b7a3a, 1);
+      body.add(box(0.56, 0.5, 0.38, stone, 0, 0.95, 0));
+      body.add(box(0.4, 0.2, 0.3, dark, 0, 0.66, 0));
+      body.add(box(0.3, 0.06, 0.2, moss, 0.1, 1.21, 0.05));
+      const head = new THREE.Group(); head.position.set(0, 1.28, 0.04); body.add(head);
+      head.add(box(0.24, 0.2, 0.22, stone, 0, 0.04, 0));
+      const glow = flat(0x6ff3ff, 0.3); (glow as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x2ac0e0);
+      for (const x of [-0.06, 0.06]) head.add(box(0.05, 0.03, 0.02, glow, x, 0.06, 0.115));
+      const arms: THREE.Object3D[] = [], legs: THREE.Object3D[] = [];
+      for (const x of [-1, 1]) {
+        const a = new THREE.Group(); a.position.set(x * 0.36, 1.12, 0);
+        a.add(box(0.2, 0.38, 0.2, stone, 0, -0.18, 0), box(0.24, 0.26, 0.24, dark, 0, -0.48, 0.02));
+        body.add(a); arms.push(a);
+        const l = new THREE.Group(); l.position.set(x * 0.15, 0.62, 0);
+        l.add(box(0.2, 0.42, 0.22, dark, 0, -0.3, 0), box(0.24, 0.12, 0.28, stone, 0, -0.56, 0.03));
+        body.add(l); legs.push(l);
+      }
+      return { root, body, head, legs, arms, biped: true, teamNames: [] };
+    }
+    case 'treant': {
+      const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+      const bark = flat(0x5d3e24), barkD = flat(0x452d19), leaf = flat(0x3f7d33, 1), leaf2 = flat(0x2f6328, 1);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.75, 7), bark); trunk.position.y = 0.9; body.add(trunk);
+      // szarfa w barwach drużyny
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 5, 10), flat(0xff1a1a, 0.9)); sash.name = 'TeamBand';
+      sash.rotation.x = Math.PI / 2; sash.position.y = 0.78; body.add(sash);
+      const head = new THREE.Group(); head.position.set(0, 1.28, 0); body.add(head);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15 + (i % 3) * 0.03, 0), i % 2 ? leaf : leaf2);
+        b.position.set(Math.cos(a) * 0.18, 0.1 + (i % 3) * 0.07, Math.sin(a) * 0.18); head.add(b);
+      }
+      const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), leaf); top.position.y = 0.28; head.add(top);
+      const glow = flat(0xffe36a, 0.3); (glow as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x8a6a00);
+      for (const x of [-0.06, 0.06]) { const e = box(0.04, 0.03, 0.02, glow, x, 1.08, 0.18); body.add(e); }
+      const arms: THREE.Object3D[] = [], legs: THREE.Object3D[] = [];
+      for (const x of [-1, 1]) {
+        const a = new THREE.Group(); a.position.set(x * 0.2, 1.12, 0);
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.5, 5), barkD); br.position.set(x * 0.08, -0.22, 0); br.rotation.z = x * 0.35; a.add(br);
+        const tuft = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), leaf2); tuft.position.set(x * 0.17, -0.45, 0.02); a.add(tuft);
+        body.add(a); arms.push(a);
+        const l = new THREE.Group(); l.position.set(x * 0.1, 0.55, 0);
+        const root1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.5, 6), barkD); root1.position.y = -0.27; l.add(root1);
+        body.add(l); legs.push(l);
+      }
+      return { root, body, head, legs, arms, biped: true, teamNames: ['TeamBand'] };
+    }
+  }
+}
+
+/** Poza stworzenia: t = faza marszu (null: stoi), act = faza akcji 0..1 (null: brak). */
+function poseCreature(c: Creature, t: number | null, act: number | null) {
+  const s = t === null ? 0 : Math.sin(t * Math.PI * 2);
+  if (c.biped) {
+    c.legs[0].rotation.x = s * 0.5; c.legs[1].rotation.x = -s * 0.5;
+    c.arms[0].rotation.x = -s * 0.35; c.arms[1].rotation.x = s * 0.35;
+    c.body.position.y = t === null ? 0 : Math.abs(s) * 0.03;
+    if (act !== null) {
+      // zamach oburącz i uderzenie
+      const a = act < 0.34 ? -2.4 * (act / 0.34) : -2.4 + 2.9 * Math.min(1, (act - 0.34) / 0.3);
+      c.arms[0].rotation.x = a; c.arms[1].rotation.x = a;
+      c.body.rotation.x = act > 0.5 ? 0.12 : -0.05;
+    } else c.body.rotation.x = 0;
+  } else {
+    c.legs[0].rotation.x = s * 0.5; c.legs[3].rotation.x = s * 0.5;
+    c.legs[1].rotation.x = -s * 0.5; c.legs[2].rotation.x = -s * 0.5;
+    c.body.position.y = t === null ? 0 : Math.abs(s) * 0.015;
+    // akcja: głowa w dół (pasienie się) albo wypad i kłapnięcie
+    c.head.rotation.x = act === null ? 0 : 0.5 + Math.sin(act * Math.PI * 2) * 0.25;
+    c.body.position.z = act === null ? 0 : Math.sin(act * Math.PI) * 0.04;
+  }
+}
+
+/** Zagroda 3×3: drewniany płot z furtką, stóg siana i koryto. */
+function makePen(): THREE.Group {
+  const g = new THREE.Group(), wood = flat(0x8a5f36), woodD = flat(0x6b4526), hay = flat(0xd9b44a, 1);
+  const post = (x: number, z: number) => g.add(box(0.07, 0.42, 0.07, woodD, x, 0.21, z));
+  const rail = (x0: number, z0: number, x1: number, z1: number) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), r = new THREE.Group();
+    r.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); r.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+    r.add(box(0.04, 0.05, len, wood, 0, 0.3, 0), box(0.04, 0.05, len, wood, 0, 0.16, 0)); g.add(r);
+  };
+  const L = 0.1, R = 2.9;
+  for (let i = 0; i <= 4; i++) { const v = L + (R - L) * i / 4; post(v, L); post(v, R); post(L, v); post(R, v); }
+  rail(L, L, R, L); rail(L, L, L, R); rail(R, L, R, R);
+  rail(L, R, 1.2, R); rail(1.8, R, R, R); // furtka od strony widza
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.36, 8), hay); stack.position.set(0.55, 0.18, 0.55); g.add(stack);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.2, 8), hay); cap.position.set(0.55, 0.46, 0.55); g.add(cap);
+  g.add(box(0.6, 0.14, 0.22, woodD, 2.2, 0.07, 0.5), box(0.52, 0.04, 0.16, flat(0x4a8ec0, 0.3), 2.2, 0.13, 0.5));
+  // trochę wydeptanej ziemi
+  g.add(box(2.6, 0.01, 2.6, flat(0x8a7350, 1), 1.5, 0.005, 1.5));
+  return g;
+}
+
 const STONE = () => flat(0xb3aa96, 0.95);
 /** Słup muru na środku kafelka (świat: kafelek x → +X, y → +Z). */
 function wallPost(): THREE.Group {
@@ -299,6 +467,30 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   const units: Record<string, unknown> = {}, buildings: Record<string, unknown> = {}, objects: Record<string, unknown[]> = {};
 
   for (const [type, spec] of Object.entries(manifest.units ?? {})) {
+    if (spec.proc) {
+      // model narysowany kodem: te same 8 kierunków × 8 klatek co postacie z plików
+      const c = makeCreature(spec.proc);
+      const holder = new THREE.Group(); holder.add(c.root);
+      poseCreature(c, null, null);
+      place(c.root, { yaw: spec.yaw, height: spec.height ?? 0.5, maxRadius: 0.9 });
+      const [bw, bh, bax, bay] = spec.box ?? [48, 44, 24, 34];
+      const teamNames = new Set(c.teamNames);
+      const frames: unknown[] = [];
+      for (let dir = 0; dir < 8; dir++) {
+        holder.rotation.y = yawForDir(dir);
+        for (let f = 0; f < UNIT_FRAMES; f++) {
+          poseCreature(c, f < 4 ? f / 4 : null, f >= 5 ? (f - 5) / 3 : null);
+          const s = scene(1.5); s.add(holder);
+          const sp = shoot(s, bw, bh, bax, bay);
+          const m = teamNames.size ? meshMask(s, sp, teamNames) : null;
+          s.remove(holder);
+          frames.push({ c: color.add(sp.img), m: m ? mask.add(m) : null });
+        }
+      }
+      units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames };
+      log.push(`jednostka ${type}: ${frames.length} klatek, model z kodu (${spec.proc})`);
+      continue;
+    }
     if (!files[spec.file]) { log.push(`pomijam jednostkę ${type}: brak ${spec.file}`); continue; }
     const gltf = await load(files, spec.file);
     const root = gltf.scene;
@@ -393,6 +585,25 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
+    if (spec.proc === 'pen') {
+      const g = makePen();
+      // rekwizyty KayKit (beczka, worek, wiadro) w rogach zagrody
+      const spots: [number, number, number][] = [[2.55, 2.0, 0.5], [0.5, 2.3, 1.2], [2.5, 1.2, 2.4]];
+      let i = 0;
+      for (const f of spec.props ?? []) {
+        if (!files[f] || i >= spots.length) continue;
+        const r = (await load(files, f)).scene;
+        place(r, { height: 0.32, maxRadius: 0.25 });
+        r.position.x += spots[i][0]; r.position.z += spots[i][1]; r.rotation.y = spots[i][2]; i++;
+        g.add(r);
+      }
+      const s = scene(4); s.add(g);
+      const n = 3, W = n * 64 + 24, top = 60;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: null };
+      log.push(`budynek ${kind}: płot z kodu + ${i} rekwizyty`);
+      continue;
+    }
     const list = spec.teamFiles ?? (spec.file ? [spec.file] : []);
     const missing = list.filter(f => !files[f]);
     if (!list.length || missing.length) { log.push(`pomijam budynek ${kind}: brak ${missing.join(', ') || 'pliku'}`); continue; }

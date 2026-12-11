@@ -1,7 +1,7 @@
 // Renderer: teren rysuje WebGL (terrain.ts), a ta warstwa 2D nad nim rysuje to, co stoi na terenie:
 // drzewa, ozdoby, budynki, jednostki, pociski i efekty (dym z kominów, kurz spod stóp, iskry przy trafieniach).
 // Przy dużym oddaleniu drzewa i złoża trafiają do gotowych obrazów chunków (LRU), żeby nie rysować ich pojedynczo.
-import { Building, Corpse, Projectile, Unit } from '../sim/game';
+import { Building, Corpse, Projectile, Relic, Unit } from '../sim/game';
 import { MAX_LEVEL } from '../sim/mapgen';
 import { hash2 } from '../sim/rng';
 import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
@@ -10,6 +10,7 @@ import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
 import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites } from './sprites';
 import type { Vision } from '../sim/vision';
+import { ARTIFACTS, daylight } from '../sim/rules';
 import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
 
@@ -23,9 +24,10 @@ export interface RenderState {
   readonly time: number;
   /** Mgła wojny gracza (null: widać wszystko). */
   readonly vision: Vision | null;
+  readonly relics: Relic[];
   readonly me: number;
   building(id: number): Building | undefined;
-  allyOf(team: number): number;
+  friendly(a: number, b: number): boolean;
   /** Indeks barwy drużyny w TEAM_COLORS i arkuszach sprite'ów. */
   color(team: number): number;
 }
@@ -36,7 +38,7 @@ export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
 
 interface CacheEntry { canvas: HTMLCanvasElement; rev: number; used: number; px: number; }
-interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building | Corpse; }
+interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building | Corpse | Relic; }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; r0: number; r1: number; color: string; alpha: number; }
 
 const TREE_MARGIN = 96;
@@ -85,12 +87,12 @@ export class Renderer {
   /** Czy gracz widzi tę jednostkę (swoi i sojusznicy zawsze, wrogowie tylko poza mgłą). */
   seesUnit(u: { x: number; y: number; team: number }): boolean {
     const v = this.game.vision;
-    return !v || this.game.allyOf(u.team) === this.game.allyOf(this.game.me) || v.visible(u.x, u.y);
+    return !v || this.game.friendly(u.team, this.game.me) || v.visible(u.x, u.y);
   }
 
   seesBuilding(b: Building): boolean {
     const v = this.game.vision;
-    return !v || this.game.allyOf(b.team) === this.game.allyOf(this.game.me) || v.seenBuildings.has(b.id) || v.visibleRect(b.x, b.y, b.size);
+    return !v || this.game.friendly(b.team, this.game.me) || v.seenBuildings.has(b.id) || v.visibleRect(b.x, b.y, b.size);
   }
 
   private unitSprite(u: { type: string; team: number }, frame: number): Sprite {
@@ -448,11 +450,13 @@ export class Renderer {
       entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
     }
     for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
+    for (const r of this.game.relics) if (!fog || fog.isExplored(r.x, r.y)) entities.push({ d: r.x + r.y + 0.5, k: 5, x: r.x, y: r.y, ref: r });
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
     for (const e of entities) {
       if (e.k === 0) this.drawObject(g, e.x, e.y, time, sway);
+      else if (e.k === 5) this.drawRelic(g, e.ref as Relic, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -481,14 +485,20 @@ export class Renderer {
         const frame = u.moving ? Math.floor(u.walk * 2) & 3
           : u.working ? 5 + Math.floor(time * (ACTION_RATE[u.type] ?? 6) + u.id * 0.37) % 3 : 4;
         const sp = this.unitSprite(u, u.dir * UNIT_FRAMES + frame);
-        g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+        const an = UNITS[u.type].animal;
+        // młode zwierzę jest mniejsze
+        const k = an && u.age < an.grow ? 0.62 + 0.38 * Math.max(0, u.age / an.grow) : 1;
+        if (k !== 1) g.drawImage(sp.img, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k);
+        else g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
         if (u.carryN > 0 && u.carry) {
           g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
           g.strokeStyle = 'rgba(30,20,10,0.8)'; g.lineWidth = 0.8;
           g.beginPath(); g.arc(sx + 7, sy - 22, 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
         }
-        const max = UNITS[u.type].hp;
-        if (isSel || u.hp < max) this.hpBar(g, sx, sy - Math.min(sp.ay, 40 * rr + 4), 18 * Math.min(1.6, rr), u.hp / max);
+        const max = u.maxHp || UNITS[u.type].hp;
+        const top = sy - Math.min(sp.ay * k, 40 * rr + 4);
+        if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max);
+        if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);
       }
     }
     // pociski
@@ -516,6 +526,74 @@ export class Renderer {
     }
     if (fx) { this.updateEffects(dt, v, time); this.drawParticles(g); }
     else this.particles = [];
+    this.drawNight(g, v);
+  }
+
+  /** Belki stopnia weterana (złote szewrony) obok paska zdrowia. */
+  private chevrons(g: CanvasRenderingContext2D, x: number, y: number, rank: number) {
+    g.strokeStyle = '#2a1a08'; g.lineWidth = 2.6; g.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < rank; i++) {
+        const yy = y - i * 2.6;
+        g.beginPath(); g.moveTo(x - 2.4, yy); g.lineTo(x, yy - 1.8); g.lineTo(x + 2.4, yy); g.stroke();
+      }
+      g.strokeStyle = rank === 3 ? '#ffe680' : '#e8b84a'; g.lineWidth = 1.2;
+    }
+    g.lineCap = 'butt';
+  }
+
+  /** Artefakt: kamienny postument z unoszącym się, pulsującym klejnotem. */
+  private drawRelic(g: CanvasRenderingContext2D, r: Relic, time: number) {
+    const h = this.world.footprint(r.x, r.y, 1).h;
+    const [sx, sy] = toScreen(r.x + 0.5, r.y + 0.5, h);
+    const col = ARTIFACTS[r.kind].color;
+    g.fillStyle = '#8f8778'; g.strokeStyle = 'rgba(40,30,20,0.6)'; g.lineWidth = 1;
+    g.beginPath(); g.ellipse(sx, sy, 13, 6.5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = '#a69e8d';
+    g.fillRect(sx - 7, sy - 14, 14, 12);
+    g.fillStyle = '#7d7566'; g.fillRect(sx, sy - 14, 7, 12);
+    g.fillStyle = '#b8b09e'; g.beginPath(); g.ellipse(sx, sy - 14, 9, 4.5, 0, 0, Math.PI * 2); g.fill();
+    const bob = Math.sin(time * 2 + r.id) * 2.5, gy = sy - 27 + bob;
+    const pulse = 0.75 + 0.25 * Math.sin(time * 3 + r.id);
+    const grd = g.createRadialGradient(sx, gy, 0, sx, gy, 18 * pulse);
+    grd.addColorStop(0, col); grd.addColorStop(0.35, col + 'aa'); grd.addColorStop(1, col + '00');
+    g.fillStyle = grd; g.beginPath(); g.arc(sx, gy, 18 * pulse, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.strokeStyle = col; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(sx, gy - 6); g.lineTo(sx + 4, gy); g.lineTo(sx, gy + 6); g.lineTo(sx - 4, gy); g.closePath(); g.fill(); g.stroke();
+  }
+
+  /** Noc: przyciemnia jednostki i budynki (teren ciemnieje w shaderze), w oknach i przy zamkach palą się światła. */
+  private drawNight(g: CanvasRenderingContext2D, v: { l: number; r: number; t: number; b: number }) {
+    const light = daylight(this.game.time);
+    this.terrain.light = light;
+    if (light >= 0.999) return;
+    const dark = 1 - light;
+    g.save();
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(14,22,58,${0.55 * dark})`;
+    g.fillRect(v.l - 50, v.t - 50, v.r - v.l + 100, v.b - v.t + 100);
+    g.globalCompositeOperation = 'lighter';
+    const fog = this.game.vision;
+    const t = this.game.time;
+    for (const b of this.game.buildings) {
+      if (!b.done || b.kind === 'farm' || b.kind === 'wall' || b.kind === 'pen') continue;
+      if (fog && !this.seesBuilding(b)) continue;
+      const [sx, sy] = toScreen(b.x + b.size / 2, b.y + b.size / 2, this.world.footprint(b.x, b.y, b.size).h);
+      if (sx < v.l - 80 || sx > v.r + 80 || sy < v.t - 80 || sy > v.b + 120) continue;
+      const flick = 0.85 + 0.15 * Math.sin(t * 9 + b.id * 3.1) * Math.sin(t * 5.3 + b.id);
+      const R = (14 + b.size * 12) * flick;
+      const grd = g.createRadialGradient(sx, sy - 10, 0, sx, sy - 10, R);
+      grd.addColorStop(0, `rgba(255,170,70,${0.55 * dark})`); grd.addColorStop(1, 'rgba(255,120,40,0)');
+      g.fillStyle = grd; g.beginPath(); g.arc(sx, sy - 10, R, 0, Math.PI * 2); g.fill();
+    }
+    for (const r of this.game.relics) {
+      if (fog && !fog.isExplored(r.x, r.y)) continue;
+      const [sx, sy] = toScreen(r.x + 0.5, r.y + 0.5, this.world.footprint(r.x, r.y, 1).h);
+      const grd = g.createRadialGradient(sx, sy - 24, 0, sx, sy - 24, 34);
+      grd.addColorStop(0, ARTIFACTS[r.kind].color + '99'); grd.addColorStop(1, ARTIFACTS[r.kind].color + '00');
+      g.fillStyle = grd; g.beginPath(); g.arc(sx, sy - 24, 34, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
   }
 
   private hpBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, f: number) {

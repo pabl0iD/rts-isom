@@ -1,6 +1,6 @@
 {
   "name": "rts-isom",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Izometryczna strategia czasu rzeczywistego w przeglądarce. Krok 1: silnik izometryczny i generator map.",
   "type": "module",

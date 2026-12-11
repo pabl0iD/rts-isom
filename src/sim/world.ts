@@ -12,7 +12,7 @@ export interface ChunkData {
   corners: Float32Array;
   obj: Uint8Array;
   look: Uint8Array;
-  /** Zajęte przez budynek: 0 wolne, 1 zablokowane, 2 + s brama sojuszu s (przechodzą tylko jego jednostki). */
+  /** Zajęte przez budynek: 0 wolne, 1 zablokowane, 2 + t brama drużyny t (przechodzą ona i jej sojusznicy). */
   block: Uint8Array;
   /** Wysokość kafelka (średnia narożników), liczona raz: A* pyta o nią miliony razy. */
   h: Float32Array;
@@ -154,7 +154,7 @@ export class World {
     }
   }
 
-  /** true/false: budynek albo wolne; liczba: brama dla sojuszu o tym numerze. */
+  /** true/false: budynek albo wolne; liczba: brama drużyny o tym numerze. */
   setBlock(x: number, y: number, v: boolean | number): void {
     if (!this.inBounds(x, y)) return;
     const [c, i] = this.at(x, y);
@@ -167,21 +167,24 @@ export class World {
     const [c, i] = this.at(x, y); return c.block[i];
   }
 
-  /** Koszt wejścia na kafelek dla sojuszu `ally` (−1: bramy zamknięte); 0 oznacza przeszkodę. */
-  walkCost(x: number, y: number, ally = -1): number {
+  /**
+   * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
+   * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
+   */
+  walkCost(x: number, y: number, pass = 0): number {
     if (!this.inBounds(x, y)) return 0;
     const [c, i] = this.at(x, y);
     const b = c.block[i];
-    if ((b && b - 2 !== ally) || objectBlocks(c.obj[i])) return 0;
+    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i])) return 0;
     return TERRAIN[c.terrain[i]].cost;
   }
 
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
-  canStep(x0: number, y0: number, x1: number, y1: number, ally = -1): boolean {
+  canStep(x0: number, y0: number, x1: number, y1: number, pass = 0): boolean {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
-    if ((b && b - 2 !== ally) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
+    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 }

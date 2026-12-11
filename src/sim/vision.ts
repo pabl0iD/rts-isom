@@ -96,6 +96,28 @@ export class Vision {
     this.revision++;
   }
 
+  /** Odkryty teren jako krótki tekst (długości serii 0/1 w systemie 36-kowym), do zapisu gry. */
+  exportExplored(): string {
+    const e = this.explored, out: string[] = [];
+    let cur = 0, run = 0;
+    for (let i = 0; i < e.length; i++) {
+      if (e[i] === cur) run++;
+      else { out.push(run.toString(36)); cur = e[i]; run = 1; }
+    }
+    out.push(run.toString(36));
+    return out.join(',');
+  }
+
+  loadExplored(s: string) {
+    let i = 0, cur = 0;
+    for (const part of s.split(',')) {
+      const n = parseInt(part, 36) || 0;
+      if (cur) this.explored.fill(1, i, Math.min(this.explored.length, i + n));
+      i += n; cur ^= 1;
+    }
+    this.dirty = { x0: 0, y0: 0, x1: this.size - 1, y1: this.size - 1 };
+  }
+
   takeDirty() {
     const d = this.dirty;
     this.dirty = { x0: Infinity, y0: Infinity, x1: -1, y1: -1 };

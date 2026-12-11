@@ -62,9 +62,9 @@ function buffers(n: number) {
 /**
  * Zwraca listę kafelków [x0, y0, x1, y1, …] od pierwszego kroku do celu.
  * Gdy cel jest nieosiągalny, prowadzi do najbliższego osiągalnego miejsca.
- * `ally`: sojusz, dla którego otwarte są bramy (−1: wszystkie zamknięte).
+ * `ally`: maska drużyn, których bramy są otwarte dla idącego (0: wszystkie zamknięte).
  */
-export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, maxNodes = 60000, ally = -1): number[] {
+export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, maxNodes = 60000, ally = 0): number[] {
   if (sx === tx && sy === ty) return [];
   const W = world.size;
   buffers(W * W);
@@ -113,7 +113,7 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
 }
 
 /** Najbliższe wolne kafelki wokół punktu: cele dla grupy jednostek. */
-export function freeTilesAround(world: World, tx: number, ty: number, count: number, maxR = 12, ally = -1): [number, number][] {
+export function freeTilesAround(world: World, tx: number, ty: number, count: number, maxR = 12, ally = 0): [number, number][] {
   const res: [number, number][] = [];
   for (let r = 0; r <= maxR && res.length < count; r++) {
     const ring: [number, number, number][] = [];
@@ -134,7 +134,7 @@ export function freeTilesAround(world: World, tx: number, ty: number, count: num
  * Wolne kafelki osiągalne pieszo z punktu (przeszukiwanie wszerz): nie trafią na odcięty płaskowyż
  * ani za mur. Gdy sam punkt jest zajęty, zaczyna od najbliższego wolnego kafelka.
  */
-export function reachableTilesAround(world: World, tx: number, ty: number, count: number, maxR = 12, ally = -1): [number, number][] {
+export function reachableTilesAround(world: World, tx: number, ty: number, count: number, maxR = 12, ally = 0): [number, number][] {
   let sx = tx, sy = ty;
   if (world.walkCost(tx, ty, ally) === 0) {
     const f = freeTilesAround(world, tx, ty, 1, maxR, ally)[0];

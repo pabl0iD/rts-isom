@@ -4,12 +4,12 @@
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
 import { Building, Command, Corpse, Game, GameMessage, Mode, Projectile, Unit } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
-import { BUILDINGS, BUILDING_LIST, FactionId, RES_LIST, UNIT_TYPE_LIST } from '../sim/rules';
+import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, RES_LIST, TECH_LIST, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12 };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
@@ -62,9 +62,15 @@ export interface SnapshotInfo {
   pop: [number, number];
   m: [string, GameMessage['kind'], number, number][];
   def: number[];
-  /** Zwycięski sojusz (−1: gra trwa) i drużyna zwycięzcy. */
-  win: number;
-  wt: number;
+  /** Zwycięskie drużyny (null: gra trwa). */
+  win: number[] | null;
+  /** Dyplomacja: dla każdej drużyny maska drużyn, z którymi chce sojuszu. */
+  al: number[];
+  /** Moje technologie i artefakty (indeksy). */
+  tech: number[];
+  rel: number[];
+  /** Artefakty na mapie w odkrytym terenie: [id, rodzaj, x, y]. */
+  rl: number[][];
   wave: number;
   wv: [number, number] | null;
 }
@@ -73,40 +79,41 @@ export interface SnapshotInfo {
 export interface Snapshot { info: SnapshotInfo; units: number[]; gone: number[]; }
 
 const r100 = (v: number) => Math.round(v * 100);
-/** Bajtów na jednostkę: id 4, typ 1, drużyna 1, x 2, y 2, z 1, kierunek i flagi 1, zdrowie 2, ładunek 1. */
-const UNIT_BYTES = 15;
-const UNIT_FIELDS = 11;
+/** Bajtów na jednostkę: id 4, typ 1, drużyna 1, x 2, y 2, z 1, kierunek i flagi 1, zdrowie 2, ładunek 1, stopień 1, zdrowie maks. 2. */
+const UNIT_BYTES = 18;
+const UNIT_FIELDS = 13;
 
 /** Co serwer pamięta o kliencie: ostatnio wysłany stan każdej jednostki (do migawek różnicowych). */
 export class ClientView {
-  sent = new Map<number, [number, number, number]>();
+  sent = new Map<number, [number, number, number, number]>();
   reset() { this.sent.clear(); }
 }
 
-function packUnit(u: Unit): [number, number, number] {
+function packUnit(u: Unit): [number, number, number, number] {
   const flags = (u.dir & 7) | (u.moving ? 8 : 0) | (u.working ? 16 : 0) | ((u.carry ? RES_LIST.indexOf(u.carry) + 1 : 0) << 5);
   const a = (Math.round(u.x * 16) & 0xffff) | ((Math.round(u.y * 16) & 0xffff) << 16);
   const b = (Math.min(255, Math.round(u.z * 25)) & 0xff) | (flags << 8) | ((Math.max(0, Math.ceil(u.hp)) & 0xffff) << 16);
-  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16);
-  return [a | 0, b | 0, c | 0];
+  const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
+  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature) << 24);
+  const d = Math.min(0xffff, Math.round(u.maxHp));
+  return [a | 0, b | 0, c | 0, d];
 }
 
 /** Migawka dla jednej drużyny jako bajty: [u32 długość JSON][JSON][u16 n][n jednostek][u16 m][m identyfikatorów]. */
 export function encodeSnapshot(g: Game, team: number, since: number, objKeys: number[], view: ClientView): Uint8Array {
-  const ally = g.allyOf(team);
   const vis = g.over || !g.fog ? null : g.visionFor(team);
-  const seeUnit = (u: Unit) => !vis || g.allyOf(u.team) === ally || vis.visible(u.x, u.y);
-  const seeBld = (b: Building) => !vis || g.allyOf(b.team) === ally || vis.seenBuildings.has(b.id) || vis.visibleRect(b.x, b.y, b.size);
+  const seeUnit = (u: Unit) => !vis || g.friends(team, u.team) || vis.visible(u.x, u.y);
+  const seeBld = (b: Building) => !vis || g.friends(team, b.team) || vis.seenBuildings.has(b.id) || vis.visibleRect(b.x, b.y, b.size);
 
-  const changed: [number, number, number, number][] = [];
+  const changed: [number, number, number, number, number][] = [];
   const present = new Set<number>();
   for (const u of g.units) {
     if (!seeUnit(u)) continue;
     present.add(u.id);
     const p = packUnit(u), old = view.sent.get(u.id);
-    if (old && old[0] === p[0] && old[1] === p[1] && old[2] === p[2]) continue;
+    if (old && old[0] === p[0] && old[1] === p[1] && old[2] === p[2] && old[3] === p[3]) continue;
     view.sent.set(u.id, p);
-    changed.push([u.id, p[0], p[1], p[2]]);
+    changed.push([u.id, p[0], p[1], p[2], p[3]]);
   }
   const gone: number[] = [];
   for (const id of view.sent.keys()) if (!present.has(id)) { gone.push(id); view.sent.delete(id); }
@@ -114,6 +121,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   const b = g.buildings.filter(seeBld).map(x => [
     x.id, BUILDING_LIST.indexOf(x.kind), x.team, x.x, x.y, Math.ceil(x.hp), x.maxHp, Math.round(x.progress * 1000), x.done ? 1 : 0,
     x.team === team ? x.queue.map(q => UNIT_TYPE_LIST.indexOf(q)) : [], r100(x.qt), x.rally && x.team === team ? x.rally[0] : -1, x.rally && x.team === team ? x.rally[1] : -1, x.stalled ? 1 : 0,
+    x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1, r100(x.rt),
   ]);
   const p: number[] = [];
   for (const q of g.projectiles) {
@@ -129,7 +137,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     time: g.time, b, p, d, o,
     res: RES_LIST.map(r => Math.floor(P.res[r])), pop: [P.pop, P.popCap],
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1]),
-    def: g.defeated.map(x => (x ? 1 : 0)), win: g.winAlliance ?? -1, wt: g.winner ?? -1, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
+    def: g.defeated.map(x => (x ? 1 : 0)), win: g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
+    al: g.allied.map(row => row.reduce((m, v, i) => (v ? m | (1 << i) : m), 0)),
+    tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_LIST.indexOf(r)),
+    rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
   };
   const json = new TextEncoder().encode(JSON.stringify(info));
   const buf = new ArrayBuffer(4 + json.length + 2 + changed.length * UNIT_BYTES + 2 + gone.length * 4);
@@ -138,13 +149,15 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   bytes.set(json, 4);
   let o2 = 4 + json.length;
   dv.setUint16(o2, changed.length, true); o2 += 2;
-  for (const [id, a, bb, c] of changed) {
+  for (const [id, a, bb, c, d4] of changed) {
     dv.setUint32(o2, id, true);
     dv.setUint8(o2 + 4, c & 0xff); dv.setUint8(o2 + 5, (c >> 8) & 0xff);
     dv.setUint16(o2 + 6, a & 0xffff, true); dv.setUint16(o2 + 8, (a >>> 16) & 0xffff, true);
     dv.setUint8(o2 + 10, bb & 0xff); dv.setUint8(o2 + 11, (bb >> 8) & 0xff);
     dv.setUint16(o2 + 12, (bb >>> 16) & 0xffff, true);
     dv.setUint8(o2 + 14, (c >> 16) & 0xff);
+    dv.setUint8(o2 + 15, (c >>> 24) & 0xff);
+    dv.setUint16(o2 + 16, d4 & 0xffff, true);
     o2 += UNIT_BYTES;
   }
   dv.setUint16(o2, gone.length, true); o2 += 2;
@@ -166,6 +179,7 @@ export function decodeSnapshot(data: ArrayBuffer): Snapshot {
       dv.getUint32(o, true), dv.getUint8(o + 4), dv.getUint8(o + 5),
       dv.getUint16(o + 6, true) / 16, dv.getUint16(o + 8, true) / 16, dv.getUint8(o + 10) / 25,
       flags & 7, dv.getUint16(o + 12, true), (flags >> 3) & 3, (flags >> 5) - 1, dv.getUint8(o + 14),
+      dv.getUint8(o + 15), dv.getUint16(o + 16, true),
     );
   }
   const m = dv.getUint16(o, true); o += 2;
@@ -175,29 +189,34 @@ export function decodeSnapshot(data: ArrayBuffer): Snapshot {
 }
 
 export const SNAP_UNIT_FIELDS = UNIT_FIELDS;
+export const decodeTechs = (a: number[]): TechId[] => a.map(i => TECH_LIST[i]);
+export const decodeRelicKinds = (a: number[]): ArtifactId[] => a.map(i => ARTIFACT_LIST[i]);
 
 /** Odtworzenie jednostki z migawki po stronie klienta (pozycję ustawia wołający, bo ją wygładza). */
 export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   const u: Unit = into ?? {
     id: a[i], type: 'peasant', team: 0, x: 0, y: 0, z: 0, path: [], pathIndex: 0, pathWait: false, dir: 2, walk: 0,
     moving: false, working: false, hp: 1, cd: 0, order: { k: 'idle' }, carry: null, carryN: 0, timer: 0, think: 0, goal: -1,
-    stuck: 0, blocked: 0, lastX: 0, lastY: 0,
+    stuck: 0, blocked: 0, lastX: 0, lastY: 0, maxHp: 1, xp: 0, rank: 0, age: 0, stock: 0, trickle: 0, home: -1, hx: 0, hy: 0,
   };
   u.type = UNIT_TYPE_LIST[a[i + 1]]; u.team = a[i + 2];
   u.dir = a[i + 6]; u.hp = a[i + 7];
   u.moving = (a[i + 8] & 1) !== 0; u.working = (a[i + 8] & 2) !== 0;
   u.carry = a[i + 9] >= 0 ? RES_LIST[a[i + 9]] : null; u.carryN = a[i + 10];
+  u.rank = a[i + 11] & 3; u.maxHp = a[i + 12] || UNITS[u.type].hp;
+  u.age = a[i + 11] & 4 ? 1e9 : 0;
   return u;
 }
 
 export function decodeBuilding(a: (number | number[])[], into?: Building): Building {
   const n = a as number[];
   const kind = BUILDING_LIST[n[1]];
-  const b: Building = into ?? { id: n[0], kind, team: n[2], x: n[3], y: n[4], size: 0, hp: 0, maxHp: 1, progress: 0, done: false, queue: [], qt: 0, rally: null, stalled: false };
+  const b: Building = into ?? { id: n[0], kind, team: n[2], x: n[3], y: n[4], size: 0, hp: 0, maxHp: 1, progress: 0, done: false, queue: [], qt: 0, rally: null, stalled: false, research: null, rt: 0 };
   b.kind = kind; b.team = n[2]; b.x = n[3]; b.y = n[4]; b.size = BUILDINGS[kind].size;
   b.hp = n[5]; b.maxHp = n[6]; b.progress = n[7] / 1000; b.done = n[8] === 1;
   b.queue = (a[9] as number[]).map(q => UNIT_TYPE_LIST[q]); b.qt = n[10] / 100;
   b.rally = n[11] >= 0 ? [n[11], n[12]] : null; b.stalled = n[13] === 1;
+  b.research = n[14] >= 0 ? TECH_LIST[n[14]] : null; b.rt = (n[15] ?? 0) / 100;
   return b;
 }
 
