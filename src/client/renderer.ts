@@ -1,7 +1,8 @@
 // Renderer: teren rysuje WebGL (terrain.ts), a ta warstwa 2D nad nim rysuje to, co stoi na terenie:
 // drzewa, ozdoby, budynki, jednostki, pociski i efekty (dym z kominów, kurz spod stóp, iskry przy trafieniach).
 // Przy dużym oddaleniu drzewa i złoża trafiają do gotowych obrazów chunków (LRU), żeby nie rysować ich pojedynczo.
-import { Building, Corpse, Projectile, Relic, Unit } from '../sim/game';
+import { Building, Corpse, EFFECT, Effect, Loot, Projectile, Relic, Unit } from '../sim/game';
+import type { Weather } from '../sim/weather';
 import { MAX_LEVEL } from '../sim/mapgen';
 import { hash2 } from '../sim/rng';
 import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
@@ -10,7 +11,7 @@ import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
 import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites } from './sprites';
 import type { Vision } from '../sim/vision';
-import { ARTIFACTS, daylight } from '../sim/rules';
+import { ARTIFACTS, ITEMS, daylight } from '../sim/rules';
 import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
 
@@ -25,6 +26,9 @@ export interface RenderState {
   /** Mgła wojny gracza (null: widać wszystko). */
   readonly vision: Vision | null;
   readonly relics: Relic[];
+  readonly loot: Loot[];
+  readonly effects: Effect[];
+  readonly weather: Weather;
   readonly me: number;
   building(id: number): Building | undefined;
   friendly(a: number, b: number): boolean;
@@ -38,7 +42,9 @@ export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
 
 interface CacheEntry { canvas: HTMLCanvasElement; rev: number; used: number; px: number; }
-interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building | Corpse | Relic; }
+interface Entity { d: number; k: number; x: number; y: number; ref?: Unit | Building | Corpse | Relic | Loot; }
+/** Celownik czaru: miejsce, promień działania i zasięg od bohatera (w kafelkach). */
+export interface Aim { x: number; y: number; r: number; from: [number, number]; range: number; }
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; r0: number; r1: number; color: string; alpha: number; }
 
 const TREE_MARGIN = 96;
@@ -58,6 +64,7 @@ export class Renderer {
   world!: World;
   game!: RenderState;
   showGrid = false;
+  aim: Aim | null = null;
   /** Ozdoby, kołysanie drzew, dym, kurz, iskry i cienie chmur. */
   effects = true;
   stats = { mode: '', entities: 0, cached: 0, terrainChunks: 0 };
@@ -451,12 +458,14 @@ export class Renderer {
     }
     for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     for (const r of this.game.relics) if (!fog || fog.isExplored(r.x, r.y)) entities.push({ d: r.x + r.y + 0.5, k: 5, x: r.x, y: r.y, ref: r });
+    for (const l of this.game.loot) if (!fog || fog.isExplored(l.x, l.y)) entities.push({ d: l.x + l.y + 0.5, k: 6, x: l.x, y: l.y, ref: l });
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
     for (const e of entities) {
       if (e.k === 0) this.drawObject(g, e.x, e.y, time, sway);
       else if (e.k === 5) this.drawRelic(g, e.ref as Relic, time);
+      else if (e.k === 6) this.drawLoot(g, e.ref as Loot, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -478,6 +487,14 @@ export class Renderer {
         }
         const isSel = selected.has(u.id);
         const rr = (UNITS[u.type].radius ?? 0.55) / 0.55;
+        // aury czarów pod stopami
+        if (u.bAtk > 0 || u.lvl > 0 || u.life > 0) {
+          const col = u.bAtk > 0 ? '255,120,40' : u.life > 0 ? '120,220,140' : '255,220,110';
+          const a = u.bAtk > 0 ? 0.55 + 0.2 * Math.sin(time * 8 + u.id) : 0.35;
+          const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 16 * rr);
+          grd.addColorStop(0, `rgba(${col},${a})`); grd.addColorStop(1, `rgba(${col},0)`);
+          g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, 16 * rr, 8 * rr, 0, 0, Math.PI * 2); g.fill();
+        }
         if (isSel) {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;
           g.beginPath(); g.ellipse(sx, sy, 10 * rr, 5 * rr, 0, 0, Math.PI * 2); g.stroke();
@@ -488,8 +505,22 @@ export class Renderer {
         const an = UNITS[u.type].animal;
         // młode zwierzę jest mniejsze
         const k = an && u.age < an.grow ? 0.62 + 0.38 * Math.max(0, u.age / an.grow) : 1;
-        if (k !== 1) g.drawImage(sp.img, sx - sp.ax * k, sy - sp.ay * k, sp.w * k, sp.h * k);
+        // bohater nieco większy, przywołany wilk półprzezroczysty
+        const k2 = u.lvl > 0 ? k * 1.12 : k;
+        if (u.life > 0) g.globalAlpha = 0.8;
+        if (k2 !== 1) g.drawImage(sp.img, sx - sp.ax * k2, sy - sp.ay * k2, sp.w * k2, sp.h * k2);
         else g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+        g.globalAlpha = 1;
+        if (u.bSlow > 0) {
+          // szron: niebieska poświata na postaci
+          g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.35;
+          g.fillStyle = '#4fa8ff'; g.beginPath(); g.ellipse(sx, sy - sp.ay * k2 * 0.45, 9 * rr, sp.ay * k2 * 0.5, 0, 0, Math.PI * 2); g.fill();
+          g.restore();
+        }
+        if (u.bHaste > 0 && u.moving) {
+          g.fillStyle = 'rgba(200,180,140,0.5)';
+          for (let i = 0; i < 3; i++) { const o = (time * 9 + i * 2.1) % 6; g.beginPath(); g.arc(sx - 6 + i * 6, sy + 1 - o * 0.3, 2 + o * 0.5, 0, Math.PI * 2); g.fill(); }
+        }
         if (u.carryN > 0 && u.carry) {
           g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
           g.strokeStyle = 'rgba(30,20,10,0.8)'; g.lineWidth = 0.8;
@@ -498,7 +529,8 @@ export class Renderer {
         const max = u.maxHp || UNITS[u.type].hp;
         const top = sy - Math.min(sp.ay * k, 40 * rr + 4);
         if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max);
-        if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);
+        if (u.lvl > 0) this.levelBadge(g, sx - 9 * Math.min(1.6, rr) - 6, top + 2, u.lvl);
+        else if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);
       }
     }
     // pociski
@@ -526,7 +558,137 @@ export class Renderer {
     }
     if (fx) { this.updateEffects(dt, v, time); this.drawParticles(g); }
     else this.particles = [];
+    this.drawSpells(g);
+    if (this.aim) this.drawAim(g, this.aim);
     this.drawNight(g, v);
+    this.drawWeather(g, time);
+  }
+
+  /** Poziom bohatera: złota gwiazda z liczbą. */
+  private levelBadge(g: CanvasRenderingContext2D, x: number, y: number, lvl: number) {
+    g.fillStyle = '#ffd34a'; g.strokeStyle = '#3a2408'; g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i & 1 ? 2.6 : 6; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#3a2408'; g.font = 'bold 6px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(lvl), x, y + 0.5);
+  }
+
+  /** Przedmiot na ziemi: skrzynka z poświatą w barwie przedmiotu. */
+  private drawLoot(g: CanvasRenderingContext2D, l: Loot, time: number) {
+    const [sx, sy] = toScreen(l.x + 0.5, l.y + 0.5, this.world.footprint(l.x, l.y, 1).h);
+    const col = ITEMS[l.kind].color;
+    const pulse = 0.7 + 0.3 * Math.sin(time * 3 + l.id);
+    const grd = g.createRadialGradient(sx, sy - 6, 0, sx, sy - 6, 16 * pulse);
+    grd.addColorStop(0, col + 'cc'); grd.addColorStop(1, col + '00');
+    g.fillStyle = grd; g.beginPath(); g.arc(sx, sy - 6, 16 * pulse, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#7a4f26'; g.strokeStyle = '#2e1c0c'; g.lineWidth = 1;
+    g.fillRect(sx - 6, sy - 9, 12, 8); g.strokeRect(sx - 6, sy - 9, 12, 8);
+    g.fillStyle = '#9b6a35'; g.beginPath(); g.ellipse(sx, sy - 9, 6, 2.6, 0, Math.PI, 0); g.fill(); g.stroke();
+    g.fillStyle = '#e8c35a'; g.fillRect(sx - 1.2, sy - 8, 2.4, 3);
+    const by = sy - 17 + Math.sin(time * 2.5 + l.id) * 1.5;
+    g.fillStyle = col; g.beginPath(); g.moveTo(sx, by - 3.5); g.lineTo(sx + 2.6, by); g.lineTo(sx, by + 3.5); g.lineTo(sx - 2.6, by); g.closePath(); g.fill();
+  }
+
+  /** Efekty czarów: rozchodzące się kręgi, błyski i iskry (najwyżej 2 s). */
+  private drawSpells(g: CanvasRenderingContext2D) {
+    const fog = this.game.vision, now = this.game.time;
+    const COLORS: Record<number, string> = {
+      [EFFECT.okrzyk]: '255,170,60', [EFFECT.wir]: '235,240,255', [EFFECT.leczenie]: '110,255,140', [EFFECT.burza]: '130,200,255',
+      [EFFECT.wybuch]: '255,120,30', [EFFECT.przyzwanie]: '170,140,100', [EFFECT.poziom]: '255,225,110', [EFFECT.szarza]: '220,190,140',
+    };
+    for (const e of this.game.effects) {
+      const age = now - e.t;
+      if (age < 0 || age > 1.6 || (fog && !fog.visible(e.x, e.y))) continue;
+      const f = age / 1.6, col = COLORS[e.k] ?? '255,255,255';
+      const [sx, sy] = toScreen(e.x, e.y, this.world.height(Math.floor(e.x), Math.floor(e.y)));
+      const R = Math.max(0.8, e.r) * HW * 1.41;
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      if (e.k === EFFECT.poziom) {
+        // słup światła nad bohaterem
+        const grd = g.createLinearGradient(sx, sy - 90, sx, sy);
+        grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${0.7 * (1 - f)})`);
+        g.fillStyle = grd; g.fillRect(sx - 10, sy - 90, 20, 90);
+      } else if (e.k === EFFECT.wybuch || e.k === EFFECT.burza || e.k === EFFECT.leczenie) {
+        const r = R * (0.4 + 0.6 * Math.min(1, f * 3));
+        const grd = g.createRadialGradient(sx, sy, 0, sx, sy, r);
+        grd.addColorStop(0, `rgba(${col},${0.75 * (1 - f)})`); grd.addColorStop(0.7, `rgba(${col},${0.35 * (1 - f)})`); grd.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, r, r / 2, 0, 0, Math.PI * 2); g.fill();
+        // iskry wznoszące się w górę
+        for (let i = 0; i < 10; i++) {
+          const a = i * 2.4 + e.t, d = (0.3 + ((i * 37) % 10) / 14) * R;
+          const px = sx + Math.cos(a) * d, py = sy + Math.sin(a) * d / 2 - f * (e.k === EFFECT.burza ? -10 : 40);
+          g.fillStyle = `rgba(${col},${1 - f})`; g.beginPath(); g.arc(px, py, 2, 0, Math.PI * 2); g.fill();
+        }
+      } else {
+        const r = R * (0.2 + 0.8 * f);
+        g.strokeStyle = `rgba(${col},${0.9 * (1 - f)})`; g.lineWidth = 3 * (1 - f) + 1;
+        g.beginPath(); g.ellipse(sx, sy, r, r / 2, 0, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    }
+  }
+
+  /** Celownik czaru: zasięg od bohatera (przerywany) i obszar działania. */
+  private drawAim(g: CanvasRenderingContext2D, a: Aim) {
+    const w = this.world;
+    const [hx, hy] = toScreen(a.from[0], a.from[1], w.height(Math.floor(a.from[0]), Math.floor(a.from[1])));
+    const inRange = Math.hypot(a.x - a.from[0], a.y - a.from[1]) <= a.range + 0.3;
+    if (a.range > 0) {
+      const R = a.range * HW * 1.41;
+      g.setLineDash([6, 5]); g.strokeStyle = 'rgba(160,200,255,0.6)'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(hx, hy, R, R / 2, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
+    const [sx, sy] = toScreen(a.x, a.y, w.height(Math.floor(a.x), Math.floor(a.y)));
+    const R = a.r * HW * 1.41;
+    g.fillStyle = inRange ? 'rgba(120,180,255,0.22)' : 'rgba(255,200,120,0.18)';
+    g.strokeStyle = inRange ? 'rgba(160,210,255,0.95)' : 'rgba(255,210,140,0.9)'; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
+
+  /** Pogoda nad całym ekranem: smugi deszczu, płatki śniegu albo zasłona mgły. */
+  private drawWeather(g: CanvasRenderingContext2D, time: number) {
+    const wt = this.game.weather;
+    if (wt.kind === 'pogodnie' || wt.k <= 0.01) return;
+    const W = this.canvas.width, H = this.canvas.height, d = this.dpr, k = wt.k;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (wt.kind === 'deszcz') {
+      g.fillStyle = `rgba(30,40,60,${0.18 * k})`; g.fillRect(0, 0, W, H);
+      const n = Math.round((W * H) / (9000 * d * d) * k);
+      g.strokeStyle = `rgba(190,210,235,${0.45 * k})`; g.lineWidth = 1 * d;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const r1 = hash2(i, 11, 3), r2 = hash2(i, 29, 7), sp = 0.8 + r2 * 0.5;
+        const y = ((r2 * H + time * 900 * d * sp) % (H + 40 * d)) - 20 * d;
+        const x = ((r1 * W - time * 160 * d * sp) % W + W) % W;
+        g.moveTo(x, y); g.lineTo(x - 4 * d, y + 16 * d);
+      }
+      g.stroke();
+    } else if (wt.kind === 'snieg') {
+      g.fillStyle = `rgba(230,238,255,${0.16 * k})`; g.fillRect(0, 0, W, H);
+      const n = Math.round((W * H) / (7000 * d * d) * k);
+      g.fillStyle = `rgba(255,255,255,${0.85 * k})`;
+      for (let i = 0; i < n; i++) {
+        const r1 = hash2(i, 5, 13), r2 = hash2(i, 17, 19), sp = 0.5 + r2 * 0.8;
+        const y = (r2 * H + time * 55 * d * sp) % H;
+        const x = ((r1 * W + Math.sin(time * 1.3 + i) * 14 * d) % W + W) % W;
+        g.beginPath(); g.arc(x, y, (1 + r1 * 1.6) * d, 0, Math.PI * 2); g.fill();
+      }
+    } else {
+      // mgła: biała zasłona i wolno płynące kłęby
+      g.fillStyle = `rgba(215,220,225,${0.2 * k})`; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 6; i++) {
+        const r1 = hash2(i, 3, 41), r2 = hash2(i, 43, 5);
+        const R = (0.25 + r1 * 0.25) * Math.max(W, H);
+        const x = ((r1 * W + time * 12 * d * (0.5 + r2)) % (W + 2 * R)) - R, y = r2 * H;
+        const grd = g.createRadialGradient(x, y, 0, x, y, R);
+        grd.addColorStop(0, `rgba(235,238,240,${0.22 * k})`); grd.addColorStop(1, 'rgba(235,238,240,0)');
+        g.fillStyle = grd; g.fillRect(x - R, y - R, 2 * R, 2 * R);
+      }
+    }
+    g.restore();
   }
 
   /** Belki stopnia weterana (złote szewrony) obok paska zdrowia. */

@@ -18,6 +18,10 @@ export class GameAudio {
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
   private noise!: AudioBuffer;
+  /** Szum deszczu albo wiatru (zapętlony), głośność według pogody. */
+  private weatherGain: GainNode | null = null;
+  private weatherFilter: BiquadFilterNode | null = null;
+  private fxSeen = new Set<string>();
   private plucks = new Map<number, AudioBuffer>();
   private lastHp = new Map<number, number>();
   private seenShots = new Map<string, number>();
@@ -223,6 +227,26 @@ export class GameAudio {
       for (const c of s.corpses.slice(this.corpseN)) if (seen(c.x, c.y, c.team)) fire('death', c.x, c.y, c.z, 0.55);
     }
     this.corpseN = s.corpses.length;
+    // czary
+    for (const e of s.effects) {
+      const key = `${e.k},${Math.round(e.t * 10)},${Math.round(e.x)},${Math.round(e.y)}`;
+      if (this.fxSeen.has(key)) continue;
+      this.fxSeen.add(key);
+      if (!vis || vis.visible(e.x, e.y)) fire(e.k === 6 ? 'chime' : e.k === 4 ? 'collapse' : 'magic', e.x, e.y, 0, e.k === 4 ? 0.5 : 0.8);
+    }
+    if (this.fxSeen.size > 200) this.fxSeen.clear();
+    // deszcz i wiatr
+    const w = s.weather;
+    if (!this.weatherGain) {
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+      this.weatherFilter = this.ctx.createBiquadFilter(); this.weatherGain = this.ctx.createGain(); this.weatherGain.gain.value = 0;
+      src.connect(this.weatherFilter); this.weatherFilter.connect(this.weatherGain); this.weatherGain.connect(this.sfxBus);
+      src.start();
+    }
+    const target = w.kind === 'deszcz' ? 0.09 * w.k : w.kind === 'snieg' ? 0.05 * w.k : w.kind === 'mgla' ? 0.02 * w.k : 0;
+    this.weatherFilter!.type = w.kind === 'deszcz' ? 'highpass' : 'lowpass';
+    this.weatherFilter!.frequency.value = w.kind === 'deszcz' ? 1800 : 500;
+    this.weatherGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.8);
     const ids = new Set<number>();
     for (const b of s.buildings) { ids.add(b.id); if (!this.bldSeen.has(b.id)) this.bldSeen.set(b.id, { x: b.x + b.size / 2, y: b.y + b.size / 2 }); }
     for (const [id, p] of this.bldSeen) if (!ids.has(id)) { this.bldSeen.delete(id); fire('collapse', p.x, p.y, 0, 0.8); }

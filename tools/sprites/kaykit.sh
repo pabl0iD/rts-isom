@@ -31,7 +31,7 @@ cp "$SK"/Characters/gltf/Skeleton_{Minion,Warrior,Rogue,Mage}.glb "$OUT/"
 PY="python3 $ROOT/tools/sprites/gltf2glb.py $OUT"
 $PY "$SK"/Assets/gltf/Skeleton_{Blade,Axe,Staff,Crossbow,Shield_Small_A}.gltf
 for c in blue red green yellow; do
-  $PY "$HEX"/buildings/$c/building_{castle,barracks,home_A,lumbermill,tavern,blacksmith}_$c.gltf
+  $PY "$HEX"/buildings/$c/building_{castle,barracks,home_A,lumbermill,tavern,blacksmith,market}_$c.gltf
 done
 $PY "$HEX"/buildings/neutral/building_grain.gltf
 $PY "$HEX"/decoration/props/{barrel,sack,bucket_water}.gltf

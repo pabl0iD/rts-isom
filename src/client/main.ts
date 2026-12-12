@@ -1,11 +1,14 @@
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
 import { Command, Game, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
+import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import {
-  ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, OBJECT_RES, RANKS, RES_LIST, RES_NAMES, Res, TECHS,
-  UNITS, UnitType, canTrain, costText, daylight,
+  ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
+  OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
+  UNITS, UnitType, buyPrice, canTrain, costText, daylight, sellPrice,
 } from '../sim/rules';
+import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { deleteSave, listSaves, readSave, writeSave } from './saves';
 import { OBJECT_NAMES, TERRAIN } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
@@ -51,7 +54,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'wall'; start: [number, number] | null };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -74,7 +77,7 @@ import { GameAudio } from './audio';
   sizeIn.value = String(prefs.size || 256);
   typeIn.value = prefs.type || 'kontynent';
   let faction: FactionId = FACTION_LIST.includes(prefs.faction!) ? prefs.faction! : 'europa';
-  let localMode: Mode = prefs.localMode === 'najazd' ? 'najazd' : 'obrona';
+  let localMode: Mode = ['obrona', 'podboj', 'bitwa', 'najazd'].includes(prefs.localMode!) ? prefs.localMode! : 'obrona';
   let netMode: Mode = ['podboj', 'bitwa', 'najazd'].includes(prefs.netMode!) ? prefs.netMode! : 'podboj';
   const opts: MatchOptions = { ...DEFAULT_OPTIONS, ...prefs.opts };
   let netTab = false;
@@ -96,10 +99,15 @@ import { GameAudio } from './audio';
 
   function renderMenu() {
     cardButtons($('factions'), FACTION_LIST.map(f => ({ id: f, title: FACTIONS[f].name, text: FACTIONS[f].bonus })), faction, f => { faction = f; savePrefs(); renderMenu(); if (net.connected && !lobbyBox.classList.contains('hidden')) net.send({ t: 'faction', faction: f }); });
-    const modes: Mode[] = netTab ? ['podboj', 'bitwa', 'najazd'] : ['obrona', 'najazd'];
+    const modes: Mode[] = netTab ? ['podboj', 'bitwa', 'najazd'] : ['obrona', 'podboj', 'bitwa', 'najazd'];
     const cur = netTab ? netMode : localMode;
     cardButtons($('modes'), modes.map(m => ({ id: m, title: MODE_NAMES[m], text: MODE_INFO[m] })), cur, m => { if (netTab) netMode = m; else localMode = m; savePrefs(); renderMenu(); });
-    $('optRegicide').classList.toggle('hidden', !(netTab && (cur === 'podboj' || cur === 'bitwa')));
+    const match = cur === 'podboj' || cur === 'bitwa';
+    $('optRegicide').classList.toggle('hidden', !match);
+    $('optBots').classList.toggle('hidden', netTab || !match);
+    $('optDiff').classList.toggle('hidden', netTab || !match);
+    $<HTMLSelectElement>('bots').value = String(Math.max(1, opts.bots));
+    cardButtons($('diffs'), DIFFICULTY_LIST.map(d => ({ id: d, title: DIFFICULTY_NAMES[d], text: DIFFICULTY_INFO[d] })), opts.difficulty, d => { opts.difficulty = d; savePrefs(); renderMenu(); });
     $('optWaves').classList.toggle('hidden', cur !== 'najazd');
     $<HTMLInputElement>('fog').checked = opts.fog;
     $<HTMLInputElement>('regicide').checked = opts.regicide;
@@ -113,6 +121,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('fog').addEventListener('change', e => { opts.fog = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('regicide').addEventListener('change', e => { opts.regicide = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
   $('tabNet').addEventListener('click', () => { netTab = true; renderMenu(); });
@@ -147,7 +156,11 @@ import { GameAudio } from './audio';
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const t0 = performance.now();
       net.close();
-      startSession(new LocalSession(new Game(p, { mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts })), keepMenu);
+      const match = localMode === 'podboj' || localMode === 'bitwa';
+      startSession(new LocalSession(new Game(p, {
+        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts,
+        regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
+      })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
       if (!game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
@@ -210,12 +223,20 @@ import { GameAudio } from './audio';
     lf.checked = l.opts.fog; lr.checked = l.opts.regicide; lw.value = String(l.opts.waves); lb.checked = l.opts.beasts !== false;
     lf.disabled = lr.disabled = lw.disabled = lb.disabled = !host;
     lb.onchange = () => setup({ opts: { ...l.opts, beasts: lb.checked } });
+    const lbots = $<HTMLSelectElement>('lBots'), ldiff = $<HTMLSelectElement>('lDiff');
+    if (!ldiff.options.length) for (const d of DIFFICULTY_LIST) ldiff.add(new Option(DIFFICULTY_NAMES[d], d));
+    lbots.value = String(l.opts.bots ?? 0); ldiff.value = l.opts.difficulty ?? 'sredni';
+    lbots.disabled = ldiff.disabled = !host;
+    lbots.onchange = () => setup({ opts: { ...l.opts, bots: Number(lbots.value) } });
+    ldiff.onchange = () => setup({ opts: { ...l.opts, difficulty: ldiff.value as Difficulty } });
+    $('lBotsL').classList.toggle('hidden', l.mode === 'najazd');
+    $('lDiffL').classList.toggle('hidden', l.mode === 'najazd' || !l.opts.bots);
     lf.onchange = () => setup({ opts: { ...l.opts, fog: lf.checked } });
     lr.onchange = () => setup({ opts: { ...l.opts, regicide: lr.checked } });
     lw.onchange = () => setup({ opts: { ...l.opts, waves: Number(lw.value) || 12 } });
     $('lRegicideL').classList.toggle('hidden', l.mode === 'najazd');
     $('lWavesL').classList.toggle('hidden', l.mode !== 'najazd');
-    const min = l.mode === 'najazd' ? 1 : 2;
+    const min = l.mode === 'najazd' || l.opts.bots ? 1 : 2;
     const startBtn = $<HTMLButtonElement>('lobbyStart');
     startBtn.hidden = !host;
     startBtn.disabled = l.players.length < min;
@@ -330,8 +351,25 @@ import { GameAudio } from './audio';
     gate: '<path d="M4 20V7l8-3 8 3v13M9 20v-6a3 3 0 016 0v6"/>',
     army: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
     tech: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9"/>',
+    buy: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+    sell: '<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>',
+    item: '<path d="M12 3l6 6-6 12-6-12zM6 9h12M9.5 9L12 21l2.5-12"/>',
+    okrzyk: '<path d="M4 10v4h3l6 4V6L7 10zM16 9c1.5 1.5 1.5 4.5 0 6M19 6c3 3 3 9 0 12"/>',
+    wir: '<path d="M12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0M12 4a8 8 0 018 8M20 12a8 8 0 01-8 8M12 20a8 8 0 01-8-8M4 12a8 8 0 018-8"/>',
+    szarza: '<path d="M3 12h12M11 7l5 5-5 5M17 6l4 6-4 6"/>',
+    kula: '<path d="M12 21a6 6 0 01-6-6c0-4 6-12 6-12s6 8 6 12a6 6 0 01-6 6zM12 18a2.5 2.5 0 01-2.5-2.5c0-1.7 2.5-5 2.5-5s2.5 3.3 2.5 5A2.5 2.5 0 0112 18z"/>',
+    leczenie: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+    burza: '<path d="M12 2v20M4 7l16 10M20 7L4 17M9 3l3 3 3-3M9 21l3-3 3 3"/>',
+    salwa: '<path d="M4 20l9-9M8 20l9-9M12 20l9-9M13 11h4v4M17 11h4v4M9 11h4v4"/>',
+    celny: '<path d="M12 12m-7 0a7 7 0 1014 0 7 7 0 10-14 0M12 12m-2.5 0a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+    wilki: '<path d="M4 20l3-9-3-6 5 3h6l5-3-3 6 3 9-8-4z"/>',
   };
-  const svgIcon = (name: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name]; return s; };
+  const svgIcon = (name: string, color?: string) => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name];
+    if (color) s.style.color = color;
+    return s;
+  };
 
   // ---------- siatka rozkazów ----------
   const GRID_KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
@@ -345,10 +383,37 @@ import { GameAudio } from './audio';
     if (b) {
       if (b.team !== game.me || !b.done) return cells;
       const def = BUILDINGS[b.kind];
+      if (b.kind === 'market') {
+        TRADE_RES.forEach((r, i) => {
+          const price = game.market[i], gi = RES_LIST.indexOf(r);
+          cells[i] = {
+            label: `Kup ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} za ${buyPrice(price)} złota; każdy zakup podnosi cenę`,
+            cost: { gold: buyPrice(price) }, poor: game.player.res.gold < buyPrice(price),
+            icon: () => svgIcon('buy', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: true }); audio.play('order', 0.5); },
+          };
+          cells[4 + i] = {
+            label: `Sprzedaj ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} ${RES_GENITIVE[r]} za ${sellPrice(price)} złota; każda sprzedaż obniża cenę`,
+            poor: game.player.res[r] < TRADE_LOT,
+            icon: () => svgIcon('sell', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: false }); audio.play('order', 0.5); },
+          };
+        });
+        const hero = game.hero;
+        MARKET_ITEMS.forEach((it, i) => {
+          const d = ITEMS[it];
+          cells[8 + i] = {
+            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}`, cost: d.cost, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(d.cost!),
+            icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
+          };
+        });
+        return cells;
+      }
       const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction));
+      const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
+        const hero = !!UNITS[t].hero;
         cells[i] = {
-          label: UNITS[t].name, tip: UNITS[t].info ?? '', cost: UNITS[t].cost, poor: !affordable(UNITS[t].cost),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : ''),
+          cost: UNITS[t].cost, poor: !affordable(UNITS[t].cost) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });
@@ -380,6 +445,25 @@ import { GameAudio } from './audio';
           icon: () => (k === 'wall' ? svgIcon('wall') : k === 'gate' ? svgIcon('gate') : icon('bld', k)),
           act: () => { mode = k === 'wall' ? { k: 'wall', start: null } : { k: 'place', kind: k }; cmdSig = ''; },
         };
+      });
+    }
+    const h = us.find(u => u.team === game.me && UNITS[u.type].hero);
+    if (h && !us.some(u => u.type === 'peasant')) {
+      const info = game.hero && game.hero.id === h.id ? game.hero : null;
+      UNITS[h.type].hero!.forEach((sp, i) => {
+        const d = SPELLS[sp], cd = info ? info.scd[i] : 0, mana = info ? info.mana : 0;
+        cells[i] = {
+          label: d.name + (cd > 0 ? ` ${Math.ceil(cd)} s` : ''), tip: `${d.info} · ${d.mana} many, odnowienie ${d.cd} s${d.target === 'point' ? ' · wskaż miejsce' : d.target === 'unit' ? ' · wskaż wroga' : ''}`,
+          poor: cd > 0 || mana < d.mana, active: mode.k === 'cast' && mode.spell === sp,
+          icon: () => svgIcon(sp, '#9cc4ff'),
+          act: () => {
+            if (d.target === 'self') { send({ t: 'cast', id: h.id, spell: sp }); audio.play('order', 0.6); }
+            else { mode = { k: 'cast', id: h.id, spell: sp }; cmdSig = ''; }
+          },
+        };
+      });
+      (info?.items ?? []).forEach((it, i) => {
+        cells[4 + i] = { label: ITEMS[it].name, tip: `${ITEMS[it].info} · kliknij, by upuścić`, icon: () => svgIcon('item', ITEMS[it].color), act: () => send({ t: 'dropitem', id: h.id, slot: i }) };
       });
     }
     if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
@@ -419,15 +503,15 @@ import { GameAudio } from './audio';
 
   // ---------- panel zaznaczenia ----------
   let selSig = '';
-  let qbar: HTMLElement | null = null, hpFill: HTMLElement | null = null, metaLine: HTMLElement | null = null, rbar: HTMLElement | null = null;
+  let qbar: HTMLElement | null = null, hpFill: HTMLElement | null = null, metaLine: HTMLElement | null = null, rbar: HTMLElement | null = null, manaFill: HTMLElement | null = null;
 
   function updateSel() {
     const b = sel.building !== null ? game.building(sel.building) : undefined;
     const us = selUnits();
-    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length]);
+    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join()] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length]);
     if (sig !== selSig) {
       selSig = sig;
-      qbar = hpFill = metaLine = rbar = null;
+      qbar = hpFill = metaLine = rbar = manaFill = null;
       const kids: Node[] = [];
       if (b) {
         const def = BUILDINGS[b.kind];
@@ -457,9 +541,12 @@ import { GameAudio } from './audio';
         }
       } else if (us.length === 1) {
         const u = us[0], d = UNITS[u.type];
-        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), d.name + (u.rank ? ` · ${RANKS[u.rank].name}` : '')));
+        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), d.name + (u.lvl ? ` · poziom ${u.lvl}` : u.rank ? ` · ${RANKS[u.rank].name}` : '')));
         const hp = el('div', { className: 'hp' }); hpFill = el('b'); hp.append(hpFill); kids.push(hp);
+        if (d.hero && u.team === game.me) { const mp = el('div', { className: 'hp mana' }); manaFill = el('b'); mp.append(manaFill); kids.push(mp); }
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
+        const items = d.hero && game.hero?.id === u.id ? game.hero.items : [];
+        if (items.length) kids.push(el('div', { className: 'items' }, ...items.map(it => el('span', { title: ITEMS[it].info, style: `--c:${ITEMS[it].color}` }, ITEMS[it].name))));
         if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') }));
       } else if (us.length) {
         kids.push(el('h2', {}, `Oddział: ${us.length}`));
@@ -499,8 +586,11 @@ import { GameAudio } from './audio';
           + (lg ? ` · mięsa <b>${u.stock}</b>` : '');
       } else {
         const atk = lg ? lg.atkOf(u) : d.atk, arm = lg ? lg.armorOf(u) : d.armor;
+        const hi = d.hero && game.hero?.id === u.id ? game.hero : null;
+        if (manaFill && hi) manaFill.style.width = `${Math.min(100, hi.mana / hi.maxMana * 100)}%`;
         metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${atk}</b> · pancerz <b>${arm}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''}`
-          + (u.rank < 3 && !d.gatherer && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
+          + (hi ? ` · mana <b>${Math.floor(hi.mana)} / ${hi.maxMana}</b>` + (u.lvl < HERO_MAX_LEVEL ? ` · doświadczenie <b>${hi.xp}</b>/${HERO_XP[u.lvl]}` : '') : '')
+          + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '');
       }
     } else if (us.length > 1 && metaLine) {
@@ -529,6 +619,8 @@ import { GameAudio } from './audio';
       const night = light < 0.5;
       // czas do zmiany pory: dzień kończy się na 0,66 doby, noc na 0,96
       const next = night ? (0.96 - phase + (phase > 0.96 ? 1 : 0)) * DAY_LENGTH : (0.66 - phase + (phase > 0.66 ? 1 : 0)) * DAY_LENGTH;
+      const w = game.weather;
+      if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(el('span', { className: 'day', title: `${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, textContent: `${w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋'} ${WEATHER_NAMES[w.kind]}` }));
       parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));
     }
     if (game.player.relics.length) parts.push(el('span', { title: game.player.relics.map(r => `${ARTIFACTS[r].name}: ${ARTIFACTS[r].info}`).join('\n'), textContent: `✦ ${game.player.relics.length}` }));
@@ -719,6 +811,17 @@ import { GameAudio } from './audio';
       if (!hover) return true;
       if (!mode.start) { mode.start = hover; wallDrag = true; }
       else { placeWall(mode.start, hover); mode = shift ? { k: 'wall', start: null } : { k: 'normal' }; cmdSig = ''; }
+      return true;
+    }
+    if (mode.k === 'cast') {
+      const sp = SPELLS[mode.spell];
+      if (sp.target === 'unit') {
+        const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
+        const eu = renderer.pickUnit(wx, wy, game.units.filter(u => !game.friendly(u.team, game.me) && !UNITS[u.type].animal));
+        if (eu) { send({ t: 'cast', id: mode.id, spell: mode.spell, unit: eu.id }); audio.play('order', 0.6); }
+        else { game.messages.push({ text: `${sp.name}: wskaż wroga`, kind: 'warn', t: game.time, team: game.me }); return true; }
+      } else if (hover) { send({ t: 'cast', id: mode.id, spell: mode.spell, x: hover[0], y: hover[1] }); audio.play('order', 0.6); }
+      mode = { k: 'normal' }; cmdSig = '';
       return true;
     }
     if (mode.k === 'amove') {
@@ -994,7 +1097,13 @@ import { GameAudio } from './audio';
       if (sel.building !== null) { const b = game.building(sel.building); if (!b || !renderer.seesBuilding(b)) { sel.building = null; lost = true; } }
       if (lost) { cmdSig = ''; selSig = ''; }
 
-      canvas.style.cursor = mode.k === 'amove' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
+      canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
+      renderer.aim = null;
+      if (mode.k === 'cast' && hover) {
+        const sp = SPELLS[mode.spell], h = game.unit(mode.id);
+        if (!h) { mode = { k: 'normal' }; cmdSig = ''; }
+        else renderer.aim = { x: hover[0] + 0.5, y: hover[1] + 0.5, r: sp.target === 'unit' ? 0.7 : sp.radius, from: [h.x, h.y], range: sp.range };
+      }
       renderer.render(clock, sel, hover, markers, ghost());
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
@@ -1178,7 +1287,7 @@ import { GameAudio } from './audio';
 
   // uchwyt do testów automatycznych i konsoli
   (window as unknown as { rts: object }).rts = {
-    get game() { return game; }, get local() { return game instanceof LocalSession ? game.game : null; }, renderer, sel, audio,
+    get game() { return game; }, get local() { return game instanceof LocalSession ? game.game : null; }, renderer, sel, audio, minimap,
     send: (c: Command) => send(c), newGame: (m?: Mode) => { if (m) localMode = m; newGame(); }, centerAt: (x: number, y: number) => centerAt(x, y, game.world.height(Math.floor(x), Math.floor(y))),
     select: (ids: number[]) => { sel.units = new Set(ids); sel.building = null; selectionChanged(); },
     selectBuilding: (id: number) => { sel.units.clear(); sel.building = id; selectionChanged(); },

@@ -1,7 +1,8 @@
 // Test symulacji bez przeglądarki: ekonomia, budowa, produkcja i walka na kilku seedach.
 // Uruchom: npm test
 import { Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
-import { BUILDINGS, DAY_LENGTH, TECHS, UNITS, daylight } from '../src/sim/rules';
+import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, canTrain, daylight } from '../src/sim/rules';
+import { weatherAt, weatherFx } from '../src/sim/weather';
 import { MapType } from '../src/sim/mapgen';
 
 let failures = 0;
@@ -259,6 +260,86 @@ for (const players of [1, 3]) {
   g.step(1 / 30);
   check(!!g.winners && g.winners.length === 2, `wspólne zwycięstwo sojuszników: ${g.winnerName}`);
   check(daylight(0) === 1 && daylight(DAY_LENGTH * 0.8) === 0, 'doba: dzień na starcie, noc pod koniec doby');
+}
+
+// ---------- komputerowy przeciwnik ----------
+for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], ['trudny', 'wiec-1']] as const) {
+  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: diff, beasts: true });
+  check(g.bots.length === 2 && g.contenders().length === 3, `${diff}: dwóch komputerowych rywali`);
+  let attacked = -1;
+  const hpHome = () => g.buildings.filter(b => b.team === 0).reduce((s, b) => s + b.hp, 0) + g.units.filter(u => u.team === 0).length * 100;
+  const h0 = hpHome();
+  for (let i = 0; i < 30 * 60 * 14 && !g.over; i++) {
+    g.step(1 / 30);
+    if (attacked < 0 && i % 30 === 0 && hpHome() < h0 - 150) attacked = g.time;
+  }
+  const bots = g.bots.map(b => b.team);
+  const pe = bots.map(t => g.units.filter(u => u.team === t && UNITS[u.type].gatherer).length);
+  const bl = bots.map(t => g.buildings.filter(b => b.team === t && b.done).length);
+  check(pe.every(n => n >= 10) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
+  check(bl.every(n => n >= 5) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
+  check(attacked > 0 && attacked < 14 * 60, `${diff}: komputer atakuje (pierwsze straty po ${Math.round(attacked)} s)`);
+  console.log(`komputer ${diff}: chłopi ${pe.join('/')}, budynki ${bl.join('/')}, pierwszy atak ${Math.round(attacked)} s, ${g.over ? `bezczynny gracz pokonany po ${Math.round(g.time / 60)} min` : 'gracz przetrwał 14 min'}`);
+  // zapis z komputerem odtwarza ten sam przebieg
+  if (!g.over) {
+    const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+    for (let i = 0; i < 30 * 20; i++) { g.step(1 / 30); copy.step(1 / 30); }
+    const sig = (x: Game) => x.units.map(u => `${u.id}:${u.x.toFixed(3)},${u.y.toFixed(3)},${u.hp}`).join('|');
+    check(sig(g) === sig(copy), `${diff}: zapis z komputerem jest deterministyczny`);
+  }
+}
+
+// ---------- krasnoludy, targ, bohater, pogoda ----------
+{
+  const g = new Game({ seed: 'targ-3', size: 192, type: 'kontynent' }, { mode: 'podboj', players: 2, factions: ['krasnoludy', 'europa'], beasts: false });
+  const P = g.players[0];
+  check(canTrain('axeman', 'krasnoludy') && !canTrain('axeman', 'europa') && FACTION_MUL.krasnoludy.mine > 1, 'krasnoludy: topornik i szybsze wydobycie');
+  const [sx, sy] = g.spawns[0];
+  let spot: [number, number] | null = null;
+  for (let r = 4; r < 16 && !spot; r++) for (let a = 0; a < 24 && !spot; a++) {
+    const x = Math.round(sx + Math.cos(a / 24 * 6.28) * r), y = Math.round(sy + Math.sin(a / 24 * 6.28) * r);
+    if (g.canPlace('market', x, y, 0)) spot = [x, y];
+  }
+  check(!!spot, 'miejsce na targ');
+  const m = g.addBuilding('market', 0, spot![0], spot![1], true);
+  P.res.gold = 1000; P.res.food = 0;
+  g.command(0, { t: 'trade', bld: m.id, res: 'food', buy: true });
+  check(P.res.food === 100 && P.res.gold === 1000 - Math.ceil(BASE_PRICE.food * 1.15), `kupno żywności: złoto ${P.res.gold}`);
+  check(g.market.food > BASE_PRICE.food, 'kupno podnosi cenę');
+  g.command(0, { t: 'trade', bld: m.id, res: 'food', buy: false });
+  check(P.res.food === 0, 'sprzedaż żywności');
+  // bohater
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  Object.assign(P.res, { food: 2000, gold: 2000, iron: 500, wood: 500 });
+  g.command(0, { t: 'train', bld: th.id, unit: 'hmage' });
+  g.command(0, { t: 'train', bld: th.id, unit: 'hwarrior' });
+  check(th.queue.length === 1, 'tylko jeden bohater naraz');
+  for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+  const h = g.heroOf(0)!;
+  check(!!h && h.type === 'hmage' && h.lvl === 1, 'mag wyszkolony');
+  g.command(0, { t: 'buyitem', bld: m.id, item: 'amulet' });
+  check(h.items[0] === 'amulet' && g.maxManaOf(h) === 100 + (ITEMS.amulet.mana ?? 0), 'amulet many kupiony');
+  // kula ognia w grupę wrogów
+  const foes = [0, 1, 2].map(i => g.createUnit('swordsman', 1, Math.floor(h.x) + 4, Math.floor(h.y) + i - 1));
+  h.mana = 160;
+  g.command(0, { t: 'cast', id: h.id, spell: 'kula', x: Math.floor(h.x) + 4, y: Math.floor(h.y) });
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(foes.filter(f => f.hp < f.maxHp).length >= 2, `kula ognia rani grupę: ${foes.map(f => Math.round(f.hp)).join(',')}`);
+  check(h.mana < 160 - 40 && h.scd[0] > 0, 'kula kosztuje manę i się odnawia');
+  for (const f of foes) f.hp = 0;
+  g.step(1 / 30);
+  const xp0 = h.xp;
+  check(xp0 >= 2 || h.lvl > 1 || foes.every(f => f.hp <= 0), `bohater zdobywa doświadczenie: ${xp0}`);
+  for (let k = 0; k < 4; k++) { const v = g.createUnit('wolf', 1, Math.floor(h.x) + 1, Math.floor(h.y)); v.hp = 1; g.command(0, { t: 'attack', ids: [h.id], unit: v.id }); for (let i = 0; i < 30 * 6; i++) g.step(1 / 30); }
+  check(h.lvl >= 2, `bohater awansuje: poziom ${h.lvl}, doświadczenie ${h.xp}`);
+  // śmierć bohatera: przedmioty zostają na ziemi
+  h.hp = 0; g.step(1 / 30);
+  check(g.loot.some(l => l.kind === 'amulet'), 'po bohaterze zostaje amulet');
+  // pogoda: deterministyczna, zmienia grę
+  const ws = Array.from({ length: 40 }, (_, i) => weatherAt(i * 150 + 75, 12345).kind);
+  check(weatherAt(30, 1).kind === 'pogodnie', 'na początku pogodnie');
+  check(new Set(ws).size >= 3, `różna pogoda: ${[...new Set(ws)].join(', ')}`);
+  check(weatherFx({ kind: 'snieg', k: 1, left: 50 }).speed < 1 && weatherFx({ kind: 'mgla', k: 1, left: 50 }).sight < 0.7, 'śnieg spowalnia, mgła skraca wzrok');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

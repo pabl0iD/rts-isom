@@ -2,14 +2,15 @@
 // Klient wysyła tylko komendy; serwer liczy grę i co 1/15 s odsyła migawkę. Migawka jest binarna i różnicowa:
 // jednostka trafia do niej tylko wtedy, gdy coś się w niej zmieniło, a wrogowie tylko wtedy, gdy ich widać
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
-import { Building, Command, Corpse, Game, GameMessage, Mode, Projectile, Unit } from '../sim/game';
+import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Projectile, Unit } from '../sim/game';
+import { Difficulty } from '../sim/skirmish';
 import { MapParams } from '../sim/mapgen';
-import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, RES_LIST, TECH_LIST, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
+import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni' };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
@@ -73,30 +74,45 @@ export interface SnapshotInfo {
   rl: number[][];
   wave: number;
   wv: [number, number] | null;
+  /** Ceny na targu (złoto za 100: żywność, drewno, kamień, żelazo). */
+  mk: number[];
+  /** Przedmioty na ziemi w odkrytym terenie: [id, rodzaj, x, y]. */
+  lt: number[][];
+  /** Nowe efekty czarów: [rodzaj, x ×100, y ×100, promień ×10, czas ×100]. */
+  fx: number[][];
+  /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
+  hr: [number, number, number, number, number[], number[]] | null;
 }
+
+/** Szczegóły własnego bohatera (reszta jest w zwykłych danych jednostki). */
+export interface HeroInfo { id: number; mana: number; maxMana: number; xp: number; items: ItemId[]; scd: number[]; }
 
 /** Odczytana migawka: jednostki zmienione od poprzedniej i te, które zniknęły (zginęły albo skryły się we mgle). */
 export interface Snapshot { info: SnapshotInfo; units: number[]; gone: number[]; }
 
 const r100 = (v: number) => Math.round(v * 100);
-/** Bajtów na jednostkę: id 4, typ 1, drużyna 1, x 2, y 2, z 1, kierunek i flagi 1, zdrowie 2, ładunek 1, stopień 1, zdrowie maks. 2. */
-const UNIT_BYTES = 18;
-const UNIT_FIELDS = 13;
+/**
+ * Bajtów na jednostkę: id 4, typ 1, drużyna 1, x 2, y 2, z 1, kierunek i flagi 1, zdrowie 2, ładunek 1,
+ * stopień 1 (bity 0–1 stopień, 2 dorosłe zwierzę, 3–6 poziom bohatera), zdrowie maks. 2, efekty 1 (szał, spowolnienie, pęd, przywołany).
+ */
+const UNIT_BYTES = 19;
+const UNIT_FIELDS = 14;
 
 /** Co serwer pamięta o kliencie: ostatnio wysłany stan każdej jednostki (do migawek różnicowych). */
 export class ClientView {
-  sent = new Map<number, [number, number, number, number]>();
+  sent = new Map<number, [number, number, number, number, number]>();
   reset() { this.sent.clear(); }
 }
 
-function packUnit(u: Unit): [number, number, number, number] {
+function packUnit(u: Unit): [number, number, number, number, number] {
   const flags = (u.dir & 7) | (u.moving ? 8 : 0) | (u.working ? 16 : 0) | ((u.carry ? RES_LIST.indexOf(u.carry) + 1 : 0) << 5);
   const a = (Math.round(u.x * 16) & 0xffff) | ((Math.round(u.y * 16) & 0xffff) << 16);
   const b = (Math.min(255, Math.round(u.z * 25)) & 0xff) | (flags << 8) | ((Math.max(0, Math.ceil(u.hp)) & 0xffff) << 16);
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
-  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature) << 24);
+  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
-  return [a | 0, b | 0, c | 0, d];
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0);
+  return [a | 0, b | 0, c | 0, d, e];
 }
 
 /** Migawka dla jednej drużyny jako bajty: [u32 długość JSON][JSON][u16 n][n jednostek][u16 m][m identyfikatorów]. */
@@ -105,15 +121,15 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   const seeUnit = (u: Unit) => !vis || g.friends(team, u.team) || vis.visible(u.x, u.y);
   const seeBld = (b: Building) => !vis || g.friends(team, b.team) || vis.seenBuildings.has(b.id) || vis.visibleRect(b.x, b.y, b.size);
 
-  const changed: [number, number, number, number, number][] = [];
+  const changed: [number, number, number, number, number, number][] = [];
   const present = new Set<number>();
   for (const u of g.units) {
     if (!seeUnit(u)) continue;
     present.add(u.id);
     const p = packUnit(u), old = view.sent.get(u.id);
-    if (old && old[0] === p[0] && old[1] === p[1] && old[2] === p[2] && old[3] === p[3]) continue;
+    if (old && old[0] === p[0] && old[1] === p[1] && old[2] === p[2] && old[3] === p[3] && old[4] === p[4]) continue;
     view.sent.set(u.id, p);
-    changed.push([u.id, p[0], p[1], p[2], p[3]]);
+    changed.push([u.id, p[0], p[1], p[2], p[3], p[4]]);
   }
   const gone: number[] = [];
   for (const id of view.sent.keys()) if (!present.has(id)) { gone.push(id); view.sent.delete(id); }
@@ -141,7 +157,13 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     al: g.allied.map(row => row.reduce((m, v, i) => (v ? m | (1 << i) : m), 0)),
     tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_LIST.indexOf(r)),
     rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
+    mk: TRADE_RES.map(r => Math.round(g.market[r])),
+    lt: g.loot.filter(l => !vis || vis.isExplored(l.x, l.y)).map(l => [l.id, ITEM_LIST.indexOf(l.kind), l.x, l.y]),
+    fx: g.effects.filter(e => e.t > since && (!vis || vis.visible(e.x, e.y))).map(e => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
+    hr: null,
   };
+  const h = g.heroOf(team);
+  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10))];
   const json = new TextEncoder().encode(JSON.stringify(info));
   const buf = new ArrayBuffer(4 + json.length + 2 + changed.length * UNIT_BYTES + 2 + gone.length * 4);
   const dv = new DataView(buf), bytes = new Uint8Array(buf);
@@ -149,7 +171,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   bytes.set(json, 4);
   let o2 = 4 + json.length;
   dv.setUint16(o2, changed.length, true); o2 += 2;
-  for (const [id, a, bb, c, d4] of changed) {
+  for (const [id, a, bb, c, d4, e] of changed) {
     dv.setUint32(o2, id, true);
     dv.setUint8(o2 + 4, c & 0xff); dv.setUint8(o2 + 5, (c >> 8) & 0xff);
     dv.setUint16(o2 + 6, a & 0xffff, true); dv.setUint16(o2 + 8, (a >>> 16) & 0xffff, true);
@@ -158,6 +180,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     dv.setUint8(o2 + 14, (c >> 16) & 0xff);
     dv.setUint8(o2 + 15, (c >>> 24) & 0xff);
     dv.setUint16(o2 + 16, d4 & 0xffff, true);
+    dv.setUint8(o2 + 18, e & 0xff);
     o2 += UNIT_BYTES;
   }
   dv.setUint16(o2, gone.length, true); o2 += 2;
@@ -179,7 +202,7 @@ export function decodeSnapshot(data: ArrayBuffer): Snapshot {
       dv.getUint32(o, true), dv.getUint8(o + 4), dv.getUint8(o + 5),
       dv.getUint16(o + 6, true) / 16, dv.getUint16(o + 8, true) / 16, dv.getUint8(o + 10) / 25,
       flags & 7, dv.getUint16(o + 12, true), (flags >> 3) & 3, (flags >> 5) - 1, dv.getUint8(o + 14),
-      dv.getUint8(o + 15), dv.getUint16(o + 16, true),
+      dv.getUint8(o + 15), dv.getUint16(o + 16, true), dv.getUint8(o + 18),
     );
   }
   const m = dv.getUint16(o, true); o += 2;
@@ -191,6 +214,12 @@ export function decodeSnapshot(data: ArrayBuffer): Snapshot {
 export const SNAP_UNIT_FIELDS = UNIT_FIELDS;
 export const decodeTechs = (a: number[]): TechId[] => a.map(i => TECH_LIST[i]);
 export const decodeRelicKinds = (a: number[]): ArtifactId[] => a.map(i => ARTIFACT_LIST[i]);
+export const decodeLoot = (a: number[][]): Loot[] => a.map(([id, k, x, y]) => ({ id, kind: ITEM_LIST[k], x, y }));
+export const decodeEffects = (a: number[][]): Effect[] => a.map(([k, x, y, r, t]) => ({ k, x: x / 100, y: y / 100, r: r / 10, t: t / 100 }));
+export function decodeHero(h: SnapshotInfo['hr']): HeroInfo | null {
+  if (!h) return null;
+  return { id: h[0], mana: h[1], maxMana: h[2], xp: h[3], items: h[4].map(i => ITEM_LIST[i]), scd: h[5].map(x => x / 10) };
+}
 
 /** Odtworzenie jednostki z migawki po stronie klienta (pozycję ustawia wołający, bo ją wygładza). */
 export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
@@ -198,6 +227,7 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
     id: a[i], type: 'peasant', team: 0, x: 0, y: 0, z: 0, path: [], pathIndex: 0, pathWait: false, dir: 2, walk: 0,
     moving: false, working: false, hp: 1, cd: 0, order: { k: 'idle' }, carry: null, carryN: 0, timer: 0, think: 0, goal: -1,
     stuck: 0, blocked: 0, lastX: 0, lastY: 0, maxHp: 1, xp: 0, rank: 0, age: 0, stock: 0, trickle: 0, home: -1, hx: 0, hy: 0,
+    lvl: 0, mana: 0, items: [], scd: [0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
   };
   u.type = UNIT_TYPE_LIST[a[i + 1]]; u.team = a[i + 2];
   u.dir = a[i + 6]; u.hp = a[i + 7];
@@ -205,6 +235,9 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   u.carry = a[i + 9] >= 0 ? RES_LIST[a[i + 9]] : null; u.carryN = a[i + 10];
   u.rank = a[i + 11] & 3; u.maxHp = a[i + 12] || UNITS[u.type].hp;
   u.age = a[i + 11] & 4 ? 1e9 : 0;
+  u.lvl = (a[i + 11] >> 3) & 15;
+  const e = a[i + 13];
+  u.bAtk = e & 1 ? 1 : 0; u.bSlow = e & 2 ? 1 : 0; u.bHaste = e & 4 ? 1 : 0; u.life = e & 8 ? 1 : 0;
   return u;
 }
 

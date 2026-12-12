@@ -310,6 +310,123 @@
         30,
         64
       ]
+    },
+    "axeman": {
+      "file": "Barbarian.glb",
+      "height": 0.6,
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "beard": "#c8642c",
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "1H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Melee_Idle",
+        "action": "2H_Melee_Attack_Chop"
+      }
+    },
+    "hwarrior": {
+      "file": "Knight.glb",
+      "height": 0.8,
+      "box": [
+        44,
+        56,
+        22,
+        50
+      ],
+      "hide": [
+        "1H_Sword",
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Round_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield"
+      ],
+      "tint": {
+        "Knight_Body": "#ffd977",
+        "Knight_Helmet": "#ffd977",
+        "Knight_ArmLeft": "#ffd977",
+        "Knight_ArmRight": "#ffd977",
+        "Knight_LegLeft": "#ffe7a8",
+        "Knight_LegRight": "#ffe7a8",
+        "2H_Sword": "#bfe0ff"
+      },
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Melee_Idle",
+        "action": "2H_Melee_Attack_Slice"
+      }
+    },
+    "hmage": {
+      "file": "Mage.glb",
+      "height": 0.8,
+      "box": [
+        44,
+        56,
+        22,
+        50
+      ],
+      "hide": [
+        "Spellbook",
+        "Spellbook_open",
+        "1H_Wand"
+      ],
+      "tint": {
+        "Mage_Body": "#d4b8ff",
+        "Mage_Hat": "#d4b8ff",
+        "Mage_ArmLeft": "#d4b8ff",
+        "Mage_ArmRight": "#d4b8ff",
+        "2H_Staff": "#ffd977"
+      },
+      "teamMeshes": [
+        "Mage_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Spellcasting",
+        "action": "Spellcast_Shoot"
+      }
+    },
+    "hhunter": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.78,
+      "box": [
+        44,
+        56,
+        22,
+        50
+      ],
+      "hide": [
+        "2H_Crossbow",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#8fd17a",
+        "Rogue_Head_Hooded": "#8fd17a",
+        "Rogue_ArmLeft": "#a8d890",
+        "Rogue_ArmRight": "#a8d890"
+      },
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "clips": {
+        "walk": "Running_A",
+        "idle": "1H_Ranged_Aiming",
+        "action": "1H_Ranged_Shoot"
+      }
     }
   },
   "buildings": {
@@ -379,6 +496,15 @@
         "sack.glb",
         "bucket_water.glb"
       ]
+    },
+    "market": {
+      "teamFiles": [
+        "building_market_blue.glb",
+        "building_market_red.glb",
+        "building_market_green.glb",
+        "building_market_yellow.glb"
+      ],
+      "fit": 0.9
     }
   },
   "objects": {

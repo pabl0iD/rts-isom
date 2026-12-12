@@ -1,0 +1,447 @@
+// Komputerowy przeciwnik do Podboju i Bitwy. Gra uczciwie: wydaje te same komendy co człowiek
+// (zbieranie, budowa, szkolenie, badania, targ, czary bohatera, ataki). Poziom trudności zmienia tempo
+// decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
+import type { Building, Game, Unit } from './game';
+import {
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, sellPrice,
+} from './rules';
+import { Rng } from './rng';
+
+export type Difficulty = 'latwy' | 'sredni' | 'trudny';
+export const DIFFICULTY_LIST: Difficulty[] = ['latwy', 'sredni', 'trudny'];
+export const DIFFICULTY_NAMES: Record<Difficulty, string> = { latwy: 'Łatwy', sredni: 'Średni', trudny: 'Trudny' };
+export const DIFFICULTY_INFO: Record<Difficulty, string> = {
+  latwy: 'Powolny: mała osada, pierwszy atak po ok. 9 minutach',
+  sredni: 'Rozsądny rywal: bohater, badania, ataki od ok. 7. minuty',
+  trudny: 'Szybka gospodarka, dwie koszary, ataki od ok. 5. minuty',
+};
+export const BOT_NAMES = ['Baron Bolko', 'Hrabina Wanda', 'Książę Lestek', 'Wojewoda Dobek', 'Margrabina Jagna', 'Kasztelan Radek', 'Księżna Świętosława'];
+
+interface Profile {
+  /** Co ile sekund komputer podejmuje decyzje. */
+  think: number;
+  workers: number;
+  /** Pierwszy atak (s), wielkość pierwszej fali i przyrost kolejnych. */
+  firstAttack: number;
+  wave: number;
+  waveGrow: number;
+  /** Od tej chwili atakuje bez przerwy wszystkim, co ma (mecz ma trwać 15–20 minut). */
+  allIn: number;
+  barracks: number;
+  stable: boolean;
+  techs: boolean;
+  hero: boolean;
+  market: boolean;
+}
+const PROFILES: Record<Difficulty, Profile> = {
+  latwy: { think: 2.5, workers: 14, firstAttack: 540, wave: 7, waveGrow: 3, allIn: 1080, barracks: 1, stable: false, techs: false, hero: false, market: false },
+  sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
+  trudny: { think: 0.9, workers: 30, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
+};
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna'];
+
+export interface BotState {
+  rng: number;
+  next: number;
+  /** Kiedy najwcześniej ruszy kolejna fala i ile już ich było. */
+  attackAt: number;
+  waves: number;
+  /** Drużyna, na którą idzie atak (−1: brak ataku). */
+  target: number;
+  /** Ostatnia rozmowa z targiem i przegląd chłopów. */
+  tradeAt: number;
+  balanceAt: number;
+}
+
+export class SkirmishAI {
+  private s: BotState;
+  private rng: Rng;
+  readonly p: Profile;
+
+  constructor(readonly team: number, readonly diff: Difficulty, seed: number) {
+    this.p = PROFILES[diff];
+    this.rng = new Rng((seed ^ Math.imul(team + 1, 0x5bd1e995)) >>> 0);
+    this.s = { rng: this.rng.state, next: 1 + team * 0.37, attackAt: this.p.firstAttack, waves: 0, target: -1, tradeAt: 0, balanceAt: 0 };
+  }
+
+  save(): BotState { return { ...this.s, rng: this.rng.state }; }
+  load(st: BotState) { this.s = { ...st }; this.rng.state = st.rng >>> 0; }
+
+  tick(g: Game) {
+    if (g.time < this.s.next) return;
+    this.s.next = g.time + this.p.think;
+    const me = this.team;
+    const mine = g.units.filter(u => u.team === me && u.hp > 0);
+    const blds = g.buildings.filter(b => b.team === me);
+    const peasants = mine.filter(u => UNITS[u.type].gatherer);
+    const king = mine.find(u => u.type === 'king');
+    const army = mine.filter(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== 'king' && u.life <= 0);
+    const th = blds.find(b => b.kind === 'townhall' && b.done) ?? blds.find(b => b.kind === 'townhall');
+    const home: [number, number] = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army[0] ? [army[0].x, army[0].y] : g.spawns[me];
+    const battle = g.mode === 'bitwa';
+    const saving = battle ? {} : this.economy(g, home, th, peasants, blds);
+    this.military(g, home, blds, army, battle, saving);
+    const hero = army.find(u => u.lvl > 0);
+    if (hero) this.heroSpells(g, hero);
+  }
+
+  // ---------- gospodarka ----------
+
+  private afford(g: Game, c: Cost, keep: Partial<Record<Res, number>> = {}): boolean {
+    const P = g.players[this.team];
+    return RES_LIST.every(r => (c[r] || 0) + (keep[r] || 0) <= P.res[r]);
+  }
+
+  /** Gospodarka; zwraca koszt budynku, na który komputer teraz oszczędza (wojsko go nie ruszy). */
+  private economy(g: Game, home: [number, number], th: Building | undefined, peasants: Unit[], blds: Building[]): Cost {
+    let saving: Cost = {};
+    const P = g.players[this.team], t = g.time, me = this.team;
+    const count = (k: BuildingKind) => blds.filter(b => b.kind === k).length;
+    const building = blds.filter(b => !b.done && !BUILDINGS[b.kind].wall);
+    // chłopi z zamku
+    if (th?.done && peasants.length + th.queue.filter(q => q === 'peasant').length < this.p.workers && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
+      g.command(me, { t: 'train', bld: th.id, unit: 'peasant' });
+    // bez zamku: odbuduj go, jeśli się da
+    if (!th && peasants.length && this.afford(g, BUILDINGS.townhall.cost)) this.build(g, 'townhall', home, peasants, 2);
+
+    // domy z wyprzedzeniem
+    const houseBuilding = building.some(b => b.kind === 'house');
+    if (P.popCap < 200 && P.popCap - P.pop <= 3 + Math.floor(P.pop / 12) && !houseBuilding) {
+      if (this.afford(g, BUILDINGS.house.cost)) this.build(g, 'house', home, peasants, 1);
+      else saving = BUILDINGS.house.cost;
+    }
+
+    // plan rozbudowy: pierwszy niespełniony punkt, który da się opłacić
+    if (building.filter(b => b.kind !== 'house').length < (this.diff === 'trudny' ? 2 : 1)) {
+      const barracks = count('barracks');
+      const plan: [boolean, BuildingKind][] = [
+        [barracks === 0 && (peasants.length >= 7 || t > 150), 'barracks'],
+        [count('storehouse') === 0 && peasants.length >= 6 && this.woodFar(g, home), 'storehouse'],
+        [this.p.techs && count('forge') === 0 && barracks > 0 && t > 300, 'forge'],
+        [this.p.stable && count('stable') === 0 && barracks > 0 && t > 360, 'stable'],
+        [this.needFarm(g, home, blds, peasants), 'farm'],
+        [barracks > 0 && barracks < this.p.barracks && t > 400, 'barracks'],
+        [this.p.market && count('market') === 0 && t > 540, 'market'],
+      ];
+      for (const [want, kind] of plan) {
+        if (!want) continue;
+        const keep: Cost = kind === 'farm' ? {} : { food: 50 };
+        if (this.afford(g, BUILDINGS[kind].cost, keep)) this.build(g, kind, home, peasants, kind === 'farm' ? 1 : 2);
+        else if (!Object.keys(saving).length) saving = BUILDINGS[kind].cost;
+        break;
+      }
+    }
+
+    // badania z nadwyżki
+    if (this.p.techs && t > 360) {
+      for (const tech of TECH_ORDER) {
+        if (P.techs.includes(tech) || blds.some(b => b.research === tech)) continue;
+        const def = TECHS[tech];
+        if (def.req && !P.techs.includes(def.req)) continue;
+        const at = blds.find(b => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
+        if (!at) continue;
+        if (this.afford(g, def.cost, { food: 100 })) g.command(me, { t: 'research', bld: at.id, tech });
+        else if (!Object.keys(saving).length && this.rng.next() < 0.5) saving = def.cost;
+        break;
+      }
+    }
+
+    // targ: nadwyżki na złoto, złoto na braki
+    const market = blds.find(b => b.kind === 'market' && b.done);
+    if (market && t >= this.s.tradeAt) {
+      this.s.tradeAt = t + 8;
+      const rich = TRADE_RES.filter(r => P.res[r] > 900).sort((a, b) => P.res[b] - P.res[a])[0];
+      const poor = TRADE_RES.filter(r => P.res[r] < 60).sort((a, b) => P.res[a] - P.res[b])[0];
+      if (rich && P.res.gold < 400) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
+      else if (poor && P.res.gold >= buyPrice(g.market[poor]) + 150) g.command(me, { t: 'trade', bld: market.id, res: poor, buy: true });
+      else if (rich && sellPrice(g.market[rich]) > 60 && P.res.gold < 900) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
+    }
+
+    this.assignWorkers(g, home, peasants, blds);
+    return saving;
+  }
+
+  private woodFar(g: Game, home: [number, number]): boolean {
+    const w = this.findRes(g, 'wood', home[0], home[1], 9);
+    return !w;
+  }
+
+  private needFarm(g: Game, home: [number, number], blds: Building[], peasants: Unit[]): boolean {
+    const farms = blds.filter(b => b.kind === 'farm').length;
+    if (peasants.length < 8) return false;
+    // tyle farm, ilu chłopów ma zbierać żywność; póki są krzewy blisko, tylko dwie
+    const food = Math.round(this.shares(g).food * peasants.length);
+    const cap = this.findRes(g, 'food', home[0], home[1], 12) ? 2 : Math.min(food, 8);
+    return farms < cap;
+  }
+
+  /** Postaw budynek w pobliżu osady, wysyłając najbliższych chłopów. */
+  private build(g: Game, kind: BuildingKind, home: [number, number], peasants: Unit[], workers: number) {
+    let center = home;
+    if (kind === 'storehouse') {
+      const w = this.findRes(g, 'wood', home[0], home[1], 30) ?? this.findRes(g, 'gold', home[0], home[1], 30);
+      if (w) center = [w[0], w[1]];
+    }
+    const spot = this.findSpot(g, kind, center, kind === 'storehouse' ? 2 : kind === 'farm' ? 3 : 4);
+    if (!spot) return;
+    // budowniczowie: najbliżsi, ale nie ci, którzy już budują
+    const free = peasants.filter(u => u.order.k !== 'build').sort((a, b) => Math.hypot(a.x - spot[0], a.y - spot[1]) - Math.hypot(b.x - spot[0], b.y - spot[1]));
+    const ids = free.slice(0, workers).map(u => u.id);
+    if (!ids.length) return;
+    g.command(this.team, { t: 'build', ids, kind, x: spot[0], y: spot[1] });
+  }
+
+  /** Wolne miejsce na budynek: spirala od środka, z odstępem od innych budynków (przejścia dla jednostek). */
+  private findSpot(g: Game, kind: BuildingKind, c: [number, number], r0: number): [number, number] | null {
+    const n = BUILDINGS[kind].size, pad = kind === 'farm' ? 0 : 1;
+    const cx = Math.round(c[0] - n / 2), cy = Math.round(c[1] - n / 2);
+    const a0 = this.rng.next() * Math.PI * 2;
+    for (let r = r0; r <= 24; r++) {
+      const steps = Math.max(8, Math.round(r * 6));
+      for (let i = 0; i < steps; i++) {
+        const a = a0 + (i / steps) * Math.PI * 2;
+        const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+        if (!g.canPlace(kind, x, y, this.team)) continue;
+        if (g.buildings.some(b => x - pad < b.x + b.size && b.x < x + n + pad && y - pad < b.y + b.size && b.y < y + n + pad)) continue;
+        // nie zasłaniaj złóż i drzew tuż przy wejściu
+        if (kind !== 'farm' && kind !== 'storehouse' && this.touchesResource(g, x, y, n)) continue;
+        return [x, y];
+      }
+    }
+    return null;
+  }
+
+  private touchesResource(g: Game, x: number, y: number, n: number): boolean {
+    const w = g.world;
+    for (let dy = -1; dy <= n; dy++) for (let dx = -1; dx <= n; dx++) {
+      const o = OBJECT_RES[w.obj(x + dx, y + dy)];
+      if (o && o.res !== 'wood') return true;
+    }
+    return false;
+  }
+
+  /** Najbliższe złoże surowca (pierścieniami od punktu). */
+  private findRes(g: Game, res: Res, cx: number, cy: number, R: number): [number, number] | null {
+    const w = g.world, x0 = Math.floor(cx), y0 = Math.floor(cy);
+    for (let r = 1; r <= R; r++) {
+      let best: [number, number] | null = null, bd = Infinity;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = x0 + dx, y = y0 + dy;
+        if (!w.inBounds(x, y)) continue;
+        const o = OBJECT_RES[w.obj(x, y)];
+        if (!o || o.res !== res || g.resourceLeft(x, y) <= 0) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  /** Udział chłopów w surowcach: wczesna gra żywność i drewno, później żelazo i złoto na wojsko. */
+  private shares(g: Game): Record<Res, number> {
+    const t = g.time;
+    if (t < 240) return { food: 0.45, wood: 0.4, gold: 0.05, stone: 0.05, iron: 0.05 };
+    if (t < 540) return { food: 0.35, wood: 0.27, gold: 0.13, stone: 0.07, iron: 0.18 };
+    return { food: 0.3, wood: 0.25, gold: 0.18, stone: 0.05, iron: 0.22 };
+  }
+
+  private assignWorkers(g: Game, home: [number, number], peasants: Unit[], blds: Building[]) {
+    const P = g.players[this.team];
+    const counts: Record<Res, number> = { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 };
+    for (const u of peasants) if (u.order.k === 'gather') counts[u.order.res]++;
+    const want = this.shares(g), N = peasants.length;
+    // zapas ponad 600 obniża potrzebę, brak poniżej 100 ją podnosi
+    const deficit = (r: Res) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0);
+    const idle = peasants.filter(u => u.order.k === 'idle');
+    // co jakiś czas przesuń jednego chłopa z nadwyżki do braku
+    if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
+      this.s.balanceAt = g.time + 8;
+      const over = RES_LIST.filter(r => counts[r] > 0).sort((a, b) => deficit(a) - deficit(b))[0];
+      const under = RES_LIST.slice().sort((a, b) => deficit(b) - deficit(a))[0];
+      if (over && under && over !== under && deficit(under) - deficit(over) >= 2) {
+        const u = peasants.filter(v => v.order.k === 'gather' && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
+        if (u) idle.push(u);
+      }
+    }
+    const farmUse = new Map<number, number>();
+    for (const u of peasants) if (u.order.k === 'gather' && u.order.farm !== undefined) farmUse.set(u.order.farm, (farmUse.get(u.order.farm) ?? 0) + 1);
+    for (const u of idle) {
+      const order = RES_LIST.slice().sort((a, b) => deficit(b) - deficit(a));
+      let done = false;
+      for (const r of order) {
+        if (r === 'food') {
+          const farm = blds.find(b => b.kind === 'farm' && b.done && !farmUse.get(b.id));
+          if (farm) { farmUse.set(farm.id, 1); g.command(this.team, { t: 'gather', ids: [u.id], x: farm.x + 1, y: farm.y + 1 }); counts.food++; done = true; break; }
+        }
+        const spot = this.findRes(g, r, home[0], home[1], 34);
+        if (!spot) continue;
+        g.command(this.team, { t: 'gather', ids: [u.id], x: spot[0], y: spot[1] });
+        counts[r]++; done = true;
+        break;
+      }
+      if (!done) break;
+    }
+  }
+
+  // ---------- wojsko ----------
+
+  private military(g: Game, home: [number, number], blds: Building[], army: Unit[], battle: boolean, saving: Cost) {
+    const me = this.team, P = g.players[me], t = g.time;
+    const reserve: Cost = { ...saving, food: (saving.food ?? 0) + 60 };
+    // szkolenie
+    // łatwy komputer trzyma małą armię
+    const capped = this.diff === 'latwy' && army.length >= 10 + 4 * this.s.waves;
+    if (!battle && !capped) {
+      const uniq = FACTION_UNIQUE[P.faction];
+      for (const b of blds) {
+        if (!b.done || b.queue.length >= 2) continue;
+        if (b.kind === 'barracks') {
+          const roll = this.rng.next();
+          let pick: UnitType = roll < 0.45 ? 'swordsman' : roll < 0.75 ? 'crossbowman' : uniq;
+          if (!BUILDINGS.barracks.trains!.includes(pick)) pick = 'swordsman';
+          if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
+          if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
+        } else if (b.kind === 'stable') {
+          const pick: UnitType = uniq === 'knight' && this.rng.next() < 0.5 ? 'knight' : 'horseman';
+          if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
+        } else if (b.kind === 'townhall' && this.p.hero && t > 260 && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
+          const cls: UnitType = (['hwarrior', 'hmage', 'hhunter'] as UnitType[])[Math.floor(this.rng.next() * 3)];
+          if (this.afford(g, UNITS[cls].cost, { food: 100 })) g.command(me, { t: 'train', bld: b.id, unit: cls });
+        }
+      }
+    }
+    if (!army.length) { this.s.target = -1; return; }
+
+    // obrona: wróg przy naszych budynkach albo przy królu
+    const threat = this.threat(g, blds);
+    if (threat) {
+      const idleDefenders = army.filter(u => u.order.k !== 'attack');
+      if (idleDefenders.length) g.command(me, { t: 'amove', ids: idleDefenders.map(u => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
+      return;
+    }
+
+    // atak
+    const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
+    const allIn = battle || t >= this.p.allIn;
+    if (this.s.target >= 0) {
+      if (g.defeated[this.s.target] || (!allIn && army.length < Math.max(3, Math.floor(waveSize * 0.3)))) {
+        // fala rozbita albo wróg pokonany: odwrót i zbieranie sił
+        this.s.target = -1; this.s.waves++;
+        this.s.attackAt = t + (this.diff === 'latwy' ? 150 : 100);
+        const [rx, ry] = this.rally(g, home);
+        g.command(me, { t: 'move', ids: army.map(u => u.id), x: rx, y: ry });
+        return;
+      }
+      // bezczynni w czasie ataku idą na kolejny cel
+      const idle = army.filter(u => u.order.k === 'idle');
+      if (idle.length) {
+        const c = this.centroid(idle);
+        const tg = this.targetPoint(g, this.s.target, c);
+        if (tg) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: tg[0], y: tg[1] });
+        else this.s.target = -1;
+      }
+      return;
+    }
+    if ((t >= this.s.attackAt && army.length >= waveSize) || (allIn && army.length >= (battle ? 1 : 4))) {
+      const target = this.pickTarget(g, home);
+      if (target < 0) return;
+      this.s.target = target;
+      const tg = this.targetPoint(g, target, this.centroid(army));
+      if (tg) g.command(me, { t: 'amove', ids: army.map(u => u.id), x: tg[0], y: tg[1] });
+      return;
+    }
+    // zbiórka przed osadą
+    const [rx, ry] = this.rally(g, home);
+    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7);
+    if (strays.length) g.command(me, { t: 'move', ids: strays.map(u => u.id), x: rx, y: ry });
+  }
+
+  private centroid(us: Unit[]): [number, number] {
+    return [us.reduce((s, u) => s + u.x, 0) / us.length, us.reduce((s, u) => s + u.y, 0) / us.length];
+  }
+
+  /** Miejsce zbiórki: kilka kafelków od zamku w stronę środka mapy. */
+  private rally(g: Game, home: [number, number]): [number, number] {
+    const c = g.world.size / 2, dx = c - home[0], dy = c - home[1], d = Math.hypot(dx, dy) || 1;
+    return [Math.floor(home[0] + (dx / d) * 8), Math.floor(home[1] + (dy / d) * 8)];
+  }
+
+  /** Najbliższy wróg w pobliżu naszych budynków (16 kafelków). */
+  private threat(g: Game, blds: Building[]): { x: number; y: number } | null {
+    let best: Unit | null = null, bd = 16;
+    for (const u of g.units) {
+      if (u.hp <= 0 || !g.isEnemy(u.team, this.team) || UNITS[u.type].animal || (UNITS[u.type].beast && u.life <= 0 && Math.hypot(u.x - u.hx, u.y - u.hy) < 6)) continue;
+      for (const b of blds) {
+        const d = Math.hypot(u.x - b.x - b.size / 2, u.y - b.y - b.size / 2);
+        if (d < bd) { bd = d; best = u; }
+      }
+    }
+    return best ? { x: best.x, y: best.y } : null;
+  }
+
+  /** Cel ataku: najbliższy żywy rywal; ludzie mają pierwszeństwo, gdy są niewiele dalej. */
+  private pickTarget(g: Game, home: [number, number]): number {
+    let best = -1, bd = Infinity;
+    for (let t = 0; t < g.players.length; t++) {
+      if (t === this.team || g.defeated[t] || !g.contender(t) || !g.active[t] || g.friends(t, this.team)) continue;
+      const base = g.buildings.find(b => b.team === t) ?? g.units.find(u => u.team === t);
+      if (!base) continue;
+      let d = Math.hypot(base.x - home[0], base.y - home[1]);
+      if (!g.players[t].ai) d *= 0.7;
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  /** Punkt ataku na drużynę: najbliższy jej budynek (nie mur), a gdy ich brak, najbliższa jednostka. */
+  private targetPoint(g: Game, team: number, from: [number, number]): [number, number] | null {
+    let best: [number, number] | null = null, bd = Infinity;
+    for (const b of g.buildings) {
+      if (b.team !== team || BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate) continue;
+      const d = Math.hypot(b.x - from[0], b.y - from[1]);
+      if (d < bd) { bd = d; best = [b.x + Math.floor(b.size / 2), b.y + b.size]; }
+    }
+    if (best) return best;
+    for (const u of g.units) {
+      if (u.team !== team || u.hp <= 0) continue;
+      const d = Math.hypot(u.x - from[0], u.y - from[1]);
+      if (d < bd) { bd = d; best = [Math.floor(u.x), Math.floor(u.y)]; }
+    }
+    return best;
+  }
+
+  // ---------- bohater ----------
+
+  private heroSpells(g: Game, h: Unit) {
+    const spells = UNITS[h.type].hero!;
+    const foes = g.units.filter(u => u.hp > 0 && g.isEnemy(u.team, this.team) && !UNITS[u.type].animal && Math.hypot(u.x - h.x, u.y - h.y) < 9);
+    if (!foes.length) return;
+    const near = foes.sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
+    for (let i = 0; i < spells.length; i++) {
+      const id = spells[i], sp = SPELLS[id];
+      if (h.scd[i] > 0 || h.mana < sp.mana || h.order.k === 'cast') continue;
+      if (id === 'leczenie') {
+        const hurt = g.units.filter(u => u.team === this.team && u.hp < u.maxHp * 0.6 && Math.hypot(u.x - h.x, u.y - h.y) < 7);
+        if (hurt.length < 3) continue;
+        const [cx, cy] = this.centroid(hurt);
+        g.command(this.team, { t: 'cast', id: h.id, spell: id, x: Math.floor(cx), y: Math.floor(cy) });
+        return;
+      }
+      if (sp.target === 'self') {
+        const close = near.filter(u => Math.hypot(u.x - h.x, u.y - h.y) < (sp.radius || 5)).length;
+        if (close < (id === 'wilki' ? 1 : 2)) continue;
+        g.command(this.team, { t: 'cast', id: h.id, spell: id });
+        return;
+      }
+      if (sp.target === 'unit') { g.command(this.team, { t: 'cast', id: h.id, spell: id, unit: near[0].id }); return; }
+      // czar na miejsce: w środek najbliższej grupy
+      const group = near.filter(u => Math.hypot(u.x - near[0].x, u.y - near[0].y) < sp.radius + 1);
+      if (group.length < 2) continue;
+      const [cx, cy] = this.centroid(group);
+      g.command(this.team, { t: 'cast', id: h.id, spell: id, x: Math.floor(cx), y: Math.floor(cy) });
+      return;
+    }
+  }
+}

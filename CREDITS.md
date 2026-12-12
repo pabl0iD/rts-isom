@@ -2,9 +2,10 @@
 
 | Co | Źródło | Licencja |
 |---|---|---|
-| Postacie (chłop, miecznik, kusznik, ninja, czarownik, król, jeźdźcy) | [KayKit Character Pack: Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), Kay Lousberg | CC0 |
+| Postacie (chłop, miecznik, kusznik, ninja, czarownik, król, jeźdźcy, topornik, bohaterowie) | [KayKit Character Pack: Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), Kay Lousberg | CC0 |
 | Szkielety Hordy i ich broń | [KayKit Character Pack: Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), Kay Lousberg | CC0 |
-| Budynki (też kuźnia), drzewa, skały, beczka, worek, wiadro | [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), Kay Lousberg | CC0 |
+| Budynki (też kuźnia i targ), drzewa, skały, beczka, worek, wiadro | [KayKit Medieval Hexagon Pack](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), Kay Lousberg | CC0 |
+| Broda krasnoluda, przebarwienia bohaterów, efekty czarów, pogoda, ikony aplikacji | narysowane kodem w tym repozytorium | jak projekt |
 | Konie, korona, mury i bramy, kruszce, krowy, świnie, owce, wilki, niedźwiedzie, golemy, drzewce, zagroda, teren, ozdoby | kod w tym repozytorium | jak repozytorium |
 | Dźwięk i muzyka | syntezowane w kodzie (`src/client/audio.ts`) | jak repozytorium |
 

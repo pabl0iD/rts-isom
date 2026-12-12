@@ -9,27 +9,32 @@ export type Cost = Partial<Record<Res, number>>;
 
 // ---------- frakcje ----------
 
-export type FactionId = 'europa' | 'azja' | 'arabia' | 'natura';
-export const FACTION_LIST: FactionId[] = ['europa', 'azja', 'arabia', 'natura'];
+export type FactionId = 'europa' | 'azja' | 'arabia' | 'natura' | 'krasnoludy';
+export const FACTION_LIST: FactionId[] = ['europa', 'azja', 'arabia', 'natura', 'krasnoludy'];
 export interface FactionDef { name: string; adj: string; bonus: string; }
 export const FACTIONS: Record<FactionId, FactionDef> = {
   europa: { name: 'Europejczycy', adj: 'europejska', bonus: 'Rycerze; budynki o 25% wytrzymalsze' },
   azja: { name: 'Azjaci', adj: 'azjatycka', bonus: 'Ninja; chłopi zbierają o 20% szybciej' },
   arabia: { name: 'Arabowie', adj: 'arabska', bonus: 'Czarownicy; szkolenie o 20% szybsze' },
   natura: { name: 'Królestwo Natury', adj: 'leśna', bonus: 'Drzewce; jednostki leczą się przy drzewach, drewno o 25% szybciej' },
+  krasnoludy: { name: 'Krasnoludy', adj: 'krasnoludzka', bonus: 'Topornicy; kamień, złoto i żelazo wydobywają o 25% szybciej' },
 };
 /** Bonusy frakcji jako liczby (żeby symulacja nie sprawdzała nazw). */
-export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; forestHeal: boolean }> = {
-  europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, forestHeal: false },
-  azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, forestHeal: false },
-  arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, forestHeal: false },
-  natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, forestHeal: true },
+export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; mine: number; forestHeal: boolean }> = {
+  europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false },
+  azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, mine: 1, forestHeal: false },
+  arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, mine: 1, forestHeal: false },
+  natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, mine: 1, forestHeal: true },
+  krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false },
 };
+/** Jednostka wyjątkowa każdej frakcji. */
+export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', azja: 'ninja', arabia: 'sorcerer', natura: 'treant', krasnoludy: 'axeman' };
 
 // ---------- jednostki ----------
 
 export type UnitType =
-  | 'peasant' | 'swordsman' | 'crossbowman' | 'horseman' | 'knight' | 'ninja' | 'sorcerer' | 'treant' | 'king'
+  | 'peasant' | 'swordsman' | 'crossbowman' | 'horseman' | 'knight' | 'ninja' | 'sorcerer' | 'treant' | 'axeman' | 'king'
+  | 'hwarrior' | 'hmage' | 'hhunter'
   | 'skeleton' | 'skwarrior' | 'skrogue' | 'skmage' | 'skgiant'
   | 'cow' | 'pig' | 'sheep'
   | 'wolf' | 'bear' | 'golem';
@@ -68,6 +73,8 @@ export interface UnitDef {
   animal?: AnimalDef;
   /** Bestia strzegąca artefaktu (neutralna, wroga wszystkim). */
   beast?: boolean;
+  /** Bohater: poziomy, mana, czary i przedmioty (jeden naraz na gracza). */
+  hero?: SpellId[];
   info?: string;
 }
 
@@ -80,6 +87,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
   ninja: { name: 'Ninja', hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3.0, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: 'azja', info: 'Szybki zabójca Azjatów' },
   sorcerer: { name: 'Czarownik', hp: 50, atk: 11, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 90 }, time: 20, ranged: true, splash: 1.3, faction: 'arabia', info: 'Czar rani wszystkich w pobliżu celu' },
   treant: { name: 'Drzewiec', hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
+  axeman: { name: 'Topornik', hp: 150, atk: 13, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
+  hwarrior: { name: 'Wojownik', hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
+  hmage: { name: 'Mag', hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
+  hhunter: { name: 'Łowca', hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
   king: { name: 'Król', hp: 400, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 2.0, sight: 9, cost: {}, time: 0, info: 'Gdy zginie przy królobójstwie, przegrywasz' },
   skeleton: { name: 'Szkielet', hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: 'Kościany wojownik', hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -98,7 +109,7 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 // ---------- budynki ----------
 
-export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'wall' | 'gate';
+export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate';
 
 export interface BuildingDef {
   name: string;
@@ -125,17 +136,18 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Dom', size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: '+10 do limitu ludności' },
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
-  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'crossbowman', 'ninja', 'sorcerer', 'treant'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
+  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
   stable: { name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
-  townhall: { name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant'], research: ['narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów, przyjmuje surowce, +20 ludności' },
+  townhall: { name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności' },
+  market: { name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
   gate: { name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'townhall', 'wall', 'gate'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'townhall', 'wall', 'gate'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 
@@ -195,6 +207,52 @@ export const RANKS = [
   { name: 'Elita', kills: 5, mul: 1.25, armor: 1 },
   { name: 'Bohater', kills: 10, mul: 1.4, armor: 2 },
 ];
+
+// ---------- bohaterowie: poziomy, czary, przedmioty ----------
+
+/** Doświadczenie potrzebne na kolejne poziomy bohatera (poziom 1 … 10). */
+export const HERO_XP = [0, 3, 7, 12, 18, 25, 33, 42, 52, 63];
+export const HERO_MAX_LEVEL = HERO_XP.length;
+/** Premia za poziom: zdrowie i atak rosną o 8% na poziom. */
+export const heroMul = (lvl: number) => 1 + 0.08 * Math.max(0, lvl - 1);
+export const HERO_SLOTS = 4;
+
+export type SpellId = 'okrzyk' | 'wir' | 'szarza' | 'kula' | 'leczenie' | 'burza' | 'salwa' | 'celny' | 'wilki';
+/** Czar: koszt many, odnowienie (s), cel (sam rzucający, miejsce albo wroga), zasięg i promień działania. */
+export interface SpellDef { name: string; info: string; mana: number; cd: number; target: 'self' | 'point' | 'unit'; range: number; radius: number; }
+export const SPELLS: Record<SpellId, SpellDef> = {
+  okrzyk: { name: 'Okrzyk bojowy', info: 'sojusznicy w pobliżu zadają o 30% większe obrażenia przez 12 s', mana: 40, cd: 30, target: 'self', range: 0, radius: 6 },
+  wir: { name: 'Wir ostrzy', info: 'potężne cięcie dookoła: wrogowie obok tracą podwójny atak bohatera', mana: 50, cd: 18, target: 'self', range: 0, radius: 2.5 },
+  szarza: { name: 'Szarża', info: 'bohater pędzi na wroga, pierwszy cios podwójny', mana: 30, cd: 15, target: 'unit', range: 9, radius: 0 },
+  kula: { name: 'Kula ognia', info: 'wybuch raniący wszystkich wrogów w promieniu 2 kafelków (70 obrażeń)', mana: 45, cd: 10, target: 'point', range: 8, radius: 2.2 },
+  leczenie: { name: 'Leczenie', info: 'przywraca 90 zdrowia sojusznikom w promieniu 4 kafelków', mana: 50, cd: 20, target: 'point', range: 7, radius: 4 },
+  burza: { name: 'Burza lodowa', info: '45 obrażeń i spowolnienie wrogów na 6 s', mana: 80, cd: 40, target: 'point', range: 8, radius: 3 },
+  salwa: { name: 'Salwa', info: 'grad strzał: do 8 trafień po 28 obrażeń w promieniu 3 kafelków', mana: 40, cd: 12, target: 'point', range: 9, radius: 3.2 },
+  celny: { name: 'Celny strzał', info: 'jeden strzał za 110 obrażeń (+10 na poziom)', mana: 35, cd: 14, target: 'unit', range: 11, radius: 0 },
+  wilki: { name: 'Zew watahy', info: 'przywołuje dwa wilki na 45 s', mana: 70, cd: 60, target: 'self', range: 0, radius: 0 },
+};
+export const SPELL_LIST = Object.keys(SPELLS) as SpellId[];
+
+export type ItemId = 'miecz' | 'zbroja' | 'amulet' | 'buty' | 'pierscien';
+export interface ItemDef { name: string; info: string; color: string; cost?: Cost; atk?: number; armor?: number; mana?: number; regen?: number; speed?: number; hp?: number; }
+/** Przedmioty bohatera: z targu albo z bestii (Pierścień Życia tylko z bestii). */
+export const ITEMS: Record<ItemId, ItemDef> = {
+  miecz: { name: 'Miecz runiczny', info: '+6 do ataku', color: '#ff8a4c', cost: { gold: 200, iron: 100 }, atk: 6 },
+  zbroja: { name: 'Zbroja z mithrilu', info: '+3 pancerza', color: '#c9d6e8', cost: { gold: 200, iron: 150 }, armor: 3 },
+  amulet: { name: 'Amulet many', info: '+60 many, mana odnawia się o 60% szybciej', color: '#7aa8ff', cost: { gold: 250 }, mana: 60, regen: 0.6 },
+  buty: { name: 'Buty siedmiomilowe', info: 'bohater o 25% szybszy', color: '#d8b26a', cost: { gold: 150, wood: 50 }, speed: 0.25 },
+  pierscien: { name: 'Pierścień Życia', info: '+200 zdrowia, rany goją się same', color: '#6dff9a', hp: 200 },
+};
+export const ITEM_LIST = Object.keys(ITEMS) as ItemId[];
+export const MARKET_ITEMS: ItemId[] = ['miecz', 'zbroja', 'amulet', 'buty'];
+
+/** Targ: cena 100 jednostek surowca w złocie. Kupno drożej, sprzedaż taniej; każda transakcja przesuwa cenę. */
+export type TradeRes = 'food' | 'wood' | 'stone' | 'iron';
+export const TRADE_RES: TradeRes[] = ['food', 'wood', 'stone', 'iron'];
+export const BASE_PRICE: Record<TradeRes, number> = { food: 80, wood: 80, stone: 100, iron: 120 };
+export const TRADE_LOT = 100;
+export const buyPrice = (p: number) => Math.ceil(p * 1.15);
+export const sellPrice = (p: number) => Math.floor(p * 0.85);
 
 /** Cykl dobowy: długość doby w sekundach gry i jasność 0 (noc) … 1 (dzień). */
 export const DAY_LENGTH = 480;

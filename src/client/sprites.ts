@@ -394,6 +394,7 @@ const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
   horseman: 'swordsman', knight: 'swordsman', ninja: 'swordsman', king: 'swordsman', sorcerer: 'crossbowman',
   skeleton: 'peasant', skwarrior: 'swordsman', skrogue: 'crossbowman', skmage: 'crossbowman', skgiant: 'swordsman',
   treant: 'swordsman', cow: 'peasant', pig: 'peasant', sheep: 'peasant', wolf: 'peasant', bear: 'swordsman', golem: 'swordsman',
+  axeman: 'swordsman', hwarrior: 'swordsman', hmage: 'crossbowman', hhunter: 'crossbowman',
 };
 
 export function buildUnitSprites(): UnitSprites {
@@ -593,6 +594,10 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       roofL: '#5a5450', roofR: '#433e3a', roofBack: '#38332f', roofLines: 'rgba(20,16,12,0.4)', door: 14, windows: 0, flag: false, overhang: 4,
     })),
     pen: make2(farm),
+    market: make2(t => house(3, t, {
+      wallH: 20, roofH: 26, wallL: '#d9c38f', wallR: '#a8915f', lines: 'timber',
+      roofL: '#c9483a', roofR: '#8e2f25', roofBack: '#76261e', roofLines: 'rgba(255,240,220,0.35)', door: 24, windows: 1, flag: true, overhang: 10,
+    })),
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),

@@ -69,6 +69,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .sel .hint{font-size:13px;color:var(--muted);opacity:.85}
 .hp{height:6px;background:#140d06;border:1px solid var(--brass2);border-radius:3px;overflow:hidden;max-width:260px}
 .hp b{display:block;height:100%;background:#6fd04a}
+.hp.mana{margin-top:3px;height:4px}.hp.mana b{background:#4f8cff}
+.items{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.items span{font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--c);color:var(--c);background:rgba(0,0,0,.35)}
 .group{display:flex;flex-wrap:wrap;gap:4px;overflow:hidden;max-height:96px}
 .group button{min-height:0;padding:0;width:40px;height:44px;position:relative;background:#140d06}
 .group button canvas{width:38px;height:42px;display:block}
@@ -197,6 +200,11 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <label id="optRegicide"><input type="checkbox" id="regicide" checked> Królobójstwo</label>
       <label id="optWaves">Fal: <input type="number" id="waves" min="3" max="30" value="12"></label>
       <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
+      <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+    </div>
+    <div id="optDiff">
+      <label>Poziom komputera</label>
+      <div class="cards modes" id="diffs"></div>
     </div>
     <div class="grid2" style="margin-top:4px">
       <div><label for="seed">Seed mapy</label><div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed" style="min-height:40px">⟳</button></div></div>
@@ -244,6 +252,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label id="lRegicideL"><input type="checkbox" id="lRegicide"> Królobójstwo</label>
         <label id="lWavesL">Fal: <input type="number" id="lWaves" min="3" max="30"></label>
         <label><input type="checkbox" id="lBeasts"> Bestie i artefakty</label>
+        <label id="lBotsL">Komputer: <select id="lBots"><option value="0">brak</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="lDiffL">Poziom: <select id="lDiff"></select></label>
       </div>
     </div>
     <label>Czat</label>
@@ -274,6 +284,10 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Technologie</dt><dd>zaznacz Kuźnię, Zamek, Koszary, Stajnię lub Zagrodę: badania są w siatce rozkazów</dd>
       <dt>Awanse</dt><dd>żołnierz za zabitych wrogów zostaje Weteranem, Elitą, a potem Bohaterem (złote belki nad paskiem zdrowia)</dd>
       <dt>Artefakty</dt><dd>świecące postumenty pilnują golemy, wilki i niedźwiedzie; pokonaj strażników i podejdź, by zdobyć premię dla całej armii</dd>
+      <dt>Bohater</dt><dd>jeden naraz, z Zamku; czary są w siatce rozkazów (czar na miejsce lub wroga: wybierz, potem wskaż cel); przedmioty kupisz na Targu albo zdobędziesz na bestiach, kliknięcie przedmiotu w siatce go upuszcza</dd>
+      <dt>Targ</dt><dd>kup lub sprzedaj 100 surowca za złoto; każda transakcja przesuwa cenę</dd>
+      <dt>Pogoda</dt><dd>deszcz, śnieg i mgła skracają wzrok i zasięg strzelców albo spowalniają marsz; deszcz pomaga farmom, śnieg im szkodzi</dd>
+      <dt>Wstecz</dt><dd>na telefonie przycisk lub gest „Wstecz” otwiera menu gry zamiast z niej wychodzić</dd>
       <dt>Noc</dt><dd>co 8 minut zapada noc: wzrok jednostek słabnie, widać tylko to, co blisko</dd>
       <dt>Zapis</dt><dd>gra z komputerem zapisuje się sama co minutę i przy zamknięciu karty; w Menu są ręczne zapisy i plik do przeniesienia</dd>
       <dt>Esc · Backspace</dt><dd>anuluj tryb lub zaznaczenie · anuluj ostatnie szkolenie</dd>

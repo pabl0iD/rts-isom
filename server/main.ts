@@ -9,6 +9,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { ClientMsg, ClientView, DEFAULT_OPTIONS, MatchOptions, ServerMsg, encodeSnapshot } from '../src/net/protocol';
 import { Game, MAX_PLAYERS, MODE_NAMES, Mode } from '../src/sim/game';
 import { FACTION_LIST, FactionId } from '../src/sim/rules';
+import { DIFFICULTY_LIST, Difficulty } from '../src/sim/skirmish';
 import { MAP_SIZES, MapParams } from '../src/sim/mapgen';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -63,9 +64,11 @@ function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
     fog: o?.fog ?? DEFAULT_OPTIONS.fog,
     waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
+    bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
+    difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
   };
 }
-const minPlayers = (m: Mode) => (m === 'najazd' ? 1 : 2);
+const minPlayers = (m: Mode, o: MatchOptions) => (m === 'najazd' || (m !== 'obrona' && o.bots > 0) ? 1 : 2);
 
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
 
@@ -92,7 +95,7 @@ function sendStart(room: Room, i: number) {
 function startGame(room: Room) {
   room.game = new Game(room.params, {
     mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts,
+    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, bots: room.opts.bots, difficulty: room.opts.difficulty,
   });
   room.game.world.dirty = [];
   room.since = room.game.time;
@@ -198,7 +201,7 @@ function handle(ws: WebSocket, m: ClientMsg) {
     }
     case 'start': {
       if (!c || c.room.game || c.index !== c.room.host) return;
-      if (c.room.players.length < minPlayers(c.room.mode)) return send(ws, { t: 'error', text: 'Do tego trybu potrzeba co najmniej dwóch graczy' });
+      if (c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return send(ws, { t: 'error', text: 'Do tego trybu potrzeba co najmniej dwóch graczy albo komputerowego przeciwnika' });
       startGame(c.room);
       break;
     }

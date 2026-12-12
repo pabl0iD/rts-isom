@@ -20,6 +20,12 @@ export interface UnitSpec {
   mount?: 'horse' | 'warhorse';
   /** Złota korona na głowie (król). */
   crown?: boolean;
+  /** Broda w podanym kolorze (krasnolud). */
+  beard?: string;
+  /** Krępa sylwetka: mnożnik szerokości i wysokości (krasnolud). */
+  squash?: [number, number];
+  /** Przebarwienie siatek: nazwa siatki → kolor mnożony z teksturą (bohaterowie). */
+  tint?: Record<string, string>;
   /** Rozmiar sprite'a i kotwica: [szer., wys., kotwica x, kotwica y] w px przy zoomie 1. */
   box?: [number, number, number, number];
   /** Model narysowany kodem zamiast pliku (zwierzęta, bestie, drzewiec). */
@@ -231,6 +237,18 @@ function poseHorse(h: Horse, t: number | null) {
   h.legs[0].rotation.x = a; h.legs[3].rotation.x = a;
   h.legs[1].rotation.x = -a; h.legs[2].rotation.x = -a;
   h.root.children[0].position.y = t === null ? 0 : Math.abs(Math.sin(t * Math.PI * 2)) * 0.025;
+}
+
+/** Gęsta broda z wąsami: stożek ku dołowi i dwa wałki pod nosem. */
+function makeBeard(color: string): THREE.Group {
+  const g = new THREE.Group(), m = flat(new THREE.Color(color).getHex(), 0.9, 0);
+  const b = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 8), m);
+  b.rotation.x = Math.PI; b.scale.z = 0.55; b.position.set(0, -0.1, 0); g.add(b);
+  for (const sx of [-1, 1]) {
+    const w = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.07, 3, 6), m);
+    w.rotation.z = sx * 1.2; w.position.set(sx * 0.045, 0.0, 0.015); g.add(w);
+  }
+  return g;
 }
 
 function makeCrown(): THREE.Group {
@@ -496,6 +514,13 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
     const root = gltf.scene;
     const hide = new Set(spec.hide ?? []);
     root.traverse(o => { if (hide.has(o.name)) o.visible = false; });
+    if (spec.tint) root.traverse(o => {
+      const col = spec.tint![o.name];
+      const mesh = o as THREE.Mesh;
+      if (!col || !mesh.isMesh) return;
+      const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(mt => { const c = mt.clone() as THREE.MeshStandardMaterial; c.color.multiply(new THREE.Color(col)); return c; });
+      mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
+    });
     // broń z osobnych plików: przypięta do kości dłoni, porusza się razem z animacją
     for (const a of spec.attach ?? []) {
       if (!files[a.file]) { log.push(`${type}: brak ${a.file}`); continue; }
@@ -531,6 +556,22 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       rig.position.set(0, horse.saddleY - hp.y + 0.03, -0.04 - hp.z);
     } else {
       place(root, { yaw: spec.yaw, height: spec.height ?? 0.7, maxRadius: 0.6 });
+    }
+    if (spec.squash) { rig.scale.set(spec.squash[0], spec.squash[1], spec.squash[0]); rig.updateMatrixWorld(true); }
+    if (spec.beard) {
+      pose(idle ?? walk, 0);
+      holder.updateMatrixWorld(true);
+      const head = root.getObjectByName('head');
+      const hm = root.getObjectByName(spec.file.replace('.glb', '') + '_Head') ?? head;
+      if (head && hm) {
+        const bb = new THREE.Box3().setFromObject(hm);
+        const beard = makeBeard(spec.beard);
+        const k = (bb.max.x - bb.min.x) / 0.3;
+        beard.scale.setScalar(k);
+        beard.position.set((bb.min.x + bb.max.x) / 2, bb.min.y + (bb.max.y - bb.min.y) * 0.32, bb.max.z - 0.03 * k);
+        holder.add(beard); holder.updateMatrixWorld(true);
+        head.attach(beard);
+      }
     }
     if (spec.crown) {
       pose(idle ?? walk, 0);

@@ -1,11 +1,12 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
-import { Building, Command, Corpse, Game, GameMessage, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
+import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
+import { Weather, weatherAt } from '../sim/weather';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
-import { MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeUnit } from '../net/protocol';
-import { ARTIFACT_LIST } from '../sim/rules';
+import { HeroInfo, MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeEffects, decodeHero, decodeLoot, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeUnit } from '../net/protocol';
+import { ARTIFACT_LIST, BASE_PRICE, TRADE_RES } from '../sim/rules';
 import { BEAST_COLOR, HORDE_COLOR } from './sprites';
 
 export interface Session {
@@ -35,6 +36,12 @@ export interface Session {
   readonly defeated: boolean[];
   /** Artefakty leżące na mapie (w odkrytym terenie). */
   readonly relics: Relic[];
+  /** Przedmioty na ziemi, efekty czarów (ostatnie 2 s), ceny na targu i mój bohater. */
+  readonly loot: Loot[];
+  readonly effects: Effect[];
+  readonly market: number[];
+  readonly hero: HeroInfo | null;
+  readonly weather: Weather;
   unit(id: number): Unit | undefined;
   /** Czy drużyny są sobie przyjazne (ta sama drużyna albo obustronny sojusz). */
   friendly(a: number, b: number): boolean;
@@ -78,6 +85,14 @@ export class LocalSession implements Session {
   get regicide() { return this.game.regicide; }
   get defeated() { return this.game.defeated; }
   get relics() { return this.game.relics; }
+  get loot() { return this.game.loot; }
+  get effects() { return this.game.effects; }
+  get market() { return TRADE_RES.map(r => Math.round(this.game.market[r])); }
+  get weather() { return weatherAt(this.game.time, this.game.world.gen.seedNum); }
+  get hero(): HeroInfo | null {
+    const h = this.game.heroOf(this.me);
+    return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd } : null;
+  }
   friendly(a: number, b: number) { return this.game.friends(a, b); }
   wantsAlly(a: number, b: number) { return !!this.game.allied[a]?.[b]; }
   unit(id: number) { return this.game.unit(id); }
@@ -120,6 +135,10 @@ export class NetSession implements Session {
   readonly hasEnemy = true;
   defeated: boolean[] = [];
   relics: Relic[] = [];
+  loot: Loot[] = [];
+  effects: Effect[] = [];
+  market: number[] = TRADE_RES.map(r => BASE_PRICE[r]);
+  hero: HeroInfo | null = null;
   private winners: number[] | null = null;
   private al: number[] = [];
   private readonly allies: number[];
@@ -140,7 +159,7 @@ export class NetSession implements Session {
     this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
-    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: { ...BASE_MODS, income: {} } };
+    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: null };
     this.al = start.allies.map(a => start.allies.reduce((m, b, j) => (a === b ? m | (1 << j) : m), 0));
     for (const [x, y, o] of start.objs) this.world.setObj(x, y, o);
     // mgłę liczymy u siebie z własnych i sojuszniczych jednostek; wrogów i tak przysyła tylko to, co serwer uznał za widoczne
@@ -148,6 +167,7 @@ export class NetSession implements Session {
   }
 
   get regicide() { return this.opts.regicide && (this.mode === 'podboj' || this.mode === 'bitwa'); }
+  get weather() { return weatherAt(this.time, this.world.gen.seedNum); }
   get vision() { return this.outcome ? null : this.fog; }
   get outcome(): 'win' | 'lose' | null {
     if (this.winners) return this.winners.includes(this.me) ? 'win' : 'lose';
@@ -199,6 +219,12 @@ export class NetSession implements Session {
     this.player.techs = decodeTechs(info.tech);
     this.player.relics = decodeRelicKinds(info.rel);
     this.relics = info.rl.map(([id, k, x, y]) => ({ id, kind: ARTIFACT_LIST[k], x, y }));
+    this.loot = decodeLoot(info.lt ?? []);
+    // efekty czarów: czas serwera przeliczony na czas klienta (oba płyną tak samo)
+    for (const e of decodeEffects(info.fx ?? [])) this.effects.push(e);
+    this.effects = this.effects.filter(e => info.time - e.t <= 2);
+    if (info.mk) this.market = info.mk;
+    this.hero = decodeHero(info.hr ?? null);
     this.nextWaveIn = info.wave >= 0 ? info.wave : null;
     this.waveInfo = info.wv;
     this.unitsDirty = true;

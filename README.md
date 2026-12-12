@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (krok 4 z 7, wersja 0.5)
+# Korona: izometryczny RTS (krok 4 z 7, wersja 0.6)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -11,19 +11,22 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
-W tej iteracji:
+W tej iteracji (0.6):
 
-- **Zapis gry:** autozapis co minutę i przy zamknięciu karty, trzy miejsca na zapis ręczny, plik `.korona` do przeniesienia
-  na inne urządzenie (Menu → Zapis gry). Po wczytaniu gra toczy się dokładnie tak samo.
-- **Hodowla:** Zagroda (do 6 zwierząt): krowy dają mleko, owce wełnę (złoto), świnie szybko rosną; dorosłe zwierzę chłopi mogą ubić.
-- **Technologie:** 13 badań w Kuźni, Zamku, Koszarach, Stajni i Zagrodzie (broń, zbroje, bełty, podkowy, narzędzia, taczki,
-  murarstwo, medycyna, hodowla).
-- **Awanse:** za zabitych wrogów żołnierz zostaje Weteranem, Elitą i Bohaterem (więcej ataku, zdrowia i pancerza).
-- **Królestwo Natury:** czwarta frakcja z Drzewcami, leczeniem przy drzewach i szybszym drwalstwem.
-- **Bestie i artefakty:** golemy, wilki i niedźwiedzie strzegą pięciu artefaktów, które dają premie całej armii.
-- **Dyplomacja:** sojusze (obustronne), trybuty, wspólne zwycięstwo sojuszników (w Podboju i Bitwie przez sieć).
-- **Cykl dobowy:** doba trwa 8 minut; nocą jest ciemniej, palą się światła, a wzrok jednostek słabnie.
-- **Telefony:** strona nie odświeża się już gestem przeciągnięcia, a grafika zajmuje czterokrotnie mniej pamięci.
+- **Komputerowy przeciwnik w Podboju i Bitwie:** 1–3 rywali na poziomie Łatwym, Średnim albo Trudnym. Komputer gra
+  uczciwie, tymi samymi rozkazami co człowiek: zbiera, buduje, szkoli, bada, handluje, rzuca czary bohaterem
+  i atakuje falami; po kilkunastu minutach rusza wszystkim, co ma, więc mecz trwa ok. 15–20 minut.
+- **Krasnoludy:** piąta frakcja z Topornikiem (krępy krasnolud z dwuręcznym toporem, rąbie budynki) i szybszym o 25% wydobyciem.
+- **Targ:** kupno i sprzedaż surowców za złoto; ceny rosną z popytem, spadają z podażą i wracają powoli do normy.
+- **Bohaterowie:** Wojownik, Mag i Łowca, jeden naraz na gracza (z Zamku). Mają 10 poziomów, manę i po trzy czary
+  (okrzyk bojowy, wir ostrzy, szarża; kula ognia, leczenie, burza lodowa; salwa, celny strzał, zew watahy).
+  Noszą do 4 przedmiotów: z Targu albo z pokonanych bestii; po śmierci bohatera przedmioty zostają na ziemi.
+- **Pogoda:** deszcz, śnieg i mgła co dwie i pół minuty: krótszy wzrok i zasięg strzelców, wolniejszy marsz,
+  inne plony. Widać ją na ekranie, słychać deszcz i wiatr.
+- **Telefon:** przycisk „Wstecz” otwiera menu zamiast wychodzić z gry; grę można zainstalować jak aplikację
+  (pełny ekran, działa bez internetu).
+
+W wersji 0.5: zapis gry, hodowla, 13 technologii, awanse, Królestwo Natury, bestie i artefakty, dyplomacja, cykl dobowy.
 
 ## Tryby gry
 
@@ -31,8 +34,8 @@ W tej iteracji:
 |---|---|---|---|
 | Obrona przed falami | z komputerem | 1 | przetrwaj fale z obozu wroga i zniszcz go |
 | Najazd Hord | z komputerem lub przez sieć | 1–4 razem | przetrwajcie wszystkie fale Hordy (3–30, domyślnie 12); co piąta fala ma olbrzyma |
-| Podbój | przez sieć | 2–4 | każdy na każdego, pełna ekonomia |
-| Bitwa | przez sieć | 2–4 | same armie, szybki mecz |
+| Podbój | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | każdy na każdego, pełna ekonomia |
+| Bitwa | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | same armie, szybki mecz |
 
 **Królobójstwo** (Podbój, Bitwa): każdy ma króla; jego śmierć to koniec gry dla właściciela.
 **Mgła wojny:** nieodkryty teren jest czarny, odkryty przygaszony, a wrogów widać tylko w zasięgu wzroku twoich
@@ -80,6 +83,8 @@ nawet przy tysiącach jednostek ruch sieciowy pozostaje mały. Wersja opublikowa
 | Europejczycy | Rycerz (ciężka jazda) | budynki o 25% wytrzymalsze |
 | Azjaci | Ninja (szybki zabójca) | chłopi zbierają o 20% szybciej |
 | Arabowie | Czarownik (czar obszarowy) | szkolenie o 20% szybsze |
+| Królestwo Natury | Drzewiec | leczenie przy drzewach, drewno o 25% szybciej |
+| Krasnoludy | Topornik (rąbie budynki) | kamień, złoto i żelazo o 25% szybciej |
 
 | Jednostka | Koszt | Zdrowie | Atak | Pancerz | Uwagi |
 |---|---|---|---|---|---|
@@ -90,6 +95,10 @@ nawet przy tysiącach jednostek ruch sieciowy pozostaje mały. Wersja opublikowa
 | Rycerz | 100 żywności, 60 złota, 50 żelaza | 210 | 14 | 4 | tylko Europejczycy |
 | Ninja | 70 żywności, 50 złota | 75 | 15 | 0 | tylko Azjaci |
 | Czarownik | 50 żywności, 90 złota | 50 | 11 | 0 | tylko Arabowie, czar rani wszystkich przy celu |
+| Topornik | 70 żywności, 20 złota, 45 żelaza | 150 | 13 | 3 | tylko Krasnoludy, ×1,5 obrażeń budynkom |
+| Wojownik (bohater) | 200 żywności, 150 złota, 50 żelaza | 420 | 18 | 4 | okrzyk bojowy, wir ostrzy, szarża |
+| Mag (bohater) | 200 żywności, 200 złota | 260 | 14 | 1 | kula ognia, leczenie, burza lodowa |
+| Łowca (bohater) | 200 żywności, 150 złota, 50 drewna | 300 | 15 | 2 | salwa, celny strzał, zew watahy |
 
 | Budynek | Koszt | Rozmiar | Działanie |
 |---|---|---|---|
@@ -99,6 +108,7 @@ nawet przy tysiącach jednostek ruch sieciowy pozostaje mały. Wersja opublikowa
 | Koszary | 150 drewna, 50 kamienia | 3×3 | piechota, kusznicy, ninja, czarownicy |
 | Stajnia | 175 drewna, 60 kamienia | 3×3 | jeźdźcy, rycerze |
 | Zamek | 300 drewna, 250 kamienia | 3×3 | chłopi, przyjmuje surowce, +20 ludności |
+| Targ | 150 drewna, 50 złota | 3×3 | handel surowcami, przedmioty dla bohatera |
 | Mur | 5 kamienia za odcinek | 1×1 | stawiany przeciąganiem linii |
 | Brama | 25 kamienia, 15 drewna | 1×1 | przepuszcza swoich i sojuszników; można ją wstawić w mur |
 
