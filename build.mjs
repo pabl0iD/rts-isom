@@ -4,7 +4,7 @@
 import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, statSync, readFileSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
 
@@ -87,6 +87,7 @@ const options = {
   minify: !watch,
   write: false,
   legalComments: 'none',
+  define: { __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
 };
 
 const serverOptions = {

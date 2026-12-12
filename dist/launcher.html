@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korona: izometryczny RTS</title>
+<meta name="claude:search" content="Lekka strona startowa izometrycznej gry strategicznej czasu rzeczywistego Korona, w stylu gry Tzar. Pełna gra wczytuje się dopiero po kliknięciu przycisku. Jest też link do wersji na GitHub Pages, którą można zainstalować na telefonie.">
+<style>
+:root{color-scheme:dark;--bg:#1a120b;--wood:#2b1d12;--brass:#c9a35a;--ink:#f1e2bf;--dim:#bfa982}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 30%,#3a2a17 0,var(--bg) 70%);color:var(--ink);font:16px/1.55 Georgia,'Times New Roman',serif;display:grid;place-items:center;padding:20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:560px;width:100%;background:var(--wood);border:1px solid var(--brass);border-radius:6px;padding:26px 22px;box-shadow:0 10px 40px #0008}
+h1{margin:0 0 4px;font-size:40px;line-height:1.05;letter-spacing:.04em;color:#f6dfa0}
+p{margin:10px 0;color:var(--dim)}
+svg{display:block;width:100%;height:auto;margin:10px 0 16px}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;margin:10px 0 0;border-radius:5px;border:1px solid var(--brass);font:600 18px Georgia,serif;text-decoration:none;cursor:pointer}
+.main{background:linear-gradient(#a37a2c,#7a5a1c);color:#fff7e0}
+.alt{background:#1a120b;color:var(--ink)}
+.btn:focus-visible{outline:3px solid #f6dfa0;outline-offset:2px}
+small{display:block;margin-top:14px;color:#9c8866;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Korona</h1>
+  <p>Strategia w rzucie izometrycznym: rozbuduj gród, zjednaj albo podbij okoliczne ludy i odpieraj najazdy.</p>
+  <svg viewBox="0 0 320 120" aria-hidden="true">
+    <polygon points="160,8 312,64 160,118 8,64" fill="#4f7a34"/>
+    <polygon points="160,8 312,64 160,64" fill="#5c8a3c" opacity=".6"/>
+    <polygon points="232,70 290,64 270,92 220,96" fill="#3b7fa8" opacity=".85"/>
+    <g transform="translate(140 30)"><polygon points="20,0 40,12 40,40 20,52 0,40 0,12" fill="#8c6a43"/><polygon points="20,0 40,12 20,24 0,12" fill="#d8b46a"/><rect x="18" y="-14" width="2" height="16" fill="#3a2a17"/><polygon points="20,-14 32,-10 20,-6" fill="#2f63c0"/></g>
+    <g fill="#24502a"><polygon points="60,70 70,46 80,70"/><polygon points="74,80 84,54 94,80"/><polygon points="88,68 96,48 104,68"/></g>
+    <g fill="#9a9a96"><polygon points="214,40 226,32 238,40 230,48"/><polygon points="236,46 246,40 254,48 244,54"/></g>
+  </svg>
+  <button class="btn main" id="play" type="button">Graj tutaj</button>
+  <a class="btn alt" href="https://pabl0id.github.io/rts-isom/">Otwórz pełną wersję (GitHub Pages)</a>
+  <small>Gra wczytuje się dopiero po kliknięciu, bo zajmuje dużo pamięci. Na telefonie lepiej grać z pełnej wersji: można ją zainstalować jako aplikację, a gra przez sieć z kolegą działa tylko tam. <span id="v"></span></small>
+</main>
+<script>
+{
+  document.getElementById('play').addEventListener('click', () => { location.href = 'game.html'; });
+}
+</script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
 import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
@@ -1608,6 +1609,7 @@ import { GameAudio } from './audio';
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
     autosave, loadSlot,
   };
+  $('ver').textContent = `· wersja ${__VERSION__}`;
   renderMenu();
   newGame(true);
   requestAnimationFrame(frame);
