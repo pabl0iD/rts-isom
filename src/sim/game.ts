@@ -14,6 +14,7 @@ import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
 import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
+import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
 import { O, T, TERRAIN, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
@@ -147,6 +148,9 @@ export interface Player {
   bot: Difficulty | null;
   /** Ścieżki rozwoju: poziomy, punkty do rozdania i czyny. */
   dev: DevState;
+  /** Wybrana wiara (null: jeszcze nie) i dynastia władcy (tylko gracze i komputerowi rywale). */
+  faith?: FaithId | null;
+  dyn?: DynState;
 }
 
 export interface Projectile {
@@ -237,6 +241,10 @@ export type Command =
   | { t: 'war'; nation: number }
   /** Punkt rozwoju w ścieżkę. */
   | { t: 'path'; path: PathId }
+  /** Wiara (raz na grę, gdy stoi świątynia), małżeństwo władcy z ludem, wybór dziedzica. */
+  | { t: 'faith'; f: FaithId }
+  | { t: 'marry'; nation: number }
+  | { t: 'heir'; id: number }
   /** Postawa: 0 agresywna, 1 obronna, 2 stój w miejscu. */
   | { t: 'stance'; ids: number[]; s: number }
   /** Patrol między obecnym miejscem a (x, y). */
@@ -362,7 +370,7 @@ export class Game {
   readonly pace: Pace;
   readonly peaceUntil: number;
   private rng: Rng;
-  private rnd = () => this.rng.next();
+  rnd = () => this.rng.next();
   steps = 0;
   private pathBudget = PATH_BUDGET;
   private ugrid = new Map<number, Unit[]>();
@@ -392,21 +400,31 @@ export class Game {
     const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
     const withEvents = opts.events !== false && opts.mode !== 'bitwa';
     const n1 = n0 + (withNations ? NATION_LIST.length : 0);
-    const n = n1 + (withEvents ? 1 : 0);
+    const withRebels = opts.mode !== 'bitwa';
+    const n = n1 + (withEvents ? 1 : 0) + (withRebels ? 1 : 0);
     const raidTeam = withEvents ? n1 : -1;
+    const rebelTeam = withRebels ? n - 1 : -1;
+    this.rebel = rebelTeam;
     if (this.beasts) this.beastTeam = n0 - 1;
     const nationTeam = (i: number) => withNations && i >= n0 && i < n1;
     const isBot = (i: number) => i >= humans && i < humans + bots;
     const diff: Difficulty = opts.difficulty ?? 'sredni';
     const seed = this.world.gen.seedNum >>> 0;
     this.names = Array.from({ length: n }, (_, i) =>
-      i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+      i === rebelTeam ? 'Buntownicy' : i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
-      ally: i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
+      ally: i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
       ai: i >= humans, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: isBot(i) ? diff : null, dev: newDev(),
     }));
+    // dynastie władców (osobne losowanie, żeby nie zmieniać reszty świata)
+    if (opts.mode !== 'bitwa') {
+      const dr = new Rng((seed ^ 0xd1a57e5) >>> 0);
+      this.players.forEach((p, i) => { if (i < humans || p.bot) p.dyn = newDynasty(() => dr.next(), 0); });
+      // cechy władcy działają od pierwszej chwili (także po wczytaniu zapisu)
+      this.players.forEach((_, t) => this.applyMods(t));
+    }
     this.ai.next = Math.max(210, this.peaceUntil);
     this.players.forEach((p, t) => { if (p.bot) { const b = new SkirmishAI(t, p.bot, seed); b.delay(this.peaceUntil); this.bots.push(b); } });
     if (withNations) this.nations = new Nations(seed);
@@ -474,6 +492,7 @@ export class Game {
     if (N) return NATIONS[N.kind].color;
     if (team === this.beastTeam) return 5;
     if (this.director && team === this.director.team) return 4;
+    if (team === this.rebel) return 4;
     return this.mode === 'najazd' && this.players[team]?.ai ? 4 : team % 4;
   }
   /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
@@ -842,7 +861,7 @@ export class Game {
 
   // ---------- komunikaty i ekonomia ----------
 
-  private msg(team: number, text: string, kind: GameMessage['kind'] = 'info', at?: [number, number]) {
+  msg(team: number, text: string, kind: GameMessage['kind'] = 'info', at?: [number, number]) {
     if (this.messages.some(m => m.team === team && m.text === text && this.time - m.t < 2)) return;
     this.messages.push({ text, t: this.time, kind, team, x: at?.[0], y: at?.[1] });
     if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
@@ -953,7 +972,8 @@ export class Game {
       case 'train': {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].trains?.includes(c.unit)) break;
-        if (!canTrain(c.unit, this.players[team].faction)) break;
+        const faithUnit = b.kind === 'swiatynia' && this.players[team].faith && FAITHS[this.players[team].faith!].unit === c.unit;
+        if (!faithUnit && !canTrain(c.unit, this.players[team].faction)) break;
         if (!this.epochOk(team, UNITS[c.unit].epoch)) { this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch!].name}`, 'warn'); break; }
         if (UNITS[c.unit].hero && this.hasHero(team)) { this.msg(team, 'Możesz mieć tylko jednego bohatera naraz', 'warn'); break; }
         if (b.queue.length >= QUEUE_LIMIT) { this.msg(team, 'Kolejka jest pełna', 'warn'); break; }
@@ -1098,6 +1118,15 @@ export class Game {
         if (!P.bot) this.msg(team, `${PATHS[c.path].name}: poziom ${P.dev.lv[i]}`);
         break;
       }
+      case 'faith': if (this.contender(team) && this.buildings.some(b => b.team === team && b.kind === 'swiatynia' && b.done)) chooseFaith(this, team, c.f); break;
+      case 'marry': if (this.contender(team)) marry(this, team, c.nation); break;
+      case 'heir': {
+        const d = this.players[team].dyn;
+        if (!d || d.heir === c.id || !d.kids.some(k => k.id === c.id)) break;
+        d.heir = c.id; d.heirSince = this.time;
+        if (!this.players[team].bot) this.msg(team, `Dziedzic: ${d.kids.find(k => k.id === c.id)!.name}. Przygotowanie do rządów potrwa 3 minuty.`);
+        break;
+      }
       case 'stance': {
         const s = c.s === 1 || c.s === 2 ? c.s : 0;
         for (const u of own(c.ids)) { u.stance = s; u.ax = Math.floor(u.x); u.ay = Math.floor(u.y); }
@@ -1148,6 +1177,7 @@ export class Game {
   deed(team: number, path: PathId, amount: number) {
     const P = this.players[team];
     if (!P || !this.contender(team)) return;
+    if (path === 'wiara' && P.dyn?.ruler.traits.includes('pobozny')) amount *= 1.5;
     if (addDeed(P.dev, path, amount) && !P.bot) this.msg(team, `Czyny: ${PATHS[path].name} daje punkt rozwoju (do rozdania: ${P.dev.pts}). Okno „Rozwój”.`, 'info');
   }
   itemCost(item: ItemId): Cost {
@@ -1174,6 +1204,16 @@ export class Game {
     this.setOrder(u, IDLE);
     this.recountPop();
   }
+  /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
+  rebel = -1;
+  rebelTeam(): number { return this.rebel >= 0 ? this.rebel : this.beastTeam; }
+  /** Jednostka przechodzi na stronę innej drużyny (bunt). */
+  convert(u: Unit, team: number) {
+    u.team = team; u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.stance = 0;
+    u.maxHp = this.maxHpOf(u); u.hp = Math.min(u.hp, u.maxHp);
+    this.recountPop();
+  }
+
   homeOf(team: number): [number, number] | null {
     const th = this.buildings.find(b => b.team === team && b.kind === 'townhall');
     if (th) return [th.x + 1, th.y + th.size + 1];
@@ -1611,6 +1651,7 @@ export class Game {
     this.updateRelics();
     this.updateLoot();
     this.updateIncome();
+    updateDynasty(this);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -2026,6 +2067,8 @@ export class Game {
     for (const t of p.techs) TECHS[t].apply(m);
     for (const r of p.relics) ARTIFACTS[r].apply(m);
     applyPathMods(m, p.dev);
+    applyFaithMods(m, p.faith ?? null);
+    applyDynMods(m, p.dyn);
     if (this.director) { const f = this.director.fxFor(team, this.time); m.atkMul *= f.atk; m.gather *= f.gather; }
     const oldWall = p.mods.wallHp;
     p.mods = m;
@@ -2523,7 +2566,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)) })),
+      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
@@ -2544,7 +2587,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); });
+    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners;
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
@@ -2594,7 +2637,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState }[];
+  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null;
   spawns: [number, number][]; enemySpawn: [number, number] | null;

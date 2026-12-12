@@ -339,6 +339,8 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   g.step(1 / 30);
   const xp0 = h.xp;
   check(xp0 >= 2 || h.lvl > 1 || foes.every(f => f.hp <= 0), `bohater zdobywa doświadczenie: ${xp0}`);
+  // inni żołnierze nie mogą podebrać bohaterowi zdobyczy
+  for (const u of g.units) if (u.team === 0 && u.id !== h.id && !UNITS[u.type].gatherer) u.stance = 2;
   for (let k = 0; k < 4; k++) { const v = g.createUnit('wolf', 1, Math.floor(h.x) + 1, Math.floor(h.y)); v.hp = 1; g.command(0, { t: 'attack', ids: [h.id], unit: v.id }); for (let i = 0; i < 30 * 6; i++) g.step(1 / 30); }
   check(h.lvl >= 2, `bohater awansuje: poziom ${h.lvl}, doświadczenie ${h.xp}`);
   // śmierć bohatera: przedmioty zostają na ziemi
@@ -555,6 +557,57 @@ for (const pace of ['spokojne', 'brak'] as const) {
 {
   const g = new Game({ seed: 'wiec-1', size: 256, type: 'kontynent' }, { mode: 'bitwa', players: 2 });
   check(g.players.slice(0, 2).every(p => p.techs.includes('epoka4')), 'Bitwa zaczyna się w epoce Korony');
+}
+
+// ---------- wiara i dynastia ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, events: false, nations: true });
+  const P = g.players[0], d = P.dyn!;
+  check(!!d && d.kids.length === 1 && d.ruler.traits.length === 2, 'władca z cechami i dziecko na start');
+  const sl = g.nations!.list.find(n => n.kind === 'slowianie')!, kl = g.nations!.list.find(n => n.kind === 'klasztor')!;
+  g.command(0, { t: 'faith', f: 'dawni' });
+  check(!P.faith, 'wiara wymaga świątyni');
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let sp: [number, number] | null = null;
+  for (let r = 5; r < 20 && !sp; r++) for (let dy = -r; dy <= r && !sp; dy++) for (let dx = -r; dx <= r && !sp; dx++) if (g.canPlace('swiatynia', th.x + dx, th.y + dy)) sp = [th.x + dx, th.y + dy];
+  const temple = g.addBuilding('swiatynia', 0, sp![0], sp![1], true);
+  const r0 = sl.rep[0], k0 = kl.rep[0];
+  g.command(0, { t: 'faith', f: 'dawni' });
+  check(P.faith === 'dawni' && sl.rep[0] > r0 && kl.rep[0] < k0, 'Dawni bogowie: Słowianie bliżej, klasztor dalej');
+  g.command(0, { t: 'faith', f: 'chrzest' });
+  check(P.faith === 'dawni', 'wiary nie da się zmienić');
+  P.res.food = 5000; P.res.wood = 5000;
+  P.techs.push('epoka1'); g.applyMods(0);
+  g.command(0, { t: 'train', bld: temple.id, unit: 'woj' });
+  check(temple.queue[0] === 'woj', 'świątynia Dawnych bogów szkoli Wojów');
+  // małżeństwo
+  sl.rep[0] = 40;
+  g.command(0, { t: 'marry', nation: sl.team });
+  check(!!d.spouse && g.nations!.friends(sl, 0), 'małżeństwo z ludem daje sojusz');
+  sl.rep[0] = 10;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(sl.rep[0] >= 60, `małżeństwo trzyma sojusz (${sl.rep[0]})`);
+  // dzieci w małżeństwie
+  d.nextKid = g.time + 1;
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(d.kids.length === 2, `w małżeństwie rodzą się dzieci (${d.kids.length})`);
+  // sukcesja przygotowana: spokojnie
+  const elder = d.kids[0]; elder.birth = g.time - 20 * 60;
+  g.command(0, { t: 'heir', id: elder.id });
+  d.heirSince = g.time - 200;
+  const army0 = g.units.filter(u => u.team === 0).length;
+  d.death = 0;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(d.ruler.id === elder.id && d.reign === 2 && g.units.filter(u => u.team === 0).length === army0, 'przygotowany dziedzic obejmuje tron bez buntu');
+  // sukcesja nieprzygotowana: bunt
+  for (let i = 0; i < 6; i++) g.createUnit('swordsman', 0, th.x + 5 + i, th.y + 6);
+  d.kids = []; d.death = 0;
+  const before = g.units.filter(u => u.team === 0 && u.type === 'swordsman').length;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  const after = g.units.filter(u => u.team === 0 && u.type === 'swordsman').length;
+  check(d.reign === 3 && after < before && g.units.some(u => u.team === g.rebel), `bez dziedzica: bunt (${before} → ${after} mieczników)`);
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(JSON.stringify(copy.players[0].dyn) === JSON.stringify(d) && copy.players[0].faith === 'dawni', 'dynastia i wiara przetrwają zapis');
 }
 
 // ---------- postawy, patrol, straż, szyki ----------

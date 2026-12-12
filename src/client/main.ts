@@ -8,6 +8,7 @@ import { EVENT_NAMES } from '../sim/director';
 import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
+import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
   OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
@@ -577,7 +578,14 @@ import { GameAudio } from './audio';
         });
         return cells;
       }
-      const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction));
+      const faith = game.dev.dyn?.faith ?? null;
+      if (b.kind === 'swiatynia' && b.team === game.me && b.done && !faith && game.dev.dyn) {
+        FAITH_LIST.forEach((f, i) => {
+          cells[i] = { label: FAITHS[f].name, tip: `Wybór wiary (raz na całą grę): ${FAITHS[f].info}`, icon: () => svgIcon(f === 'dawni' ? 'wilki' : 'leczenie', '#ffd36a'), act: () => { send({ t: 'faith', f }); audio.play('order', 0.6); } };
+        });
+        return cells;
+      }
+      const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction) || (b.kind === 'swiatynia' && faith && FAITHS[faith].unit === t));
       const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
         const hero = !!UNITS[t].hero;
@@ -1714,6 +1722,53 @@ import { GameAudio } from './audio';
       kids.push(el('div', { className: 'path' }, el('span', {}, el('b', { textContent: `${def.name} ` }), pips), plus,
         el('small', { textContent: `${def.info}. Punkt za czyny: ${def.deed}.` }), bar));
     });
+    const dy = d.dyn;
+    if (dy) {
+      // wiara
+      const fbox = el('div', { className: 'uni' }, el('b', { textContent: 'Wiara' }), el('br'));
+      if (dy.faith) fbox.append(el('span', { textContent: `${FAITHS[dy.faith].name}. ${FAITHS[dy.faith].info}` }));
+      else {
+        const temple = game.buildings.some(b => b.team === game.me && b.kind === 'swiatynia' && b.done);
+        fbox.append(el('span', { className: 'sub', textContent: temple ? 'Wybierz wiarę (raz na całą grę):' : 'Zbuduj Świątynię (epoka Gród), żeby wybrać wiarę.' }));
+        if (temple) for (const f of FAITH_LIST) {
+          const b = el('button', { type: 'button', textContent: FAITHS[f].name, title: FAITHS[f].info });
+          b.addEventListener('click', () => { send({ t: 'faith', f }); audio.play('order', 0.6); });
+          fbox.append(el('br'), b, el('small', { className: 'sub', textContent: ` ${FAITHS[f].info}` }));
+        }
+      }
+      kids.push(fbox);
+      // dynastia
+      const tr = (ts: string[]) => ts.length ? ` · ${ts.map(x => TRAITS[x as keyof typeof TRAITS].name).join(', ')}` : '';
+      const dbox = el('div', { className: 'uni' }, el('b', { textContent: 'Dynastia' }), el('br'));
+      const r = dy.ruler;
+      dbox.append(el('span', { className: r.weak ? 'no' : '', title: r.traits.map(x => `${TRAITS[x].name}: ${TRAITS[x].info}`).join('\n'), textContent: `${r.female ? 'Władczyni' : 'Władca'}: ${r.name} (${r.reign}.), ${r.age} lat${tr(r.traits)}${r.weak ? ' · słabnie' : ''}` }), el('br'));
+      dbox.append(el('span', { textContent: dy.spouse ? `Małżonek: ${dy.spouse}` : 'Bez małżonka: dzieci rodzą się tylko w małżeństwie.' }), el('br'));
+      if (dy.kids.length) {
+        const ul = el('ul', { className: 'needs' });
+        for (const k of dy.kids) {
+          const isHeir = k.id === dy.heir, adult = k.age >= ADULT;
+          const li = el('li', { title: k.traits.map(x => `${TRAITS[x].name}: ${TRAITS[x].info}`).join('\n') }, `${k.female ? 'Córka' : 'Syn'} ${k.name}, ${k.age} lat${tr(k.traits)}${adult ? '' : ' (małoletni)'} `);
+          if (isHeir) li.append(el('b', { textContent: dy.ready > 0 ? `dziedzic: przygotowanie ${Math.floor(dy.ready / 60)}:${String(dy.ready % 60).padStart(2, '0')}` : 'dziedzic: gotowy do rządów' }));
+          else {
+            const b = el('button', { type: 'button', textContent: 'Dziedzic', title: 'Wskaż dziedzica. Po 3 minutach przygotowań przejmie tron spokojnie i zyska cechę Wykształcony.' });
+            b.addEventListener('click', () => { send({ t: 'heir', id: k.id }); audio.play('order', 0.5); });
+            li.append(b);
+          }
+          ul.append(li);
+        }
+        dbox.append(ul);
+      } else dbox.append(el('span', { className: 'no', textContent: 'Brak dzieci: po śmierci władcy grozi bunt możnych.' }), el('br'));
+      if (!dy.spouse && dy.marry.length) {
+        dbox.append(el('span', { className: 'sub', textContent: 'Małżeństwo z ludem: sojusz, posag (200 złota i żywności) i dzieci.' }), el('br'));
+        for (const m of dy.marry) {
+          const b = el('button', { type: 'button', textContent: `Ślub: ${m.name}`, title: m.why ?? 'Sojusz przez małżeństwo' }) as HTMLButtonElement;
+          b.disabled = !!m.why;
+          b.addEventListener('click', () => { send({ t: 'marry', nation: m.team }); audio.play('order', 0.6); });
+          dbox.append(b, el('small', { className: 'sub', textContent: m.why ? ` ${m.why} ` : ' ' }));
+        }
+      }
+      kids.push(dbox);
+    }
     if (d.me) {
       const u = d.uni, me = d.me;
       const lines: Node[] = [el('b', { textContent: 'Zjednoczenie ludów' }), el('br'),

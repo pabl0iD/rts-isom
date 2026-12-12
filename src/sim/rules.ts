@@ -100,11 +100,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
   hwarrior: { name: 'Wojownik', epoch: 1, hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
   hmage: { name: 'Mag', epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
   hhunter: { name: 'Łowca', epoch: 1, hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
-  woj: { name: 'Wój', hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: 'Słowiański wojownik z toporkiem i okrągłą tarczą' },
+  woj: { name: 'Wój', hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 70, wood: 20 }, time: 16, nation: true, info: 'Słowiański wojownik z toporkiem i okrągłą tarczą (świątynia Dawnych bogów)' },
   kniaz: { name: 'Kniaź', hp: 420, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: 'Wódz słowiańskiego plemienia' },
   beduin: { name: 'Jeździec pustyni', hp: 105, atk: 8, armor: 1, range: 5, cooldown: 1.9, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: 'Konny łucznik z oazy, szybki i nieuchwytny' },
   szejk: { name: 'Szejk', hp: 420, atk: 15, armor: 3, range: 1.0, cooldown: 1.2, speed: 3.0, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: 'Wódz pustynnego plemienia' },
-  mnich: { name: 'Mnich', hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: 'Leczy rannych w pobliżu' },
+  mnich: { name: 'Mnich', hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: { food: 50, gold: 60 }, time: 20, nation: true, civil: true, heals: 4, info: 'Leczy rannych w pobliżu (świątynia po chrzcie)' },
   karawana: { name: 'Karawana', hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: 'Wóz kupiecki z bursztynem, solą i srebrem' },
   smok: { name: 'Smok', hp: 3000, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 1.5, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, info: 'Legendarny smok: zieje ogniem i pali osady' },
   king: { name: 'Król', hp: 400, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 2.0, sight: 9, cost: {}, time: 0, info: 'Gdy zginie przy królobójstwie, przegrywasz' },
@@ -171,7 +171,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   klasztor: { name: 'Klasztor', size: 3, hp: 1000, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Mnisi leczą tu rannych i spisują dzieje krainy' },
   market: { epoch: 1, name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
-  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, info: 'Leczy pobliskie jednostki; modlitwy w niej to czyny ścieżki Wiary' },
+  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
   gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
 };
 

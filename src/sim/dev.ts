@@ -1,6 +1,7 @@
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
 import { BUILDINGS, BuildingKind, Mods, RES_LIST, TECHS, TechId } from './rules';
+import { DynView, dynView } from './dynasty';
 
 // ---------- epoki ----------
 
@@ -146,6 +147,8 @@ export interface DevView {
   /** Zjednoczenie: kto jednoczy (null nikt) i ile zostało; mój stan. */
   uni: { team: number; left: number } | null;
   me: { friends: number; total: number; land: number; rival: number; majority: boolean; ahead: boolean } | null;
+  /** Wiara i dynastia (null w Bitwie). */
+  dyn: DynView | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -159,6 +162,7 @@ export function devView(g: Game, team: number): DevView {
     needs: era < 4 ? eraNeeds(g, team, era + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
+    dyn: dynView(g, team),
   };
 }
 

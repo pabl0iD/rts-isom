@@ -3699,11 +3699,11 @@ var UNITS = {
   hwarrior: { name: "Wojownik", epoch: 1, hp: 420, atk: 18, armor: 4, range: 1, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ["okrzyk", "wir", "szarza"], info: "Bohater walcz\u0105cy w pierwszym szeregu" },
   hmage: { name: "Mag", epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ["kula", "leczenie", "burza"], info: "Bohater w\u0142adaj\u0105cy ogniem, lodem i leczeniem" },
   hhunter: { name: "\u0141owca", epoch: 1, hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ["salwa", "celny", "wilki"], info: "Bohater-\u0142ucznik, przywo\u0142uje wilki" },
-  woj: { name: "W\xF3j", hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: "S\u0142owia\u0144ski wojownik z toporkiem i okr\u0105g\u0142\u0105 tarcz\u0105" },
+  woj: { name: "W\xF3j", hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 70, wood: 20 }, time: 16, nation: true, info: "S\u0142owia\u0144ski wojownik z toporkiem i okr\u0105g\u0142\u0105 tarcz\u0105 (\u015Bwi\u0105tynia Dawnych bog\xF3w)" },
   kniaz: { name: "Knia\u017A", hp: 420, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: "W\xF3dz s\u0142owia\u0144skiego plemienia" },
   beduin: { name: "Je\u017Adziec pustyni", hp: 105, atk: 8, armor: 1, range: 5, cooldown: 1.9, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: "Konny \u0142ucznik z oazy, szybki i nieuchwytny" },
   szejk: { name: "Szejk", hp: 420, atk: 15, armor: 3, range: 1, cooldown: 1.2, speed: 3, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: "W\xF3dz pustynnego plemienia" },
-  mnich: { name: "Mnich", hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: "Leczy rannych w pobli\u017Cu" },
+  mnich: { name: "Mnich", hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: { food: 50, gold: 60 }, time: 20, nation: true, civil: true, heals: 4, info: "Leczy rannych w pobli\u017Cu (\u015Bwi\u0105tynia po chrzcie)" },
   karawana: { name: "Karawana", hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: "W\xF3z kupiecki z bursztynem, sol\u0105 i srebrem" },
   smok: { name: "Smok", hp: 3e3, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 1.5, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, info: "Legendarny smok: zieje ogniem i pali osady" },
   king: { name: "Kr\xF3l", hp: 400, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 2, sight: 9, cost: {}, time: 0, info: "Gdy zginie przy kr\xF3lob\xF3jstwie, przegrywasz" },
@@ -3738,7 +3738,7 @@ var BUILDINGS = {
   klasztor: { name: "Klasztor", size: 3, hp: 1e3, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Mnisi lecz\u0105 tu rannych i spisuj\u0105 dzieje krainy" },
   market: { epoch: 1, name: "Targ", size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: "Kupno i sprzeda\u017C surowc\xF3w za z\u0142oto (ceny rosn\u0105 z popytem) oraz przedmioty dla bohatera" },
   wall: { name: "Mur", size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: "Przeci\u0105gnij, \u017Ceby postawi\u0107 lini\u0119 muru" },
-  swiatynia: { epoch: 1, name: "\u015Awi\u0105tynia", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, info: "Leczy pobliskie jednostki; modlitwy w niej to czyny \u015Bcie\u017Cki Wiary" },
+  swiatynia: { epoch: 1, name: "\u015Awi\u0105tynia", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ["woj", "mnich"], info: "Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiar\u0119 i szkolisz jej wojownik\xF3w" },
   gate: { epoch: 1, name: "Brama", size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: "Przepuszcza tylko twoje i sojusznicze wojska; mo\u017Cna j\u0105 postawi\u0107 na murze" }
 };
 var BUILDING_LIST = Object.keys(BUILDINGS);
@@ -3914,6 +3914,221 @@ function damage(atk, armor, opts = {}) {
 }
 function costText(c, genitive = true) {
   return Object.keys(c).map((r) => `${c[r]} ${genitive ? RES_GENITIVE[r] : RES_NAMES[r]}`).join(", ");
+}
+
+// src/sim/dynasty.ts
+var FAITHS = {
+  dawni: {
+    name: "Dawni bogowie",
+    unit: "woj",
+    likes: ["slowianie"],
+    dislikes: ["klasztor"],
+    info: "Perun i Weles. \u015Awi\u0105tynia szkoli Woj\xF3w, wojsko ma +5% ataku. S\u0142owianie ci\u0119 pokochaj\u0105, klasztor odwr\xF3ci si\u0119 od ciebie."
+  },
+  chrzest: {
+    name: "Chrzest",
+    unit: "mnich",
+    likes: ["klasztor", "kupcy"],
+    dislikes: ["slowianie"],
+    info: "Nowa wiara z zachodu. \u015Awi\u0105tynia szkoli Mnich\xF3w, kt\xF3rzy lecz\u0105 rannych; dziesi\u0119cina daje +9 z\u0142ota na minut\u0119. Klasztor i kupcy b\u0119d\u0105 \u017Cyczliwsi, S\u0142owianie poczuj\u0105 si\u0119 zdradzeni."
+  }
+};
+function applyFaithMods(m, f) {
+  if (f === "dawni") m.atkMul *= 1.05;
+  if (f === "chrzest") m.income.gold = (m.income.gold ?? 0) + 0.15;
+}
+var YEAR = 60;
+var ADULT = 16;
+var PREPARE = 180;
+var TRAITS = {
+  waleczny: { name: "Waleczny", info: "+6% ataku wojska", good: true },
+  madry: { name: "M\u0105dry", info: "badania o 12% szybsze", good: true },
+  pobozny: { name: "Pobo\u017Cny", info: "ranni zdrowiej\u0105 szybciej, czyny Wiary licz\u0105 si\u0119 p\xF3\u0142tora raza", good: true },
+  gospodarny: { name: "Gospodarny", info: "zbieranie o 6% szybsze", good: true },
+  hojny: { name: "Hojny", info: "lepsze ceny na targu (\u22123% narzutu)", good: true },
+  budowniczy: { name: "Budowniczy", info: "budowa i badania o 10% szybsze", good: true },
+  krzepki: { name: "Krzepki", info: "\u017Cyje d\u0142u\u017Cej", good: true },
+  chorowity: { name: "Chorowity", info: "\u017Cyje kr\xF3cej", good: false },
+  okrutny: { name: "Okrutny", info: "+5% ataku, ale ludy niezale\u017Cne go nie lubi\u0105", good: false },
+  wyksztalcony: { name: "Wykszta\u0142cony", info: "przygotowany do rz\u0105d\xF3w: +5% zbierania i bada\u0144", good: true }
+};
+var RANDOM_TRAITS = ["waleczny", "madry", "pobozny", "gospodarny", "hojny", "budowniczy", "krzepki", "chorowity", "okrutny"];
+var MALE = ["Boles\u0142aw", "Mieszko", "Kazimierz", "W\u0142adys\u0142aw", "Przemys\u0142", "Henryk", "Leszek", "Konrad", "Siemowit", "Ziemomys\u0142", "Bezprym", "Lambert", "Wratys\u0142aw", "Dobros\u0142aw"];
+var FEMALE = ["Dobrawa", "Rycheza", "\u015Awi\u0119tos\u0142awa", "Judyta", "Salomea", "Agnieszka", "Gertruda", "El\u017Cbieta", "Ludmi\u0142a", "D\u0105br\xF3wka", "Rejtana", "Wis\u0142awa"];
+var ageOf = (p, time) => (time - p.birth) / YEAR;
+function pick(rnd, list) {
+  return list[Math.floor(rnd() * list.length) % list.length];
+}
+function newPerson(rnd, id, age, time, nTraits) {
+  const female = rnd() < 0.45;
+  const traits = [];
+  while (traits.length < nTraits) {
+    const t = pick(rnd, RANDOM_TRAITS);
+    if (!traits.includes(t)) traits.push(t);
+  }
+  return { id, name: pick(rnd, female ? FEMALE : MALE), female, birth: time - age * YEAR, traits };
+}
+function deathAge(rnd, p) {
+  return 52 + rnd() * 20 + (p.traits.includes("krzepki") ? 7 : 0) - (p.traits.includes("chorowity") ? 9 : 0);
+}
+function newDynasty(rnd, time) {
+  const ruler = newPerson(rnd, 1, 28 + rnd() * 6, time, 2);
+  const kid = newPerson(rnd, 2, 5 + rnd() * 4, time, 1);
+  return { ruler, death: deathAge(rnd, ruler), warned: false, spouse: null, kids: [kid], heir: -1, heirSince: 0, nextKid: time + 6 * YEAR, nextId: 3, reign: 1 };
+}
+function applyDynMods(m, d) {
+  if (!d) return;
+  for (const t of d.ruler.traits) {
+    if (t === "waleczny") m.atkMul *= 1.06;
+    if (t === "okrutny") m.atkMul *= 1.05;
+    if (t === "madry") m.research *= 1.12;
+    if (t === "pobozny") m.heal += 0.3;
+    if (t === "gospodarny") m.gather *= 1.06;
+    if (t === "hojny") m.trade += 0.03;
+    if (t === "budowniczy") {
+      m.work *= 1.1;
+    }
+    if (t === "wyksztalcony") {
+      m.gather *= 1.05;
+      m.research *= 1.05;
+    }
+  }
+}
+function canMarry(g, team, nationTeam) {
+  const P = g.players[team], d = P.dyn;
+  if (!d || !g.nations) return "brak lud\xF3w";
+  if (d.spouse) return "w\u0142adca ma ju\u017C ma\u0142\u017Conka";
+  const N = g.nations.of(nationTeam);
+  if (!N || N.gone) return "tego ludu ju\u017C nie ma";
+  if (N.kind === "klasztor") return "mnisi nie wydaj\u0105 c\xF3rek za m\u0105\u017C";
+  if (N.lord !== team && (N.rep[team] ?? 0) < REP_FRIEND) return `potrzeba przyja\u017Ani (reputacja ${REP_FRIEND}, masz ${Math.round(N.rep[team] ?? 0)})`;
+  return null;
+}
+function marry(g, team, nationTeam) {
+  if (canMarry(g, team, nationTeam)) return;
+  const P = g.players[team], d = P.dyn, N = g.nations.of(nationTeam);
+  const mismatch = P.faith && FAITHS[P.faith].dislikes.includes(N.kind) || N.kind === "arabowie";
+  const name = pick(() => g.rnd(), d.ruler.female ? MALE : FEMALE);
+  d.spouse = { team: nationTeam, name };
+  (N.wed ??= []).push(team);
+  g.nations.change(g, N, team, mismatch ? 20 : 40, `\u015Blub ${d.ruler.name} z ${name} z ludu ${N.name}`);
+  P.res.gold += 200;
+  P.res.food += 200;
+  d.nextKid = Math.min(d.nextKid, g.time + 1.5 * YEAR);
+  g.story(team, `Wesele! ${d.ruler.name} po\u015Blubia ${name} z ludu ${N.name}. Posag: 200 z\u0142ota i 200 \u017Cywno\u015Bci. ${N.name} ${mismatch ? "przyjmuje zwi\u0105zek z rezerw\u0105 (inna wiara)" : "staje si\u0119 twoim sprzymierze\u0144cem"}.`, N.team);
+}
+function chooseFaith(g, team, f) {
+  const P = g.players[team];
+  if (P.faith || !FAITHS[f]) return;
+  P.faith = f;
+  const F = FAITHS[f];
+  for (const N of g.nations?.list ?? []) {
+    if (N.gone) continue;
+    if (F.likes.includes(N.kind)) g.nations.change(g, N, team, 30, `${g.names[team]} przyjmuje ${F.name.toLowerCase()}`);
+    else if (F.dislikes.includes(N.kind)) g.nations.change(g, N, team, -25, `${g.names[team]} wybiera obc\u0105 wiar\u0119: ${F.name.toLowerCase()}`);
+  }
+  g.applyMods(team);
+  g.story(team, `${F.name}: ${F.info}`, -1);
+  for (const t of g.contenders()) if (t !== team && !g.players[t].bot) g.msg(t, `${g.names[team]} przyjmuje wiar\u0119: ${F.name}`, "info");
+}
+function updateDynasty(g) {
+  if (g.steps % 30) return;
+  const t = g.time;
+  for (const team of g.contenders()) {
+    const P = g.players[team], d = P.dyn;
+    if (!d || g.defeated[team]) continue;
+    const age = ageOf(d.ruler, t);
+    if (!d.warned && age >= d.death - 4) {
+      d.warned = true;
+      if (!P.bot) g.story(team, `${d.ruler.name} s\u0142abnie (${Math.floor(age)} lat). Wska\u017C i przygotuj dziedzica, zanim b\u0119dzie za p\xF3\u017Ano: nieprzygotowana sukcesja to sp\xF3r o tron.`, -1, "alert");
+    }
+    if (d.spouse && t >= d.nextKid && d.kids.length < 5 && age < 55) {
+      const kid = newPerson(() => g.rnd(), d.nextId++, 0, t, 1);
+      d.kids.push(kid);
+      d.nextKid = t + (3.5 + g.rnd() * 3) * YEAR;
+      if (!P.bot) g.msg(team, `Na dworze narodzi\u0142${kid.female ? "a si\u0119 c\xF3rka" : " si\u0119 syn"}: ${kid.name}`, "info");
+    }
+    const heir = d.kids.find((k) => k.id === d.heir);
+    if (heir && t - d.heirSince >= PREPARE && ageOf(heir, t) >= ADULT && !heir.traits.includes("wyksztalcony")) {
+      heir.traits.push("wyksztalcony");
+      if (!P.bot) g.msg(team, `${heir.name} jest gotow${heir.female ? "a" : "y"} do rz\u0105d\xF3w (Wykszta\u0142con${heir.female ? "a" : "y"})`, "info");
+    }
+    if (age >= d.death) succession(g, team);
+    if (P.bot) {
+      if (!heir || ageOf(heir, t) < ADULT) {
+        const eldest = d.kids.filter((k) => ageOf(k, t) >= ADULT).sort((a, b) => a.birth - b.birth)[0];
+        if (eldest && eldest.id !== d.heir) g.command(team, { t: "heir", id: eldest.id });
+      }
+      if (!d.spouse && g.nations && g.steps % (30 * 20) === 0) {
+        const N = g.nations.list.filter((n) => !canMarry(g, team, n.team)).sort((a, b) => (b.rep[team] ?? 0) - (a.rep[team] ?? 0))[0];
+        if (N) g.command(team, { t: "marry", nation: N.team });
+      }
+      if (!P.faith && g.buildings.some((b) => b.team === team && b.kind === "swiatynia" && b.done)) g.command(team, { t: "faith", f: g.rnd() < 0.5 ? "dawni" : "chrzest" });
+    }
+  }
+}
+function succession(g, team) {
+  const P = g.players[team], d = P.dyn, t = g.time;
+  const old = d.ruler;
+  const adults = d.kids.filter((k) => ageOf(k, t) >= ADULT).sort((a, b) => a.birth - b.birth);
+  const heir = d.kids.find((k) => k.id === d.heir && ageOf(k, t) >= ADULT);
+  const prepared = !!heir && t - d.heirSince >= PREPARE;
+  let next, rebel = 0, claimant = "";
+  if (prepared) next = heir;
+  else if (heir || adults.length) {
+    next = heir ?? adults[0];
+    const rival = adults.find((k) => k.id !== next.id);
+    claimant = rival ? rival.name : `kuzyn ${pick(() => g.rnd(), MALE)}`;
+    rebel = 0.2;
+    if (rival) d.kids = d.kids.filter((k) => k.id !== rival.id);
+  } else {
+    next = d.kids.sort((a, b) => a.birth - b.birth)[0] ?? newPerson(() => g.rnd(), d.nextId++, 24, t, 1);
+    claimant = `wojewoda ${pick(() => g.rnd(), MALE)}`;
+    rebel = 0.35;
+    for (const r of Object.keys(P.res)) P.res[r] = Math.floor(P.res[r] * 0.85);
+  }
+  d.kids = d.kids.filter((k) => k.id !== next.id);
+  d.ruler = next;
+  d.death = Math.max(ageOf(next, t) + 12, deathAge(() => g.rnd(), next));
+  d.warned = false;
+  d.heir = -1;
+  d.heirSince = 0;
+  d.reign++;
+  if (d.spouse) {
+    const N = g.nations?.of(d.spouse.team);
+    if (N?.wed) N.wed = N.wed.filter((x) => x !== team);
+  }
+  d.spouse = null;
+  g.applyMods(team);
+  if (next.traits.includes("okrutny")) {
+    for (const N of g.nations?.list ?? []) if (!N.gone) g.nations.change(g, N, team, -10, `okrutny w\u0142adca ${next.name} na tronie`, true);
+  }
+  const age = Math.floor(ageOf(old, t));
+  if (!rebel) {
+    g.story(team, `${old.name} umiera w wieku ${age} lat. Tron spokojnie obejmuje ${next.name}${next.traits.length ? ` (${next.traits.map((x) => TRAITS[x].name.toLowerCase()).join(", ")})` : ""}.`, -1);
+    return;
+  }
+  const rebels = g.rebelTeam();
+  const army2 = g.units.filter((u) => u.team === team && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].hero && u.type !== "king" && u.life <= 0);
+  const n = Math.min(army2.length, Math.max(army2.length ? 1 : 0, Math.round(army2.length * rebel)));
+  for (const u of army2.slice(0, n)) g.convert(u, rebels);
+  const home = g.homeOf(team);
+  if (home) g.spawnUnits(rebels, home[0] + 6, home[1] + 6, [["swordsman", 2 + Math.round(rebel * 10)], ["crossbowman", 1 + Math.round(rebel * 6)]]);
+  g.story(team, `${old.name} umiera w wieku ${age} lat, a ${next.name} nie by\u0142${next.female ? "a" : ""} przygotowan${next.female ? "a" : "y"} do w\u0142adzy. ${claimant} podnosi bunt: ${n} twoich \u017Co\u0142nierzy przechodzi na jego stron\u0119, a pod stolic\u0105 zbieraj\u0105 si\u0119 jego ludzie!`, -1, "alert", home ? [Math.floor(home[0]), Math.floor(home[1])] : void 0);
+}
+function dynView(g, team) {
+  const P = g.players[team], d = P.dyn;
+  if (!d) return null;
+  const t = g.time;
+  return {
+    faith: P.faith ?? null,
+    ruler: { name: d.ruler.name, female: d.ruler.female, age: Math.floor(ageOf(d.ruler, t)), traits: d.ruler.traits, weak: d.warned, reign: d.reign },
+    spouse: d.spouse ? `${d.spouse.name} (${g.names[d.spouse.team]})` : null,
+    kids: d.kids.map((k) => ({ id: k.id, name: k.name, female: k.female, age: Math.floor(ageOf(k, t)), traits: k.traits })),
+    heir: d.heir,
+    ready: d.heir >= 0 ? Math.max(0, Math.ceil(PREPARE - (t - d.heirSince))) : 0,
+    marry: (g.nations?.list ?? []).filter((N) => !N.gone && N.kind !== "klasztor").map((N) => ({ team: N.team, name: N.name, why: canMarry(g, team, N.team) }))
+  };
 }
 
 // src/sim/rng.ts
@@ -4513,6 +4728,13 @@ var Nations = class {
       if (g.steps % (30 * 90) === 0) N.rep.forEach((r, i) => {
         if (r < 0) N.rep[i] = r + 1;
       });
+      for (const team of N.wed ?? []) if (N.rep[team] < REP_ALLY) N.rep[team] = REP_ALLY;
+      if (g.steps % (30 * 120) === 0) g.players.forEach((P, team) => {
+        if (!P.faith) return;
+        const F = FAITHS[P.faith];
+        if (F.likes.includes(N.kind) && N.rep[team] < 70) N.rep[team] = Math.min(70, N.rep[team] + 2);
+        if (F.dislikes.includes(N.kind) && N.rep[team] > -20 && !(N.wed ?? []).includes(team)) N.rep[team] -= 1;
+      });
       if (N.kind === "kupcy") {
         this.updateCaravans(g, N);
         this.updateQuests(g, N);
@@ -4633,9 +4855,9 @@ var Nations = class {
     const stops = [];
     const teams = forTeam >= 0 ? [forTeam] : g.players.map((_, i) => i).filter((i) => g.contender(i) && !g.defeated[i] && !this.hostile(N, i) && N.tariff[i] !== 2);
     if (!teams.length && forTeam < 0) return null;
-    const pick = teams[Math.floor(this.rng.next() * teams.length)];
-    const town = g.buildings.find((b) => b.team === pick && b.kind === "market" && b.done) ?? g.buildings.find((b) => b.team === pick && b.kind === "townhall");
-    if (town) stops.push([town.x + 1, town.y + town.size + 1, pick]);
+    const pick2 = teams[Math.floor(this.rng.next() * teams.length)];
+    const town = g.buildings.find((b) => b.team === pick2 && b.kind === "market" && b.done) ?? g.buildings.find((b) => b.team === pick2 && b.kind === "townhall");
+    if (town) stops.push([town.x + 1, town.y + town.size + 1, pick2]);
     const villages = this.list.filter((v2) => (v2.kind === "slowianie" || v2.kind === "arabowie") && !v2.gone && g.building(v2.chief));
     const v = villages[Math.floor(this.rng.next() * villages.length)];
     if (v) stops.push([v.x, v.y + 4, -1]);
@@ -5269,7 +5491,8 @@ function devView(g, team) {
     prog: PATH_LIST.map((p, i) => d.deeds[i] % PATHS[p].per / PATHS[p].per),
     needs: era < 4 ? eraNeeds(g, team, era + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
-    me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null
+    me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
+    dyn: dynView(g, team)
   };
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
@@ -5888,13 +6111,13 @@ var SkirmishAI = class {
         if (!b.done || b.queue.length >= 2) continue;
         if (b.kind === "barracks") {
           const roll = this.rng.next();
-          let pick = roll < 0.45 ? "swordsman" : roll < 0.75 ? "crossbowman" : uniq;
-          if (!BUILDINGS.barracks.trains.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = "swordsman";
-          if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? "crossbowman" : "swordsman";
-          if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick });
+          let pick2 = roll < 0.45 ? "swordsman" : roll < 0.75 ? "crossbowman" : uniq;
+          if (!BUILDINGS.barracks.trains.includes(pick2) || !g.epochOk(me, UNITS[pick2].epoch)) pick2 = "swordsman";
+          if (!this.afford(g, UNITS[pick2].cost, reserve)) pick2 = this.afford(g, UNITS.crossbowman.cost, reserve) ? "crossbowman" : "swordsman";
+          if (this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
         } else if (b.kind === "stable") {
-          const pick = uniq === "knight" && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? "knight" : "horseman";
-          if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick });
+          const pick2 = uniq === "knight" && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? "knight" : "horseman";
+          if (this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
         } else if (b.kind === "townhall" && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some((x) => x.queue.some((q) => UNITS[q].hero))) {
           const cls = ["hwarrior", "hmage", "hhunter"][Math.floor(this.rng.next() * 3)];
           if (this.afford(g, UNITS[cls].cost, { food: 100 })) g.command(me, { t: "train", bld: b.id, unit: cls });
@@ -6791,20 +7014,23 @@ var Game = class {
     const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
     const withEvents = opts.events !== false && opts.mode !== "bitwa";
     const n1 = n0 + (withNations ? NATION_LIST.length : 0);
-    const n = n1 + (withEvents ? 1 : 0);
+    const withRebels = opts.mode !== "bitwa";
+    const n = n1 + (withEvents ? 1 : 0) + (withRebels ? 1 : 0);
     const raidTeam = withEvents ? n1 : -1;
+    const rebelTeam = withRebels ? n - 1 : -1;
+    this.rebel = rebelTeam;
     if (this.beasts) this.beastTeam = n0 - 1;
     const nationTeam = (i) => withNations && i >= n0 && i < n1;
     const isBot = (i) => i >= humans && i < humans + bots;
     const diff = opts.difficulty ?? "sredni";
     const seed = this.world.gen.seedNum >>> 0;
-    this.names = Array.from({ length: n }, (_, i) => i === raidTeam ? "Naje\u017Ad\u017Acy" : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+    this.names = Array.from({ length: n }, (_, i) => i === rebelTeam ? "Buntownicy" : i === raidTeam ? "Naje\u017Ad\u017Acy" : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES },
       pop: 0,
       popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? "europa" : FACTION_LIST[i % 4]),
-      ally: i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === "najazd" ? i === aiTeam ? 1 : 0 : i,
+      ally: i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === "najazd" ? i === aiTeam ? 1 : 0 : i,
       ai: i >= humans,
       techs: [],
       relics: [],
@@ -6812,6 +7038,13 @@ var Game = class {
       bot: isBot(i) ? diff : null,
       dev: newDev()
     }));
+    if (opts.mode !== "bitwa") {
+      const dr = new Rng((seed ^ 219830245) >>> 0);
+      this.players.forEach((p, i) => {
+        if (i < humans || p.bot) p.dyn = newDynasty(() => dr.next(), 0);
+      });
+      this.players.forEach((_, t) => this.applyMods(t));
+    }
     this.ai.next = Math.max(210, this.peaceUntil);
     this.players.forEach((p, t) => {
       if (p.bot) {
@@ -6894,6 +7127,7 @@ var Game = class {
     if (N) return NATIONS[N.kind].color;
     if (team === this.beastTeam) return 5;
     if (this.director && team === this.director.team) return 4;
+    if (team === this.rebel) return 4;
     return this.mode === "najazd" && this.players[team]?.ai ? 4 : team % 4;
   }
   /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
@@ -7461,7 +7695,8 @@ var Game = class {
       case "train": {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].trains?.includes(c.unit)) break;
-        if (!canTrain(c.unit, this.players[team].faction)) break;
+        const faithUnit = b.kind === "swiatynia" && this.players[team].faith && FAITHS[this.players[team].faith].unit === c.unit;
+        if (!faithUnit && !canTrain(c.unit, this.players[team].faction)) break;
         if (!this.epochOk(team, UNITS[c.unit].epoch)) {
           this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch].name}`, "warn");
           break;
@@ -7667,6 +7902,20 @@ var Game = class {
         if (!P.bot) this.msg(team, `${PATHS[c.path].name}: poziom ${P.dev.lv[i]}`);
         break;
       }
+      case "faith":
+        if (this.contender(team) && this.buildings.some((b) => b.team === team && b.kind === "swiatynia" && b.done)) chooseFaith(this, team, c.f);
+        break;
+      case "marry":
+        if (this.contender(team)) marry(this, team, c.nation);
+        break;
+      case "heir": {
+        const d = this.players[team].dyn;
+        if (!d || d.heir === c.id || !d.kids.some((k) => k.id === c.id)) break;
+        d.heir = c.id;
+        d.heirSince = this.time;
+        if (!this.players[team].bot) this.msg(team, `Dziedzic: ${d.kids.find((k) => k.id === c.id).name}. Przygotowanie do rz\u0105d\xF3w potrwa 3 minuty.`);
+        break;
+      }
       case "stance": {
         const s = c.s === 1 || c.s === 2 ? c.s : 0;
         for (const u of own(c.ids)) {
@@ -7728,6 +7977,7 @@ var Game = class {
   deed(team, path, amount) {
     const P = this.players[team];
     if (!P || !this.contender(team)) return;
+    if (path === "wiara" && P.dyn?.ruler.traits.includes("pobozny")) amount *= 1.5;
     if (addDeed(P.dev, path, amount) && !P.bot) this.msg(team, `Czyny: ${PATHS[path].name} daje punkt rozwoju (do rozdania: ${P.dev.pts}). Okno \u201ERozw\xF3j\u201D.`, "info");
   }
   itemCost(item) {
@@ -7761,6 +8011,23 @@ var Game = class {
     u.hx = Math.floor(u.x);
     u.hy = Math.floor(u.y);
     this.setOrder(u, IDLE);
+    this.recountPop();
+  }
+  /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
+  rebel = -1;
+  rebelTeam() {
+    return this.rebel >= 0 ? this.rebel : this.beastTeam;
+  }
+  /** Jednostka przechodzi na stronę innej drużyny (bunt). */
+  convert(u, team) {
+    u.team = team;
+    u.order = IDLE;
+    u.path = [];
+    u.pathIndex = 0;
+    u.moving = false;
+    u.stance = 0;
+    u.maxHp = this.maxHpOf(u);
+    u.hp = Math.min(u.hp, u.maxHp);
     this.recountPop();
   }
   homeOf(team) {
@@ -8294,6 +8561,7 @@ var Game = class {
     this.updateRelics();
     this.updateLoot();
     this.updateIncome();
+    updateDynasty(this);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -8854,6 +9122,8 @@ var Game = class {
     for (const t of p.techs) TECHS[t].apply(m);
     for (const r of p.relics) ARTIFACTS[r].apply(m);
     applyPathMods(m, p.dev);
+    applyFaithMods(m, p.faith ?? null);
+    applyDynMods(m, p.dyn);
     if (this.director) {
       const f = this.director.fxFor(team, this.time);
       m.atkMul *= f.atk;
@@ -9379,7 +9649,7 @@ var Game = class {
       steps: this.steps,
       nextId: this.nextId,
       rng: this.rng.state,
-      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)) })),
+      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0 })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
@@ -9420,6 +9690,8 @@ var Game = class {
       this.players[t].techs = p.techs;
       this.players[t].relics = p.relics;
       this.players[t].dev = p.dev ?? newDev();
+      this.players[t].faith = p.faith ?? null;
+      if (p.dyn) this.players[t].dyn = p.dyn;
     });
     this.unity = d.unity ?? null;
     this.allied = d.allied;

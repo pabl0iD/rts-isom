@@ -2,6 +2,7 @@
 // Nie walczą o zwycięstwo, ale pamiętają, jak je traktujesz (reputacja), dają zadania (łańcuchy z wyborami),
 // handlują, wspierają przyjaciół i najeżdżają wrogów. Wszystko deterministyczne i trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
+import { FAITHS } from './dynasty';
 import { BuildingKind, Cost, RES_GENITIVE, Res, UNITS, UnitType } from './rules';
 import { Rng } from './rng';
 import { STORIES, StoryCtx, fillText } from './stories';
@@ -95,6 +96,8 @@ export interface Nation {
   caravanAt: number;
   blessed: number[];
   gone: boolean;
+  /** Drużyny, z których władcą lud jest spowinowacony (małżeństwo): reputacja nie spada poniżej sojuszu. */
+  wed?: number[];
 }
 
 const WARRIORS: Record<NationKind, { type: UnitType; cap: number; every: number } | null> = {
@@ -208,6 +211,14 @@ export class Nations {
       const mine = g.units.filter(u => u.team === N.team && u.hp > 0);
       // pamięć słabnie: urazy wygasają powoli (1 punkt na półtorej minuty)
       if (g.steps % (30 * 90) === 0) N.rep.forEach((r, i) => { if (r < 0) N.rep[i] = r + 1; });
+      // małżeństwo trzyma sojusz; wspólna wiara powoli zbliża, obca oddala
+      for (const team of N.wed ?? []) if (N.rep[team] < REP_ALLY) N.rep[team] = REP_ALLY;
+      if (g.steps % (30 * 120) === 0) g.players.forEach((P, team) => {
+        if (!P.faith) return;
+        const F = FAITHS[P.faith];
+        if (F.likes.includes(N.kind) && N.rep[team] < 70) N.rep[team] = Math.min(70, N.rep[team] + 2);
+        if (F.dislikes.includes(N.kind) && N.rep[team] > -20 && !(N.wed ?? []).includes(team)) N.rep[team] -= 1;
+      });
       if (N.kind === 'kupcy') { this.updateCaravans(g, N); this.updateQuests(g, N); continue; }
       // nowi wojownicy, póki stoi siedziba
       const W = WARRIORS[N.kind];
