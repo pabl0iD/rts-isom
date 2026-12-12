@@ -39,7 +39,7 @@ export interface Link {
   close(): void;
 }
 /** Zdarzenia łącza zgłaszane klientowi. */
-export interface LinkEvents { open(): void; message(data: string | ArrayBuffer): void; close(wasOpen: boolean): void; error(text: string): void; }
+export interface LinkEvents { open(): void; message(data: string | ArrayBuffer | ArrayBufferView): void; close(wasOpen: boolean): void; error(text: string): void; }
 export type LinkFactory = (ev: LinkEvents) => Link;
 
 export class NetClient {
@@ -82,7 +82,7 @@ export class NetClient {
     this.link = me;
   }
 
-  private receive(data: string | ArrayBuffer) {
+  private receive(data: string | ArrayBuffer | ArrayBufferView) {
     // migawki przychodzą jako ramki binarne, reszta jako JSON
     if (typeof data !== 'string') {
       try { this.h.snapshot(decodeSnapshot(data)); } catch (err) { console.warn('Zła migawka', err); }

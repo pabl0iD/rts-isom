@@ -16,7 +16,13 @@ function client(): Promise<Client> {
     const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
     const c: Client = { ws, msgs: [], snaps: [], bytes: [] };
     ws.on('message', (data, binary) => {
-      if (binary) { const b = data as Buffer; c.bytes.push(b.length); c.snaps.push(decodeSnapshot(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)); }
+      if (binary) {
+        const b = data as Buffer; c.bytes.push(b.length);
+        const snap = decodeSnapshot(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer);
+        // gospodarz P2P dostaje migawki jako Uint8Array (także wycinek większego bufora)
+        if (!c.snaps.length) { const view = decodeSnapshot(new Uint8Array(b)); const pad = new Uint8Array(b.length + 8); pad.set(b, 5); const part = decodeSnapshot(pad.subarray(5, 5 + b.length)); check(JSON.stringify(view) === JSON.stringify(snap) && JSON.stringify(part) === JSON.stringify(snap), 'migawka czytana także z Uint8Array'); }
+        c.snaps.push(snap);
+      }
       else c.msgs.push(JSON.parse(String(data)));
     });
     ws.on('open', () => res(c));

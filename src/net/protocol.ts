@@ -207,7 +207,11 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
 }
 
 /** Odczyt migawki. Jednostki jako płaska tablica po UNIT_FIELDS liczb (patrz decodeUnit). */
-export function decodeSnapshot(data: ArrayBuffer): Snapshot {
+export function decodeSnapshot(raw: ArrayBuffer | ArrayBufferView): Snapshot {
+  // przez WebSocket i WebRTC przychodzi ArrayBuffer, w pętli gospodarza P2P sam Uint8Array
+  const data: ArrayBuffer = raw instanceof ArrayBuffer ? raw
+    : (raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength && raw.buffer instanceof ArrayBuffer ? raw.buffer
+      : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice().buffer);
   const dv = new DataView(data);
   const jl = dv.getUint32(0, true);
   const info = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, jl))) as SnapshotInfo;

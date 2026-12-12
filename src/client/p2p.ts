@@ -46,7 +46,7 @@ export function joinLink(code: string): LinkFactory {
     peer.on('open', () => {
       dc = peer.connect(PREFIX + code.toUpperCase(), { serialization: 'raw', reliable: true });
       dc.on('open', () => { opened = true; clearTimeout(timer); ev.open(); });
-      dc.on('data', d => ev.message(d as string | ArrayBuffer));
+      dc.on('data', d => ev.message(d as string | ArrayBuffer | ArrayBufferView));
       dc.on('close', () => { if (done) return; done = true; clearTimeout(timer); if (opened) ev.close(true); else ev.error('Gospodarz odrzucił połączenie.'); });
       dc.on('error', e => fail(peerError(e as { type?: string })));
     });
