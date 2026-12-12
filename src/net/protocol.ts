@@ -2,7 +2,7 @@
 // Klient wysyła tylko komendy; serwer liczy grę i co 1/15 s odsyła migawkę. Migawka jest binarna i różnicowa:
 // jednostka trafia do niej tylko wtedy, gdy coś się w niej zmieniło, a wrogowie tylko wtedy, gdy ich widać
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
-import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Projectile, Unit } from '../sim/game';
+import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Pace, Projectile, Unit } from '../sim/game';
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
@@ -11,8 +11,8 @@ import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LI
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true, pace: 'spokojne' };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }

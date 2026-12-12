@@ -62,8 +62,12 @@ Każde wypchnięcie na `main` publikuje grę pod adresem **https://pabl0id.githu
 (workflow `.github/workflows/pages.yml`). Jednorazowo trzeba to włączyć: *Settings → Pages → Build and deployment →
 Source: GitHub Actions*.
 
-GitHub Pages serwuje tylko pliki, więc sama strona daje grę z komputerem (Obrona, Najazd w pojedynkę). Do gry
-przez sieć potrzebny jest serwer meczowy z HTTPS (instrukcja: [docs/serwer-vps.md](docs/serwer-vps.md)). Stronę z Pages
+Z kolegą można grać prosto ze strony, bez żadnego serwera: **Przez sieć → Połączenie: Przez przeglądarkę →
+Załóż pokój**, a potem przycisk **Zaproś** wysyła link (`…/?dolacz=KOD`). Przeglądarka gospodarza liczy grę, a połączenie
+idzie bezpośrednio między przeglądarkami (WebRTC; do zestawienia go służy darmowy pośrednik PeerJS). Karta gospodarza
+musi zostać otwarta do końca meczu. Szczegóły i plan B: [docs/gra-z-kolega.md](docs/gra-z-kolega.md).
+
+Do gry przez własny serwer potrzebny jest serwer meczowy z HTTPS (instrukcja: [docs/serwer-vps.md](docs/serwer-vps.md)). Stronę z Pages
 można z nim połączyć linkiem z parametrem `serwer`, np.:
 
 ```

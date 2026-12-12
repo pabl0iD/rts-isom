@@ -94,11 +94,13 @@ export class Director {
 
   private updateRaids(g: Game) {
     const t = g.time;
+    const calm = g.pace !== 'umiarkowane';
     for (let team = 0; team < g.players.length; team++) {
+      if (g.pace === 'brak' || t < g.peaceUntil) break;
       if (!g.contender(team) || g.defeated[team] || !g.active[team]) continue;
       const m = this.measure(g, team);
-      // zrównoważony reżyser: tempo ok. 2,5–5 minut między najazdami, szybciej przy bogactwie i słabym wojsku
-      this.s.threat[team] += 0.3 * (1 + m.lure * 0.6 + m.weak * 1.2);
+      // spokojne tempo: najazd mniej więcej co 8–12 minut; umiarkowane: co 3–5; szybciej przy bogactwie i słabym wojsku
+      this.s.threat[team] += (calm ? 0.12 : 0.3) * (1 + m.lure * 0.6 + m.weak * 0.8);
       if (t < this.s.raidAt[team] || this.s.threat[team] < 100 || this.s.raids.some(r => r.team === team)) continue;
       this.launchRaid(g, team, m);
     }
@@ -136,12 +138,15 @@ export class Director {
     if (!home) return;
     const from = g.spotNear(home[0], home[1], 30, 42);
     if (!from) { this.s.raidAt[team] = g.time + 30; return; }
-    const n = Math.max(3, Math.min(28, Math.round(0.7 * m.army + m.res / 700 + m.blds / 5 + g.time / 240)));
-    const list: [UnitType, number][] = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * f))] as [UnitType, number]).filter(([, c]) => c > 0);
+    const calm = g.pace !== 'umiarkowane';
+    const n = Math.max(3, Math.min(calm ? 18 : 28, Math.round((calm ? 0.5 : 0.7) * m.army + m.res / (calm ? 1000 : 700) + m.blds / (calm ? 7 : 5) + g.time / (calm ? 360 : 240))));
+    // komputery bronią się gorzej od ludzi: łatwy dostaje połowę, pozostali 3/4 najazdu
+    const bot = g.players[team].bot, k = bot === 'latwy' ? 0.5 : bot ? 0.75 : 1;
+    const list: [UnitType, number][] = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f))] as [UnitType, number]).filter(([, c]) => c > 0);
     const units = g.spawnUnits(this.team, from[0], from[1], list);
     if (!units.length) return;
     this.s.threat[team] = 0;
-    this.s.raidAt[team] = g.time + 180 + this.rng.next() * 60;
+    this.s.raidAt[team] = g.time + (g.pace === 'umiarkowane' ? 180 + this.rng.next() * 60 : 420 + this.rng.next() * 180);
     this.s.raids.push({ team, ids: units.map(u => u.id), size: units.length, from, until: g.time + 240, retreat: false });
     const th = g.buildings.find(b => b.team === team && b.kind === 'townhall') ?? g.buildings.find(b => b.team === team);
     if (th) g.command(this.team, { t: 'amove', ids: units.map(u => u.id), x: th.x, y: th.y + th.size });
@@ -155,7 +160,7 @@ export class Director {
     this.s.eventAt = t + 200 + this.rng.next() * 120;
     const humans = g.players.map((_, i) => i).filter(i => g.contender(i) && !g.defeated[i] && g.active[i]);
     if (!humans.length) return;
-    const pool: [EventKind, number][] = [['kometa', 1], ['zacmienie', 0.7], ['jarmark', 1], ['bohater', this.s.heroes < 3 ? 0.9 : 0], ['smok', t > 600 && this.s.dragon < 0 ? 0.6 : 0]];
+    const pool: [EventKind, number][] = [['kometa', 1], ['zacmienie', 0.7], ['jarmark', 1], ['bohater', this.s.heroes < 3 ? 0.9 : 0], ['smok', t > Math.max(900, g.peaceUntil + 300) && g.pace !== 'brak' && this.s.dragon < 0 ? 0.5 : 0]];
     const choices = pool.filter(([k, w]) => w > 0 && !this.s.last.slice(-2).includes(k));
     const sum = choices.reduce((s, [, w]) => s + w, 0);
     let r = this.rng.next() * sum, kind: EventKind = choices[0][0];

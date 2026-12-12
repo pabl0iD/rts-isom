@@ -81,6 +81,8 @@ export interface Nation {
   chief: number;
   spawnAt: number;
   raidAt: number[];
+  /** Drużyny, które same wypowiedziały temu ludowi wojnę: czas pokoju ich nie chroni. */
+  war?: number[];
   giftAt: number;
   /** Stałe dostawy (przymierze handlowe, faktoria): [drużyna] → złoto/żywność na minutę. */
   trade: number[];
@@ -185,6 +187,7 @@ export class Nations {
   /** Wypowiedzenie wojny ludowi przez gracza. */
   declareWar(g: Game, N: Nation, team: number) {
     if (N.lord === team) N.lord = -1;
+    (N.war ??= []).includes(team) || N.war.push(team);
     this.change(g, N, team, Math.min(-5, REP_HOSTILE - 15 - N.rep[team]), 'wypowiedziałeś nam wojnę');
   }
 
@@ -247,11 +250,11 @@ export class Nations {
   private updateRaids(g: Game, N: Nation, mine: Unit[]) {
     const warriors = mine.filter(u => !UNITS[u.type].civil && u.type !== 'kniaz' && u.type !== 'szejk');
     for (let team = 0; team < g.players.length; team++) {
-      if (!g.contender(team) || g.defeated[team] || !this.hostile(N, team) || g.time < N.raidAt[team]) continue;
+      if (!g.contender(team) || g.defeated[team] || !this.hostile(N, team) || g.time < N.raidAt[team] || (g.time < g.peaceUntil && !N.war?.includes(team))) continue;
       if (warriors.filter(u => u.order.k === 'idle').length < 4) continue;
       const target = g.buildings.filter(b => b.team === team).sort((a, b) => Math.hypot(a.x - N.x, a.y - N.y) - Math.hypot(b.x - N.x, b.y - N.y))[0];
       if (!target) continue;
-      N.raidAt[team] = g.time + 240;
+      N.raidAt[team] = g.time + (g.pace === 'umiarkowane' ? 240 : 420);
       const party = warriors.filter(u => u.order.k === 'idle').slice(0, Math.max(3, warriors.length - 2));
       g.command(N.team, { t: 'amove', ids: party.map(u => u.id), x: target.x, y: target.y + target.size });
       g.story(team, `Zwiadowcy donoszą: ${party.length} wojowników (${N.name}) nadciąga ${compass(target.x - N.x, target.y - N.y)}!`, N.team, 'alert', [N.x, N.y]);

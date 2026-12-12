@@ -1,5 +1,18 @@
 # Gra z kolegą przez internet (bez VPS)
 
+## Najprościej: przez przeglądarkę
+
+Nic nie trzeba instalować. Obaj otwieracie https://pabl0id.github.io/rts-isom/.
+
+1. Ty: **Przez sieć**, w polu **Połączenie** wybierz **Przez przeglądarkę**, kliknij **Załóż pokój**.
+2. W poczekalni kliknij **Zaproś**: telefon otworzy menu udostępniania, komputer skopiuje link (`…?dolacz=KOD`). Wyślij go koledze.
+3. Kolega otwiera link i od razu trafia do pokoju (albo wpisuje 4-literowy kod ręcznie).
+4. Ustawiasz tryb, mapę i tempo najazdów, potem **Rozpocznij grę**.
+
+Twoja przeglądarka liczy grę, więc nie zamykaj tej karty i nie usypiaj komputera do końca meczu. Połączenie idzie wprost między wami (WebRTC). Darmowy pośrednik PeerJS tylko was ze sobą zapoznaje. W rzadkich sieciach (np. niektóre sieci komórkowe albo firmowe) bezpośrednie połączenie się nie uda. Wtedy użyj sposobu poniżej.
+
+## Plan B: serwer na twoim komputerze i tunel Cloudflare
+
 Serwer gry uruchamiasz na swoim komputerze, a darmowy tunel Cloudflare daje mu publiczny adres `https://…trycloudflare.com`. Nie trzeba konta, domeny ani przekierowania portów w routerze. Kolega niczego nie instaluje: otwiera link w przeglądarce, na komputerze albo na telefonie.
 
 ## Co jest potrzebne

@@ -1,6 +1,6 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
-import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
+import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
@@ -62,6 +62,8 @@ export interface Session {
   readonly quests: QuestInfo[];
   /** Reżyser: karty decyzji z wydarzeń, wydarzenia na mapie (kometa, zaćmienie, jarmark), moje skutki czasowe. */
   readonly director: DirectorView;
+  /** Koniec czasu pokoju na start (s). */
+  readonly peaceUntil: number;
   send(c: Command): void;
   update(dt: number): void;
 }
@@ -116,6 +118,7 @@ export class LocalSession implements Session {
   private nvT = -1;
   private view() { if (this.game.time - this.nvT >= 0.25 || this.nvT > this.game.time) { this.nvT = this.game.time; this.nv = nationsView(this.game, this.me); } return this.nv; }
   get nations() { return this.view().nations; }
+  get peaceUntil() { return this.game.peaceUntil; }
   private dv: DirectorView = { decisions: [], world: [], fx: [] };
   private dvT = -1;
   get director() { if (this.game.time - this.dvT >= 0.25 || this.dvT > this.game.time) { this.dvT = this.game.time; this.dv = directorView(this.game, this.me); } return this.dv; }
@@ -191,6 +194,7 @@ export class NetSession implements Session {
 
   get regicide() { return this.opts.regicide && (this.mode === 'podboj' || this.mode === 'bitwa'); }
   get weather() { return weatherAt(this.time, this.world.gen.seedNum); }
+  get peaceUntil() { return peaceTime(this.mode, this.opts.pace ?? 'spokojne'); }
   get vision() { return this.outcome ? null : this.fog; }
   get outcome(): 'win' | 'lose' | null {
     if (this.winners) return this.winners.includes(this.me) ? 'win' : 'lose';

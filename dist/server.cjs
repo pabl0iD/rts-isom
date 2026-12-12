@@ -3401,10 +3401,10 @@ var require_websocket_server = __commonJS({
             process.nextTick(emitClose, this);
           }
         } else {
-          const server = this._server;
+          const server2 = this._server;
           this._removeListeners();
           this._removeListeners = this._server = null;
-          server.close(() => {
+          server2.close(() => {
             emitClose(this);
           });
         }
@@ -3585,17 +3585,17 @@ var require_websocket_server = __commonJS({
       }
     };
     module2.exports = WebSocketServer2;
-    function addListeners(server, map) {
-      for (const event of Object.keys(map)) server.on(event, map[event]);
+    function addListeners(server2, map) {
+      for (const event of Object.keys(map)) server2.on(event, map[event]);
       return function removeListeners() {
         for (const event of Object.keys(map)) {
-          server.removeListener(event, map[event]);
+          server2.removeListener(event, map[event]);
         }
       };
     }
-    function emitClose(server) {
-      server._state = CLOSED;
-      server.emit("close");
+    function emitClose(server2) {
+      server2._state = CLOSED;
+      server2.emit("close");
     }
     function socketOnError() {
       this.destroy();
@@ -3614,11 +3614,11 @@ var require_websocket_server = __commonJS({
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
-    function abortHandshakeOrEmitwsClientError(server, req, socket, code, message) {
-      if (server.listenerCount("wsClientError")) {
+    function abortHandshakeOrEmitwsClientError(server2, req, socket, code, message) {
+      if (server2.listenerCount("wsClientError")) {
         const err = new Error(message);
         Error.captureStackTrace(err, abortHandshakeOrEmitwsClientError);
-        server.emit("wsClientError", err, socket, req);
+        server2.emit("wsClientError", err, socket, req);
       } else {
         abortHandshake(socket, code, message);
       }
@@ -4475,6 +4475,7 @@ var Nations = class {
   /** Wypowiedzenie wojny ludowi przez gracza. */
   declareWar(g, N, team) {
     if (N.lord === team) N.lord = -1;
+    (N.war ??= []).includes(team) || N.war.push(team);
     this.change(g, N, team, Math.min(-5, REP_HOSTILE - 15 - N.rep[team]), "wypowiedzia\u0142e\u015B nam wojn\u0119");
   }
   /** Dar dla ludu: 100 surowca to +5 reputacji (najwyżej +15 za raz). */
@@ -4537,11 +4538,11 @@ var Nations = class {
   updateRaids(g, N, mine) {
     const warriors = mine.filter((u) => !UNITS[u.type].civil && u.type !== "kniaz" && u.type !== "szejk");
     for (let team = 0; team < g.players.length; team++) {
-      if (!g.contender(team) || g.defeated[team] || !this.hostile(N, team) || g.time < N.raidAt[team]) continue;
+      if (!g.contender(team) || g.defeated[team] || !this.hostile(N, team) || g.time < N.raidAt[team] || g.time < g.peaceUntil && !N.war?.includes(team)) continue;
       if (warriors.filter((u) => u.order.k === "idle").length < 4) continue;
       const target = g.buildings.filter((b) => b.team === team).sort((a, b) => Math.hypot(a.x - N.x, a.y - N.y) - Math.hypot(b.x - N.x, b.y - N.y))[0];
       if (!target) continue;
-      N.raidAt[team] = g.time + 240;
+      N.raidAt[team] = g.time + (g.pace === "umiarkowane" ? 240 : 420);
       const party = warriors.filter((u) => u.order.k === "idle").slice(0, Math.max(3, warriors.length - 2));
       g.command(N.team, { t: "amove", ids: party.map((u) => u.id), x: target.x, y: target.y + target.size });
       g.story(team, `Zwiadowcy donosz\u0105: ${party.length} wojownik\xF3w (${N.name}) nadci\u0105ga ${compass(target.x - N.x, target.y - N.y)}!`, N.team, "alert", [N.x, N.y]);
@@ -4904,10 +4905,12 @@ var Director = class {
   }
   updateRaids(g) {
     const t = g.time;
+    const calm = g.pace !== "umiarkowane";
     for (let team = 0; team < g.players.length; team++) {
+      if (g.pace === "brak" || t < g.peaceUntil) break;
       if (!g.contender(team) || g.defeated[team] || !g.active[team]) continue;
       const m = this.measure(g, team);
-      this.s.threat[team] += 0.3 * (1 + m.lure * 0.6 + m.weak * 1.2);
+      this.s.threat[team] += (calm ? 0.12 : 0.3) * (1 + m.lure * 0.6 + m.weak * 0.8);
       if (t < this.s.raidAt[team] || this.s.threat[team] < 100 || this.s.raids.some((r) => r.team === team)) continue;
       this.launchRaid(g, team, m);
     }
@@ -4946,12 +4949,14 @@ var Director = class {
       this.s.raidAt[team] = g.time + 30;
       return;
     }
-    const n = Math.max(3, Math.min(28, Math.round(0.7 * m.army + m.res / 700 + m.blds / 5 + g.time / 240)));
-    const list = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * f))]).filter(([, c]) => c > 0);
+    const calm = g.pace !== "umiarkowane";
+    const n = Math.max(3, Math.min(calm ? 18 : 28, Math.round((calm ? 0.5 : 0.7) * m.army + m.res / (calm ? 1e3 : 700) + m.blds / (calm ? 7 : 5) + g.time / (calm ? 360 : 240))));
+    const bot = g.players[team].bot, k = bot === "latwy" ? 0.5 : bot ? 0.75 : 1;
+    const list = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f))]).filter(([, c]) => c > 0);
     const units = g.spawnUnits(this.team, from[0], from[1], list);
     if (!units.length) return;
     this.s.threat[team] = 0;
-    this.s.raidAt[team] = g.time + 180 + this.rng.next() * 60;
+    this.s.raidAt[team] = g.time + (g.pace === "umiarkowane" ? 180 + this.rng.next() * 60 : 420 + this.rng.next() * 180);
     this.s.raids.push({ team, ids: units.map((u) => u.id), size: units.length, from, until: g.time + 240, retreat: false });
     const th = g.buildings.find((b) => b.team === team && b.kind === "townhall") ?? g.buildings.find((b) => b.team === team);
     if (th) g.command(this.team, { t: "amove", ids: units.map((u) => u.id), x: th.x, y: th.y + th.size });
@@ -4963,7 +4968,7 @@ var Director = class {
     this.s.eventAt = t + 200 + this.rng.next() * 120;
     const humans = g.players.map((_, i) => i).filter((i) => g.contender(i) && !g.defeated[i] && g.active[i]);
     if (!humans.length) return;
-    const pool = [["kometa", 1], ["zacmienie", 0.7], ["jarmark", 1], ["bohater", this.s.heroes < 3 ? 0.9 : 0], ["smok", t > 600 && this.s.dragon < 0 ? 0.6 : 0]];
+    const pool = [["kometa", 1], ["zacmienie", 0.7], ["jarmark", 1], ["bohater", this.s.heroes < 3 ? 0.9 : 0], ["smok", t > Math.max(900, g.peaceUntil + 300) && g.pace !== "brak" && this.s.dragon < 0 ? 0.5 : 0]];
     const choices = pool.filter(([k, w]) => w > 0 && !this.s.last.slice(-2).includes(k));
     const sum = choices.reduce((s, [, w]) => s + w, 0);
     let r = this.rng.next() * sum, kind = choices[0][0];
@@ -5136,7 +5141,7 @@ function directorView(g, team) {
 }
 
 // src/net/protocol.ts
-var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true };
+var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne" };
 var r100 = (v) => Math.round(v * 100);
 var UNIT_BYTES = 19;
 var ClientView = class {
@@ -5504,6 +5509,10 @@ var SkirmishAI = class {
   save() {
     return { ...this.s, rng: this.rng.state };
   }
+  /** Czas pokoju na start: pierwszy atak nie wcześniej. */
+  delay(t) {
+    this.s.attackAt = Math.max(this.s.attackAt, t);
+  }
   load(st) {
     this.s = { ...st };
     this.rng.state = st.rng >>> 0;
@@ -5743,7 +5752,7 @@ var SkirmishAI = class {
       return;
     }
     const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
-    const allIn = battle || t >= this.p.allIn;
+    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + 300);
     if (this.s.target >= 0) {
       if (g.defeated[this.s.target] || !allIn && army2.length < Math.max(3, Math.floor(waveSize * 0.3))) {
         this.s.target = -1;
@@ -5785,7 +5794,9 @@ var SkirmishAI = class {
   /** Najbliższy wróg w pobliżu naszych budynków (16 kafelków). */
   threat(g, blds) {
     let best = null, bd = 16;
+    const peace = g.time < g.peaceUntil;
     for (const u of g.units) {
+      if (peace && UNITS[u.type].gatherer) continue;
       if (u.hp <= 0 || !g.isEnemy(u.team, this.team) || UNITS[u.type].animal || UNITS[u.type].beast && u.life <= 0 && Math.hypot(u.x - u.hx, u.y - u.hy) < 6) continue;
       for (const b of blds) {
         const d = Math.hypot(u.x - b.x - b.size / 2, u.y - b.y - b.size / 2);
@@ -6462,7 +6473,10 @@ var Game = class {
   resLeft = /* @__PURE__ */ new Map();
   unitById = /* @__PURE__ */ new Map();
   bldById = /* @__PURE__ */ new Map();
-  ai = { next: 210, wave: 0 };
+  ai = { next: 210, wave: 0, warned: false };
+  /** Tempo najazdów i koniec czasu pokoju na start (s): wcześniej nikt nie atakuje. */
+  pace;
+  peaceUntil;
   rng;
   rnd = () => this.rng.next();
   steps = 0;
@@ -6482,6 +6496,8 @@ var Game = class {
     this.regicide = !!opts.regicide && (opts.mode === "podboj" || opts.mode === "bitwa");
     this.fog = opts.fog !== false;
     this.beasts = opts.beasts !== false;
+    this.pace = PACE_LIST.includes(opts.pace) ? opts.pace : "spokojne";
+    this.peaceUntil = peaceTime(opts.mode, this.pace);
     const match = opts.mode === "podboj" || opts.mode === "bitwa";
     let humans = opts.mode === "obrona" ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
@@ -6511,8 +6527,13 @@ var Game = class {
       mods: { ...BASE_MODS, income: {} },
       bot: isBot(i) ? diff : null
     }));
+    this.ai.next = Math.max(210, this.peaceUntil);
     this.players.forEach((p, t) => {
-      if (p.bot) this.bots.push(new SkirmishAI(t, p.bot, seed));
+      if (p.bot) {
+        const b = new SkirmishAI(t, p.bot, seed);
+        b.delay(this.peaceUntil);
+        this.bots.push(b);
+      }
     });
     if (withNations) this.nations = new Nations(seed);
     if (withEvents) {
@@ -6532,7 +6553,11 @@ var Game = class {
       if (this.nations) this.nations.setup(this, n0);
       this.active = this.players.map((_, t) => this.units.some((u) => u.team === t) || this.buildings.some((b) => b.team === t));
     }
-    if (save && this.nations && save.nations) this.nations.load(save.nations);
+    if (save && this.nations && save.nations) {
+      this.nations.load(save.nations);
+      for (const N of this.nations.list) this.names[N.team] = N.name;
+    }
+    if (save?.projectiles) this.projectiles = save.projectiles.map((p) => ({ ...p }));
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
@@ -6790,7 +6815,7 @@ var Game = class {
     const team = humans;
     this.horde.team = team;
     this.horde.total = Math.max(1, waves);
-    this.horde.next = 150;
+    this.horde.next = Math.max(150, this.peaceUntil);
     const cx = this.spawns.reduce((s, p) => s + p[0], 0) / humans, cy = this.spawns.reduce((s, p) => s + p[1], 0) / humans;
     const D = Math.max(55, Math.min(120, w.size * 0.42));
     const a0 = this.rnd() * Math.PI * 2;
@@ -8539,12 +8564,18 @@ var Game = class {
     this.projectiles = this.projectiles.filter((p) => p.t < p.dur);
   }
   updateAI() {
-    if (this.mode !== "obrona" || !this.enemySpawn || this.time < this.ai.next) return;
+    if (this.mode !== "obrona" || !this.enemySpawn || this.pace === "brak") return;
     const home = this.buildings.find((b) => b.team === ENEMY && b.kind === "barracks") ?? this.buildings.find((b) => b.team === ENEMY);
     if (!home) return;
+    if (!this.ai.warned && this.time >= this.ai.next - 30) {
+      this.ai.warned = true;
+      this.msg(HUMAN, "Zwiadowcy: w obozie wroga zbiera si\u0119 wojsko. Za p\xF3\u0142 minuty ruszy na twoj\u0105 osad\u0119!", "alert", [home.x, home.y]);
+    }
+    if (this.time < this.ai.next) return;
     this.ai.wave++;
-    this.ai.next = this.time + 120;
-    const n = 1 + this.ai.wave * 2;
+    this.ai.warned = false;
+    this.ai.next = this.time + (this.pace === "umiarkowane" ? 210 + this.rnd() * 90 : 360 + this.rnd() * 180);
+    const n = 1 + Math.round(this.ai.wave * (this.pace === "umiarkowane" ? 2 : 1.5));
     const archers = Math.floor(n / 3);
     const group = this.spawnGroup(ENEMY, home.x + home.size, home.y + home.size, [["swordsman", n - archers], ["crossbowman", archers]]);
     const target = this.buildings.find((b) => b.team === HUMAN && b.kind === "townhall") ?? this.buildings.find((b) => b.team === HUMAN);
@@ -8592,7 +8623,7 @@ var Game = class {
         k++;
       }
       const tempo = k ? Math.max(0.75, Math.min(1.3, 1.15 - lure / k * 0.15 + (this.rnd() - 0.5) * 0.3)) : 1;
-      h.next = this.time + (h.wave % 5 === 4 ? 120 : 100) * tempo;
+      h.next = this.time + (h.wave % 5 === 4 ? 120 : 100) * tempo * (this.pace === "umiarkowane" ? 1 : 1.4);
       h.warned = false;
       const humans = this.players.filter((p) => !p.ai).length;
       const n = Math.round((4 + h.wave * 2.5) * (0.7 + 0.3 * humans));
@@ -8787,7 +8818,7 @@ var Game = class {
     return {
       v: SAVE_VERSION,
       params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
       time: this.time,
       steps: this.steps,
       nextId: this.nextId,
@@ -8814,7 +8845,8 @@ var Game = class {
       market: { ...this.market },
       bots: this.bots.map((b) => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : void 0,
-      director: this.director ? this.director.save() : void 0
+      director: this.director ? this.director.save() : void 0,
+      projectiles: this.projectiles.map((p) => ({ ...p }))
     };
   }
   humanTeamsAll() {
@@ -8867,31 +8899,16 @@ var Game = class {
 };
 var pathCounter = { n: 0 };
 var SAVE_VERSION = 2;
+var PACE_LIST = ["brak", "spokojne", "umiarkowane"];
+function peaceTime(mode, pace) {
+  if (mode === "bitwa") return 0;
+  if (mode === "najazd") return pace === "umiarkowane" ? 150 : 300;
+  return pace === "umiarkowane" ? 480 : pace === "brak" ? 1200 : 900;
+}
 
-// server/main.ts
-var PORT = Number(process.env.PORT || 8080);
+// src/net/rooms.ts
 var TICK = 1 / 30;
 var SNAPSHOT_EVERY = 2;
-var HTML_PATH = (0, import_node_path.join)((0, import_node_path.dirname)(__filename), "index.html");
-var rooms = /* @__PURE__ */ new Map();
-var clients = /* @__PURE__ */ new Map();
-function newCode() {
-  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  let c = "";
-  do {
-    c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join("");
-  } while (rooms.has(c));
-  return c;
-}
-function send(ws, m) {
-  if (ws && ws.readyState === import_websocket.default.OPEN) ws.send(JSON.stringify(m));
-}
-function sendSnapshot(room, i, keys) {
-  const p = room.players[i];
-  if (!p.ws || p.ws.readyState !== import_websocket.default.OPEN) return;
-  if (p.ws.bufferedAmount > 2e6) return;
-  p.ws.send(encodeSnapshot(room.game, i, room.since, keys, p.view));
-}
 var MODES = ["podboj", "bitwa", "najazd"];
 var faction = (f) => FACTION_LIST.includes(f) ? f : "europa";
 function sanitizeOpts(o) {
@@ -8902,223 +8919,270 @@ function sanitizeOpts(o) {
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
     nations: o?.nations ?? DEFAULT_OPTIONS.nations,
     events: o?.events ?? DEFAULT_OPTIONS.events,
+    pace: PACE_LIST.includes(o?.pace) ? o.pace : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
   };
 }
 var minPlayers = (m, o) => m === "najazd" || m !== "obrona" && o.bots > 0 ? 1 : 2;
-function log(...a) {
-  console.log((/* @__PURE__ */ new Date()).toISOString().slice(11, 19), ...a);
-}
-function broadcastLobby(room) {
-  room.players.forEach((p, i) => send(p.ws, {
-    t: "lobby",
-    code: room.code,
-    you: i,
-    host: room.host,
-    params: room.params,
-    mode: room.mode,
-    opts: room.opts,
-    players: room.players.map((q) => ({ name: q.name, connected: !!q.ws, faction: q.faction }))
-  }));
-}
-function sendStart(room, i) {
-  const g = room.game;
-  send(room.players[i].ws, {
-    t: "start",
-    params: room.params,
-    mode: room.mode,
-    opts: room.opts,
-    team: i,
-    names: g.names,
-    spawns: g.spawns,
-    objs: g.objectChanges(),
-    factions: g.players.map((p) => p.faction),
-    allies: g.players.map((p) => p.ally),
-    ai: g.players.map((p) => p.ai),
-    colors: g.players.map((_, t) => g.colorOf(t))
-  });
-  room.players[i].view.reset();
-  const since = room.since;
-  room.since = Math.max(-1, g.time - 3);
-  sendSnapshot(room, i, []);
-  room.since = since;
-}
-function startGame(room) {
-  room.game = new Game(room.params, {
-    mode: room.mode,
-    players: room.players.length,
-    names: room.players.map((p) => p.name),
-    factions: room.players.map((p) => p.faction),
-    regicide: room.opts.regicide,
-    fog: room.opts.fog,
-    waves: room.opts.waves,
-    beasts: room.opts.beasts,
-    nations: room.opts.nations,
-    events: room.opts.events,
-    bots: room.opts.bots,
-    difficulty: room.opts.difficulty
-  });
-  room.game.world.dirty = [];
-  room.since = room.game.time;
-  room.players.forEach((_, i) => sendStart(room, i));
-  room.last = Date.now();
-  room.acc = 0;
-  room.ticks = 0;
-  room.timer = setInterval(() => tick(room), 1e3 * TICK);
-  log(`pok\xF3j ${room.code}: start (${MODE_NAMES[room.mode]}, mapa ${room.params.size}, graczy ${room.players.length})`);
-}
-function tick(room) {
-  const g = room.game;
-  const now = Date.now();
-  room.acc += Math.min(0.25, (now - room.last) / 1e3);
-  room.last = now;
-  while (room.acc >= TICK) {
-    g.step(TICK);
-    room.acc -= TICK;
-    room.ticks++;
-    if (room.ticks % SNAPSHOT_EVERY === 0) {
-      const keys = g.world.dirty;
-      g.world.dirty = [];
-      room.players.forEach((_, i) => sendSnapshot(room, i, keys));
-      room.since = g.time;
-    }
-  }
-  if (g.over && room.timer) {
-    room.endT ??= now;
-    if (now - room.endT > 5e3) {
-      const keys = g.world.dirty;
-      g.world.dirty = [];
-      room.players.forEach((_, i) => sendSnapshot(room, i, keys));
-      clearInterval(room.timer);
-      room.timer = null;
-      log(`pok\xF3j ${room.code}: koniec, wygrywa ${g.winnerName ?? "nikt"}`);
-    }
-  }
-}
-function leave(ws) {
-  const c = clients.get(ws);
-  if (!c) return;
-  clients.delete(ws);
-  const { room, index } = c;
-  const p = room.players[index];
-  if (!p || p.ws !== ws) return;
-  if (!room.game) {
-    room.players.splice(index, 1);
-    for (const cc of clients.values()) if (cc.room === room && cc.index > index) cc.index--;
-    if (room.host >= room.players.length || room.host === index) room.host = 0;
-  } else {
-    p.ws = null;
-    log(`pok\xF3j ${room.code}: ${p.name} roz\u0142\u0105czony`);
-  }
-  if (!room.players.some((q) => q.ws)) {
-    if (room.timer) clearInterval(room.timer);
-    rooms.delete(room.code);
-    log(`pok\xF3j ${room.code}: zamkni\u0119ty`);
-    return;
-  }
-  if (!room.game) broadcastLobby(room);
-}
 function sanitizeParams(p) {
   const size = MAP_SIZES.some((s) => s.size === p?.size) ? p.size : 256;
   const type = ["kontynent", "wyspy", "lad"].includes(p?.type) ? p.type : "kontynent";
   const seed = String(p?.seed ?? "gniezno-966").slice(0, 40) || "gniezno-966";
   return { seed, size, type };
 }
-function handle(ws, m) {
-  const c = clients.get(ws);
-  switch (m.t) {
-    case "create": {
-      if (c) leave(ws);
-      const mode = MODES.includes(m.mode) ? m.mode : "podboj";
-      const room = {
-        code: newCode(),
-        host: 0,
-        players: [{ name: String(m.name || "Gracz").slice(0, 20), ws, faction: faction(m.faction), view: new ClientView(), lastChat: 0 }],
-        params: sanitizeParams(m.params),
-        mode,
-        opts: sanitizeOpts(m.opts),
-        game: null,
-        timer: null,
-        since: 0,
-        ticks: 0,
-        last: 0,
-        acc: 0
-      };
-      rooms.set(room.code, room);
-      clients.set(ws, { room, index: 0 });
-      log(`pok\xF3j ${room.code}: utworzony przez ${room.players[0].name}`);
-      broadcastLobby(room);
-      break;
-    }
-    case "join": {
-      if (c) leave(ws);
-      const room = rooms.get(String(m.code || "").toUpperCase().trim());
-      const name = String(m.name || "Gracz").slice(0, 20);
-      if (!room) return send(ws, { t: "error", text: "Nie ma pokoju o takim kodzie" });
-      if (room.game) {
-        const i = room.players.findIndex((p) => !p.ws && p.name === name);
-        if (i < 0) return send(ws, { t: "error", text: "Ta gra ju\u017C trwa" });
-        room.players[i].ws = ws;
-        clients.set(ws, { room, index: i });
-        log(`pok\xF3j ${room.code}: ${name} wr\xF3ci\u0142`);
-        return sendStart(room, i);
+var RoomServer = class {
+  constructor(o = {}) {
+    this.o = o;
+    this.log = o.log ?? (() => {
+    });
+  }
+  rooms = /* @__PURE__ */ new Map();
+  clients = /* @__PURE__ */ new Map();
+  log;
+  newCode() {
+    if (this.o.fixedCode) return this.o.fixedCode;
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let c = "";
+    do {
+      c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join("");
+    } while (this.rooms.has(c));
+    return c;
+  }
+  send(conn, m) {
+    if (conn && conn.isOpen()) conn.send(JSON.stringify(m));
+  }
+  /** Migawka jako ramka binarna; gdy łącze nie nadąża, pomijamy ją (następna i tak niesie różnice). */
+  sendSnapshot(room, i, keys) {
+    const p = room.players[i];
+    if (!p.conn || !p.conn.isOpen() || p.conn.buffered() > 2e6) return;
+    p.conn.send(encodeSnapshot(room.game, i, room.since, keys, p.view));
+  }
+  broadcastLobby(room) {
+    room.players.forEach((p, i) => this.send(p.conn, {
+      t: "lobby",
+      code: room.code,
+      you: i,
+      host: room.host,
+      params: room.params,
+      mode: room.mode,
+      opts: room.opts,
+      players: room.players.map((q) => ({ name: q.name, connected: !!q.conn, faction: q.faction }))
+    }));
+  }
+  sendStart(room, i) {
+    const g = room.game;
+    this.send(room.players[i].conn, {
+      t: "start",
+      params: room.params,
+      mode: room.mode,
+      opts: room.opts,
+      team: i,
+      names: g.names,
+      spawns: g.spawns,
+      objs: g.objectChanges(),
+      factions: g.players.map((p) => p.faction),
+      allies: g.players.map((p) => p.ally),
+      ai: g.players.map((p) => p.ai),
+      colors: g.players.map((_, t) => g.colorOf(t))
+    });
+    room.players[i].view.reset();
+    const since = room.since;
+    room.since = Math.max(-1, g.time - 3);
+    this.sendSnapshot(room, i, []);
+    room.since = since;
+  }
+  startGame(room) {
+    room.game = new Game(room.params, {
+      mode: room.mode,
+      players: room.players.length,
+      names: room.players.map((p) => p.name),
+      factions: room.players.map((p) => p.faction),
+      regicide: room.opts.regicide,
+      fog: room.opts.fog,
+      waves: room.opts.waves,
+      beasts: room.opts.beasts,
+      nations: room.opts.nations,
+      events: room.opts.events,
+      pace: room.opts.pace,
+      bots: room.opts.bots,
+      difficulty: room.opts.difficulty
+    });
+    room.game.world.dirty = [];
+    room.since = room.game.time;
+    room.players.forEach((_, i) => this.sendStart(room, i));
+    room.last = Date.now();
+    room.acc = 0;
+    room.ticks = 0;
+    room.timer = setInterval(() => this.tick(room), 1e3 * TICK);
+    this.log(`pok\xF3j ${room.code}: start (${MODE_NAMES[room.mode]}, mapa ${room.params.size}, graczy ${room.players.length})`);
+  }
+  tick(room) {
+    const g = room.game;
+    const now = Date.now();
+    room.acc += Math.min(0.25, (now - room.last) / 1e3);
+    room.last = now;
+    while (room.acc >= TICK) {
+      g.step(TICK);
+      room.acc -= TICK;
+      room.ticks++;
+      if (room.ticks % SNAPSHOT_EVERY === 0) {
+        const keys = g.world.dirty;
+        g.world.dirty = [];
+        room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
+        room.since = g.time;
       }
-      if (room.players.length >= MAX_PLAYERS) return send(ws, { t: "error", text: `Pok\xF3j jest pe\u0142ny (najwy\u017Cej ${MAX_PLAYERS} graczy)` });
-      room.players.push({ name: room.players.some((p) => p.name === name) ? `${name} ${room.players.length + 1}` : name, ws, faction: faction(m.faction), view: new ClientView(), lastChat: 0 });
-      clients.set(ws, { room, index: room.players.length - 1 });
-      broadcastLobby(room);
-      break;
     }
-    case "start": {
-      if (!c || c.room.game || c.index !== c.room.host) return;
-      if (c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return send(ws, { t: "error", text: "Do tego trybu potrzeba co najmniej dw\xF3ch graczy albo komputerowego przeciwnika" });
-      startGame(c.room);
-      break;
-    }
-    case "setup": {
-      if (!c || c.room.game || c.index !== c.room.host) return;
-      if (m.params) c.room.params = sanitizeParams(m.params);
-      if (m.mode && MODES.includes(m.mode)) c.room.mode = m.mode;
-      if (m.opts) c.room.opts = sanitizeOpts(m.opts);
-      broadcastLobby(c.room);
-      break;
-    }
-    case "faction": {
-      if (!c || c.room.game) return;
-      c.room.players[c.index].faction = faction(m.faction);
-      broadcastLobby(c.room);
-      break;
-    }
-    case "chat": {
-      if (!c) return;
-      const p = c.room.players[c.index];
-      const text = String(m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-      const now = Date.now();
-      if (!text || now - p.lastChat < 400) return;
-      p.lastChat = now;
-      const g = c.room.game;
-      const allies = !!m.allies && !!g;
-      c.room.players.forEach((q, i) => {
-        if (allies && !g.friends(i, c.index)) return;
-        send(q.ws, { t: "chat", from: p.name, team: c.index, text, allies });
-      });
-      break;
-    }
-    case "leave":
-      leave(ws);
-      break;
-    case "cmd": {
-      if (!c || !c.room.game || !m.c || typeof m.c !== "object") return;
-      try {
-        c.room.game.command(c.index, m.c);
-      } catch (e) {
-        log("z\u0142a komenda", e);
+    if (g.over && room.timer) {
+      room.endT ??= now;
+      if (now - room.endT > 5e3) {
+        const keys = g.world.dirty;
+        g.world.dirty = [];
+        room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
+        clearInterval(room.timer);
+        room.timer = null;
+        this.log(`pok\xF3j ${room.code}: koniec, wygrywa ${g.winnerName ?? "nikt"}`);
       }
-      break;
     }
   }
+  leave(conn) {
+    const c = this.clients.get(conn);
+    if (!c) return;
+    this.clients.delete(conn);
+    const { room, index } = c;
+    const p = room.players[index];
+    if (!p || p.conn !== conn) return;
+    if (!room.game) {
+      room.players.splice(index, 1);
+      for (const cc of this.clients.values()) if (cc.room === room && cc.index > index) cc.index--;
+      if (room.host >= room.players.length || room.host === index) room.host = 0;
+    } else {
+      p.conn = null;
+      this.log(`pok\xF3j ${room.code}: ${p.name} roz\u0142\u0105czony`);
+    }
+    if (!room.players.some((q) => q.conn)) {
+      this.closeRoom(room);
+      return;
+    }
+    if (!room.game) this.broadcastLobby(room);
+  }
+  closeRoom(room) {
+    if (room.timer) clearInterval(room.timer);
+    room.timer = null;
+    this.rooms.delete(room.code);
+    this.log(`pok\xF3j ${room.code}: zamkni\u0119ty`);
+  }
+  /** Zatrzymuje wszystkie mecze (gospodarz w przeglądarce kończy grę). */
+  stop() {
+    for (const r of [...this.rooms.values()]) this.closeRoom(r);
+    this.clients.clear();
+  }
+  handle(conn, m) {
+    const c = this.clients.get(conn);
+    switch (m.t) {
+      case "create": {
+        if (c) this.leave(conn);
+        if (this.o.fixedCode && this.rooms.size) return this.send(conn, { t: "error", text: "Ta przegl\u0105darka prowadzi ju\u017C gr\u0119" });
+        const mode = MODES.includes(m.mode) ? m.mode : "podboj";
+        const room = {
+          code: this.newCode(),
+          host: 0,
+          players: [{ name: String(m.name || "Gracz").slice(0, 20), conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 }],
+          params: sanitizeParams(m.params),
+          mode,
+          opts: sanitizeOpts(m.opts),
+          game: null,
+          timer: null,
+          since: 0,
+          ticks: 0,
+          last: 0,
+          acc: 0
+        };
+        this.rooms.set(room.code, room);
+        this.clients.set(conn, { room, index: 0 });
+        this.log(`pok\xF3j ${room.code}: utworzony przez ${room.players[0].name}`);
+        this.broadcastLobby(room);
+        break;
+      }
+      case "join": {
+        if (c) this.leave(conn);
+        const room = this.rooms.get(String(m.code || "").toUpperCase().trim()) ?? (this.o.fixedCode ? this.rooms.get(this.o.fixedCode) : void 0);
+        const name = String(m.name || "Gracz").slice(0, 20);
+        if (!room) return this.send(conn, { t: "error", text: "Nie ma pokoju o takim kodzie" });
+        if (room.game) {
+          const i = room.players.findIndex((p) => !p.conn && p.name === name);
+          if (i < 0) return this.send(conn, { t: "error", text: "Ta gra ju\u017C trwa" });
+          room.players[i].conn = conn;
+          this.clients.set(conn, { room, index: i });
+          this.log(`pok\xF3j ${room.code}: ${name} wr\xF3ci\u0142`);
+          return this.sendStart(room, i);
+        }
+        if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: "error", text: `Pok\xF3j jest pe\u0142ny (najwy\u017Cej ${MAX_PLAYERS} graczy)` });
+        room.players.push({ name: room.players.some((p) => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 });
+        this.clients.set(conn, { room, index: room.players.length - 1 });
+        this.broadcastLobby(room);
+        break;
+      }
+      case "start": {
+        if (!c || c.room.game || c.index !== c.room.host) return;
+        if (c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return this.send(conn, { t: "error", text: "Do tego trybu potrzeba co najmniej dw\xF3ch graczy albo komputerowego przeciwnika" });
+        this.startGame(c.room);
+        break;
+      }
+      case "setup": {
+        if (!c || c.room.game || c.index !== c.room.host) return;
+        if (m.params) c.room.params = sanitizeParams(m.params);
+        if (m.mode && MODES.includes(m.mode)) c.room.mode = m.mode;
+        if (m.opts) c.room.opts = sanitizeOpts(m.opts);
+        this.broadcastLobby(c.room);
+        break;
+      }
+      case "faction": {
+        if (!c || c.room.game) return;
+        c.room.players[c.index].faction = faction(m.faction);
+        this.broadcastLobby(c.room);
+        break;
+      }
+      case "chat": {
+        if (!c) return;
+        const p = c.room.players[c.index];
+        const text = String(m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+        const now = Date.now();
+        if (!text || now - p.lastChat < 400) return;
+        p.lastChat = now;
+        const g = c.room.game;
+        const allies = !!m.allies && !!g;
+        c.room.players.forEach((q, i) => {
+          if (allies && !g.friends(i, c.index)) return;
+          this.send(q.conn, { t: "chat", from: p.name, team: c.index, text, allies });
+        });
+        break;
+      }
+      case "leave":
+        this.leave(conn);
+        break;
+      case "cmd": {
+        if (!c || !c.room.game || !m.c || typeof m.c !== "object") return;
+        try {
+          c.room.game.command(c.index, m.c);
+        } catch (e) {
+          this.log("z\u0142a komenda", e);
+        }
+        break;
+      }
+    }
+  }
+};
+
+// server/main.ts
+var PORT = Number(process.env.PORT || 8080);
+var HTML_PATH = (0, import_node_path.join)((0, import_node_path.dirname)(__filename), "index.html");
+function log(...a) {
+  console.log((/* @__PURE__ */ new Date()).toISOString().slice(11, 19), ...a);
 }
+var server = new RoomServer({ log });
+var conns = /* @__PURE__ */ new Map();
+var rooms = server.rooms;
 var http = (0, import_node_http.createServer)((req, res2) => {
   if (req.url === "/" || req.url?.startsWith("/?") || req.url === "/index.html") {
     try {
@@ -9152,6 +9216,8 @@ var http = (0, import_node_http.createServer)((req, res2) => {
 });
 var wss = new import_websocket_server.default({ server: http, path: "/ws", maxPayload: 64 * 1024 });
 wss.on("connection", (ws) => {
+  const conn = { send: (d) => ws.send(d), isOpen: () => ws.readyState === import_websocket.default.OPEN, buffered: () => ws.bufferedAmount };
+  conns.set(ws, conn);
   ws.on("message", (data) => {
     let m;
     try {
@@ -9159,9 +9225,12 @@ wss.on("connection", (ws) => {
     } catch {
       return;
     }
-    handle(ws, m);
+    server.handle(conn, m);
   });
-  ws.on("close", () => leave(ws));
+  ws.on("close", () => {
+    server.leave(conn);
+    conns.delete(ws);
+  });
 });
 http.listen(PORT, () => {
   log(`Serwer gry dzia\u0142a: http://localhost:${PORT}`);

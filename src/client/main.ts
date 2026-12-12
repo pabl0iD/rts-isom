@@ -1,6 +1,6 @@
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
+import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
@@ -20,6 +20,7 @@ import { Minimap } from './minimap';
 import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
+import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
 import { loadSpritePack } from './pack';
@@ -123,6 +124,8 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('beasts').checked = opts.beasts;
     $<HTMLInputElement>('nations').checked = opts.nations !== false;
     $<HTMLInputElement>('events').checked = opts.events !== false;
+    $<HTMLSelectElement>('pace').value = opts.pace ?? 'spokojne';
+    $('optPace').classList.toggle('hidden', cur === 'bitwa');
     $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
     void refreshSaves();
@@ -135,6 +138,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('nations').addEventListener('change', e => { opts.nations = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
@@ -174,7 +178,7 @@ import { GameAudio } from './audio';
       net.close();
       const match = localMode === 'podboj' || localMode === 'bitwa';
       startSession(new LocalSession(new Game(p, {
-        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false,
+        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne',
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
@@ -213,6 +217,21 @@ import { GameAudio } from './audio';
   serverIn.value = !linkServer && netPrefs.server && staticHost() ? netPrefs.server : defaultServerUrl();
   serverIn.placeholder = 'wss://twoj-serwer.pl/ws';
   let serverUrl = '';
+  // sposób połączenia: przez przeglądarkę (WebRTC, gospodarz liczy mecz) albo przez serwer gry
+  const viaSel = $<HTMLSelectElement>('via');
+  const invite = new URLSearchParams(location.search).get('dolacz');
+  viaSel.value = (!staticHost() || linkServer) && !invite ? 'server' : 'p2p';
+  let viaNow: 'p2p' | 'server' = 'p2p';
+  const renderVia = () => {
+    const p2p = viaSel.value === 'p2p';
+    $('serverBox').hidden = p2p;
+    $('viaInfo').textContent = p2p
+      ? 'Gospodarz zakłada pokój i prowadzi mecz w swojej przeglądarce; koledzy wpisują kod albo otwierają link z zaproszeniem. Nikt nic nie instaluje. Gospodarz nie powinien zamykać karty ani wygaszać ekranu.'
+      : 'Mecz prowadzi serwer gry (npm start, graj-z-kolega.bat albo VPS).';
+  };
+  viaSel.addEventListener('change', renderVia);
+  renderVia();
+  if (invite) { codeIn.value = invite.toUpperCase().slice(0, 4); }
   const lobbyChat = $('lobbyChat');
   interface ChatLine { from: string; text: string; team: number; allies: boolean; t: number; }
   const chat: ChatLine[] = [];
@@ -242,6 +261,9 @@ import { GameAudio } from './audio';
     const ln = $<HTMLInputElement>('lNations');
     ln.checked = l.opts.nations !== false; ln.disabled = !host;
     ln.onchange = () => setup({ opts: { ...l.opts, nations: ln.checked } });
+    const lp = $<HTMLSelectElement>('lPace');
+    lp.value = l.opts.pace ?? 'spokojne'; lp.disabled = !host;
+    lp.onchange = () => setup({ opts: { ...l.opts, pace: lp.value as Pace } });
     const le = $<HTMLInputElement>('lEvents');
     le.checked = l.opts.events !== false; le.disabled = !host;
     le.onchange = () => setup({ opts: { ...l.opts, events: le.checked } });
@@ -262,8 +284,10 @@ import { GameAudio } from './audio';
     const startBtn = $<HTMLButtonElement>('lobbyStart');
     startBtn.hidden = !host;
     startBtn.disabled = l.players.length < min;
+    const p2p = viaNow === 'p2p';
+    $('lobbyInvite').classList.toggle('hidden', !p2p);
     $('lobbyHint').textContent = host
-      ? (l.players.length < min ? 'Czekam na drugiego gracza. Podaj znajomym kod pokoju i adres tej strony.' : 'Możesz zaczynać.')
+      ? (l.players.length < min ? (p2p ? 'Czekam na drugiego gracza. Wyślij mu link z zaproszeniem albo kod pokoju. Mecz liczy się w Twojej przeglądarce: nie zamykaj tej karty i nie wygaszaj ekranu.' : 'Czekam na drugiego gracza. Podaj znajomym kod pokoju i adres tej strony.') : 'Możesz zaczynać.')
       : 'Czekam, aż gospodarz rozpocznie grę.';
   }
 
@@ -287,13 +311,24 @@ import { GameAudio } from './audio';
       else { renderMenu(); modal(menu, true); }
     },
     closed() {
-      genStat.textContent = 'Połączenie z serwerem zostało przerwane.';
+      genStat.textContent = viaNow === 'p2p' ? 'Połączenie z gospodarzem zostało przerwane.' : 'Połączenie z serwerem zostało przerwane.';
       modal(lobbyBox, false);
       if (game?.online) game.messages.push({ text: 'Rozłączono z serwerem. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', kind: 'alert', t: game.time, team: game.me });
     },
   });
 
   function online(msg: Parameters<NetClient['send']>[0]) {
+    if (viaSel.value === 'p2p') {
+      try { localStorage.setItem('rts-iso-net', JSON.stringify({ ...netPrefs, name: nameIn.value.trim() })); } catch { /* bez zapisu */ }
+      if (msg.t === 'join' && !/^[A-Z]{4}$/.test(msg.code)) { genStat.textContent = 'Wpisz czteroliterowy kod pokoju od gospodarza.'; codeIn.focus(); return; }
+      viaNow = 'p2p'; serverUrl = '';
+      net.connectWith(msg.t === 'create' ? hostLink(() => { genStat.textContent = 'Pokój gotowy.'; }) : joinLink(msg.t === 'join' ? msg.code : ''));
+      genStat.textContent = msg.t === 'create' ? 'Rezerwuję kod pokoju u pośrednika…' : 'Łączę z gospodarzem…';
+      lobbyChat.replaceChildren();
+      net.send(msg);
+      return;
+    }
+    viaNow = 'server';
     const url = serverIn.value.trim();
     if (!url) { genStat.textContent = 'Wpisz adres serwera gry (wss://…/ws). Stronę na GitHub Pages da się podłączyć do serwera na VPS.'; serverIn.focus(); return; }
     if (location.protocol === 'https:' && url.startsWith('ws://') && !/^ws:\/\/(localhost|127\.)/.test(url)) {
@@ -301,7 +336,7 @@ import { GameAudio } from './audio';
       return;
     }
     try { localStorage.setItem('rts-iso-net', JSON.stringify({ name: nameIn.value.trim(), server: url })); } catch { /* bez zapisu */ }
-    if (!net.connected || url !== serverUrl) { serverUrl = url; net.connect(url); }
+    if (!net.connected || url !== serverUrl || viaNow !== 'server') { serverUrl = url; net.connect(url); }
     genStat.textContent = 'Łączę z serwerem…';
     lobbyChat.replaceChildren();
     net.send(msg);
@@ -318,8 +353,21 @@ import { GameAudio } from './audio';
     if (inp.value.trim()) net.send({ t: 'chat', text: inp.value, allies: false });
     inp.value = '';
   });
-  // gra otwarta z serwera meczowego: od razu karta gry sieciowej
-  if (!staticHost() || linkServer) netTab = true;
+  // gra otwarta z serwera meczowego albo z linku z zaproszeniem: od razu karta gry sieciowej
+  if (!staticHost() || linkServer || invite) netTab = true;
+  if (invite) genStat.textContent = `Zaproszenie do pokoju ${codeIn.value}: wpisz swoje imię i kliknij „Dołącz”.`;
+  $('lobbyInvite').addEventListener('click', async () => {
+    const u = new URL(location.href);
+    u.search = ''; u.hash = '';
+    u.searchParams.set('dolacz', $('lobbyCode').textContent ?? '');
+    const peer = new URLSearchParams(location.search).get('peer');
+    if (peer) u.searchParams.set('peer', peer);
+    const link = u.toString();
+    try {
+      if (navigator.share) await navigator.share({ title: 'Korona: zaproszenie do gry', text: `Zagraj ze mną w Koronę! Kod pokoju: ${$('lobbyCode').textContent}`, url: link });
+      else { await navigator.clipboard.writeText(link); $('lobbyInvite').textContent = 'Skopiowano!'; setTimeout(() => { $('lobbyInvite').textContent = 'Zaproś'; }, 1500); }
+    } catch { prompt('Skopiuj link z zaproszeniem:', link); }
+  });
 
   // ---------- czat w grze ----------
   const chatBox = $('chatbox'), chatIn = $<HTMLInputElement>('chatIn'), chatAllies = $('chatAllies'), chatLog = $('chatlog');
@@ -634,11 +682,10 @@ import { GameAudio } from './audio';
       return el('span', { title: RES_NAMES[r] }, ic, el('span', { className: 'lbl', textContent: RES_NAMES[r] }), el('b', { textContent: String(Math.floor(P.res[r])) }));
     });
     parts.push(el('span', {}, el('span', { className: 'lbl', textContent: 'Ludność' }), el('b', { textContent: `${P.pop}/${P.popCap}` })));
-    const wi = game.waveInfo, w = game.nextWaveIn;
-    if (wi && (wi[1] > 0 || w !== null)) {
-      const t = w !== null ? ` · za ${Math.floor(w / 60)}:${String(Math.floor(w % 60)).padStart(2, '0')}` : '';
-      parts.push(el('span', { className: 'wave', textContent: wi[1] ? `Fala ${wi[0]}/${wi[1]}${t}` : `Fala ${wi[0] + 1}${t}` }));
-    }
+    // bez odliczania do ataku: w Najeździe tylko postęp fal, a na początku czas pokoju
+    const wi = game.waveInfo;
+    if (wi && wi[1] > 0) parts.push(el('span', { className: 'wave', textContent: `Fala ${wi[0]}/${wi[1]}` }));
+    if (game.mode !== 'bitwa' && game.time < game.peaceUntil) parts.push(el('span', { className: 'day', title: 'Czas pokoju: nikt jeszcze nie atakuje. Rozbuduj spokojnie osadę.', textContent: '☮ Czas pokoju' }));
     {
       const light = daylight(game.time), phase = (game.time % DAY_LENGTH) / DAY_LENGTH;
       const night = light < 0.5;

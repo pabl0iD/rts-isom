@@ -183,6 +183,8 @@ export interface GameOptions {
   nations?: boolean;
   /** Reżyser: najazdy zależne od bogactwa i wydarzenia losowe (domyślnie włączony poza Bitwą). */
   events?: boolean;
+  /** Tempo najazdów i ataków: brak, spokojne (domyślnie, długi czas pokoju), umiarkowane. */
+  pace?: Pace;
   /** Komputerowi przeciwnicy w Podboju i Bitwie (0–3) i ich poziom. */
   bots?: number;
   difficulty?: Difficulty;
@@ -331,7 +333,10 @@ export class Game {
   private resLeft = new Map<number, number>();
   private unitById = new Map<number, Unit>();
   private bldById = new Map<number, Building>();
-  private ai = { next: 210, wave: 0 };
+  private ai = { next: 210, wave: 0, warned: false };
+  /** Tempo najazdów i koniec czasu pokoju na start (s): wcześniej nikt nie atakuje. */
+  readonly pace: Pace;
+  readonly peaceUntil: number;
   private rng: Rng;
   private rnd = () => this.rng.next();
   steps = 0;
@@ -352,6 +357,8 @@ export class Game {
     this.regicide = !!opts.regicide && (opts.mode === 'podboj' || opts.mode === 'bitwa');
     this.fog = opts.fog !== false;
     this.beasts = opts.beasts !== false;
+    this.pace = PACE_LIST.includes(opts.pace as Pace) ? opts.pace! : 'spokojne';
+    this.peaceUntil = peaceTime(opts.mode, this.pace);
     const match = opts.mode === 'podboj' || opts.mode === 'bitwa';
     let humans = opts.mode === 'obrona' ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
@@ -376,7 +383,8 @@ export class Game {
       ally: i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
       ai: i >= humans, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: isBot(i) ? diff : null,
     }));
-    this.players.forEach((p, t) => { if (p.bot) this.bots.push(new SkirmishAI(t, p.bot, seed)); });
+    this.ai.next = Math.max(210, this.peaceUntil);
+    this.players.forEach((p, t) => { if (p.bot) { const b = new SkirmishAI(t, p.bot, seed); b.delay(this.peaceUntil); this.bots.push(b); } });
     if (withNations) this.nations = new Nations(seed);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
@@ -393,7 +401,8 @@ export class Game {
       if (this.nations) this.nations.setup(this, n0);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
-    if (save && this.nations && save.nations) this.nations.load(save.nations);
+    if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
+    if (save?.projectiles) this.projectiles = save.projectiles.map(p => ({ ...p }));
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
@@ -644,7 +653,7 @@ export class Game {
       this.players[team].res.stone += 150; this.players[team].res.wood += 100;
     });
     const team = humans;
-    this.horde.team = team; this.horde.total = Math.max(1, waves); this.horde.next = 150;
+    this.horde.team = team; this.horde.total = Math.max(1, waves); this.horde.next = Math.max(150, this.peaceUntil);
     const cx = this.spawns.reduce((s, p) => s + p[0], 0) / humans, cy = this.spawns.reduce((s, p) => s + p[1], 0) / humans;
     const D = Math.max(55, Math.min(120, w.size * 0.42));
     const a0 = this.rnd() * Math.PI * 2;
@@ -2010,12 +2019,20 @@ export class Game {
   }
 
   private updateAI() {
-    if (this.mode !== 'obrona' || !this.enemySpawn || this.time < this.ai.next) return;
+    if (this.mode !== 'obrona' || !this.enemySpawn || this.pace === 'brak') return;
     const home = this.buildings.find(b => b.team === ENEMY && b.kind === 'barracks') ?? this.buildings.find(b => b.team === ENEMY);
     if (!home) return;
+    // bez zegara na ekranie: zwiadowcy ostrzegają pół minuty wcześniej
+    if (!this.ai.warned && this.time >= this.ai.next - 30) {
+      this.ai.warned = true;
+      this.msg(HUMAN, 'Zwiadowcy: w obozie wroga zbiera się wojsko. Za pół minuty ruszy na twoją osadę!', 'alert', [home.x, home.y]);
+    }
+    if (this.time < this.ai.next) return;
     this.ai.wave++;
-    this.ai.next = this.time + 120;
-    const n = 1 + this.ai.wave * 2;
+    this.ai.warned = false;
+    // spokojne tempo: wyprawa co 6–9 minut, umiarkowane: co 3,5–5 minut
+    this.ai.next = this.time + (this.pace === 'umiarkowane' ? 210 + this.rnd() * 90 : 360 + this.rnd() * 180);
+    const n = 1 + Math.round(this.ai.wave * (this.pace === 'umiarkowane' ? 2 : 1.5));
     const archers = Math.floor(n / 3);
     const group = this.spawnGroup(ENEMY, home.x + home.size, home.y + home.size, [['swordsman', n - archers], ['crossbowman', archers]]);
     const target = this.buildings.find(b => b.team === HUMAN && b.kind === 'townhall') ?? this.buildings.find(b => b.team === HUMAN);
@@ -2059,7 +2076,7 @@ export class Game {
       if (this.director) for (const t of this.humanTeams()) { lure += this.director.measure(this, t).lure; k++; }
       // w Najeździe słabość nie przyspiesza fal (to tryb obrony), liczy się tylko pokusa
       const tempo = k ? Math.max(0.75, Math.min(1.3, 1.15 - (lure / k) * 0.15 + (this.rnd() - 0.5) * 0.3)) : 1;
-      h.next = this.time + (h.wave % 5 === 4 ? 120 : 100) * tempo;
+      h.next = this.time + (h.wave % 5 === 4 ? 120 : 100) * tempo * (this.pace === 'umiarkowane' ? 1 : 1.4);
       h.warned = false;
       const humans = this.players.filter(p => !p.ai).length;
       const n = Math.round((4 + h.wave * 2.5) * (0.7 + 0.3 * humans));
@@ -2261,7 +2278,7 @@ export class Game {
     const w = this.world;
     return {
       v: SAVE_VERSION, params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics] })),
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
@@ -2275,6 +2292,7 @@ export class Game {
       loot: this.loot.map(l => ({ ...l })), market: { ...this.market }, bots: this.bots.map(b => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : undefined,
       director: this.director ? this.director.save() : undefined,
+      projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
 
@@ -2314,6 +2332,17 @@ export class Game {
 export const pathCounter = { n: 0 };
 
 export const SAVE_VERSION = 2;
+
+/** Tempo najazdów: brak (tylko rywale i Horda), spokojne (domyślnie), umiarkowane. */
+export type Pace = 'brak' | 'spokojne' | 'umiarkowane';
+export const PACE_LIST: Pace[] = ['brak', 'spokojne', 'umiarkowane'];
+export const PACE_NAMES: Record<Pace, string> = { brak: 'Bez najazdów', spokojne: 'Spokojne', umiarkowane: 'Umiarkowane' };
+/** Czas pokoju na start (s): wcześniej nie atakuje nikt (obóz wroga, najeźdźcy, komputerowi rywale). */
+export function peaceTime(mode: Mode, pace: Pace): number {
+  if (mode === 'bitwa') return 0;
+  if (mode === 'najazd') return pace === 'umiarkowane' ? 150 : 300;
+  return pace === 'umiarkowane' ? 480 : pace === 'brak' ? 1200 : 900;
+}
 /** Zapis gry: wszystko, czego potrzeba, by wznowić ją w tym samym miejscu (także na innym urządzeniu). */
 export interface SaveData {
   v: number;
@@ -2336,6 +2365,8 @@ export interface SaveData {
   bots?: BotState[];
   nations?: { list: Nation[]; rng: number };
   director?: DirectorState;
+  /** Pociski w locie (od wersji 0.9). */
+  projectiles?: Projectile[];
 }
 
 /** Wczytanie zapisu: ta sama mapa z seeda, potem stan z zapisu. */

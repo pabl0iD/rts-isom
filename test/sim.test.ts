@@ -148,7 +148,7 @@ for (const players of [1, 3]) {
   const spawnG = (g as unknown as { spawnGroup(t: number, x: number, y: number, l: [string, number][]): unknown[] }).spawnGroup.bind(g);
   for (let t = 0; t < players; t++) spawnG(t, g.spawns[t][0] + 3, g.spawns[t][1] + 3, [['swordsman', 14], ['crossbowman', 8], ['horseman', 4]]);
   let maxHorde = 0;
-  for (let i = 0; i < 30 * 600 && !g.over; i++) {
+  for (let i = 0; i < 30 * 900 && !g.over; i++) {
     g.step(1 / 30);
     maxHorde = Math.max(maxHorde, g.units.filter(u => u.team === H).length);
     // obrońcy kontratakują, gdy Horda podejdzie
@@ -266,7 +266,7 @@ for (const players of [1, 3]) {
 
 // ---------- komputerowy przeciwnik ----------
 for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], ['trudny', 'wiec-1']] as const) {
-  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: diff, beasts: true });
+  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: diff, beasts: true, pace: 'umiarkowane' });
   check(g.bots.length === 2 && g.contenders().length === 3, `${diff}: dwóch komputerowych rywali`);
   let attacked = -1;
   const hpHome = () => g.buildings.filter(b => b.team === 0).reduce((s, b) => s + b.hp, 0) + g.units.filter(u => u.team === 0).length * 100;
@@ -278,9 +278,12 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   const bots = g.bots.map(b => b.team);
   const pe = bots.map(t => g.units.filter(u => u.team === t && UNITS[u.type].gatherer).length);
   const bl = bots.map(t => g.buildings.filter(b => b.team === t && b.done).length);
-  check(pe.every(n => n >= 10) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
-  check(bl.every(n => n >= 5) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
-  check(attacked > 0 && attacked < 14 * 60, `${diff}: komputer atakuje (pierwsze straty po ${Math.round(attacked)} s)`);
+  // komputery walczą też między sobą: pokonany przez rywala jest w porządku
+  const alive = bots.map((t, k) => !g.defeated[t] && bl[k] > 0 ? k : -1).filter(k => k >= 0);
+  check(alive.length >= 1 && alive.every(k => pe[k] >= 10) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
+  check(alive.length >= 1 && alive.every(k => bl[k] >= 5) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
+  check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length, `${diff}: komputer atakuje (pierwsze straty po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length})`);
+  check(attacked < 0 || attacked >= g.peaceUntil, `${diff}: pierwszy atak dopiero po czasie pokoju (${g.peaceUntil} s)`);
   console.log(`komputer ${diff}: chłopi ${pe.join('/')}, budynki ${bl.join('/')}, pierwszy atak ${Math.round(attacked)} s, ${g.over ? `bezczynny gracz pokonany po ${Math.round(g.time / 60)} min` : 'gracz przetrwał 14 min'}`);
   // zapis z komputerem odtwarza ten sam przebieg
   if (!g.over) {
@@ -397,9 +400,28 @@ for (const seed of ['gniezno-966', 'jantar-7', 'brod-55']) {
   }
 }
 
+// ---------- spokojne tempo: czas pokoju i rzadkie najazdy ----------
+for (const pace of ['spokojne', 'brak'] as const) {
+  const g = new Game({ seed: 'kurhan-412', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'trudny', beasts: true, pace });
+  check(g.peaceUntil >= 900, `${pace}: czas pokoju ${g.peaceUntil} s`);
+  Object.assign(g.players[0].res, { food: 3000, wood: 3000, gold: 2000, stone: 1000, iron: 1000 });
+  let hurt = -1;
+  const hp0 = g.buildings.filter(b => b.team === 0).reduce((s, b) => s + b.hp, 0);
+  for (let i = 0; i < 30 * g.peaceUntil && hurt < 0; i++) {
+    g.step(1 / 30);
+    for (const d of g.director?.s.decisions ?? []) g.command(d.team, { t: 'decide', id: d.id, option: 0 });
+    if (i % 30 === 0 && g.buildings.filter(b => b.team === 0).reduce((s, b) => s + b.hp, 0) < hp0 - 100) hurt = g.time;
+  }
+  check(hurt < 0 && !(g.director?.s.raids.length), `${pace}: w czasie pokoju nikt nie atakuje osady (${Math.round(hurt)} s)`);
+  if (pace === 'brak') {
+    for (let i = 0; i < 30 * 600; i++) g.step(1 / 30);
+    check(!g.director?.s.raids.length, 'bez najazdów: najeźdźcy nie przychodzą także później');
+  }
+}
+
 // ---------- reżyser: najazdy i wydarzenia ----------
 {
-  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, nations: false });
+  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, nations: false, pace: 'umiarkowane' });
   const D = g.director!;
   check(!!D && g.names[D.team] === D.raidersName, `najeźdźcy: ${D.raidersName}`);
   // gracz 0 bogaty i bez wojska, gracz 1 biedny z armią: najazd najpierw na bogatego

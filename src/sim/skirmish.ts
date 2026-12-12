@@ -11,9 +11,9 @@ export type Difficulty = 'latwy' | 'sredni' | 'trudny';
 export const DIFFICULTY_LIST: Difficulty[] = ['latwy', 'sredni', 'trudny'];
 export const DIFFICULTY_NAMES: Record<Difficulty, string> = { latwy: 'Łatwy', sredni: 'Średni', trudny: 'Trudny' };
 export const DIFFICULTY_INFO: Record<Difficulty, string> = {
-  latwy: 'Powolny: mała osada, pierwszy atak po ok. 9 minutach',
-  sredni: 'Rozsądny rywal: bohater, badania, ataki od ok. 7. minuty',
-  trudny: 'Szybka gospodarka, dwie koszary, ataki od ok. 5. minuty',
+  latwy: 'Powolny: mała osada, rzadkie i małe ataki',
+  sredni: 'Rozsądny rywal: bohater, badania, regularne ataki',
+  trudny: 'Szybka gospodarka, dwie koszary, silne ataki. Nikt nie atakuje przed końcem czasu pokoju',
 };
 export const BOT_NAMES = ['Baron Bolko', 'Hrabina Wanda', 'Książę Lestek', 'Wojewoda Dobek', 'Margrabina Jagna', 'Kasztelan Radek', 'Księżna Świętosława'];
 
@@ -65,6 +65,8 @@ export class SkirmishAI {
   }
 
   save(): BotState { return { ...this.s, rng: this.rng.state }; }
+  /** Czas pokoju na start: pierwszy atak nie wcześniej. */
+  delay(t: number) { this.s.attackAt = Math.max(this.s.attackAt, t); }
   load(st: BotState) { this.s = { ...st }; this.rng.state = st.rng >>> 0; }
 
   tick(g: Game) {
@@ -324,7 +326,7 @@ export class SkirmishAI {
 
     // atak
     const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
-    const allIn = battle || t >= this.p.allIn;
+    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + 300);
     if (this.s.target >= 0) {
       if (g.defeated[this.s.target] || (!allIn && army.length < Math.max(3, Math.floor(waveSize * 0.3)))) {
         // fala rozbita albo wróg pokonany: odwrót i zbieranie sił
@@ -371,7 +373,10 @@ export class SkirmishAI {
   /** Najbliższy wróg w pobliżu naszych budynków (16 kafelków). */
   private threat(g: Game, blds: Building[]): { x: number; y: number } | null {
     let best: Unit | null = null, bd = 16;
+    const peace = g.time < g.peaceUntil;
     for (const u of g.units) {
+      // w czasie pokoju obce chłopstwo przy naszych domach nie jest powodem do bitwy
+      if (peace && UNITS[u.type].gatherer) continue;
       if (u.hp <= 0 || !g.isEnemy(u.team, this.team) || UNITS[u.type].animal || (UNITS[u.type].beast && u.life <= 0 && Math.hypot(u.x - u.hx, u.y - u.hy) < 6)) continue;
       for (const b of blds) {
         const d = Math.hypot(u.x - b.x - b.size / 2, u.y - b.y - b.size / 2);
