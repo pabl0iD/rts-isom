@@ -35,7 +35,7 @@ export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', a
 export type UnitType =
   | 'peasant' | 'swordsman' | 'crossbowman' | 'horseman' | 'knight' | 'ninja' | 'sorcerer' | 'treant' | 'axeman' | 'king'
   | 'hwarrior' | 'hmage' | 'hhunter'
-  | 'woj' | 'kniaz' | 'beduin' | 'szejk' | 'mnich' | 'karawana'
+  | 'woj' | 'kniaz' | 'beduin' | 'szejk' | 'mnich' | 'karawana' | 'smok'
   | 'skeleton' | 'skwarrior' | 'skrogue' | 'skmage' | 'skgiant'
   | 'cow' | 'pig' | 'sheep'
   | 'wolf' | 'bear' | 'golem';
@@ -104,6 +104,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   szejk: { name: 'Szejk', hp: 420, atk: 15, armor: 3, range: 1.0, cooldown: 1.2, speed: 3.0, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: 'Wódz pustynnego plemienia' },
   mnich: { name: 'Mnich', hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: 'Leczy rannych w pobliżu' },
   karawana: { name: 'Karawana', hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: 'Wóz kupiecki z bursztynem, solą i srebrem' },
+  smok: { name: 'Smok', hp: 3000, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 1.5, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, info: 'Legendarny smok: zieje ogniem i pali osady' },
   king: { name: 'Król', hp: 400, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 2.0, sight: 9, cost: {}, time: 0, info: 'Gdy zginie przy królobójstwie, przegrywasz' },
   skeleton: { name: 'Szkielet', hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: 'Kościany wojownik', hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -184,12 +185,14 @@ export interface Mods {
   meleeAtk: number; rangedAtk: number; range: number; armor: number;
   swordHp: number; swordAtk: number; cavHp: number; cavSpeed: number; speed: number;
   gather: number; carry: number; wallHp: number; heal: number; animalGrow: number; animalYield: number; work: number;
+  /** Mnożnik ataku (wydarzenia: natchnienie, ciemność). */
+  atkMul: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
   income: Partial<Record<Res, number>>;
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, income: {},
 };
 
 export interface TechDef { name: string; info: string; cost: Cost; time: number; req?: TechId; apply(m: Mods): void; }

@@ -178,7 +178,7 @@ for (const players of [1, 3]) {
 
 // ---------- technologie, hodowla, awanse ----------
 {
-  const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false });
+  const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });
   const P = g.players[0];
   P.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000, iron: 5000 };
   const [sx, sy] = g.spawns[0];
@@ -395,6 +395,52 @@ for (const seed of ['gniezno-966', 'jantar-7', 'brod-55']) {
     check(ar.lord === 0 && g.friends(0, ar.team), 'po zburzeniu namiotu szejka plemię składa hołd');
     check(sl.rep[0] < REP_ALLY + 30, 'inne ludy pamiętają podbój');
   }
+}
+
+// ---------- reżyser: najazdy i wydarzenia ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, nations: false });
+  const D = g.director!;
+  check(!!D && g.names[D.team] === D.raidersName, `najeźdźcy: ${D.raidersName}`);
+  // gracz 0 bogaty i bez wojska, gracz 1 biedny z armią: najazd najpierw na bogatego
+  Object.assign(g.players[0].res, { food: 3000, wood: 3000, gold: 2000, stone: 1000, iron: 1000 });
+  for (const u of g.units) if (u.team === 0 && !UNITS[u.type].gatherer) u.hp = 0;
+  const [x1, y1] = g.spawns[1];
+  g.spawnUnits(1, x1, y1 + 4, [['swordsman', 12]]);
+  for (const x of g.players) x.res.food += 0;
+  let first = -1, firstTime = 0;
+  for (let i = 0; i < 30 * 60 * 9 && first < 0; i++) {
+    g.step(1 / 30);
+    if (D.s.raids.length) { first = D.s.raids[0].team; firstTime = g.time; }
+    for (const d of D.s.decisions) g.command(d.team, { t: 'decide', id: d.id, option: 0 });
+  }
+  check(first === 0, `pierwszy najazd na bogatą, słabą osadę (drużyna ${first}, ${Math.round(firstTime)} s)`);
+  check(firstTime >= 420 && firstTime < 540, 'pierwszy najazd po ok. 7 minutach');
+  check(g.messages.some(m => m.team === 0 && m.kind === 'alert' && m.text.includes('nadciąga')), 'zwiadowcy podają kierunek najazdu');
+  // kometa: natchnienie podnosi atak
+  const sw = g.units.find(u => u.team === 1 && u.type === 'swordsman')!;
+  const a0 = g.atkOf(sw);
+  D.s.decisions.push({ id: 999, team: 1, kind: 'kometa', title: 'Kometa', text: '', options: [{ label: 'ofiara', info: '', cost: { food: 100 } }, { label: 'x', info: '' }, { label: 'y', info: '' }], until: g.time + 60 });
+  g.players[1].res.food += 200;
+  g.command(1, { t: 'decide', id: 999, option: 0 });
+  check(g.atkOf(sw) > a0, `natchnienie: atak ${a0} → ${g.atkOf(sw)}`);
+  // jarmark: taniej na targu
+  D.s.world.push({ kind: 'jarmark', until: g.time + 100 });
+  check(g.fairBuy() < 1 && (g.itemCost('miecz').gold ?? 0) < 200, 'jarmark obniża ceny');
+  // zapis z reżyserem
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  for (let i = 0; i < 30 * 30; i++) { g.step(1 / 30); copy.step(1 / 30); }
+  const sig = (x: Game) => x.units.map(u => `${u.id}:${u.x.toFixed(3)},${u.y.toFixed(3)},${u.hp}`).join('|') + JSON.stringify(x.director!.s.threat);
+  check(sig(g) === sig(copy), 'zapis z reżyserem jest deterministyczny');
+  // smok: nagroda dla pogromcy
+  (D as any).spawnDragon(g);
+  const dr = g.unit(D.s.dragon)!;
+  check(!!dr && dr.type === 'smok', 'smok wylatuje');
+  const k = g.createUnit('knight', 1, Math.floor(dr.x) + 1, Math.floor(dr.y));
+  dr.hp = 5; const gold0 = g.players[1].res.gold;
+  g.command(1, { t: 'attack', ids: [k.id], unit: dr.id });
+  for (let i = 0; i < 30 * 8 && g.unit(dr.id); i++) g.step(1 / 30);
+  check(!g.unit(dr.id) && g.players[1].res.gold >= gold0 + 500 && g.loot.some(l => l.kind === 'pierscien'), 'pogromca smoka dostaje złoto i Pierścień Życia');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

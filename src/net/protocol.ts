@@ -5,13 +5,14 @@
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Projectile, Unit } from '../sim/game';
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
+import { DirectorView, directorView } from '../sim/director';
 import { MapParams } from '../sim/mapgen';
 import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
@@ -83,6 +84,8 @@ export interface SnapshotInfo {
   lt: number[][];
   /** Nowe efekty czarów: [rodzaj, x ×100, y ×100, promień ×10, czas ×100]. */
   fx: number[][];
+  /** Reżyser: moje karty decyzji, wydarzenia na mapie, moje skutki czasowe (tylko po zmianie). */
+  dr?: DirectorView;
   /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
   na?: { nations: NationInfo[]; quests: QuestInfo[] };
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
@@ -107,7 +110,8 @@ const UNIT_FIELDS = 14;
 export class ClientView {
   sent = new Map<number, [number, number, number, number, number]>();
   na = '';
-  reset() { this.sent.clear(); this.na = ''; }
+  dr = '';
+  reset() { this.sent.clear(); this.na = ''; this.dr = ''; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -168,6 +172,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     fx: g.effects.filter(e => e.t > since && (!vis || vis.visible(e.x, e.y))).map(e => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
     hr: null,
   };
+  if (g.director) {
+    const dv = directorView(g, team), key = JSON.stringify(dv);
+    if (key !== view.dr) { view.dr = key; info.dr = dv; }
+  }
   if (g.nations) {
     const nv = nationsView(g, team), key = JSON.stringify(nv);
     if (key !== view.na) { view.na = key; info.na = nv; }

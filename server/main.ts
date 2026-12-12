@@ -65,6 +65,7 @@ function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
     waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
     nations: o?.nations ?? DEFAULT_OPTIONS.nations,
+    events: o?.events ?? DEFAULT_OPTIONS.events,
     bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
   };
@@ -96,7 +97,7 @@ function sendStart(room: Room, i: number) {
 function startGame(room: Room) {
   room.game = new Game(room.params, {
     mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, bots: room.opts.bots, difficulty: room.opts.difficulty,
+    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, bots: room.opts.bots, difficulty: room.opts.difficulty,
   });
   room.game.world.dirty = [];
   room.since = room.game.time;

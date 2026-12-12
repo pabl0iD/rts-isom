@@ -275,7 +275,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[]; }
 
 /** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
@@ -360,6 +360,26 @@ function makeCreature(kind: ProcKind): Creature {
       const eye = flat(0xffd24a, 0.4); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x6a4a00);
       for (const x of [-0.04, 0.04]) c.head.add(box(0.025, 0.02, 0.01, eye, x, 0.03, 0.135));
       const tail = box(0.05, 0.05, 0.22, flat(0x6a6d73), 0, 0.38, -0.32); tail.rotation.x = 0.5; c.body.add(tail);
+      return c;
+    }
+    case 'dragon': {
+      // smok: łuskowate cielsko, długa szyja z rogatym łbem, ogon i błoniaste skrzydła
+      const c = quadruped({ len: 0.9, w: 0.42, h: 0.36, y: 0.5, leg: 0.32, legW: 0.13, coat: 0x3e7a3a, dark: 0x1f3a1c, head: [0.2, 0.17, 0.3], neck: 0.32 });
+      const scale = flat(0x2f5f2c), belly = flat(0xc9b46a), horn = flat(0xe8dcc0), wing = flat(0x6a2a2a, 0.9);
+      c.body.add(box(0.3, 0.12, 0.7, belly, 0, 0.34, 0.02));
+      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 4), scale); sp.position.set(0, 0.72, 0.38 - i * 0.15); c.body.add(sp); }
+      const neck = box(0.16, 0.16, 0.36, flat(0x3e7a3a), 0, 0.72, 0.5); neck.rotation.x = -0.7; c.body.add(neck);
+      for (const x of [-0.06, 0.06]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 5), horn); h.position.set(x, 0.12, -0.04); h.rotation.x = -0.6; c.head.add(h); }
+      const eye = flat(0xffc030, 0.3); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xff8a00);
+      for (const x of [-0.07, 0.07]) c.head.add(box(0.03, 0.025, 0.02, eye, x, 0.04, 0.2));
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.8, 6), flat(0x3e7a3a)); tail.rotation.x = -Math.PI / 2 - 0.25; tail.position.set(0, 0.42, -0.8); c.body.add(tail);
+      for (const sd of [-1, 1]) {
+        const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.75, 0.25); shape.lineTo(0.62, -0.05); shape.lineTo(0.42, 0.02); shape.lineTo(0.25, -0.12); shape.lineTo(0, 0);
+        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), wing); (wm.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+        wm.scale.x = sd; wm.position.set(sd * 0.18, 0.74, 0.12); wm.rotation.set(-0.15, 0, sd * 0.45); c.body.add(wm);
+      }
+      c.head.scale.setScalar(1.2);
+      c.head.position.y += 0.18; c.head.position.z += 0.18;
       return c;
     }
     case 'bear': {

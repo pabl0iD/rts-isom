@@ -395,7 +395,7 @@ const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
   skeleton: 'peasant', skwarrior: 'swordsman', skrogue: 'crossbowman', skmage: 'crossbowman', skgiant: 'swordsman',
   treant: 'swordsman', cow: 'peasant', pig: 'peasant', sheep: 'peasant', wolf: 'peasant', bear: 'swordsman', golem: 'swordsman',
   axeman: 'swordsman', hwarrior: 'swordsman', hmage: 'crossbowman', hhunter: 'crossbowman',
-  woj: 'swordsman', kniaz: 'swordsman', beduin: 'crossbowman', szejk: 'swordsman', mnich: 'peasant', karawana: 'peasant',
+  woj: 'swordsman', kniaz: 'swordsman', beduin: 'crossbowman', szejk: 'swordsman', mnich: 'peasant', karawana: 'peasant', smok: 'swordsman',
 };
 
 export function buildUnitSprites(): UnitSprites {

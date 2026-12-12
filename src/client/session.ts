@@ -3,6 +3,7 @@
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
+import { DirectorView, directorView } from '../sim/director';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
@@ -59,6 +60,8 @@ export interface Session {
   /** Ludy niezależne i moje zadania z ich historii. */
   readonly nations: NationInfo[];
   readonly quests: QuestInfo[];
+  /** Reżyser: karty decyzji z wydarzeń, wydarzenia na mapie (kometa, zaćmienie, jarmark), moje skutki czasowe. */
+  readonly director: DirectorView;
   send(c: Command): void;
   update(dt: number): void;
 }
@@ -113,6 +116,9 @@ export class LocalSession implements Session {
   private nvT = -1;
   private view() { if (this.game.time - this.nvT >= 0.25 || this.nvT > this.game.time) { this.nvT = this.game.time; this.nv = nationsView(this.game, this.me); } return this.nv; }
   get nations() { return this.view().nations; }
+  private dv: DirectorView = { decisions: [], world: [], fx: [] };
+  private dvT = -1;
+  get director() { if (this.game.time - this.dvT >= 0.25 || this.dvT > this.game.time) { this.dvT = this.game.time; this.dv = directorView(this.game, this.me); } return this.dv; }
   get quests() { return this.view().quests; }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
@@ -153,6 +159,7 @@ export class NetSession implements Session {
   hero: HeroInfo | null = null;
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
+  director: DirectorView = { decisions: [], world: [], fx: [] };
   private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];
@@ -229,6 +236,7 @@ export class NetSession implements Session {
     [this.player.pop, this.player.popCap] = info.pop;
     for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
+    if (info.dr) this.director = info.dr;
     if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
     this.defeated = info.def.map(x => x === 1);
     this.winners = info.win;

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (krok 4 z 7, wersja 0.7)
+# Korona: izometryczny RTS (krok 4 z 7, wersja 0.8)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -11,7 +11,19 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
-W tej iteracji (0.7): **ludy niezależne.**
+W tej iteracji (0.8): **reżyser najazdów i wydarzenia, gra z kolegą bez VPS.**
+
+- **Najazdy bez zegara:** Waregowie albo Pieczyngowie przychodzą, gdy osada kusi: bogactwo w skarbcu, rozbudowa, technologie
+  i artefakty przyspieszają najazd, słabe wojsko też. Zrównoważony rytm: pierwszy najazd ok. 7. minuty, potem co ok. 3–5 minut,
+  wielkość rośnie z rozwojem. Zwiadowcy podają kierunek; odparty najazd zostawia łupy. W Najeździe fale Hordy przychodzą
+  szybciej lub wolniej według bogactwa, a zwiadowcy uprzedzają o nich pół minuty wcześniej.
+- **Wydarzenia** co ok. 3–5 minut: kometa i zaćmienie (karty decyzji, skutki na kilka minut), jarmark (taniej na targu),
+  wędrowny bohater do wynajęcia i legendarny smok, który leci na najbogatszą osadę (pogromca dostaje 500 złota, Pierścień Życia
+  i wdzięczność ludów). Komputerowy rywal decyduje sam.
+- **Gra z kolegą bez VPS:** `graj-z-kolega.bat` (Windows) albo `npm run online` uruchamia serwer na Twoim komputerze i darmowy
+  tunel Cloudflare; kolega otwiera link w przeglądarce. Instrukcja: [docs/gra-z-kolega.md](docs/gra-z-kolega.md).
+
+W wersji 0.7: **ludy niezależne.**
 
 - **Cztery ludy na mapie**, które nie walczą o zwycięstwo, ale żyją własnym życiem i pamiętają, jak je traktujesz:
   - plemię słowiańskie (np. Wiślanie, Lędzianie) z grodem: dwór kniazia, gontyna z posągiem czterolicego boga, chaty z bali, wojowie;

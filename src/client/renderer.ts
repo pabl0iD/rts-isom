@@ -29,6 +29,7 @@ export interface RenderState {
   readonly loot: Loot[];
   readonly effects: Effect[];
   readonly weather: Weather;
+  readonly director: { world: { kind: string; left: number }[] };
   readonly me: number;
   building(id: number): Building | undefined;
   friendly(a: number, b: number): boolean;
@@ -565,6 +566,27 @@ export class Renderer {
     if (this.aim) this.drawAim(g, this.aim);
     this.drawNight(g, v);
     this.drawWeather(g, time);
+    if (this.game.director.world.some(w => w.kind === 'kometa')) this.drawComet(g, time);
+  }
+
+  /** Kometa: jasna głowa z ognistym warkoczem, wolno sunąca po niebie (w rogu ekranu). */
+  private drawComet(g: CanvasRenderingContext2D, time: number) {
+    const W = this.canvas.width, H = this.canvas.height, d = this.dpr;
+    const p = (time * 0.012) % 1;
+    const x = W * (0.95 - p * 0.5), y = H * (0.08 + p * 0.12);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    const len = 220 * d, ang = Math.atan2(-0.12 * H, 0.5 * W);
+    const tx = x + Math.cos(ang) * len, ty = y + Math.sin(ang) * len;
+    const grd = g.createLinearGradient(x, y, tx, ty);
+    grd.addColorStop(0, 'rgba(255,240,200,0.9)'); grd.addColorStop(0.3, 'rgba(255,160,80,0.45)'); grd.addColorStop(1, 'rgba(255,120,60,0)');
+    g.strokeStyle = grd; g.lineCap = 'round';
+    for (const [w, a] of [[10, 0.5], [4, 1]] as [number, number][]) { g.globalAlpha = a; g.lineWidth = w * d; g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke(); }
+    g.globalAlpha = 1;
+    const head = g.createRadialGradient(x, y, 0, x, y, 14 * d);
+    head.addColorStop(0, 'rgba(255,255,255,1)'); head.addColorStop(0.4, 'rgba(255,230,170,0.7)'); head.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = head; g.beginPath(); g.arc(x, y, 14 * d, 0, Math.PI * 2); g.fill();
+    g.restore();
   }
 
   /** Cel zadania: drzewce z proporcem i pulsujący krąg na ziemi. */
@@ -744,7 +766,9 @@ export class Renderer {
 
   /** Noc: przyciemnia jednostki i budynki (teren ciemnieje w shaderze), w oknach i przy zamkach palą się światła. */
   private drawNight(g: CanvasRenderingContext2D, v: { l: number; r: number; t: number; b: number }) {
-    const light = daylight(this.game.time);
+    // zaćmienie: ciemność w środku dnia, z powolnym przejściem na początku i końcu
+    const ecl = this.game.director.world.find(w => w.kind === 'zacmienie');
+    const light = ecl ? Math.min(daylight(this.game.time), 0.2 + 0.8 * Math.max(0, 1 - Math.min(ecl.left, 45 - ecl.left) / 8)) : daylight(this.game.time);
     this.terrain.light = light;
     if (light >= 0.999) return;
     const dark = 1 - light;

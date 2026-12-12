@@ -3,6 +3,7 @@
 import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
+import { EVENT_NAMES } from '../sim/director';
 import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import {
@@ -121,6 +122,8 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('waves').value = String(opts.waves);
     $<HTMLInputElement>('beasts').checked = opts.beasts;
     $<HTMLInputElement>('nations').checked = opts.nations !== false;
+    $<HTMLInputElement>('events').checked = opts.events !== false;
+    $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
     void refreshSaves();
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
@@ -131,6 +134,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('regicide').addEventListener('change', e => { opts.regicide = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('nations').addEventListener('change', e => { opts.nations = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
@@ -155,7 +159,7 @@ import { GameAudio } from './audio';
     cmdSig = ''; selSig = '';
     $('chatBtn').classList.toggle('hidden', !s.online);
     $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
-    $('kronikaBtn').classList.toggle('hidden', !s.nations.length);
+    $('kronikaBtn').classList.toggle('hidden', !s.nations.length && s.mode === 'bitwa');
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
   }
 
@@ -170,7 +174,7 @@ import { GameAudio } from './audio';
       net.close();
       const match = localMode === 'podboj' || localMode === 'bitwa';
       startSession(new LocalSession(new Game(p, {
-        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false,
+        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false,
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
@@ -238,6 +242,9 @@ import { GameAudio } from './audio';
     const ln = $<HTMLInputElement>('lNations');
     ln.checked = l.opts.nations !== false; ln.disabled = !host;
     ln.onchange = () => setup({ opts: { ...l.opts, nations: ln.checked } });
+    const le = $<HTMLInputElement>('lEvents');
+    le.checked = l.opts.events !== false; le.disabled = !host;
+    le.onchange = () => setup({ opts: { ...l.opts, events: le.checked } });
     const lbots = $<HTMLSelectElement>('lBots'), ldiff = $<HTMLSelectElement>('lDiff');
     if (!ldiff.options.length) for (const d of DIFFICULTY_LIST) ldiff.add(new Option(DIFFICULTY_NAMES[d], d));
     lbots.value = String(l.opts.bots ?? 0); ldiff.value = l.opts.difficulty ?? 'sredni';
@@ -399,15 +406,17 @@ import { GameAudio } from './audio';
       if (b.team !== game.me || !b.done) return cells;
       const def = BUILDINGS[b.kind];
       if (b.kind === 'market') {
+        const fair = game.director.world.some(w => w.kind === 'jarmark');
+        const bp = (p: number) => Math.ceil(buyPrice(p) * (fair ? 0.85 : 1)), sp = (p: number) => Math.floor(sellPrice(p) * (fair ? 1.15 : 1));
         TRADE_RES.forEach((r, i) => {
           const price = game.market[i], gi = RES_LIST.indexOf(r);
           cells[i] = {
-            label: `Kup ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} za ${buyPrice(price)} złota; każdy zakup podnosi cenę`,
-            cost: { gold: buyPrice(price) }, poor: game.player.res.gold < buyPrice(price),
+            label: `Kup ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} za ${bp(price)} złota; każdy zakup podnosi cenę${fair ? ' (jarmark)' : ''}`,
+            cost: { gold: bp(price) }, poor: game.player.res.gold < bp(price),
             icon: () => svgIcon('buy', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: true }); audio.play('order', 0.5); },
           };
           cells[4 + i] = {
-            label: `Sprzedaj ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} ${RES_GENITIVE[r]} za ${sellPrice(price)} złota; każda sprzedaż obniża cenę`,
+            label: `Sprzedaj ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} ${RES_GENITIVE[r]} za ${sp(price)} złota; każda sprzedaż obniża cenę${fair ? ' (jarmark)' : ''}`,
             poor: game.player.res[r] < TRADE_LOT,
             icon: () => svgIcon('sell', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: false }); audio.play('order', 0.5); },
           };
@@ -415,8 +424,9 @@ import { GameAudio } from './audio';
         const hero = game.hero;
         MARKET_ITEMS.forEach((it, i) => {
           const d = ITEMS[it];
+          const ic: Cost = Object.fromEntries(Object.entries(d.cost ?? {}).map(([r, v]) => [r, Math.round(v! * (fair ? 0.7 : 1))]));
           cells[8 + i] = {
-            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}`, cost: d.cost, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(d.cost!),
+            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}${fair ? ' · jarmark −30%' : ''}`, cost: ic, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(ic),
             icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
           };
         });
@@ -634,6 +644,14 @@ import { GameAudio } from './audio';
       const night = light < 0.5;
       // czas do zmiany pory: dzień kończy się na 0,66 doby, noc na 0,96
       const next = night ? (0.96 - phase + (phase > 0.96 ? 1 : 0)) * DAY_LENGTH : (0.66 - phase + (phase > 0.66 ? 1 : 0)) * DAY_LENGTH;
+      for (const ev of game.director.world) {
+        const icon = ev.kind === 'kometa' ? '☄' : ev.kind === 'zacmienie' ? '◐' : ev.kind === 'jarmark' ? '⚑' : '!';
+        parts.push(el('span', { className: 'day', title: ev.kind === 'jarmark' ? 'Jarmark: targ taniej, przedmioty o 30% tańsze' : EVENT_NAMES[ev.kind], textContent: `${icon} ${EVENT_NAMES[ev.kind]} ${Math.floor(ev.left / 60)}:${String(ev.left % 60).padStart(2, '0')}` }));
+      }
+      for (const f of game.director.fx) {
+        const what = [f.atk ? `atak ${f.atk > 1 ? '+' : ''}${Math.round((f.atk - 1) * 100)}%` : '', f.gather ? `zbieranie ${f.gather > 1 ? '+' : ''}${Math.round((f.gather - 1) * 100)}%` : ''].filter(Boolean).join(', ');
+        parts.push(el('span', { className: 'day', title: `${f.name}: ${what}`, textContent: `${f.name} ${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}` }));
+      }
       const w = game.weather;
       if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(el('span', { className: 'day', title: `${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, textContent: `${w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋'} ${WEATHER_NAMES[w.kind]}` }));
       parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));
@@ -1236,26 +1254,30 @@ import { GameAudio } from './audio';
 
   /** Karta decyzji: pokazuje się, gdy historia czeka na wybór gracza. */
   function updateStories() {
-    const pending = game.quests.filter(q => q.phase === 'choice');
+    const pending = [...game.quests.filter(q => q.phase === 'choice'), ...game.director.decisions];
     const keyOf = (q: { nation: number; step: string; phase: string }) => `${q.nation}:${q.step}:${q.phase}`;
+    const decKeys = game.director.decisions.map(d => `d:${d.id}`);
     const btn = $('kronikaBtn');
     btn.textContent = pending.length ? `Kronika (${pending.length})` : 'Kronika';
     btn.classList.toggle('active', pending.length > 0);
     // znaczniki celów na mapie
     renderer.questMarks = game.quests.filter(q => q.phase === 'goal' && q.spot).map(q => ({ x: q.spot![0], y: q.spot![1] }));
     if (isOpen(cardBox)) {
-      if (!game.quests.some(q => keyOf(q) === cardKey)) modal(cardBox, false);
+      if (!game.quests.some(q => keyOf(q) === cardKey) && !decKeys.includes(cardKey)) modal(cardBox, false);
       else renderCard(cardKey);
       return;
     }
     if ([menu, lobbyBox, helpBox, endBox, diploBox, kronikaBox].some(isOpen)) return;
     // nowa opowieść z celem albo decyzja: karta, póki gracz jej nie odłoży
+    const dk = decKeys.find(k => !cardLater.has(k));
     const q = game.quests.find(x => !cardLater.has(keyOf(x)));
-    if (q) { cardKey = keyOf(q); cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5); }
+    const key = dk ?? (q ? keyOf(q) : '');
+    if (key) { cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5); }
   }
 
   let cardSig = '';
   function renderCard(key: string) {
+    if (key.startsWith('d:')) { renderDecision(key); return; }
     const q = game.quests.find(x => `${x.nation}:${x.step}:${x.phase}` === key);
     const n = q && nationOf(q.nation);
     if (!q || !n) return;
@@ -1287,6 +1309,24 @@ import { GameAudio } from './audio';
       return b;
     }));
   }
+  /** Karta wydarzenia (kometa, zaćmienie, wędrowny bohater): tekst i opcje z serwera. */
+  function renderDecision(key: string) {
+    const d = game.director.decisions.find(x => `d:${x.id}` === key);
+    if (!d) return;
+    const left = Math.max(0, Math.ceil(d.until - game.time));
+    const sig = `${key}|${Math.floor(left / 5)}|${RES_LIST.map(r => Math.floor(game.player.res[r] / 10)).join()}`;
+    if (sig === cardSig) return;
+    cardSig = sig;
+    $('cardFrom').textContent = `Wydarzenie · decyzja w ${left} s`;
+    $('cardTitle').textContent = d.title;
+    $('cardText').textContent = d.text;
+    $('cardLater').textContent = 'Później (bez decyzji przepadnie: ostatnia opcja)';
+    $('cardOpts').replaceChildren(...d.options.map((o, i) => {
+      const b = el('button', { type: 'button', disabled: !!o.cost && !affordable(o.cost) }, o.label, el('small', { textContent: `${o.cost ? costText(o.cost) + ' · ' : ''}${o.info}` }));
+      b.addEventListener('click', () => { send({ t: 'decide', id: d.id, option: i }); audio.play('order', 0.6); modal(cardBox, false); cardSig = ''; });
+      return b;
+    }));
+  }
   $('cardLater').addEventListener('click', () => { cardLater.add(cardKey); modal(cardBox, false); cardSig = ''; });
 
   function openKronika() {
@@ -1307,7 +1347,12 @@ import { GameAudio } from './audio';
       }
       return li;
     }));
-    if (!game.quests.length) ql.replaceChildren(el('li', { textContent: 'Na razie żaden lud nie prosi cię o pomoc. Odkrywaj mapę: posłańcy przyjdą sami.' }));
+    for (const d of game.director.decisions) {
+      const b = el('button', { type: 'button', textContent: 'Decyduj' });
+      b.addEventListener('click', () => { cardLater.delete(`d:${d.id}`); modal(kronikaBox, false); cardSig = ''; });
+      ql.append(el('li', {}, el('b', { textContent: `${d.title} ` }), el('small', { textContent: `(wydarzenie, ${Math.max(0, Math.ceil(d.until - game.time))} s)` }), el('br'), 'Decyzja czeka.', b));
+    }
+    if (!game.quests.length && !game.director.decisions.length) ql.replaceChildren(el('li', { textContent: 'Na razie żaden lud nie prosi cię o pomoc. Odkrywaj mapę: posłańcy przyjdą sami.' }));
     $('chronList').replaceChildren(...chron.slice().reverse().map(m => {
       const li = el('li', {}, el('small', { textContent: `${Math.floor(m.t / 60)}:${String(Math.floor(m.t % 60)).padStart(2, '0')} · ` }), m.text);
       if (m.x !== undefined && m.y !== undefined) { li.style.cursor = 'pointer'; li.addEventListener('click', () => { modal(kronikaBox, false); centerAt(m.x! + 0.5, m.y! + 0.5, game.world.height(m.x!, m.y!)); }); }
