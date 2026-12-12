@@ -6,6 +6,7 @@ import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
 import { MapType } from '../src/sim/mapgen';
+import { T, TERRAIN } from '../src/sim/terrain';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } };
@@ -463,6 +464,41 @@ for (const pace of ['spokojne', 'brak'] as const) {
   g.command(1, { t: 'attack', ids: [k.id], unit: dr.id });
   for (let i = 0; i < 30 * 8 && g.unit(dr.id); i++) g.step(1 / 30);
   check(!g.unit(dr.id) && g.players[1].res.gold >= gold0 + 500 && g.loot.some(l => l.kind === 'pierscien'), 'pogromca smoka dostaje złoto i Pierścień Życia');
+}
+
+// ---------- woda: tylko brody, bazy połączone lądem ----------
+{
+  check(TERRAIN[T.SHALLOW].cost === 0 && TERRAIN[T.DEEP].cost === 0 && TERRAIN[T.FORD].cost > 0, 'woda nieprzechodnia, bród przechodni');
+  let ok = 0, all = 0, fords = 0;
+  for (const type of ['kontynent', 'wyspy', 'lad'] as const) for (let s = 0; s < 3; s++) {
+    const g = new Game({ seed: `brod-${s}`, size: 256, type }, { mode: 'podboj', players: 4, nations: false, beasts: false, events: false });
+    const w = g.world, n = w.size, seen = new Uint8Array(n * n), q: number[] = [];
+    const ring = (b: { x: number; y: number; size: number }) => { const out: number[] = []; for (let y = b.y - 1; y <= b.y + b.size; y++) for (let x = b.x - 1; x <= b.x + b.size; x++) if (TERRAIN[w.terrain(x, y)].cost > 0) out.push(y * n + x); return out; };
+    const halls = g.buildings.filter(b => b.kind === 'townhall');
+    for (const k of ring(halls[0])) { seen[k] = 1; q.push(k); }
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h], x = k % n, y = (k - x) / n;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy, K = Y * n + X;
+        if (X < 0 || Y < 0 || X >= n || Y >= n || seen[K]) continue;
+        if (TERRAIN[w.terrain(X, Y)].cost === 0 || Math.abs(w.height(X, Y) - w.height(x, y)) > 1) continue;
+        if (w.terrain(X, Y) === T.FORD) fords++;
+        seen[K] = 1; q.push(K);
+      }
+    }
+    all++;
+    if (halls.every(b => ring(b).some(k => seen[k]))) ok++;
+  }
+  check(ok === all, `bazy połączone lądem albo brodem na ${ok}/${all} mapach`);
+  check(fords > 0, `brody prowadzą przez wodę (${fords} kafelków brodu po drodze)`);
+  // przez 6 minut walk i najazdów nikt nie stanie na wodzie
+  const g = new Game({ seed: 'brod-2', size: 256, type: 'wyspy' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'trudny', beasts: true, pace: 'umiarkowane' });
+  let wet = 0;
+  for (let i = 0; i < 30 * 360; i++) {
+    g.step(1 / 30);
+    if (i % 30 === 0) for (const u of g.units) if (TERRAIN[g.world.terrain(Math.floor(u.x), Math.floor(u.y))].cost === 0 && u.type !== 'smok') wet++;
+  }
+  check(wet === 0, `żadna jednostka nie wchodzi do wody (${wet} przypadków)`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

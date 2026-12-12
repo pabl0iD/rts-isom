@@ -23,13 +23,15 @@ interface Raid { team: number; ids: number[]; size: number; from: [number, numbe
 
 const RAIDERS = [
   { name: 'Waregowie', units: [['swordsman', 0.55], ['crossbowman', 0.3], ['knight', 0.15]] as [UnitType, number][] },
-  { name: 'Pieczyngowie', units: [['horseman', 0.5], ['beduin', 0.4], ['swordsman', 0.1]] as [UnitType, number][] },
+  { name: 'Pieczyngowie', units: [['horseman', 0.4], ['beduin', 0.25], ['swordsman', 0.35]] as [UnitType, number][] },
 ];
 const HEROES = ['Bolko Szczerbiec', 'Dobrogost z Kruszwicy', 'Jaksa z Kopanicy', 'Ratibor Jednooki', 'Zawój Rudy', 'Wszebor Niedźwiedź'];
 
 export interface DirectorState {
   rng: number; threat: number[]; raidAt: number[]; raids: Raid[]; eventAt: number; last: EventKind[];
   decisions: Decision[]; fx: TimedFx[]; world: WorldEvent[]; nextId: number; heroes: number; dragon: number; dragonHit: number;
+  /** Ile najazdów już spadło na każdą drużynę (pierwsze są małe). Od wersji 0.10. */
+  count?: number[];
 }
 
 export class Director {
@@ -139,13 +141,19 @@ export class Director {
     const from = g.spotNear(home[0], home[1], 30, 42);
     if (!from) { this.s.raidAt[team] = g.time + 30; return; }
     const calm = g.pace !== 'umiarkowane';
-    const n = Math.max(3, Math.min(calm ? 18 : 28, Math.round((calm ? 0.5 : 0.7) * m.army + m.res / (calm ? 1000 : 700) + m.blds / (calm ? 7 : 5) + g.time / (calm ? 360 : 240))));
+    // siła najazdu: część własnego wojska, trochę za bogactwo i rozbudowę, i powoli z czasem od końca pokoju;
+    // pierwsze najazdy są małe (4, 7, 10… jednostek), żeby było się czego nauczyć
+    const since = Math.max(0, g.time - g.peaceUntil), done = (this.s.count ??= Array(g.players.length).fill(0))[team] ?? 0;
+    const cap = Math.min(calm ? 16 : 26, (calm ? 4 : 6) + done * 3);
+    const n = Math.max(3, Math.min(cap, Math.round((calm ? 0.45 : 0.65) * m.army + m.res / (calm ? 1500 : 900) + m.blds / (calm ? 10 : 6) + since / (calm ? 600 : 300))));
     // komputery bronią się gorzej od ludzi: łatwy dostaje połowę, pozostali 3/4 najazdu
     const bot = g.players[team].bot, k = bot === 'latwy' ? 0.5 : bot ? 0.75 : 1;
-    const list: [UnitType, number][] = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f))] as [UnitType, number]).filter(([, c]) => c > 0);
+    // jeździec liczy się za półtorej piechura: konnica jest szybsza i silniejsza
+    const list: [UnitType, number][] = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f / (UNITS[u].mounted ? 1.5 : 1)))] as [UnitType, number]).filter(([, c]) => c > 0);
     const units = g.spawnUnits(this.team, from[0], from[1], list);
     if (!units.length) return;
     this.s.threat[team] = 0;
+    this.s.count![team] = done + 1;
     this.s.raidAt[team] = g.time + (g.pace === 'umiarkowane' ? 180 + this.rng.next() * 60 : 420 + this.rng.next() * 180);
     this.s.raids.push({ team, ids: units.map(u => u.id), size: units.length, from, until: g.time + 240, retreat: false });
     const th = g.buildings.find(b => b.team === team && b.kind === 'townhall') ?? g.buildings.find(b => b.team === team);

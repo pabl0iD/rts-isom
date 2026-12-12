@@ -41,6 +41,8 @@ const LEVEL = 0.075;
 export const MAX_LEVEL = 9;
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const NEIGH4: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
 export class MapGen {
   readonly seedNum: number;
   private hN: Simplex; private mN: Simplex; private rN: Simplex;
@@ -84,8 +86,120 @@ export class MapGen {
     return f + smooth(0.2, 0.8, L - f);
   }
 
-  /** Teren i wysokość bez obiektów: wystarczy do minimapy. */
+  /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
   base(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
+    const b = this.raw(x, y);
+    if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    return b;
+  }
+
+  /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
+  private riverFord(x: number, y: number): boolean {
+    return this.dN.noise(x / 7 + 913, y / 7 - 371) > 0.5;
+  }
+
+  private fordGrid: Uint8Array | null = null;
+  private fordStep = 1;
+  private fordN = 1;
+  private fordAt(x: number, y: number): boolean {
+    const g = this.fords(), n = this.fordN, s = this.fordStep;
+    return g[Math.min(n - 1, Math.floor(y / s)) * n + Math.min(n - 1, Math.floor(x / s))] === 1;
+  }
+
+  /**
+   * Siatka brodów gwarantujących, że każdy większy kawałek lądu da się osiągnąć pieszo: od największego lądu
+   * szukamy najtańszych przejść przez płycizny (0-1 BFS) do pozostałych lądów i zamieniamy je w brody.
+   * Liczone raz na mapę, na siatce najwyżej 512×512 (na większych mapach komórka ma kilka kafelków).
+   */
+  private fords(): Uint8Array {
+    if (this.fordGrid) return this.fordGrid;
+    const size = this.params.size, s = Math.max(1, Math.ceil(size / 512)), n = Math.ceil(size / s);
+    this.fordStep = s; this.fordN = n;
+    const N = n * n, grid = new Uint8Array(N);
+    this.fordGrid = grid;
+    // 0 ląd (z brodami rzecznymi), 1 płycizna, 2 nieprzechodnie (głęboka woda, skały, śnieg)
+    const cls = new Uint8Array(N), wet = new Uint8Array(N);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
+      const b = this.raw(x, y), t = b.terrain;
+      cls[j * n + i] = t === T.SHALLOW ? (b.m === 1 && this.riverFord(x, y) ? 0 : 1) : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
+      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP ? 1 : 0;
+    }
+    // przy pełnej rozdzielczości uwzględniamy też strome zbocza (jak World.canStep: najwyżej 1 poziom na kafelek)
+    let hgt: Float32Array | null = null;
+    if (s === 1) {
+      const W = n + 1, cor = new Float32Array(W * W);
+      const wetAt = (x: number, y: number) => x < 0 || y < 0 || x >= n || y >= n || wet[y * n + x] === 1;
+      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
+        cor[y * W + x] = wetAt(x - 1, y - 1) || wetAt(x, y - 1) || wetAt(x - 1, y) || wetAt(x, y) ? 0 : this.cornerLevel(x, y);
+      }
+      hgt = new Float32Array(N);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) hgt[y * n + x] = (cor[y * W + x] + cor[y * W + x + 1] + cor[(y + 1) * W + x] + cor[(y + 1) * W + x + 1]) / 4;
+    }
+    const step = (a: number, b: number) => !hgt || Math.abs(hgt[a] - hgt[b]) <= 1;
+    // spójne kawałki lądu
+    const comp = new Int32Array(N).fill(-1), sizes: number[] = [], stack: number[] = [];
+    for (let k = 0; k < N; k++) {
+      if (cls[k] !== 0 || comp[k] >= 0) continue;
+      const id = sizes.length; let cnt = 0;
+      comp[k] = id; stack.push(k);
+      while (stack.length) {
+        const c = stack.pop()!; cnt++;
+        const cx = c % n, cy = (c - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const q = y * n + x;
+          if (cls[q] === 0 && comp[q] < 0 && step(c, q)) { comp[q] = id; stack.push(q); }
+        }
+      }
+      sizes.push(cnt);
+    }
+    if (sizes.length < 2) return grid;
+    let main = 0;
+    for (let c = 1; c < sizes.length; c++) if (sizes[c] > sizes[main]) main = c;
+    // 0-1 BFS od największego lądu: ląd kosztuje 0, płycizna 1
+    const dist = new Int32Array(N).fill(0x7fffffff), parent = new Int32Array(N).fill(-1);
+    const dq = new Int32Array(N * 2 + 2); let head = N + 1, tail = N + 1;
+    for (let k = 0; k < N; k++) if (comp[k] === main) { dist[k] = 0; dq[tail++] = k; }
+    while (head < tail) {
+      const c = dq[head++], cx = c % n, cy = (c - cx) / n;
+      for (const [dx, dy] of NEIGH4) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const q = y * n + x, w = cls[q];
+        if (w === 2 || !step(c, q)) continue;
+        const d = dist[c] + w;
+        if (d >= dist[q]) continue;
+        dist[q] = d; parent[q] = c;
+        if (w === 0) dq[--head] = q; else dq[tail++] = q;
+      }
+    }
+    // do każdego większego lądu prowadzi najkrótsze przejście; jego płycizny stają się brodem
+    const minCells = Math.max(4, Math.round(80 / (s * s)));
+    const best = new Int32Array(sizes.length).fill(-1);
+    for (let k = 0; k < N; k++) {
+      const c = comp[k];
+      if (c < 0 || c === main || sizes[c] < minCells || dist[k] === 0x7fffffff) continue;
+      if (best[c] < 0 || dist[k] < dist[best[c]]) best[c] = k;
+    }
+    for (let c = 0; c < sizes.length; c++) {
+      for (let k = best[c]; k >= 0 && dist[k] > 0; k = parent[k]) {
+        if (cls[k] !== 1) continue;
+        grid[k] = 1;
+        // bród szeroki na trzy kafelki
+        const cx = k % n, cy = (k - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && y >= 0 && x < n && y < n && cls[y * n + x] === 1) grid[y * n + x] = 1;
+        }
+      }
+    }
+    return grid;
+  }
+
+  /** Teren przed wyznaczeniem brodów. */
+  private raw(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
     const e = this.elevation(x, y);
     const wl = this.wl;
     if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
@@ -116,7 +230,7 @@ export class MapGen {
     const t = b.terrain;
     if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);

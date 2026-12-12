@@ -73,6 +73,17 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .items{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .items span{font-size:11px;padding:1px 6px;border-radius:9px;border:1px solid var(--c);color:var(--c);background:rgba(0,0,0,.35)}
 .group{display:flex;flex-wrap:wrap;gap:4px;overflow:hidden;max-height:96px}
+.filters{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 2px}
+.filters button{min-height:30px;padding:2px 9px;font-size:13px}
+.sel{position:relative}
+.sel .x{position:absolute;top:0;right:0;min-height:30px;width:30px;padding:0;font-size:14px}
+.rel{font-size:13px;margin:-2px 0 4px;color:#d9c39a}.rel.foe{color:#ff8a78}.rel.ally{color:#8cc8ff}.rel.neutral{color:#f2d46a}
+.grp{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px);z-index:4;display:flex;gap:5px;flex-wrap:wrap;max-width:60vw;pointer-events:none}
+.grp button{pointer-events:auto;min-height:32px;padding:2px 10px;font-size:13px;background:rgba(20,13,6,.88);border:1px solid #8a6a32;color:#f1e2bf;border-radius:4px}
+.grp button.num{min-width:44px;font-weight:600}
+.popchip{cursor:pointer;border-bottom:1px dotted #b8975a}.popchip.near b{color:#ffd36a}.popchip.full b{color:#ff7a62}
+.popbox{position:fixed;top:48px;left:8px;z-index:6;min-width:220px;max-width:min(360px,92vw);padding:10px 14px;font-size:14px}
+.popbox h3{margin:0 0 4px;font-size:16px}.popbox h4{margin:8px 0 2px;font-size:14px}.popbox ul{margin:0;padding-left:18px}.popbox p{margin:2px 0}.popbox .warn{color:#ff9a84}
 .group button{min-height:0;padding:0;width:40px;height:44px;position:relative;background:#140d06}
 .group button canvas{width:38px;height:42px;display:block}
 .group button span{position:absolute;right:2px;bottom:0;font-size:11px;color:#fff;text-shadow:0 0 2px #000,0 0 2px #000}
@@ -199,6 +210,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <div class="cmds" id="cmds" role="toolbar" aria-label="Rozkazy"></div>
 </footer>
 
+<div class="grp" id="grp" aria-label="Oddziały"></div>
+<div class="popbox frame hidden" id="popBox" aria-live="off"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="chatlog" id="chatlog"></div>
 <form class="chatbox frame hidden" id="chatbox"><input id="chatIn" maxlength="200" autocomplete="off" placeholder="Wiadomość…"><button type="button" id="chatAllies" title="Tylko do sojuszników">Do wszystkich</button><button type="submit">Wyślij</button></form>
@@ -303,10 +316,13 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <div class="frame">
     <h2>Sterowanie</h2>
     <dl>
-      <dt>LPM</dt><dd>zaznacz; przeciągnij, by objąć grupę; dwuklik: wszyscy tego typu na ekranie</dd>
+      <dt>LPM</dt><dd>zaznacz; przeciągnij, by objąć grupę; dwuklik: wszyscy tego typu na ekranie. Kliknięcie cudzej jednostki, budynku, przedmiotu, drzewa, złoża albo wody pokazuje o nich informacje; obwódka pod kursorem mówi, kto to: zielona twoi, niebieska sojusznik, czerwona wróg, żółta neutralni</dd>
       <dt>PPM</dt><dd>rozkaz zależny od celu: marsz, atak, zbieranie, pomoc przy budowie; dla budynku punkt zbiórki</dd>
       <dt>Q W E R · A S D F · Z X C V</dt><dd>przyciski siatki rozkazów (jak na panelu)</dd>
-      <dt>Ctrl + 1–9</dt><dd>zapamiętaj oddział; 1–9 przywołaj, dwa razy: pokaż</dd>
+      <dt>Ctrl + 1–9</dt><dd>zapamiętaj oddział; 1–9 przywołaj, dwa razy: pokaż. Oddziały są też na pasku nad minimapą: „+” zapisuje zaznaczenie, PPM albo przytrzymanie na numerze nadpisuje oddział, „Wojsko” zaznacza całą armię</dd>
+      <dt>Zaznaczenie</dt><dd>w panelu oddziału przyciski Konnica, Strzelcy, Piechota i Ranni zawężają zaznaczenie; przy jednej jednostce „Wszyscy” zaznacza cały ten rodzaj na mapie</dd>
+      <dt>Ludność</dt><dd>kliknij liczbę ludności na górnym pasku: kto czym się zajmuje i ile miejsca zostało; żółta liczba: prawie pełno, czerwona: zbuduj dom</dd>
+      <dt>Woda i brody</dt><dd>przez wodę nie da się przejść; rzeki i cieśniny przecinają brody (żwir prześwitujący przez wodę), którymi wojsko idzie wolniej</dd>
       <dt>Mur</dt><dd>wybierz Mur i przeciągnij linię (albo kliknij początek i koniec); bramę stawia się też na murze</dd>
       <dt>Spacja</dt><dd>do zaznaczonych, a bez zaznaczenia do ostatniego alarmu</dd>
       <dt>Kropka</dt><dd>następny bezczynny chłop</dd>
@@ -329,7 +345,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Noc</dt><dd>co 8 minut zapada noc: wzrok jednostek słabnie, widać tylko to, co blisko</dd>
       <dt>Zapis</dt><dd>gra z komputerem zapisuje się sama co minutę i przy zamknięciu karty; w Menu są ręczne zapisy i plik do przeniesienia</dd>
       <dt>Esc · Backspace</dt><dd>anuluj tryb lub zaznaczenie · anuluj ostatnie szkolenie</dd>
-      <dt>Dotyk</dt><dd>stuknij swoje, by zaznaczyć; stuknij cel, by wydać rozkaz; przesuwaj palcem; uszczypnij, by przybliżyć; przytrzymaj i przeciągnij, by objąć grupę; dwa stuknięcia w swoją jednostkę: wszyscy tego typu</dd>
+      <dt>Dotyk</dt><dd>stuknij swoje, by zaznaczyć; stuknij cel, by wydać rozkaz; przesuwaj palcem; uszczypnij, by przybliżyć; przytrzymaj i przeciągnij, by objąć grupę; przytrzymaj bez ruchu: informacje o tym, co jest pod palcem (wróg, zwierzę, złoże, przedmiot); dwa stuknięcia w swoją jednostkę: wszyscy tego typu; ✕ w panelu odznacza</dd>
     </dl>
     <button class="primary" id="helpClose" type="button">Zamknij</button>
   </div>

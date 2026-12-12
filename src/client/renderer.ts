@@ -33,11 +33,14 @@ export interface RenderState {
   readonly me: number;
   building(id: number): Building | undefined;
   friendly(a: number, b: number): boolean;
+  enemy(a: number, b: number): boolean;
   /** Indeks barwy drużyny w TEAM_COLORS i arkuszach sprite'ów. */
   color(team: number): number;
 }
 
-export interface Selection { units: Set<number>; building: number | null; }
+/** Podgląd cudzej jednostki, przedmiotu, artefaktu albo kafelka (bez wydawania mu rozkazów). */
+export type Look = { k: 'unit'; id: number } | { k: 'loot'; id: number } | { k: 'relic'; id: number } | { k: 'tile'; x: number; y: number };
+export interface Selection { units: Set<number>; building: number | null; look?: Look | null; }
 export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; /** Linia muru: kafelki i czy każdy jest wolny. */ tiles?: [number, number, boolean][]; }
 export interface Marker { x: number; y: number; z: number; t: number; }
 export interface Camera { x: number; y: number; zoom: number; }
@@ -230,7 +233,7 @@ export class Renderer {
       case T.SAND: k = r < 0.3 && nearWater() ? 'reeds' : r < 0.04 ? 'pebbles' : null; break;
       case T.SHALLOW: k = r < 0.2 && nearLand() ? (r < 0.11 ? 'reeds' : 'lily') : null; break;
     }
-    if (!k || w.walkCost(x, y) === 0 && t !== T.SHALLOW) return null;
+    if (!k || w.walkCost(x, y) === 0 && t !== T.SHALLOW && t !== T.DEEP) return null;
     const r2 = hash2(x, y, 0xdec0 + w.gen.seedNum);
     return [k, Math.floor(r2 * 16), (r2 * 2 - 1) * 14, (hash2(y, x, 77) * 2 - 1) * 6];
   }
@@ -437,6 +440,7 @@ export class Renderer {
       g.beginPath(); g.ellipse(sx, sy, 6 + 16 * r, 3 + 8 * r, 0, 0, Math.PI * 2); g.stroke();
     }
     if (ghost) this.drawGhost(g, ghost);
+    this.drawLook(g, sel.look ?? null, time);
     for (const q of this.questMarks) this.drawQuestMark(g, q.x, q.y, time);
     const sb = sel.building !== null ? this.game.building(sel.building) : undefined;
     if (sb && sb.rally) {
@@ -502,6 +506,14 @@ export class Renderer {
         if (isSel) {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;
           g.beginPath(); g.ellipse(sx, sy, 10 * rr, 5 * rr, 0, 0, Math.PI * 2); g.stroke();
+        } else if (u.id === this.hoverUnit || sel.look?.k === 'unit' && sel.look.id === u.id) {
+          // podświetlenie pod kursorem albo podglądana jednostka: kolor mówi, kim jest
+          const looked = sel.look?.k === 'unit' && sel.look.id === u.id;
+          g.strokeStyle = this.relationColor(u.team); g.lineWidth = looked ? 2 : 1.2;
+          g.globalAlpha = looked ? 0.75 + 0.25 * Math.sin(time * 5) : 0.7;
+          g.setLineDash(looked ? [] : [4, 3]);
+          g.beginPath(); g.ellipse(sx, sy, 10 * rr, 5 * rr, 0, 0, Math.PI * 2); g.stroke();
+          g.setLineDash([]); g.globalAlpha = 1;
         }
         const frame = u.moving ? Math.floor(u.walk * 2) & 3
           : u.working ? 5 + Math.floor(time * (ACTION_RATE[u.type] ?? 6) + u.id * 0.37) % 3 : 4;
@@ -615,6 +627,37 @@ export class Renderer {
   }
 
   /** Przedmiot na ziemi: skrzynka z poświatą w barwie przedmiotu. */
+  /** Jednostka pod kursorem myszy (ustawia ją klient). */
+  hoverUnit = -1;
+
+  /** Barwa relacji: moje zielone, sojusz niebieski, wróg czerwony, neutralni (ludy, zwierzęta) żółci. */
+  relationColor(team: number): string {
+    const me = this.game.me;
+    if (team === me) return '#8af06a';
+    if (this.game.friendly(team, me)) return '#6ab8ff';
+    if (this.game.enemy(me, team)) return '#ff5a4a';
+    return '#f2d46a';
+  }
+
+  /** Obwódka wokół podglądanego przedmiotu, artefaktu albo kafelka. */
+  private drawLook(g: CanvasRenderingContext2D, look: Look | null, time: number) {
+    if (!look || look.k === 'unit') return;
+    let x = 0, y = 0;
+    if (look.k === 'tile') { x = look.x; y = look.y; }
+    else {
+      const o = look.k === 'loot' ? this.game.loot.find(l => l.id === look.id) : this.game.relics.find(r => r.id === look.id);
+      if (!o) return;
+      x = o.x; y = o.y;
+    }
+    const h = this.world.footprint(x, y, 1).h;
+    const c = (dx: number, dy: number) => toScreen(x + dx, y + dy, h);
+    const pts = [c(0, 0), c(1, 0), c(1, 1), c(0, 1)];
+    g.save();
+    g.strokeStyle = '#ffe9a0'; g.lineWidth = 2; g.globalAlpha = 0.65 + 0.3 * Math.sin(time * 4);
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.stroke();
+    g.restore();
+  }
+
   private drawLoot(g: CanvasRenderingContext2D, l: Loot, time: number) {
     const [sx, sy] = toScreen(l.x + 0.5, l.y + 0.5, this.world.footprint(l.x, l.y, 1).h);
     const col = ITEMS[l.kind].color;

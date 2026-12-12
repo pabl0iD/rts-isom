@@ -45,6 +45,8 @@ export interface BotState {
   next: number;
   /** Kiedy najwcześniej ruszy kolejna fala i ile już ich było. */
   attackAt: number;
+  /** Jednostki wysłane w bieżącej fali (od wersji 0.10; bez tego idzie cała armia). */
+  sent?: number[];
   waves: number;
   /** Drużyna, na którą idzie atak (−1: brak ataku). */
   target: number;
@@ -294,7 +296,13 @@ export class SkirmishAI {
     const reserve: Cost = { ...saving, food: (saving.food ?? 0) + 60 };
     // szkolenie
     // łatwy komputer trzyma małą armię
-    const capped = this.diff === 'latwy' && army.length >= 10 + 4 * this.s.waves;
+    // w czasie pokoju komputer nie gromadzi ogromnej armii (po pokoju uderzyłby nią od razu)
+    const calm = g.pace !== 'umiarkowane';
+    const waveNow = Math.min(45, Math.round((this.p.wave + this.s.waves * this.p.waveGrow) * (calm ? 0.75 : 1)));
+    const capped = this.diff === 'latwy' && army.length >= 10 + 4 * this.s.waves
+      || t < g.peaceUntil && army.length >= this.p.wave + 4
+      // spokojne tempo: armia rośnie razem z falami, a nie skokowo zaraz po pokoju
+      || calm && army.length >= Math.round(waveNow * 1.6) + 4;
     if (!battle && !capped) {
       const uniq = FACTION_UNIQUE[P.faction];
       for (const b of blds) {
@@ -325,19 +333,21 @@ export class SkirmishAI {
     }
 
     // atak
-    const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
-    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + 300);
+    const waveSize = waveNow;
+    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + (calm ? 1200 : 300));
     if (this.s.target >= 0) {
-      if (g.defeated[this.s.target] || (!allIn && army.length < Math.max(3, Math.floor(waveSize * 0.3)))) {
+      const sent = new Set(this.s.sent ?? army.map(u => u.id));
+      const wave = allIn ? army : army.filter(u => sent.has(u.id));
+      if (g.defeated[this.s.target] || (!allIn && wave.length < Math.max(3, Math.floor(waveSize * 0.3)))) {
         // fala rozbita albo wróg pokonany: odwrót i zbieranie sił
-        this.s.target = -1; this.s.waves++;
-        this.s.attackAt = t + (this.diff === 'latwy' ? 150 : 100);
+        this.s.target = -1; this.s.waves++; this.s.sent = undefined;
+        this.s.attackAt = t + (this.diff === 'latwy' ? 150 : calm ? 180 : 100);
         const [rx, ry] = this.rally(g, home);
-        g.command(me, { t: 'move', ids: army.map(u => u.id), x: rx, y: ry });
+        g.command(me, { t: 'move', ids: wave.map(u => u.id), x: rx, y: ry });
         return;
       }
-      // bezczynni w czasie ataku idą na kolejny cel
-      const idle = army.filter(u => u.order.k === 'idle');
+      // bezczynni z fali idą na kolejny cel
+      const idle = wave.filter(u => u.order.k === 'idle');
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
@@ -350,8 +360,12 @@ export class SkirmishAI {
       const target = this.pickTarget(g, home);
       if (target < 0) return;
       this.s.target = target;
-      const tg = this.targetPoint(g, target, this.centroid(army));
-      if (tg) g.command(me, { t: 'amove', ids: army.map(u => u.id), x: tg[0], y: tg[1] });
+      // na wyprawę idzie fala, reszta zostaje bronić osady (przy ataku ostatecznym idą wszyscy)
+      const [hx, hy] = home;
+      const go = allIn ? army : army.slice().sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(-Math.ceil(waveSize * 1.25));
+      const tg = this.targetPoint(g, target, this.centroid(go));
+      this.s.sent = go.map(u => u.id);
+      if (tg) g.command(me, { t: 'amove', ids: go.map(u => u.id), x: tg[0], y: tg[1] });
       return;
     }
     // zbiórka przed osadą

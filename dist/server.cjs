@@ -3649,11 +3649,12 @@ var T = {
   DIRT: 6,
   FOREST: 7,
   ROCK: 8,
-  SNOW: 9
+  SNOW: 9,
+  FORD: 10
 };
 var TERRAIN = [
   { name: "G\u0142\u0119boka woda", cost: 0, priority: 0 },
-  { name: "P\u0142ycizna", cost: 3, priority: 1 },
+  { name: "P\u0142ycizna", cost: 0, priority: 1 },
   { name: "Piasek", cost: 1.2, priority: 2 },
   { name: "Trawa", cost: 1, priority: 5 },
   { name: "\u0141\u0105ka", cost: 1, priority: 6 },
@@ -3661,8 +3662,12 @@ var TERRAIN = [
   { name: "Ziemia", cost: 1, priority: 3 },
   { name: "Runo le\u015Bne", cost: 1.3, priority: 7 },
   { name: "Ska\u0142y", cost: 0, priority: 8 },
-  { name: "\u015Anieg", cost: 0, priority: 9 }
+  { name: "\u015Anieg", cost: 0, priority: 9 },
+  { name: "Br\xF3d", cost: 2.2, priority: 1 }
 ];
+function isWaterLevel(t) {
+  return t === T.DEEP || t === T.SHALLOW || t === T.FORD;
+}
 var O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6 };
 function objectBlocks(o) {
   return o !== O.NONE && o !== O.BUSH;
@@ -3696,7 +3701,7 @@ var UNITS = {
   hhunter: { name: "\u0141owca", hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ["salwa", "celny", "wilki"], info: "Bohater-\u0142ucznik, przywo\u0142uje wilki" },
   woj: { name: "W\xF3j", hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: "S\u0142owia\u0144ski wojownik z toporkiem i okr\u0105g\u0142\u0105 tarcz\u0105" },
   kniaz: { name: "Knia\u017A", hp: 420, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: "W\xF3dz s\u0142owia\u0144skiego plemienia" },
-  beduin: { name: "Je\u017Adziec pustyni", hp: 120, atk: 9, armor: 1, range: 5, cooldown: 1.6, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: "Konny \u0142ucznik z oazy, szybki i nieuchwytny" },
+  beduin: { name: "Je\u017Adziec pustyni", hp: 105, atk: 8, armor: 1, range: 5, cooldown: 1.9, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: "Konny \u0142ucznik z oazy, szybki i nieuchwytny" },
   szejk: { name: "Szejk", hp: 420, atk: 15, armor: 3, range: 1, cooldown: 1.2, speed: 3, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: "W\xF3dz pustynnego plemienia" },
   mnich: { name: "Mnich", hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: "Leczy rannych w pobli\u017Cu" },
   karawana: { name: "Karawana", hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: "W\xF3z kupiecki z bursztynem, sol\u0105 i srebrem" },
@@ -4825,7 +4830,7 @@ function nationsView(g, team) {
 // src/sim/director.ts
 var RAIDERS = [
   { name: "Waregowie", units: [["swordsman", 0.55], ["crossbowman", 0.3], ["knight", 0.15]] },
-  { name: "Pieczyngowie", units: [["horseman", 0.5], ["beduin", 0.4], ["swordsman", 0.1]] }
+  { name: "Pieczyngowie", units: [["horseman", 0.4], ["beduin", 0.25], ["swordsman", 0.35]] }
 ];
 var HEROES = ["Bolko Szczerbiec", "Dobrogost z Kruszwicy", "Jaksa z Kopanicy", "Ratibor Jednooki", "Zaw\xF3j Rudy", "Wszebor Nied\u017Awied\u017A"];
 var Director = class {
@@ -4950,12 +4955,15 @@ var Director = class {
       return;
     }
     const calm = g.pace !== "umiarkowane";
-    const n = Math.max(3, Math.min(calm ? 18 : 28, Math.round((calm ? 0.5 : 0.7) * m.army + m.res / (calm ? 1e3 : 700) + m.blds / (calm ? 7 : 5) + g.time / (calm ? 360 : 240))));
+    const since = Math.max(0, g.time - g.peaceUntil), done = (this.s.count ??= Array(g.players.length).fill(0))[team] ?? 0;
+    const cap = Math.min(calm ? 16 : 26, (calm ? 4 : 6) + done * 3);
+    const n = Math.max(3, Math.min(cap, Math.round((calm ? 0.45 : 0.65) * m.army + m.res / (calm ? 1500 : 900) + m.blds / (calm ? 10 : 6) + since / (calm ? 600 : 300))));
     const bot = g.players[team].bot, k = bot === "latwy" ? 0.5 : bot ? 0.75 : 1;
-    const list = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f))]).filter(([, c]) => c > 0);
+    const list = this.raiderMix.map(([u, f]) => [u, Math.max(0, Math.round(n * k * f / (UNITS[u].mounted ? 1.5 : 1)))]).filter(([, c]) => c > 0);
     const units = g.spawnUnits(this.team, from[0], from[1], list);
     if (!units.length) return;
     this.s.threat[team] = 0;
+    this.s.count[team] = done + 1;
     this.s.raidAt[team] = g.time + (g.pace === "umiarkowane" ? 180 + this.rng.next() * 60 : 420 + this.rng.next() * 180);
     this.s.raids.push({ team, ids: units.map((u) => u.id), size: units.length, from, until: g.time + 240, retreat: false });
     const th = g.buildings.find((b) => b.team === team && b.kind === "townhall") ?? g.buildings.find((b) => b.team === team);
@@ -5721,7 +5729,9 @@ var SkirmishAI = class {
   military(g, home, blds, army2, battle, saving) {
     const me = this.team, P = g.players[me], t = g.time;
     const reserve = { ...saving, food: (saving.food ?? 0) + 60 };
-    const capped = this.diff === "latwy" && army2.length >= 10 + 4 * this.s.waves;
+    const calm = g.pace !== "umiarkowane";
+    const waveNow = Math.min(45, Math.round((this.p.wave + this.s.waves * this.p.waveGrow) * (calm ? 0.75 : 1)));
+    const capped = this.diff === "latwy" && army2.length >= 10 + 4 * this.s.waves || t < g.peaceUntil && army2.length >= this.p.wave + 4 || calm && army2.length >= Math.round(waveNow * 1.6) + 4;
     if (!battle && !capped) {
       const uniq = FACTION_UNIQUE[P.faction];
       for (const b of blds) {
@@ -5751,18 +5761,21 @@ var SkirmishAI = class {
       if (idleDefenders.length) g.command(me, { t: "amove", ids: idleDefenders.map((u) => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
       return;
     }
-    const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
-    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + 300);
+    const waveSize = waveNow;
+    const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + (calm ? 1200 : 300));
     if (this.s.target >= 0) {
-      if (g.defeated[this.s.target] || !allIn && army2.length < Math.max(3, Math.floor(waveSize * 0.3))) {
+      const sent = new Set(this.s.sent ?? army2.map((u) => u.id));
+      const wave = allIn ? army2 : army2.filter((u) => sent.has(u.id));
+      if (g.defeated[this.s.target] || !allIn && wave.length < Math.max(3, Math.floor(waveSize * 0.3))) {
         this.s.target = -1;
         this.s.waves++;
-        this.s.attackAt = t + (this.diff === "latwy" ? 150 : 100);
+        this.s.sent = void 0;
+        this.s.attackAt = t + (this.diff === "latwy" ? 150 : calm ? 180 : 100);
         const [rx2, ry2] = this.rally(g, home);
-        g.command(me, { t: "move", ids: army2.map((u) => u.id), x: rx2, y: ry2 });
+        g.command(me, { t: "move", ids: wave.map((u) => u.id), x: rx2, y: ry2 });
         return;
       }
-      const idle = army2.filter((u) => u.order.k === "idle");
+      const idle = wave.filter((u) => u.order.k === "idle");
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
@@ -5775,8 +5788,11 @@ var SkirmishAI = class {
       const target = this.pickTarget(g, home);
       if (target < 0) return;
       this.s.target = target;
-      const tg = this.targetPoint(g, target, this.centroid(army2));
-      if (tg) g.command(me, { t: "amove", ids: army2.map((u) => u.id), x: tg[0], y: tg[1] });
+      const [hx, hy] = home;
+      const go = allIn ? army2 : army2.slice().sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(-Math.ceil(waveSize * 1.25));
+      const tg = this.targetPoint(g, target, this.centroid(go));
+      this.s.sent = go.map((u) => u.id);
+      if (tg) g.command(me, { t: "amove", ids: go.map((u) => u.id), x: tg[0], y: tg[1] });
       return;
     }
     const [rx, ry] = this.rally(g, home);
@@ -6100,6 +6116,7 @@ var smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+var NEIGH4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 var MapGen = class {
   constructor(params) {
     this.params = params;
@@ -6149,8 +6166,123 @@ var MapGen = class {
     const f = Math.floor(L);
     return f + smooth(0.2, 0.8, L - f);
   }
-  /** Teren i wysokość bez obiektów: wystarczy do minimapy. */
+  /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
   base(x, y) {
+    const b = this.raw(x, y);
+    if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    return b;
+  }
+  /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
+  riverFord(x, y) {
+    return this.dN.noise(x / 7 + 913, y / 7 - 371) > 0.5;
+  }
+  fordGrid = null;
+  fordStep = 1;
+  fordN = 1;
+  fordAt(x, y) {
+    const g = this.fords(), n = this.fordN, s = this.fordStep;
+    return g[Math.min(n - 1, Math.floor(y / s)) * n + Math.min(n - 1, Math.floor(x / s))] === 1;
+  }
+  /**
+   * Siatka brodów gwarantujących, że każdy większy kawałek lądu da się osiągnąć pieszo: od największego lądu
+   * szukamy najtańszych przejść przez płycizny (0-1 BFS) do pozostałych lądów i zamieniamy je w brody.
+   * Liczone raz na mapę, na siatce najwyżej 512×512 (na większych mapach komórka ma kilka kafelków).
+   */
+  fords() {
+    if (this.fordGrid) return this.fordGrid;
+    const size = this.params.size, s = Math.max(1, Math.ceil(size / 512)), n = Math.ceil(size / s);
+    this.fordStep = s;
+    this.fordN = n;
+    const N = n * n, grid = new Uint8Array(N);
+    this.fordGrid = grid;
+    const cls = new Uint8Array(N), wet = new Uint8Array(N);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
+      const b = this.raw(x, y), t = b.terrain;
+      cls[j * n + i] = t === T.SHALLOW ? b.m === 1 && this.riverFord(x, y) ? 0 : 1 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
+      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP ? 1 : 0;
+    }
+    let hgt = null;
+    if (s === 1) {
+      const W = n + 1, cor = new Float32Array(W * W);
+      const wetAt = (x, y) => x < 0 || y < 0 || x >= n || y >= n || wet[y * n + x] === 1;
+      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
+        cor[y * W + x] = wetAt(x - 1, y - 1) || wetAt(x, y - 1) || wetAt(x - 1, y) || wetAt(x, y) ? 0 : this.cornerLevel(x, y);
+      }
+      hgt = new Float32Array(N);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) hgt[y * n + x] = (cor[y * W + x] + cor[y * W + x + 1] + cor[(y + 1) * W + x] + cor[(y + 1) * W + x + 1]) / 4;
+    }
+    const step = (a, b) => !hgt || Math.abs(hgt[a] - hgt[b]) <= 1;
+    const comp = new Int32Array(N).fill(-1), sizes = [], stack = [];
+    for (let k = 0; k < N; k++) {
+      if (cls[k] !== 0 || comp[k] >= 0) continue;
+      const id = sizes.length;
+      let cnt = 0;
+      comp[k] = id;
+      stack.push(k);
+      while (stack.length) {
+        const c = stack.pop();
+        cnt++;
+        const cx = c % n, cy = (c - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const q = y * n + x;
+          if (cls[q] === 0 && comp[q] < 0 && step(c, q)) {
+            comp[q] = id;
+            stack.push(q);
+          }
+        }
+      }
+      sizes.push(cnt);
+    }
+    if (sizes.length < 2) return grid;
+    let main = 0;
+    for (let c = 1; c < sizes.length; c++) if (sizes[c] > sizes[main]) main = c;
+    const dist = new Int32Array(N).fill(2147483647), parent = new Int32Array(N).fill(-1);
+    const dq = new Int32Array(N * 2 + 2);
+    let head = N + 1, tail = N + 1;
+    for (let k = 0; k < N; k++) if (comp[k] === main) {
+      dist[k] = 0;
+      dq[tail++] = k;
+    }
+    while (head < tail) {
+      const c = dq[head++], cx = c % n, cy = (c - cx) / n;
+      for (const [dx, dy] of NEIGH4) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const q = y * n + x, w = cls[q];
+        if (w === 2 || !step(c, q)) continue;
+        const d = dist[c] + w;
+        if (d >= dist[q]) continue;
+        dist[q] = d;
+        parent[q] = c;
+        if (w === 0) dq[--head] = q;
+        else dq[tail++] = q;
+      }
+    }
+    const minCells = Math.max(4, Math.round(80 / (s * s)));
+    const best = new Int32Array(sizes.length).fill(-1);
+    for (let k = 0; k < N; k++) {
+      const c = comp[k];
+      if (c < 0 || c === main || sizes[c] < minCells || dist[k] === 2147483647) continue;
+      if (best[c] < 0 || dist[k] < dist[best[c]]) best[c] = k;
+    }
+    for (let c = 0; c < sizes.length; c++) {
+      for (let k = best[c]; k >= 0 && dist[k] > 0; k = parent[k]) {
+        if (cls[k] !== 1) continue;
+        grid[k] = 1;
+        const cx = k % n, cy = (k - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && y >= 0 && x < n && y < n && cls[y * n + x] === 1) grid[y * n + x] = 1;
+        }
+      }
+    }
+    return grid;
+  }
+  /** Teren przed wyznaczeniem brodów. */
+  raw(x, y) {
     const e = this.elevation(x, y);
     const wl = this.wl;
     if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
@@ -6180,7 +6312,7 @@ var MapGen = class {
     const t = b.terrain;
     if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
@@ -6262,7 +6394,7 @@ var World = class {
     const water = (x, y) => {
       if (!this.inBounds(x, y)) return true;
       const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
-      return t === T.DEEP || t === T.SHALLOW;
+      return isWaterLevel(t);
     };
     for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
       const x = x0 + i, y = y0 + j;
@@ -6388,7 +6520,7 @@ function distRect(x, y, x0, y0, x1, y1) {
   const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
   return Math.hypot(dx, dy);
 }
-var LAND_BAD = /* @__PURE__ */ new Set([T.DEEP, T.SHALLOW, T.ROCK, T.SNOW]);
+var LAND_BAD = /* @__PURE__ */ new Set([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW]);
 function wallLine(x0, y0, x1, y1) {
   let dx = x1 - x0, dy = y1 - y0;
   const ax = Math.abs(dx), ay = Math.abs(dy);
@@ -6740,7 +6872,7 @@ var Game = class {
   setupDefence() {
     const w = this.world;
     const c = Math.floor(w.size / 2);
-    const s = this.findSpawn(c, c, w.size / 2 - 12) ?? [c, c];
+    const s = this.findSpawn(c, c, w.size / 2 - 12) ?? this.fallbackSpawn(c, c, [], 0) ?? [c, c];
     this.spawns = [s];
     const [sx, sy] = s;
     this.startKit(HUMAN, sx, sy, false);
@@ -6790,9 +6922,40 @@ var Game = class {
     }
     for (let i = best.length; i < n; i++) {
       const a = i / n * Math.PI * 2;
-      best.push([Math.round(c + Math.cos(a) * R * 0.5), Math.round(c + Math.sin(a) * R * 0.5)]);
+      const ix = c + Math.cos(a) * R * 0.75, iy = c + Math.sin(a) * R * 0.75;
+      best.push(this.fallbackSpawn(ix, iy, best, minGap) ?? [Math.round(c + Math.cos(a) * R * 0.5), Math.round(c + Math.sin(a) * R * 0.5)]);
     }
     return best;
+  }
+  fallbackSpawn(ix, iy, taken, minGap) {
+    const w = this.world, cand = [];
+    for (let y = 12; y < w.size - 12; y += 6) for (let x = 12; x < w.size - 12; x += 6) cand.push([x, y, Math.hypot(x - ix, y - iy)]);
+    cand.sort((p, q) => p[2] - q[2]);
+    const land = new Uint8Array(w.size * w.size);
+    if (taken.length) {
+      const n = w.size, q = [taken[0][1] * n + taken[0][0]];
+      land[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], x = k % n, y = (k - x) / n;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy, K = Y * n + X;
+          if (X < 0 || Y < 0 || X >= n || Y >= n || land[K]) continue;
+          if (TERRAIN[w.terrain(X, Y)].cost === 0 || Math.abs(w.height(X, Y) - w.height(x, y)) > 1) continue;
+          land[K] = 1;
+          q.push(K);
+        }
+      }
+    }
+    for (const [gap, half] of [[minGap, 3], [minGap * 0.6, 3], [12, 2], [8, 1]]) {
+      for (const [x, y] of cand) {
+        if (taken.some((f) => Math.hypot(f[0] - x, f[1] - y) < gap)) continue;
+        const p = this.findSpawn(x, y, 3, half);
+        if (!p || taken.some((f) => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) continue;
+        if (taken.length && !land[p[1] * w.size + p[0]]) continue;
+        return p;
+      }
+    }
+    return null;
   }
   /** Mecz wieloosobowy: każdy na każdego. */
   setupMatch(n) {
@@ -6806,7 +6969,7 @@ var Game = class {
   setupHorde(humans, waves) {
     const w = this.world;
     const R = humans === 1 ? 0 : Math.max(13, Math.min(24, w.size * 0.08));
-    this.spawns = humans === 1 ? [this.findSpawn(w.size / 2, w.size / 2, w.size / 2 - 12) ?? [w.size / 2, w.size / 2]] : this.ringSpawns(humans, R, 14);
+    this.spawns = humans === 1 ? [this.findSpawn(w.size / 2, w.size / 2, w.size / 2 - 12) ?? this.fallbackSpawn(w.size / 2, w.size / 2, [], 0) ?? [w.size / 2, w.size / 2]] : this.ringSpawns(humans, R, 14);
     this.spawns.forEach(([x, y], team2) => {
       this.startKit(team2, x, y, false);
       this.players[team2].res.stone += 150;
@@ -7701,7 +7864,8 @@ var Game = class {
     u.stuck = moved < def.speed * dt * 0.2 ? u.stuck + dt : Math.max(0, u.stuck - dt);
     if (u.stuck > 1.2) {
       u.stuck = 0;
-      if (u.path.length - u.pathIndex > 2) u.pathIndex += 2;
+      const nx = u.path[u.pathIndex + 2], ny = u.path[u.pathIndex + 3];
+      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passMask(u.team))) u.pathIndex += 2;
       else {
         u.path = [];
         u.pathIndex = 0;
@@ -8525,6 +8689,15 @@ var Game = class {
         }
       }
     }
+  }
+  /** Czy prosta od (x0, y0) do (x1, y1) biegnie tylko po przechodnich kafelkach (próbki co ćwierć kafelka). */
+  straightWalk(x0, y0, x1, y1, pass) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      if (this.world.walkCost(Math.floor(x0 + (x1 - x0) * f), Math.floor(y0 + (y1 - y0) * f), pass) === 0) return false;
+    }
+    return true;
   }
   nudge(u, dx, dy) {
     const nx = u.x + dx, ny = u.y + dy;

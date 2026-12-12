@@ -19,6 +19,7 @@ PALETTE[T.DIRT] = { base: [128, 100, 68], dark: [96, 74, 50], light: [160, 130, 
 PALETTE[T.FOREST] = { base: [66, 84, 42], dark: [46, 62, 32], light: [118, 96, 54] };
 PALETTE[T.ROCK] = { base: [126, 118, 106], dark: [90, 84, 76], light: [164, 156, 142] };
 PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 250, 252] };
+PALETTE[T.FORD] = { base: [150, 150, 124], dark: [104, 120, 112], light: [196, 190, 160] };
 
 export const TEX_SIZE = 256;
 
@@ -57,6 +58,10 @@ function paint(t: number): Uint8ClampedArray {
       else if (mid > 0.6) c = mix(c, pal.light, 0.6);
       else if (big < 0.42) c = mix(c, pal.dark, 0.45);
       k += (fine - 0.5) * 0.12;
+    } else if (t === T.FORD) {
+      // bród: żwir i kamienie prześwitujące przez cienką warstwę wody
+      if (mid < 0.42) c = mix(c, [92, 140, 146], 0.55);
+      else if (fine > 0.7) c = mix(c, pal.light, 0.4);
     } else if (t === T.SAND) {
       const ripple = Math.sin((x * 3 + y) * Math.PI * 2 * 9 + big * 6);
       if (ripple > 0.85) c = mix(c, pal.light, 0.5);
@@ -101,8 +106,8 @@ function paint(t: number): Uint8ClampedArray {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 3) put(x + dx, y + dy, c, 0.7);
     }
   }
-  if (t === T.DIRT || t === T.DRY || t === T.SAND) {
-    const pebbles = t === T.SAND ? 40 : 120;
+  if (t === T.DIRT || t === T.DRY || t === T.SAND || t === T.FORD) {
+    const pebbles = t === T.SAND ? 40 : t === T.FORD ? 220 : 120;
     for (let f = 0; f < pebbles; f++) {
       const x = Math.floor(rnd(10000 + f) * N), y = Math.floor(rnd(11000 + f) * N), r = 1 + Math.floor(rnd(12000 + f) * 2);
       for (let dy = -r; dy <= r; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {

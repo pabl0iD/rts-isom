@@ -2,10 +2,10 @@
 
 export const T = {
   DEEP: 0, SHALLOW: 1, SAND: 2, GRASS: 3, MEADOW: 4,
-  DRY: 5, DIRT: 6, FOREST: 7, ROCK: 8, SNOW: 9,
+  DRY: 5, DIRT: 6, FOREST: 7, ROCK: 8, SNOW: 9, FORD: 10,
 } as const;
 export type Terrain = (typeof T)[keyof typeof T];
-export const TERRAIN_COUNT = 10;
+export const TERRAIN_COUNT = 11;
 
 export interface TerrainInfo {
   name: string;
@@ -17,7 +17,7 @@ export interface TerrainInfo {
 
 export const TERRAIN: TerrainInfo[] = [
   { name: 'Głęboka woda', cost: 0, priority: 0 },
-  { name: 'Płycizna', cost: 3, priority: 1 },
+  { name: 'Płycizna', cost: 0, priority: 1 },
   { name: 'Piasek', cost: 1.2, priority: 2 },
   { name: 'Trawa', cost: 1, priority: 5 },
   { name: 'Łąka', cost: 1, priority: 6 },
@@ -26,7 +26,13 @@ export const TERRAIN: TerrainInfo[] = [
   { name: 'Runo leśne', cost: 1.3, priority: 7 },
   { name: 'Skały', cost: 0, priority: 8 },
   { name: 'Śnieg', cost: 0, priority: 9 },
+  { name: 'Bród', cost: 2.2, priority: 1 },
 ];
+
+/** Woda w sensie wyglądu i wysokości (bród leży na poziomie wody, choć da się nim przejść). */
+export function isWaterLevel(t: number): boolean {
+  return t === T.DEEP || t === T.SHALLOW || t === T.FORD;
+}
 
 export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6 } as const;
 export type MapObject = (typeof O)[keyof typeof O];

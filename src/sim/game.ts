@@ -14,7 +14,7 @@ import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
 import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
-import { O, T, objectBlocks } from './terrain';
+import { O, T, TERRAIN, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { World } from './world';
 
@@ -241,7 +241,7 @@ function distRect(x: number, y: number, x0: number, y0: number, x1: number, y1: 
   return Math.hypot(dx, dy);
 }
 
-const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.ROCK, T.SNOW]);
+const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW]);
 
 /**
  * Kafelki linii muru od (x0, y0) do (x1, y1). Linia przyciąga się do jednej z ośmiu osi siatki
@@ -578,7 +578,7 @@ export class Game {
   private setupDefence() {
     const w = this.world;
     const c = Math.floor(w.size / 2);
-    const s = this.findSpawn(c, c, w.size / 2 - 12) ?? [c, c];
+    const s = this.findSpawn(c, c, w.size / 2 - 12) ?? this.fallbackSpawn(c, c, [], 0) ?? [c, c];
     this.spawns = [s];
     const [sx, sy] = s;
     this.startKit(HUMAN, sx, sy, false);
@@ -626,11 +626,44 @@ export class Game {
       }
       if (found.length > best.length) best = found;
     }
+    // brakujące bazy: szukamy po całej mapie suchego, płaskiego miejsca osiągalnego pieszo od pierwszej bazy
     for (let i = best.length; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      best.push([Math.round(c + Math.cos(a) * R * 0.5), Math.round(c + Math.sin(a) * R * 0.5)]);
+      const ix = c + Math.cos(a) * R * 0.75, iy = c + Math.sin(a) * R * 0.75;
+      best.push(this.fallbackSpawn(ix, iy, best, minGap) ?? [Math.round(c + Math.cos(a) * R * 0.5), Math.round(c + Math.sin(a) * R * 0.5)]);
     }
     return best;
+  }
+
+  private fallbackSpawn(ix: number, iy: number, taken: [number, number][], minGap: number): [number, number] | null {
+    const w = this.world, cand: [number, number, number][] = [];
+    for (let y = 12; y < w.size - 12; y += 6) for (let x = 12; x < w.size - 12; x += 6) cand.push([x, y, Math.hypot(x - ix, y - iy)]);
+    cand.sort((p, q) => p[2] - q[2]);
+    // ląd osiągalny pieszo od pierwszej bazy (drzewa można wyrąbać, więc ich nie liczymy)
+    const land = new Uint8Array(w.size * w.size);
+    if (taken.length) {
+      const n = w.size, q = [taken[0][1] * n + taken[0][0]];
+      land[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], x = k % n, y = (k - x) / n;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy, K = Y * n + X;
+          if (X < 0 || Y < 0 || X >= n || Y >= n || land[K]) continue;
+          if (TERRAIN[w.terrain(X, Y)].cost === 0 || Math.abs(w.height(X, Y) - w.height(x, y)) > 1) continue;
+          land[K] = 1; q.push(K);
+        }
+      }
+    }
+    for (const [gap, half] of [[minGap, 3], [minGap * 0.6, 3], [12, 2], [8, 1]]) {
+      for (const [x, y] of cand) {
+        if (taken.some(f => Math.hypot(f[0] - x, f[1] - y) < gap)) continue;
+        const p = this.findSpawn(x, y, 3, half);
+        if (!p || taken.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) continue;
+        if (taken.length && !land[p[1] * w.size + p[0]]) continue;
+        return p;
+      }
+    }
+    return null;
   }
 
   /** Mecz wieloosobowy: każdy na każdego. */
@@ -646,7 +679,7 @@ export class Game {
   private setupHorde(humans: number, waves: number) {
     const w = this.world;
     const R = humans === 1 ? 0 : Math.max(13, Math.min(24, w.size * 0.08));
-    this.spawns = humans === 1 ? [this.findSpawn(w.size / 2, w.size / 2, w.size / 2 - 12) ?? [w.size / 2, w.size / 2]] : this.ringSpawns(humans, R, 14);
+    this.spawns = humans === 1 ? [this.findSpawn(w.size / 2, w.size / 2, w.size / 2 - 12) ?? this.fallbackSpawn(w.size / 2, w.size / 2, [], 0) ?? [w.size / 2, w.size / 2]] : this.ringSpawns(humans, R, 14);
     this.spawns.forEach(([x, y], team) => {
       this.startKit(team, x, y, false);
       // obrońcy dostają więcej kamienia na mury
@@ -1338,7 +1371,9 @@ export class Game {
     u.stuck = moved < def.speed * dt * 0.2 ? u.stuck + dt : Math.max(0, u.stuck - dt);
     if (u.stuck > 1.2) {
       u.stuck = 0;
-      if (u.path.length - u.pathIndex > 2) u.pathIndex += 2;
+      // przeskok punktu trasy tylko wtedy, gdy prosta droga do następnego nie przecina wody ani skał
+      const nx = u.path[u.pathIndex + 2], ny = u.path[u.pathIndex + 3];
+      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passMask(u.team))) u.pathIndex += 2;
       else { u.path = []; u.pathIndex = 0; u.goal = -1; u.moving = false; return true; }
     }
     const tx = u.path[u.pathIndex] + 0.5, ty = u.path[u.pathIndex + 1] + 0.5;
@@ -1980,6 +2015,16 @@ export class Game {
         }
       }
     }
+  }
+
+  /** Czy prosta od (x0, y0) do (x1, y1) biegnie tylko po przechodnich kafelkach (próbki co ćwierć kafelka). */
+  private straightWalk(x0: number, y0: number, x1: number, y1: number, pass: number): boolean {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+    for (let i = 1; i <= steps; i++) {
+      const f = i / steps;
+      if (this.world.walkCost(Math.floor(x0 + (x1 - x0) * f), Math.floor(y0 + (y1 - y0) * f), pass) === 0) return false;
+    }
+    return true;
   }
 
   private nudge(u: Unit, dx: number, dy: number) {

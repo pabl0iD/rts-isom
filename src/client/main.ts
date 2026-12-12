@@ -1,7 +1,7 @@
 declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
+import { Command, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
@@ -14,11 +14,11 @@ import {
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { deleteSave, listSaves, readSave, writeSave } from './saves';
-import { OBJECT_NAMES, TERRAIN } from '../sim/terrain';
+import { OBJECT_NAMES, T, TERRAIN } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
 import { HH, HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
-import { Ghost, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
+import { Ghost, Look, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
 import { hostLink, joinLink } from './p2p';
@@ -41,6 +41,9 @@ import { GameAudio } from './audio';
   const seedIn = $<HTMLInputElement>('seed'), sizeIn = $<HTMLSelectElement>('size'), typeIn = $<HTMLSelectElement>('type');
   const loading = $('loading'), genStat = $('genStat');
   const resBar = $('res'), msgBox = $('msgs'), cmdBox = $('cmds'), selBox = $('sel'), tip = $('tip');
+  resBar.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
+  $('popBox').addEventListener('click', () => { popOpen = false; updatePopBox(); });
+  resBar.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
   const menu = $('menu'), lobbyBox = $('lobby'), helpBox = $('help'), endBox = $('end');
   const cardBox = $('card'), kronikaBox = $('kronika');
   /** Kronika: opowieści ludów; karty decyzji odłożone na później (lud:krok). */
@@ -70,6 +73,64 @@ import { GameAudio } from './audio';
   let lastAlert: [number, number] | null = null;
   const groups = new Map<number, number[]>();
   let lastGroupKey = { k: -1, t: 0 };
+  let grpSig = '';
+
+  /** Oddziały: zapis zaznaczenia pod numerem (Ctrl+cyfra albo „+” na pasku). */
+  function saveGroup(n: number) {
+    if (!sel.units.size) { groups.delete(n); grpSig = ''; return; }
+    groups.set(n, [...sel.units]);
+    game.messages.push({ text: `Oddział ${n}: ${sel.units.size} jednostek`, kind: 'info', t: game.time, team: game.me });
+    grpSig = '';
+  }
+  /** Przywołanie oddziału; drugi raz w krótkim czasie pokazuje go na mapie. */
+  function recallGroup(n: number) {
+    const ids = (groups.get(n) ?? []).filter(id => game.unit(id));
+    if (!ids.length) return;
+    const now = performance.now();
+    sel.units = new Set(ids); sel.building = null; selectionChanged();
+    if (lastGroupKey.k === n && now - lastGroupKey.t < 450) centerOnSelection();
+    lastGroupKey = { k: n, t: now };
+  }
+  /** Zaznacza wszystkie moje jednostki spełniające warunek (na całej mapie). */
+  function selectWhere(f: (u: Unit) => boolean) {
+    sel.units.clear(); sel.building = null;
+    for (const u of game.units) if (u.team === game.me && f(u)) sel.units.add(u.id);
+    selectionChanged();
+  }
+  const isArmy = (u: Unit) => { const d = UNITS[u.type]; return !d.gatherer && !d.animal && !d.civil && u.type !== 'king'; };
+  const unitClass = (t: UnitType) => { const d = UNITS[t]; return d.hero ? 'Bohater' : d.mounted ? 'Konnica' : d.ranged ? 'Strzelcy' : d.gatherer ? 'Chłopi' : 'Piechota'; };
+
+  /** Pasek oddziałów nad minimapą: przyciski 1–9, „+” zapisuje zaznaczenie, „Wojsko” zaznacza całą armię. */
+  function renderGroups() {
+    const box = $('grp');
+    if (!game || game.outcome) { box.replaceChildren(); return; }
+    const alive = [...groups].map(([n, ids]) => [n, ids.filter(id => game.unit(id)).length] as [number, number]).filter(([, c]) => c > 0).sort((a, b) => a[0] - b[0]);
+    const army = game.units.filter(u => u.team === game.me && isArmy(u)).length;
+    const sig = JSON.stringify([alive, sel.units.size, army]);
+    if (sig === grpSig) return;
+    grpSig = sig;
+    const kids: Node[] = [];
+    if (army) {
+      const b = el('button', { type: 'button', title: 'Zaznacz całe wojsko (Ctrl+A)', textContent: `Wojsko ${army}` });
+      b.addEventListener('click', () => selectWhere(isArmy));
+      kids.push(b);
+    }
+    for (const [n, c] of alive) {
+      const b = el('button', { type: 'button', className: 'num', title: `Oddział ${n} (${c}): stuknij, by zaznaczyć, drugi raz pokazuje go na mapie. Przytrzymaj albo PPM: zapisz tu bieżące zaznaczenie. Klawisze: ${n}, Ctrl+${n}`, textContent: `${n}·${c}` });
+      b.addEventListener('click', () => recallGroup(n));
+      b.addEventListener('contextmenu', e => { e.preventDefault(); saveGroup(n); });
+      kids.push(b);
+    }
+    if (sel.units.size) {
+      const free = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(n => !alive.some(([m]) => m === n));
+      if (free) {
+        const b = el('button', { type: 'button', className: 'num', title: `Zapisz zaznaczenie jako oddział ${free} (Ctrl+${free})`, textContent: `+${free}` });
+        b.addEventListener('click', () => saveGroup(free));
+        kids.push(b);
+      }
+    }
+    box.replaceChildren(...kids);
+  }
   let endShown = false;
 
   const modal = (box: HTMLElement, on: boolean) => box.classList.toggle('hidden', !on);
@@ -602,10 +663,94 @@ import { GameAudio } from './audio';
   let selSig = '';
   let qbar: HTMLElement | null = null, hpFill: HTMLElement | null = null, metaLine: HTMLElement | null = null, rbar: HTMLElement | null = null, manaFill: HTMLElement | null = null;
 
+  /** Panel podglądu: cudza jednostka, przedmiot na ziemi, artefakt albo kafelek z surowcem lub wodą. */
+  function lookPanel(look: Look): Node[] {
+    const kids: Node[] = [];
+    const w = game.world;
+    const meta = (html: string) => { const d = el('div', { className: 'meta' }); d.innerHTML = html; return d; };
+    if (look.k === 'unit') {
+      const u = game.unit(look.id)!, d = UNITS[u.type], max = u.maxHp || d.hp;
+      const who = d.animal ? 'dzikie zwierzę' : d.beast ? 'bestia' : game.names[u.team] ?? '';
+      const rel = d.animal ? '' : u.team === game.me ? 'twoi' : game.friendly(u.team, game.me) ? 'sojusznik' : game.enemy(game.me, u.team) ? 'wróg' : 'neutralni';
+      kids.push(el('h2', {}, icon('unit', u.type, 40, 44, game.color(u.team)), d.name + (u.lvl ? ` · poziom ${u.lvl}` : u.rank ? ` · ${RANKS[u.rank].name}` : '')));
+      kids.push(el('div', { className: `rel ${rel === 'wróg' ? 'foe' : rel === 'sojusznik' ? 'ally' : 'neutral'}`, textContent: [who, rel].filter(Boolean).join(' · ') }));
+      const hp = el('div', { className: 'hp' }), fill = el('b'); fill.style.width = `${Math.max(0, Math.min(100, u.hp / max * 100))}%`;
+      if (rel === 'wróg') fill.style.background = '#d6402e';
+      hp.append(fill); kids.push(hp);
+      kids.push(meta(d.animal ? `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · szybkość <b>${d.speed}</b>`
+        : `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${d.atk}</b> · pancerz <b>${d.armor}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''} · szybkość <b>${d.speed}</b>`));
+      const tip = d.animal ? 'Zaznacz chłopów i kliknij zwierzę PPM (na telefonie stuknij je): polowanie daje mięso.'
+        : rel === 'wróg' ? 'Zaznacz wojsko i kliknij PPM na wroga (na telefonie stuknij go), by zaatakować.'
+        : rel === 'neutralni' ? 'Lud niezależny: nie zaczepiaj, jeśli nie chcesz wojny. Relacje w oknie Dyplomacja.' : '';
+      if (d.info || tip) kids.push(el('div', { className: 'hint', textContent: [d.info, tip].filter(Boolean).join(' · ') }));
+    } else if (look.k === 'loot') {
+      const l = game.loot.find(x => x.id === look.id)!, it = ITEMS[l.kind];
+      kids.push(el('h2', { style: `color:${it.color}`, textContent: it.name }));
+      kids.push(el('div', { className: 'rel neutral', textContent: 'przedmiot na ziemi' }));
+      kids.push(meta(`Działanie: <b>${it.info}</b>`));
+      kids.push(el('div', { className: 'hint', textContent: 'Podniesie go bohater, który do niego podejdzie.' }));
+    } else if (look.k === 'relic') {
+      const r = game.relics.find(x => x.id === look.id)!, a = ARTIFACTS[r.kind];
+      kids.push(el('h2', { style: `color:${a.color}`, textContent: a.name }));
+      kids.push(el('div', { className: 'rel neutral', textContent: 'artefakt' }));
+      kids.push(meta(`Daje całemu ludowi: <b>${a.info}</b>`));
+      kids.push(el('div', { className: 'hint', textContent: 'Strzegą go bestie. Gdy padną, artefakt zdobywa drużyna, której jednostka pierwsza do niego dotrze.' }));
+    } else {
+      const { x, y } = look, o = w.obj(x, y), t = w.terrain(x, y), res = OBJECT_RES[o];
+      const left = game.resourceLeft(x, y);
+      kids.push(el('h2', { textContent: o ? OBJECT_NAMES[o] : TERRAIN[t].name }));
+      kids.push(el('div', { className: 'rel neutral', textContent: o ? `teren: ${TERRAIN[t].name.toLowerCase()}` : 'teren' }));
+      if (res) kids.push(meta(`Surowiec: <b>${RES_NAMES[res.res]}</b> · ${left !== null ? `zostało <b>${left}</b> z ${res.amount}` : `w złożu <b>${res.amount}</b>`}`));
+      const tip = res ? 'Zaznacz chłopów i kliknij PPM (na telefonie stuknij), by zbierali.'
+        : t === T.FORD ? 'Bród: tędy da się przejść przez wodę, ale wolniej.'
+        : t === T.DEEP || t === T.SHALLOW ? 'Woda: jednostki tędy nie przejdą. Szukaj brodu (żwir prześwitujący przez wodę).'
+        : TERRAIN[t].cost === 0 ? 'Skały: nie do przejścia.' : '';
+      if (tip) kids.push(el('div', { className: 'hint', textContent: tip }));
+    }
+    const close = el('button', { type: 'button', className: 'x', title: 'Zamknij podgląd (Esc)', textContent: '✕' });
+    close.addEventListener('click', () => { sel.look = null; selSig = ''; });
+    kids.unshift(close);
+    return kids;
+  }
+
+  // ---------- okienko ludności (klik w „Ludność” na górnym pasku) ----------
+  let popOpen = false;
+  function updatePopBox() {
+    const box = $('popBox');
+    box.classList.toggle('hidden', !popOpen || !game);
+    if (!popOpen || !game) return;
+    box.style.top = `${Math.round(document.querySelector('.topbar')!.getBoundingClientRect().bottom + 6)}px`;
+    const P = game.player, mine = game.units.filter(u => u.team === game.me && !UNITS[u.type].animal && u.life <= 0);
+    const work: Record<string, number> = {};
+    for (const u of mine) if (UNITS[u.type].gatherer) {
+      const o = u.order;
+      const k = o.k === 'gather' ? `zbiera: ${RES_NAMES[o.res].toLowerCase()}` : o.k === 'build' ? 'buduje' : u.moving ? 'w drodze' : 'bezczynni';
+      work[k] = (work[k] || 0) + 1;
+    }
+    const kinds = new Map<UnitType, number>();
+    for (const u of mine) if (!UNITS[u.type].gatherer) kinds.set(u.type, (kinds.get(u.type) || 0) + 1);
+    const houses = game.buildings.filter(b => b.team === game.me && b.done && b.kind === 'house').length;
+    const queued = game.buildings.filter(b => b.team === game.me).reduce((s, b) => s + b.queue.length, 0);
+    const full = P.pop >= P.popCap;
+    const rows = [
+      `<h3>Ludność: ${P.pop} / ${P.popCap}</h3>`,
+      `<p class="${full ? 'warn' : ''}">${full ? 'Limit osiągnięty: zbuduj dom (+10), by szkolić dalej.' : `Wolnych miejsc: <b>${P.popCap - P.pop}</b>`}${queued ? ` · w kolejkach: <b>${queued}</b>` : ''} · domów: <b>${houses}</b></p>`,
+      `<h4>Chłopi: ${mine.filter(u => UNITS[u.type].gatherer).length}</h4>`,
+      `<ul>${Object.entries(work).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<li>${k}: <b>${n}</b></li>`).join('') || '<li>brak</li>'}</ul>`,
+      `<h4>Wojsko i inni: ${[...kinds.values()].reduce((s, n) => s + n, 0)}</h4>`,
+      `<ul>${[...kinds].sort((a, b) => b[1] - a[1]).map(([t, n]) => `<li>${UNITS[t].name}: <b>${n}</b></li>`).join('') || '<li>brak</li>'}</ul>`,
+    ].join('');
+    if (box.dataset.sig !== rows) { box.dataset.sig = rows; box.innerHTML = rows; }
+  }
+
   function updateSel() {
     const b = sel.building !== null ? game.building(sel.building) : undefined;
     const us = selUnits();
-    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join()] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length]);
+    const look = !b && !us.length ? sel.look ?? null : null;
+    const lu = look?.k === 'unit' ? game.unit(look.id) : undefined;
+    if (look && (look.k === 'unit' && !lu || look.k === 'loot' && !game.loot.some(l => l.id === look.id) || look.k === 'relic' && !game.relics.some(r => r.id === look.id))) sel.look = null;
+    const lookSig = look ? [look, lu ? Math.ceil(lu.hp) : 0, lu?.rank, look.k === 'tile' ? [game.world.obj(look.x, look.y), game.resourceLeft(look.x, look.y), game.world.terrain(look.x, look.y)] : 0] : 0;
+    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join()] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length, lookSig]);
     if (sig !== selSig) {
       selSig = sig;
       qbar = hpFill = metaLine = rbar = manaFill = null;
@@ -645,6 +790,13 @@ import { GameAudio } from './audio';
         const items = d.hero && game.hero?.id === u.id ? game.hero.items : [];
         if (items.length) kids.push(el('div', { className: 'items' }, ...items.map(it => el('span', { title: ITEMS[it].info, style: `--c:${ITEMS[it].color}` }, ITEMS[it].name))));
         if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') }));
+        const same = game.units.filter(v => v.team === game.me && v.type === u.type).length;
+        if (same > 1 && u.team === game.me) {
+          const f = el('div', { className: 'filters' });
+          const btn = el('button', { type: 'button', title: 'Zaznacz wszystkie jednostki tego rodzaju na całej mapie (dwuklik: tylko na ekranie)', textContent: `Wszyscy: ${d.name.toLowerCase()} (${same})` });
+          btn.addEventListener('click', () => selectWhere(v => v.type === u.type));
+          f.append(btn); kids.push(f);
+        }
       } else if (us.length) {
         kids.push(el('h2', {}, `Oddział: ${us.length}`));
         const counts = new Map<UnitType, number>();
@@ -656,7 +808,26 @@ import { GameAudio } from './audio';
           g.append(btn);
         }
         kids.push(g);
+        // filtry: tylko konnica / strzelcy / piechota, gdy w oddziale jest kilka rodzajów
+        const classes = [...new Set(us.map(u => unitClass(u.type)))];
+        if (classes.length > 1) {
+          const f = el('div', { className: 'filters' });
+          for (const c of classes) {
+            const btn = el('button', { type: 'button', title: `Zostaw w zaznaczeniu tylko: ${c.toLowerCase()}`, textContent: `${c} ${us.filter(u => unitClass(u.type) === c).length}` });
+            btn.addEventListener('click', () => { for (const u of us) if (unitClass(u.type) !== c) sel.units.delete(u.id); selSig = ''; cmdSig = ''; grpSig = ''; });
+            f.append(btn);
+          }
+          const hurt = us.filter(u => u.hp < (u.maxHp || UNITS[u.type].hp) * 0.5);
+          if (hurt.length && hurt.length < us.length) {
+            const btn = el('button', { type: 'button', title: 'Zostaw tylko rannych (poniżej połowy zdrowia), np. by ich wycofać', textContent: `Ranni ${hurt.length}` });
+            btn.addEventListener('click', () => { const keep = new Set(hurt.map(u => u.id)); for (const u of us) if (!keep.has(u.id)) sel.units.delete(u.id); selSig = ''; cmdSig = ''; grpSig = ''; });
+            f.append(btn);
+          }
+          kids.push(f);
+        }
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
+      } else if (look) {
+        kids.push(...lookPanel(look));
       } else {
         const f = game.player.faction;
         kids.push(el('h2', {}, `${FACTIONS[f].name}`));
@@ -664,6 +835,11 @@ import { GameAudio } from './audio';
         kids.push(el('div', { className: 'hint', textContent: matchMedia('(pointer:coarse)').matches
           ? 'Stuknij swoją jednostkę lub budynek, potem stuknij cel. Przytrzymaj i przeciągnij, by objąć grupę.'
           : 'Kliknij jednostkę lub budynek albo przeciągnij, by objąć grupę. PPM wydaje rozkaz.' }));
+      }
+      if (b || us.length) {
+        const close = el('button', { type: 'button', className: 'x', title: 'Odznacz (Esc)', textContent: '✕' });
+        close.addEventListener('click', () => { sel.units.clear(); sel.building = null; selectionChanged(); });
+        kids.unshift(close);
       }
       selBox.replaceChildren(...kids);
     }
@@ -705,7 +881,12 @@ import { GameAudio } from './audio';
       const ic = el('i'); ic.style.background = RES_COLOR[i];
       return el('span', { title: RES_NAMES[r] }, ic, el('span', { className: 'lbl', textContent: RES_NAMES[r] }), el('b', { textContent: String(Math.floor(P.res[r])) }));
     });
-    parts.push(el('span', {}, el('span', { className: 'lbl', textContent: 'Ludność' }), el('b', { textContent: `${P.pop}/${P.popCap}` })));
+    {
+      const full = P.pop >= P.popCap, near = !full && P.popCap - P.pop <= 2;
+      const chip = el('span', { className: `popchip${full ? ' full' : near ? ' near' : ''}`, title: 'Ludność: kliknij, by zobaczyć, kto czym się zajmuje', tabIndex: 0 }, el('span', { className: 'lbl', textContent: 'Ludność' }), el('b', { textContent: `${P.pop}/${P.popCap}` }));
+      chip.dataset.act = 'pop';
+      parts.push(chip);
+    }
     // bez odliczania do ataku: w Najeździe tylko postęp fal, a na początku czas pokoju
     const wi = game.waveInfo;
     if (wi && wi[1] > 0) parts.push(el('span', { className: 'wave', textContent: `Fala ${wi[0]}/${wi[1]}` }));
@@ -796,7 +977,41 @@ import { GameAudio } from './audio';
   }
 
   // ---------- zaznaczanie i rozkazy ----------
-  function selectionChanged() { cmdSig = ''; selSig = ''; if (sel.units.size || sel.building !== null) audio.play('select', 0.5); }
+  function selectionChanged() {
+    if (sel.units.size || sel.building !== null) sel.look = null;
+    cmdSig = ''; selSig = ''; grpSig = '';
+    if (sel.units.size || sel.building !== null || sel.look) audio.play('select', 0.5);
+  }
+
+  /** Co leży na kafelku pod punktem ekranu: przedmiot, artefakt, surowiec albo szczególny teren (woda, bród, skały). */
+  function lookAtTile(wx: number, wy: number): Look | null {
+    const t = renderer.pickTile(wx, wy);
+    if (!t) return null;
+    const [x, y] = t;
+    if (game.vision && !game.vision.isExplored(x, y)) return null;
+    const near = (o: { x: number; y: number }) => Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1;
+    const l = game.loot.find(near);
+    if (l) return { k: 'loot', id: l.id };
+    const r = game.relics.find(near);
+    if (r) return { k: 'relic', id: r.id };
+    const tt = game.world.terrain(x, y);
+    if (game.world.obj(x, y) || TERRAIN[tt].cost === 0 || tt === T.FORD) return { k: 'tile', x, y };
+    return null;
+  }
+
+  /** Podgląd: cudza jednostka, budynek, przedmiot albo kafelek pod punktem ekranu (bez rozkazu). */
+  function inspectAt(px: number, py: number) {
+    const [wx, wy] = renderer.screenToWorld(px, py);
+    const u = renderer.pickUnit(wx, wy, game.units);
+    sel.units.clear(); sel.building = null; sel.look = null;
+    if (u && u.team === game.me) sel.units.add(u.id);
+    else if (u) sel.look = { k: 'unit', id: u.id };
+    else {
+      const b = renderer.pickBuilding(wx, wy);
+      if (b) sel.building = b.id; else sel.look = lookAtTile(wx, wy);
+    }
+    selectionChanged();
+  }
 
   function clickSelect(px: number, py: number, add: boolean) {
     const [wx, wy] = renderer.screenToWorld(px, py);
@@ -808,10 +1023,9 @@ import { GameAudio } from './audio';
       selectionChanged();
       return u;
     }
-    const b = renderer.pickBuilding(wx, wy);
-    sel.units.clear();
-    sel.building = b ? b.id : null;
-    selectionChanged();
+    if (add && sel.units.size) return null;
+    // cudza jednostka, budynek, przedmiot, surowiec: podgląd
+    inspectAt(px, py);
     return null;
   }
 
@@ -962,7 +1176,7 @@ import { GameAudio } from './audio';
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerenter', e => { mouse.inside = true; mouse.x = e.clientX; mouse.y = e.clientY; });
-  canvas.addEventListener('pointerleave', () => { mouse.inside = false; if (!drag) hover = null; });
+  canvas.addEventListener('pointerleave', () => { mouse.inside = false; renderer.hoverUnit = -1; if (!drag) hover = null; });
 
   canvas.addEventListener('pointerdown', e => {
     if (!game) return;
@@ -981,6 +1195,7 @@ import { GameAudio } from './audio';
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true;
     if (game) hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
     if (e.pointerType === 'touch') { touchMove(e); return; }
+    if (game) { const hu = renderer.pickUnit(...renderer.screenToWorld(e.clientX, e.clientY), game.units); renderer.hoverUnit = hu ? hu.id : -1; }
     if (!drag) return;
     const dx = e.clientX - drag.x1, dy = e.clientY - drag.y1;
     drag.x1 = e.clientX; drag.y1 = e.clientY;
@@ -1053,6 +1268,7 @@ import { GameAudio } from './audio';
     if (!drag) return;
     hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
     if (drag.mode === 'select' && drag.moved && mode.k !== 'wall') boxSelect(drag.x0, drag.y0, drag.x1, drag.y1, false);
+    else if (drag.mode === 'select' && !drag.moved && mode.k === 'normal') inspectAt(e.clientX, e.clientY);
     else if (!drag.moved && performance.now() - drag.t < 420) tap(e.clientX, e.clientY);
     else if (mode.k === 'wall' && wallDrag) modeUp(false);
     drag = null;
@@ -1125,19 +1341,10 @@ import { GameAudio } from './audio';
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
     if (digit && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      groups.set(Number(digit), [...sel.units]);
-      game.messages.push({ text: `Oddział ${digit}: ${sel.units.size} jednostek`, kind: 'info', t: game.time, team: game.me });
+      saveGroup(Number(digit));
       return;
     }
-    if (digit && !e.altKey) {
-      const ids = (groups.get(Number(digit)) ?? []).filter(id => game.unit(id));
-      if (!ids.length) return;
-      const now = performance.now();
-      sel.units = new Set(ids); sel.building = null; selectionChanged();
-      if (lastGroupKey.k === Number(digit) && now - lastGroupKey.t < 400) centerOnSelection();
-      lastGroupKey = { k: Number(digit), t: now };
-      return;
-    }
+    if (digit && !e.altKey) { recallGroup(Number(digit)); return; }
     if ((e.ctrlKey || e.metaKey) && k === 'a') {
       e.preventDefault();
       sel.building = null; sel.units.clear();
@@ -1155,7 +1362,7 @@ import { GameAudio } from './audio';
     if (k === ' ') { e.preventDefault(); if (!centerOnSelection() && lastAlert) centerAt(lastAlert[0] + 0.5, lastAlert[1] + 0.5, game.world.height(lastAlert[0], lastAlert[1])); }
     if (k === '+' || k === '=') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 1.25);
     if (k === '-' || k === '_') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 0.8);
-    if (k === 'escape') { if (mode.k !== 'normal') mode = { k: 'normal' }; else { sel.units.clear(); sel.building = null; } cmdSig = ''; selSig = ''; }
+    if (k === 'escape') { if (mode.k !== 'normal') mode = { k: 'normal' }; else { sel.units.clear(); sel.building = null; sel.look = null; } cmdSig = ''; selSig = ''; grpSig = ''; }
     if (k === 'backspace' && sel.building !== null) send({ t: 'cancel', bld: sel.building });
     if (k.startsWith('arrow')) e.preventDefault();
   });
@@ -1228,7 +1435,7 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
-        updateTop(); updateMessages(); updateGrid(); updateHoverTitle();
+        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
           const win = game.outcome === 'win';

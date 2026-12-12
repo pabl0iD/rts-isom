@@ -1,6 +1,6 @@
 // Świat gry: dane kafelków trzymane w chunkach 32×32, generowanych dopiero przy pierwszym użyciu.
 import { MapGen, MapParams } from './mapgen';
-import { O, T, TERRAIN, objectBlocks } from './terrain';
+import { O, TERRAIN, objectBlocks, isWaterLevel } from './terrain';
 
 export const CHUNK = 32;
 const CHUNK_AREA = CHUNK * CHUNK;
@@ -79,7 +79,7 @@ export class World {
     const water = (x: number, y: number): boolean => {
       if (!this.inBounds(x, y)) return true;
       const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
-      return t === T.DEEP || t === T.SHALLOW;
+      return isWaterLevel(t);
     };
     for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
       const x = x0 + i, y = y0 + j;
