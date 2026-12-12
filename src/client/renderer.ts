@@ -92,6 +92,8 @@ export class Renderer {
   useSprites(p: SpritePack) {
     this.unitSprites = { ...this.unitSprites, ...p.units };
     this.bldSprites = { ...this.bldSprites, ...p.buildings };
+    // świątynia gracza wygląda jak gontyna ludu słowiańskiego
+    if (p.buildings.gontyna && !p.buildings.swiatynia) this.bldSprites.swiatynia = p.buildings.gontyna;
     this.objs = { ...this.objs, ...p.objects };
     if (p.walls) this.walls = p.walls;
     this.cache.clear(); this.cachePx = 0;

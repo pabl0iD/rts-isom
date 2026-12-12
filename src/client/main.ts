@@ -1,12 +1,13 @@
 declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
+import { Command, Formation, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
 import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
+import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
   OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
@@ -45,7 +46,7 @@ import { GameAudio } from './audio';
   $('popBox').addEventListener('click', () => { popOpen = false; updatePopBox(); });
   resBar.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
   const menu = $('menu'), lobbyBox = $('lobby'), helpBox = $('help'), endBox = $('end');
-  const cardBox = $('card'), kronikaBox = $('kronika');
+  const cardBox = $('card'), kronikaBox = $('kronika'), devBox = $('devBox');
   /** Kronika: opowieści ludów; karty decyzji odłożone na później (lud:krok). */
   const chron: GameMessage[] = [];
   let seenMsgs = new WeakSet<GameMessage>();
@@ -67,7 +68,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -226,6 +227,7 @@ import { GameAudio } from './audio';
     $('chatBtn').classList.toggle('hidden', !s.online);
     $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
     $('kronikaBtn').classList.toggle('hidden', !s.nations.length && s.mode === 'bitwa');
+    $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
   }
 
@@ -475,7 +477,14 @@ import { GameAudio } from './audio';
       el('b', { textContent: `${c.allies ? '[sojusz] ' : ''}${c.from}: `, style: `color:${TEAM_COLORS[c.team % 4]}` }), c.text)));
   }
 
-  const send = (c: Command) => game.send(c);
+  /** Szyk dla marszu oddziału (null: bez szyku, jak dotąd). */
+  let formation: Formation | null = null;
+  /** Krótka podpowiedź na pasku komunikatów (tylko u mnie). */
+  const flashTip = (text: string) => { game.messages.push({ text, kind: 'warn', t: game.time, team: game.me }); };
+  const send = (c: Command) => {
+    if ((c.t === 'move' || c.t === 'amove') && formation && c.ids.length >= 2) c = { ...c, form: formation };
+    game.send(c);
+  };
   const selUnits = () => game.units.filter(u => sel.units.has(u.id));
   const affordable = (c: Cost) => RES_LIST.every(r => (c[r] || 0) <= game.player.res[r]);
   const myColor = () => game.color(game.me);
@@ -500,6 +509,8 @@ import { GameAudio } from './audio';
   }
   const SVG: Record<string, string> = {
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    szyk: '<path d="M4 7h3M10.5 7h3M17 7h3M4 12h3M10.5 12h3M17 12h3M7 17h3M14 17h3"/>',
+    patrol: '<path d="M5 8h12l-3-3M19 16H7l3 3"/>',
     amove: '<path d="M4 4l10 10M4 4h4M4 4v4M20 4L10 14M20 4h-4M20 4v4M7 17l-3 3M17 17l3 3"/>',
     cancel: '<path d="M6 6l12 12M18 6L6 18"/>',
     wall: '<path d="M3 8h18v10H3zM3 13h18M8 8v5M14 8v5M11 13v5M17 13v5M3 8V5h3v3M10.5 8V5h3v3M18 8V5h3v3"/>',
@@ -540,7 +551,8 @@ import { GameAudio } from './audio';
       const def = BUILDINGS[b.kind];
       if (b.kind === 'market') {
         const fair = game.director.world.some(w => w.kind === 'jarmark');
-        const bp = (p: number) => Math.ceil(buyPrice(p) * (fair ? 0.85 : 1)), sp = (p: number) => Math.floor(sellPrice(p) * (fair ? 1.15 : 1));
+        const tr = 0.04 * game.dev.lv[1];
+        const bp = (p: number) => Math.ceil(buyPrice(p) * (fair ? 0.85 : 1) * (1 - tr)), sp = (p: number) => Math.floor(sellPrice(p) * (fair ? 1.15 : 1) * (1 + tr));
         TRADE_RES.forEach((r, i) => {
           const price = game.market[i], gi = RES_LIST.indexOf(r);
           cells[i] = {
@@ -569,21 +581,25 @@ import { GameAudio } from './audio';
       const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
         const hero = !!UNITS[t].hero;
+        const locked = (UNITS[t].epoch ?? 0) > game.dev.era;
         cells[i] = {
-          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : ''),
-          cost: UNITS[t].cost, poor: !affordable(UNITS[t].cost) || (hero && hasHero),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + (locked ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : ''),
+          cost: UNITS[t].cost, poor: locked || !affordable(UNITS[t].cost) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
-      const techs = (def.research || []).filter(t => !game.player.techs.includes(t));
+      // z epok pokazujemy tylko następną; badania z późniejszych epok są widoczne, ale zablokowane
+      const techs = (def.research || []).filter(t => !game.player.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1));
       techs.forEach((t, i) => {
         const tech = TECHS[t], at = (trains.length ? 4 : 0) + i;
         if (at > 10) return;
-        const locked = !!tech.req && !game.player.techs.includes(tech.req);
+        const needs = tech.era ? game.dev.needs : [];
+        const early = (tech.epoch ?? 0) > game.dev.era;
+        const locked = (!!tech.req && !game.player.techs.includes(tech.req)) || early || needs.some(n => !n.ok);
         const busy = game.buildings.some(o => o.team === game.me && o.research === t);
         cells[at] = {
-          label: tech.name, tip: `${tech.info}${locked ? ` · najpierw: ${TECHS[tech.req!].name}` : ''}${busy ? ' · trwa badanie' : ''}`,
+          label: tech.name, tip: `${tech.info}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
           cost: tech.cost, poor: locked || !affordable(tech.cost), active: b.research === t,
           icon: () => svgIcon('tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
@@ -597,11 +613,12 @@ import { GameAudio } from './audio';
     if (us.some(u => u.type === 'peasant')) {
       BUILD_MENU.forEach((k, i) => {
         const d = BUILDINGS[k];
+        const locked = (d.epoch ?? 0) > game.dev.era;
         cells[i] = {
-          label: d.name, tip: d.info, cost: d.cost, poor: !affordable(d.cost),
+          label: d.name, tip: locked ? `${d.info} · wymaga epoki: ${EPOCHS[d.epoch!].name}` : d.info, cost: d.cost, poor: locked || !affordable(d.cost),
           active: (mode.k === 'place' && mode.kind === k) || (mode.k === 'wall' && k === 'wall'),
           icon: () => (k === 'wall' ? svgIcon('wall') : k === 'gate' ? svgIcon('gate') : icon('bld', k)),
-          act: () => { mode = k === 'wall' ? { k: 'wall', start: null } : { k: 'place', kind: k }; cmdSig = ''; },
+          act: () => { if (locked) { flashTip(`${d.name}: potrzebna epoka ${EPOCHS[d.epoch!].name}. Przejście do epoki zbadasz w zamku (okno „Rozwój”).`); return; } mode = k === 'wall' ? { k: 'wall', start: null } : { k: 'place', kind: k }; cmdSig = ''; },
         };
       });
     }
@@ -623,6 +640,28 @@ import { GameAudio } from './audio';
       (info?.items ?? []).forEach((it, i) => {
         cells[4 + i] = { label: ITEMS[it].name, tip: `${ITEMS[it].info} · kliknij, by upuścić`, icon: () => svgIcon('item', ITEMS[it].color), act: () => send({ t: 'dropitem', id: h.id, slot: i }) };
       });
+    }
+    const soldiers = us.filter(u => u.team === game.me && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil);
+    if (soldiers.length) {
+      const st = soldiers[0].stance ?? 0;
+      const STANCES = ['Agresywna', 'Obronna', 'W miejscu'];
+      const STANCE_TIP = ['goni każdego wroga, którego zobaczy', 'walczy, ale nie odchodzi dalej niż 7 kafelków od swojego miejsca', 'nie rusza się; bije tylko to, co ma w zasięgu'];
+      cells[8] = {
+        label: STANCES[st], tip: `Postawa: ${STANCES[st].toLowerCase()} (${STANCE_TIP[st]}). Kliknij, by zmienić na: ${STANCES[(st + 1) % 3].toLowerCase()}`,
+        active: st !== 0, icon: () => svgIcon(st === 0 ? 'amove' : st === 1 ? 'army' : 'stop'),
+        act: () => { send({ t: 'stance', ids: soldiers.map(u => u.id), s: (st + 1) % 3 }); for (const u of soldiers) u.stance = (st + 1) % 3; cmdSig = ''; },
+      };
+      const FORMS: (Formation | null)[] = [null, 'linia', 'klin', 'kolumna'];
+      const fi = FORMS.indexOf(formation), next = FORMS[(fi + 1) % FORMS.length];
+      cells[9] = {
+        label: formation ? formation[0].toUpperCase() + formation.slice(1) : 'Bez szyku', tip: `Szyk przy marszu oddziału: ${formation ?? 'brak (każdy na najbliższe wolne miejsce)'}. Z przodu piechota i jazda, z tyłu strzelcy. Kliknij: ${next ?? 'bez szyku'}`,
+        active: !!formation, icon: () => svgIcon('szyk'),
+        act: () => { formation = next; cmdSig = ''; },
+      };
+      if (!h && !us.some(u => u.type === 'peasant')) {
+        cells[0] = { label: 'Patrol', tip: 'Patrol: wskaż punkt; oddział chodzi tam i z powrotem i bije wrogów po drodze', active: mode.k === 'patrol', icon: () => svgIcon('patrol'), act: () => { mode = { k: 'patrol' }; cmdSig = ''; } };
+        cells[1] = { label: 'Straż', tip: 'Straż: wskaż swoją jednostkę albo budynek; oddział trzyma się przy nim i broni go', active: mode.k === 'guard', icon: () => svgIcon('army'), act: () => { mode = { k: 'guard' }; cmdSig = ''; } };
+      }
     }
     if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
       cells[10] = { label: 'Atak', tip: 'Atak w marszu: idź i walcz po drodze ze wszystkim, co napotkasz', active: mode.k === 'amove', icon: () => svgIcon('amove'), act: () => { mode = { k: 'amove' }; cmdSig = ''; } };
@@ -908,6 +947,14 @@ import { GameAudio } from './audio';
       if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(el('span', { className: 'day', title: `${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, textContent: `${w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋'} ${WEATHER_NAMES[w.kind]}` }));
       parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));
     }
+    {
+      const d = game.dev;
+      if (game.mode !== 'bitwa') parts.push(el('span', { className: 'day', title: `Epoka ${d.era + 1} z 5: ${EPOCHS[d.era].name}`, textContent: `♜ ${EPOCHS[d.era].name}` }));
+      if (d.uni) parts.push(el('span', { className: 'wave', title: 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, wygrywa', textContent: `${d.uni.team === game.me ? 'Jednoczysz krainę' : `${game.names[d.uni.team]} jednoczy`} ${Math.floor(d.uni.left / 60)}:${String(d.uni.left % 60).padStart(2, '0')}` }));
+      const btn = $('devBtn');
+      btn.textContent = d.pts > 0 ? `Rozwój ★${d.pts}` : 'Rozwój';
+      btn.classList.toggle('glow', d.pts > 0 || (d.era < 4 && d.needs.length > 0 && d.needs.every(n => n.ok)));
+    }
     if (game.player.relics.length) parts.push(el('span', { title: game.player.relics.map(r => `${ARTIFACTS[r].name}: ${ARTIFACTS[r].info}`).join('\n'), textContent: `✦ ${game.player.relics.length}` }));
     if (game.regicide) {
       const king = game.units.find(u => u.team === game.me && u.type === 'king');
@@ -1125,6 +1172,23 @@ import { GameAudio } from './audio';
 
   /** LPM w trybie specjalnym (budowa, mur, atak w marszu). Zwraca true, gdy kliknięcie zostało zużyte. */
   function modeDown(shift: boolean): boolean {
+    if (mode.k === 'patrol') {
+      if (hover) { send({ t: 'patrol', ids: selUnits().map(u => u.id), x: hover[0], y: hover[1] }); addMarker(hover[0], hover[1]); audio.play('order', 0.6); }
+      mode = { k: 'normal' }; cmdSig = '';
+      return true;
+    }
+    if (mode.k === 'guard') {
+      const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
+      const ids = selUnits().map(u => u.id);
+      const gu = renderer.pickUnit(wx, wy, game.units.filter(u => game.friendly(u.team, game.me) && !sel.units.has(u.id)));
+      const gb = gu ? null : renderer.pickBuilding(wx, wy);
+      if (gu) send({ t: 'guard', ids, unit: gu.id });
+      else if (gb && game.friendly(gb.team, game.me)) send({ t: 'guard', ids, bld: gb.id });
+      else flashTip('Straż: wskaż swoją albo sojuszniczą jednostkę lub budynek');
+      audio.play('order', 0.6);
+      mode = { k: 'normal' }; cmdSig = '';
+      return true;
+    }
     if (mode.k === 'place') {
       const g = ghost();
       if (g) {
@@ -1180,6 +1244,7 @@ import { GameAudio } from './audio';
 
   canvas.addEventListener('pointerdown', e => {
     if (!game) return;
+    mouse.x = e.clientX; mouse.y = e.clientY;
     canvas.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch') { touchDown(e); return; }
     hover = renderer.pickTile(...renderer.screenToWorld(e.clientX, e.clientY));
@@ -1335,7 +1400,7 @@ import { GameAudio } from './audio';
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !game) return;
-    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox)) { if (e.key === 'Escape' && game) { modal(menu, false); modal(helpBox, false); } return; }
+    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox)) { if (e.key === 'Escape' && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
@@ -1357,6 +1422,7 @@ import { GameAudio } from './audio';
     const gi = GRID_KEYS.indexOf(k);
     if (gi >= 0 && !e.shiftKey && grid[gi]) { grid[gi]!.act(); updateGrid(); return; }
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
+    if (k === 'h' && game.mode !== 'bitwa') { renderDev(true); modal(devBox, true); }
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
     if (k === ' ') { e.preventDefault(); if (!centerOnSelection() && lastAlert) centerAt(lastAlert[0] + 0.5, lastAlert[1] + 0.5, game.world.height(lastAlert[0], lastAlert[1])); }
@@ -1435,7 +1501,7 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
-        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox();
+        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
           const win = game.outcome === 'win';
@@ -1606,6 +1672,61 @@ import { GameAudio } from './audio';
     }));
   }
   $('cardLater').addEventListener('click', () => { cardLater.add(cardKey); modal(cardBox, false); cardSig = ''; });
+
+  // ---------- okno rozwoju: epoki, ścieżki, zjednoczenie ----------
+  let devSig = '';
+  function renderDev(force = false) {
+    if (!game || (!force && !isOpen(devBox))) return;
+    const d = game.dev, P = game.player;
+    const sig = JSON.stringify([d, P.pop, Object.values(P.res).map(v => Math.floor(v / 50)), game.buildings.filter(b => b.team === game.me && b.research).map(b => [b.research, Math.floor(b.rt)])]);
+    if (sig === devSig && !force) return;
+    devSig = sig;
+    const kids: Node[] = [];
+    kids.push(el('div', { className: 'era' }, ...EPOCHS.map((e, i) => el('span', { className: i < d.era ? 'done' : i === d.era ? 'now done' : '', textContent: e.name }))));
+    if (d.era < EPOCHS.length - 1) {
+      const next = d.era + 1, tid = (['epoka1', 'epoka2', 'epoka3', 'epoka4'] as const)[d.era], tech = TECHS[tid];
+      const busy = game.buildings.find(b => b.team === game.me && b.research === tid);
+      kids.push(el('p', { className: 'sub', textContent: `Następna epoka: ${EPOCHS[next].name}. Odblokuje: ${EPOCHS[next].info}. Koszt: ${costText(tech.cost)}; badanie trwa ${tech.time} s w zamku.` }));
+      kids.push(el('ul', { className: 'needs' }, ...d.needs.map(n => el('li', { className: n.ok ? 'ok' : 'no', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }))));
+      if (busy) {
+        const bar = el('div', { className: 'dbar' }), fill = el('b'); fill.style.width = `${Math.min(100, busy.rt / tech.time * 100)}%`; bar.append(fill);
+        kids.push(el('p', { textContent: `Trwa badanie: ${Math.round(busy.rt)} / ${tech.time} s` }), bar);
+      } else {
+        const th = game.buildings.find(b => b.team === game.me && b.kind === 'townhall' && b.done && !b.research);
+        const ok = d.needs.every(n => n.ok) && affordable(tech.cost) && !!th;
+        const go = el('button', { type: 'button', className: ok ? 'primary' : '', textContent: ok ? `Badaj: ${EPOCHS[next].name}` : 'Pokaż zamek' });
+        go.addEventListener('click', () => {
+          const t = game.buildings.find(b => b.team === game.me && b.kind === 'townhall');
+          if (ok && th) { send({ t: 'research', bld: th.id, tech: tid }); audio.play('order', 0.6); renderDev(true); return; }
+          if (t) { sel.units.clear(); sel.building = t.id; selectionChanged(); centerAt(t.x + 1.5, t.y + 1.5, game.world.height(t.x, t.y)); modal(devBox, false); }
+        });
+        kids.push(go);
+      }
+    } else kids.push(el('p', { className: 'sub', textContent: 'Twoje królestwo jest u szczytu potęgi.' }));
+    kids.push(el('div', { className: 'pts' }, 'Punkty ścieżek do rozdania: ', el('b', { textContent: String(d.pts) }), el('span', { className: 'sub', textContent: ` · najwyższy poziom w tej epoce: ${pathCap(d.era)}` })));
+    PATH_LIST.forEach((p, i) => {
+      const def = PATHS[p], lv = d.lv[i], cap = pathCap(d.era);
+      const pips = el('span', { className: 'pips' }, ...Array.from({ length: PATH_MAX }, (_, k) => el('i', { className: k < lv ? 'on' : k >= cap ? 'cap' : '' })));
+      const plus = el('button', { type: 'button', textContent: '+', title: `Dodaj punkt: ${def.name}` }) as HTMLButtonElement;
+      plus.disabled = d.pts <= 0 || lv >= cap;
+      plus.addEventListener('click', () => { send({ t: 'path', path: p }); audio.play('order', 0.6); });
+      const bar = el('div', { className: 'dbar', title: `Czyny: ${def.deed}` }), fill = el('b'); fill.style.width = `${Math.round(d.prog[i] * 100)}%`; bar.append(fill);
+      kids.push(el('div', { className: 'path' }, el('span', {}, el('b', { textContent: `${def.name} ` }), pips), plus,
+        el('small', { textContent: `${def.info}. Punkt za czyny: ${def.deed}.` }), bar));
+    });
+    if (d.me) {
+      const u = d.uni, me = d.me;
+      const lines: Node[] = [el('b', { textContent: 'Zjednoczenie ludów' }), el('br'),
+        el('span', { className: me.majority ? 'ok' : 'no', textContent: `${me.majority ? '✓' : '✗'} Ludy po twojej stronie: ${me.friends} z ${me.total} (potrzeba więcej niż połowy; sojusznik albo wasal)` }), el('br'),
+        el('span', { className: me.ahead ? 'ok' : 'no', textContent: `${me.ahead ? '✓' : '✗'} Ziemie: ${me.land}, najsilniejszy rywal: ${me.rival} (potrzeba o 25% więcej)` }), el('br'),
+        el('span', { className: 'sub', textContent: u ? `${u.team === game.me ? 'Jednoczysz krainę' : `${game.names[u.team]} jednoczy krainę`}: zostało ${Math.floor(u.left / 60)}:${String(u.left % 60).padStart(2, '0')}` : `Gdy oba warunki spełnisz, po ${UNITY_TIME / 60} minutach wygrasz.` })];
+      kids.push(el('div', { className: 'uni' }, ...lines));
+    }
+    $('devBody').replaceChildren(...kids);
+  }
+  $('devBtn').addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+  $('devClose').addEventListener('click', () => modal(devBox, false));
+  devBox.addEventListener('pointerdown', e => { if (e.target === devBox) modal(devBox, false); });
 
   function openKronika() {
     const ql = $('questList');

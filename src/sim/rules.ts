@@ -82,6 +82,8 @@ export interface UnitDef {
   heals?: number;
   /** Bohater: poziomy, mana, czary i przedmioty (jeden naraz na gracza). */
   hero?: SpellId[];
+  /** Od której epoki można szkolić (0 Osada … 4 Korona). */
+  epoch?: number;
   info?: string;
 }
 
@@ -89,15 +91,15 @@ export const UNITS: Record<UnitType, UnitDef> = {
   peasant: { name: 'Chłop', hp: 40, atk: 3, armor: 0, range: 0.95, cooldown: 1.3, speed: 2.2, sight: 5, cost: { food: 50 }, time: 10, gatherer: true, info: 'Zbiera surowce i buduje' },
   swordsman: { name: 'Miecznik', hp: 95, atk: 9, armor: 2, range: 0.95, cooldown: 1.1, speed: 1.9, sight: 6, cost: { food: 60, iron: 25 }, time: 14, info: 'Solidna piechota' },
   crossbowman: { name: 'Kusznik', hp: 55, atk: 8, armor: 0, range: 5.5, cooldown: 2.0, speed: 2.0, sight: 7, cost: { wood: 45, iron: 20 }, time: 13, ranged: true, info: 'Strzela z daleka, słaby wręcz' },
-  horseman: { name: 'Jeździec', hp: 125, atk: 8, armor: 1, range: 1.0, cooldown: 1.0, speed: 3.4, sight: 8, cost: { food: 80, gold: 40, iron: 20 }, time: 18, mounted: true, radius: 0.7, info: 'Szybki, groźny dla strzelców' },
-  knight: { name: 'Rycerz', hp: 210, atk: 14, armor: 4, range: 1.0, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 60, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: 'europa', info: 'Ciężka jazda Europejczyków' },
-  ninja: { name: 'Ninja', hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3.0, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: 'azja', info: 'Szybki zabójca Azjatów' },
-  sorcerer: { name: 'Czarownik', hp: 50, atk: 11, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 90 }, time: 20, ranged: true, splash: 1.3, faction: 'arabia', info: 'Czar rani wszystkich w pobliżu celu' },
-  treant: { name: 'Drzewiec', hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
-  axeman: { name: 'Topornik', hp: 150, atk: 13, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
-  hwarrior: { name: 'Wojownik', hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
-  hmage: { name: 'Mag', hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
-  hhunter: { name: 'Łowca', hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
+  horseman: { name: 'Jeździec', epoch: 1, hp: 125, atk: 8, armor: 1, range: 1.0, cooldown: 1.0, speed: 3.4, sight: 8, cost: { food: 80, gold: 40, iron: 20 }, time: 18, mounted: true, radius: 0.7, info: 'Szybki, groźny dla strzelców' },
+  knight: { name: 'Rycerz', epoch: 2, hp: 210, atk: 14, armor: 4, range: 1.0, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 60, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: 'europa', info: 'Ciężka jazda Europejczyków' },
+  ninja: { name: 'Ninja', epoch: 2, hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3.0, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: 'azja', info: 'Szybki zabójca Azjatów' },
+  sorcerer: { name: 'Czarownik', epoch: 2, hp: 50, atk: 11, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 90 }, time: 20, ranged: true, splash: 1.3, faction: 'arabia', info: 'Czar rani wszystkich w pobliżu celu' },
+  treant: { name: 'Drzewiec', epoch: 2, hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
+  axeman: { name: 'Topornik', epoch: 2, hp: 150, atk: 13, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
+  hwarrior: { name: 'Wojownik', epoch: 1, hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
+  hmage: { name: 'Mag', epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
+  hhunter: { name: 'Łowca', epoch: 1, hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
   woj: { name: 'Wój', hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: 'Słowiański wojownik z toporkiem i okrągłą tarczą' },
   kniaz: { name: 'Kniaź', hp: 420, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: 'Wódz słowiańskiego plemienia' },
   beduin: { name: 'Jeździec pustyni', hp: 105, atk: 8, armor: 1, range: 5, cooldown: 1.9, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: 'Konny łucznik z oazy, szybki i nieuchwytny' },
@@ -123,7 +125,7 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 // ---------- budynki ----------
 
-export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate'
+export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia'
   | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor';
 
 export interface BuildingDef {
@@ -146,6 +148,8 @@ export interface BuildingDef {
   research?: TechId[];
   /** Budynek ludu niezależnego (gracz go nie stawia). */
   nation?: boolean;
+  /** Od której epoki można stawiać. */
+  epoch?: number;
   info: string;
 }
 
@@ -154,10 +158,10 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
   barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
-  stable: { name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
-  forge: { name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
+  stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
+  forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
-  townhall: { name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności' },
+  townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
   dwor: { name: 'Dwór kniazia', size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba kniazia: zburzysz ją, a plemię złoży hołd' },
   gontyna: { name: 'Gontyna', size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Świątynia z posągiem czterolicego boga' },
   chata: { name: 'Chata', size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Kryta strzechą chata z bali' },
@@ -165,20 +169,22 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   namiot_szejka: { name: 'Namiot szejka', size: 3, hp: 800, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba szejka: zburzysz ją, a plemię złoży hołd' },
   studnia: { name: 'Studnia w oazie', size: 2, hp: 400, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce oazy' },
   klasztor: { name: 'Klasztor', size: 3, hp: 1000, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Mnisi leczą tu rannych i spisują dzieje krainy' },
-  market: { name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
+  market: { epoch: 1, name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
-  gate: { name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
+  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, info: 'Leczy pobliskie jednostki; modlitwy w niej to czyny ścieżki Wiary' },
+  gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'townhall', 'wall', 'gate'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'townhall', 'wall', 'gate'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 
 // ---------- technologie ----------
 
 export type TechId = 'ostrza1' | 'ostrza2' | 'pancerz1' | 'pancerz2' | 'belty' | 'podkowy' | 'ciezkajazda' | 'gwardia'
-  | 'narzedzia' | 'taczki' | 'murarstwo' | 'medycyna' | 'hodowla';
+  | 'narzedzia' | 'taczki' | 'murarstwo' | 'medycyna' | 'hodowla'
+  | 'epoka1' | 'epoka2' | 'epoka3' | 'epoka4';
 
 /** Modyfikatory drużyny z technologii i artefaktów (jedno miejsce, z którego czyta cała symulacja). */
 export interface Mods {
@@ -187,29 +193,36 @@ export interface Mods {
   gather: number; carry: number; wallHp: number; heal: number; animalGrow: number; animalYield: number; work: number;
   /** Mnożnik ataku (wydarzenia: natchnienie, ciemność). */
   atkMul: number;
+  /** Tempo badań (ścieżka Wiedzy), dodatkowa ludność (Ziemia), mniejszy narzut na targu (Handel). */
+  research: number; pop: number; trade: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
   income: Partial<Record<Res, number>>;
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, research: 1, pop: 0, trade: 0, income: {},
 };
 
-export interface TechDef { name: string; info: string; cost: Cost; time: number; req?: TechId; apply(m: Mods): void; }
+/** Technologia. `epoch`: od której epoki można badać; `era`: badanie przenosi do tej epoki. */
+export interface TechDef { name: string; info: string; cost: Cost; time: number; req?: TechId; epoch?: number; era?: number; apply(m: Mods): void; }
 export const TECHS: Record<TechId, TechDef> = {
-  ostrza1: { name: 'Hartowane ostrza', info: '+2 do ataku wręcz', cost: { iron: 100, gold: 50 }, time: 40, apply: m => { m.meleeAtk += 2; } },
-  ostrza2: { name: 'Stal damasceńska', info: 'kolejne +2 do ataku wręcz', cost: { iron: 200, gold: 150 }, time: 60, req: 'ostrza1', apply: m => { m.meleeAtk += 2; } },
-  pancerz1: { name: 'Kolczugi', info: '+1 pancerza dla wojska', cost: { iron: 120, gold: 60 }, time: 45, apply: m => { m.armor += 1; } },
-  pancerz2: { name: 'Zbroje płytowe', info: 'kolejne +2 pancerza', cost: { iron: 250, gold: 150 }, time: 70, req: 'pancerz1', apply: m => { m.armor += 2; } },
-  belty: { name: 'Stalowe bełty', info: '+2 do ataku z dystansu, +0,5 zasięgu', cost: { iron: 120, wood: 80 }, time: 45, apply: m => { m.rangedAtk += 2; m.range += 0.5; } },
-  podkowy: { name: 'Podkowy', info: 'jazda o 15% szybsza', cost: { iron: 100, gold: 50 }, time: 35, apply: m => { m.cavSpeed *= 1.15; } },
-  ciezkajazda: { name: 'Ciężka jazda', info: 'jazda ma o 25% więcej zdrowia', cost: { food: 200, gold: 200 }, time: 60, apply: m => { m.cavHp *= 1.25; } },
-  gwardia: { name: 'Gwardia', info: 'miecznicy: +25% zdrowia i +2 ataku', cost: { food: 200, gold: 150 }, time: 55, apply: m => { m.swordHp *= 1.25; m.swordAtk += 2; } },
+  ostrza1: { epoch: 1, name: 'Hartowane ostrza', info: '+2 do ataku wręcz', cost: { iron: 100, gold: 50 }, time: 40, apply: m => { m.meleeAtk += 2; } },
+  ostrza2: { epoch: 3, name: 'Stal damasceńska', info: 'kolejne +2 do ataku wręcz', cost: { iron: 200, gold: 150 }, time: 60, req: 'ostrza1', apply: m => { m.meleeAtk += 2; } },
+  pancerz1: { epoch: 1, name: 'Kolczugi', info: '+1 pancerza dla wojska', cost: { iron: 120, gold: 60 }, time: 45, apply: m => { m.armor += 1; } },
+  pancerz2: { epoch: 3, name: 'Zbroje płytowe', info: 'kolejne +2 pancerza', cost: { iron: 250, gold: 150 }, time: 70, req: 'pancerz1', apply: m => { m.armor += 2; } },
+  belty: { epoch: 1, name: 'Stalowe bełty', info: '+2 do ataku z dystansu, +0,5 zasięgu', cost: { iron: 120, wood: 80 }, time: 45, apply: m => { m.rangedAtk += 2; m.range += 0.5; } },
+  podkowy: { epoch: 1, name: 'Podkowy', info: 'jazda o 15% szybsza', cost: { iron: 100, gold: 50 }, time: 35, apply: m => { m.cavSpeed *= 1.15; } },
+  ciezkajazda: { epoch: 3, name: 'Ciężka jazda', info: 'jazda ma o 25% więcej zdrowia', cost: { food: 200, gold: 200 }, time: 60, apply: m => { m.cavHp *= 1.25; } },
+  gwardia: { epoch: 2, name: 'Gwardia', info: 'miecznicy: +25% zdrowia i +2 ataku', cost: { food: 200, gold: 150 }, time: 55, apply: m => { m.swordHp *= 1.25; m.swordAtk += 2; } },
   narzedzia: { name: 'Lepsze narzędzia', info: 'zbieranie surowców o 15% szybsze', cost: { wood: 150, iron: 50 }, time: 40, apply: m => { m.gather *= 1.15; } },
-  taczki: { name: 'Taczki', info: 'chłop niesie 15 zamiast 10', cost: { wood: 200, gold: 50 }, time: 45, req: 'narzedzia', apply: m => { m.carry += 5; } },
-  murarstwo: { name: 'Murarstwo', info: 'mury i bramy o 50% wytrzymalsze', cost: { stone: 200, gold: 100 }, time: 50, apply: m => { m.wallHp *= 1.5; } },
-  medycyna: { name: 'Medycyna', info: 'ranni powoli wracają do zdrowia poza walką', cost: { gold: 200, food: 100 }, time: 60, apply: m => { m.heal += 0.5; } },
+  taczki: { epoch: 1, name: 'Taczki', info: 'chłop niesie 15 zamiast 10', cost: { wood: 200, gold: 50 }, time: 45, req: 'narzedzia', apply: m => { m.carry += 5; } },
+  murarstwo: { epoch: 2, name: 'Murarstwo', info: 'mury i bramy o 50% wytrzymalsze', cost: { stone: 200, gold: 100 }, time: 50, apply: m => { m.wallHp *= 1.5; } },
+  medycyna: { epoch: 2, name: 'Medycyna', info: 'ranni powoli wracają do zdrowia poza walką', cost: { gold: 200, food: 100 }, time: 60, apply: m => { m.heal += 0.5; } },
   hodowla: { name: 'Selekcja hodowlana', info: 'zwierzęta rosną dwa razy szybciej i dają o 25% więcej', cost: { food: 100, gold: 100 }, time: 40, apply: m => { m.animalGrow *= 2; m.animalYield *= 1.25; } },
+  epoka1: { era: 1, name: 'Epoka: Gród', info: 'stajnia, kuźnia, targ, świątynia, brama i bohaterowie; +2 punkty ścieżek', cost: { food: 400, wood: 250 }, time: 60, apply: () => {} },
+  epoka2: { era: 2, name: 'Epoka: Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo; +2 punkty ścieżek', cost: { food: 1000, gold: 400, stone: 300 }, time: 100, apply: () => {} },
+  epoka3: { era: 3, name: 'Epoka: Królestwo', info: 'stal damasceńska, zbroje płytowe, ciężka jazda; +2 punkty ścieżek', cost: { food: 1500, gold: 800, stone: 400, iron: 300 }, time: 150, apply: () => {} },
+  epoka4: { era: 4, name: 'Epoka: Korona', info: 'szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu; +2 punkty ścieżek', cost: { food: 2500, gold: 1500, stone: 600, iron: 500 }, time: 180, apply: m => { m.atkMul *= 1.1; m.gather *= 1.1; } },
 };
 export const TECH_LIST = Object.keys(TECHS) as TechId[];
 

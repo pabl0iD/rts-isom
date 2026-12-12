@@ -6,6 +6,7 @@ import {
   BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, sellPrice,
 } from './rules';
 import { Rng } from './rng';
+import { BOT_PATH_ORDER, ERA_TECHS, PATH_LIST, epochOf, eraNeeds, pathCap } from './dev';
 
 export type Difficulty = 'latwy' | 'sredni' | 'trudny';
 export const DIFFICULTY_LIST: Difficulty[] = ['latwy', 'sredni', 'trudny'];
@@ -38,7 +39,9 @@ const PROFILES: Record<Difficulty, Profile> = {
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
   trudny: { think: 0.9, workers: 30, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
-const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna'];
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
+/** Do której epoki komputer dochodzi na danym poziomie trudności. */
+const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
 export interface BotState {
   rng: number;
@@ -83,7 +86,7 @@ export class SkirmishAI {
     const th = blds.find(b => b.kind === 'townhall' && b.done) ?? blds.find(b => b.kind === 'townhall');
     const home: [number, number] = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army[0] ? [army[0].x, army[0].y] : g.spawns[me];
     const battle = g.mode === 'bitwa';
-    const saving = battle ? {} : this.economy(g, home, th, peasants, blds);
+    const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army.length);
     this.military(g, home, blds, army, battle, saving);
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
@@ -97,7 +100,7 @@ export class SkirmishAI {
   }
 
   /** Gospodarka; zwraca koszt budynku, na który komputer teraz oszczędza (wojsko go nie ruszy). */
-  private economy(g: Game, home: [number, number], th: Building | undefined, peasants: Unit[], blds: Building[]): Cost {
+  private economy(g: Game, home: [number, number], th: Building | undefined, peasants: Unit[], blds: Building[], armyN: number): Cost {
     let saving: Cost = {};
     const P = g.players[this.team], t = g.time, me = this.team;
     const count = (k: BuildingKind) => blds.filter(b => b.kind === k).length;
@@ -115,17 +118,34 @@ export class SkirmishAI {
       else saving = BUILDINGS.house.cost;
     }
 
+    // epoki: badanie w zamku, gdy spełnione wymagania (oszczędza na nie przed budowami)
+    const era = epochOf(P);
+    if (era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some(b => b.research && TECHS[b.research].era)) {
+      const tech = ERA_TECHS[era];
+      if (eraNeeds(g, me, era + 1).every(n => n.ok)) {
+        if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: 'research', bld: th.id, tech });
+        // oszczędza na epokę dopiero z gotową armią, żeby nie zostać bez obrony i bez ataków
+        else if (armyN >= this.p.wave) saving = TECHS[tech].cost;
+      }
+    }
+    // punkty ścieżek
+    for (let k = 0; k < BOT_PATH_ORDER.length && P.dev.pts > 0; k++) {
+      const path = BOT_PATH_ORDER[(k + this.team) % BOT_PATH_ORDER.length];
+      if (P.dev.lv[PATH_LIST.indexOf(path)] < pathCap(era)) g.command(me, { t: 'path', path });
+    }
+
     // plan rozbudowy: pierwszy niespełniony punkt, który da się opłacić
     if (building.filter(b => b.kind !== 'house').length < (this.diff === 'trudny' ? 2 : 1)) {
       const barracks = count('barracks');
       const plan: [boolean, BuildingKind][] = [
         [barracks === 0 && (peasants.length >= 7 || t > 150), 'barracks'],
-        [count('storehouse') === 0 && peasants.length >= 6 && this.woodFar(g, home), 'storehouse'],
-        [this.p.techs && count('forge') === 0 && barracks > 0 && t > 300, 'forge'],
-        [this.p.stable && count('stable') === 0 && barracks > 0 && t > 360, 'stable'],
+        [count('storehouse') === 0 && peasants.length >= 6 && (this.woodFar(g, home) || t > 240), 'storehouse'],
+        [era >= 1 && this.p.techs && count('forge') === 0 && barracks > 0, 'forge'],
+        [era >= 1 && this.p.stable && count('stable') === 0 && barracks > 0, 'stable'],
         [this.needFarm(g, home, blds, peasants), 'farm'],
         [barracks > 0 && barracks < this.p.barracks && t > 400, 'barracks'],
-        [this.p.market && count('market') === 0 && t > 540, 'market'],
+        [era >= 1 && this.p.market && count('market') === 0 && t > 540, 'market'],
+        [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -142,6 +162,7 @@ export class SkirmishAI {
         if (P.techs.includes(tech) || blds.some(b => b.research === tech)) continue;
         const def = TECHS[tech];
         if (def.req && !P.techs.includes(def.req)) continue;
+        if ((def.epoch ?? 0) > era) continue;
         const at = blds.find(b => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
         if (!at) continue;
         if (this.afford(g, def.cost, { food: 100 })) g.command(me, { t: 'research', bld: at.id, tech });
@@ -310,13 +331,13 @@ export class SkirmishAI {
         if (b.kind === 'barracks') {
           const roll = this.rng.next();
           let pick: UnitType = roll < 0.45 ? 'swordsman' : roll < 0.75 ? 'crossbowman' : uniq;
-          if (!BUILDINGS.barracks.trains!.includes(pick)) pick = 'swordsman';
+          if (!BUILDINGS.barracks.trains!.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = 'swordsman';
           if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'stable') {
-          const pick: UnitType = uniq === 'knight' && this.rng.next() < 0.5 ? 'knight' : 'horseman';
+          const pick: UnitType = uniq === 'knight' && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? 'knight' : 'horseman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
-        } else if (b.kind === 'townhall' && this.p.hero && t > 260 && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
+        } else if (b.kind === 'townhall' && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
           const cls: UnitType = (['hwarrior', 'hmage', 'hhunter'] as UnitType[])[Math.floor(this.rng.next() * 3)];
           if (this.afford(g, UNITS[cls].cost, { food: 100 })) g.command(me, { t: 'train', bld: b.id, unit: cls });
         }

@@ -91,6 +91,7 @@ for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], [
   const [sx, sy] = g.spawns[0];
   const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant').map(u => u.id);
   g.players[0].res.stone = 1000; g.players[0].res.wood = 1000;
+  g.players[0].techs.push('epoka1'); g.applyMods(0); // brama jest z epoki Grodu
   // linia muru 5 kafelków na wschód od zamku
   let line: [number, number][] = [];
   for (let d = 4; d < 9 && !line.length; d++) {
@@ -182,6 +183,7 @@ for (const players of [1, 3]) {
   const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });
   const P = g.players[0];
   P.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000, iron: 5000 };
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0); // kuźnia i badania z późniejszych epok
   const [sx, sy] = g.spawns[0];
   const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant').map(u => u.id);
   let spot: [number, number] | null = null;
@@ -299,6 +301,7 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
 {
   const g = new Game({ seed: 'targ-3', size: 192, type: 'kontynent' }, { mode: 'podboj', players: 2, factions: ['krasnoludy', 'europa'], beasts: false });
   const P = g.players[0];
+  for (const t of [0, 1]) { g.players[t].techs.push('epoka1', 'epoka2'); g.applyMods(t); } // targ, bohaterowie i topornik
   check(canTrain('axeman', 'krasnoludy') && !canTrain('axeman', 'europa') && FACTION_MUL.krasnoludy.mine > 1, 'krasnoludy: topornik i szybsze wydobycie');
   const [sx, sy] = g.spawns[0];
   let spot: [number, number] | null = null;
@@ -499,6 +502,106 @@ for (const pace of ['spokojne', 'brak'] as const) {
     if (i % 30 === 0) for (const u of g.units) if (TERRAIN[g.world.terrain(Math.floor(u.x), Math.floor(u.y))].cost === 0 && u.type !== 'smok') wet++;
   }
   check(wet === 0, `żadna jednostka nie wchodzi do wody (${wet} przypadków)`);
+}
+
+// ---------- epoki, ścieżki, zjednoczenie ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, events: false, nations: true });
+  const P = g.players[0];
+  Object.assign(P.res, { food: 9000, wood: 9000, stone: 9000, gold: 9000, iron: 9000 });
+  const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant');
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const spot = (kind: 'stable' | 'barracks' | 'storehouse') => { for (let r = 5; r < 20; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (g.canPlace(kind, th.x + dx, th.y + dy)) return [th.x + dx, th.y + dy]; return null; };
+  const st = spot('stable')!;
+  g.command(0, { t: 'build', ids: [peas[0].id], kind: 'stable', x: st[0], y: st[1] });
+  check(!g.buildings.some(b => b.kind === 'stable'), 'stajni nie da się postawić w Osadzie');
+  g.command(0, { t: 'research', bld: th.id, tech: 'epoka1' });
+  check(!th.research, 'Gród wymaga ludności i budynków');
+  // wymagania: 2 budynki z listy i 12 ludności
+  for (const kind of ['barracks', 'storehouse'] as const) { const p = spot(kind)!; const b = g.addBuilding(kind, 0, p[0], p[1], true); check(!!b, `postawiono ${kind}`); }
+  for (let i = 0; i < 6; i++) g.createUnit('peasant', 0, th.x + 4 + i, th.y + 4);
+  (g as any).recountPop();
+  g.step(1 / 30);
+  g.command(0, { t: 'research', bld: th.id, tech: 'epoka1' });
+  check(th.research === 'epoka1', 'badanie epoki rusza, gdy wymagania spełnione');
+  for (let i = 0; i < 30 * 70; i++) g.step(1 / 30);
+  check(P.techs.includes('epoka1') && P.dev.pts === 2, `nowa epoka daje 2 punkty (ma ${P.dev.pts})`);
+  g.command(0, { t: 'path', path: 'ziemia' }); g.command(0, { t: 'path', path: 'ziemia' }); g.command(0, { t: 'path', path: 'ziemia' });
+  check(P.dev.lv[4] === 2 && P.dev.pts === 0, `poziom ścieżki ograniczony epoką (Ziemia ${P.dev.lv[4]})`);
+  check(P.popCap >= 30, `Ziemia podnosi limit ludności (${P.popCap})`);
+  const st2 = spot('stable')!;
+  g.command(0, { t: 'build', ids: [peas[1].id], kind: 'stable', x: st2[0], y: st2[1] });
+  check(g.buildings.some(b => b.kind === 'stable'), 'w Grodzie stajnia już jest dostępna');
+  // czyny: wojna za zabitych
+  const k0 = P.dev.deeds[0];
+  const foe = g.createUnit('swordsman', 1, th.x + 6, th.y + 6); foe.hp = 1;
+  const me = g.createUnit('swordsman', 0, th.x + 6, th.y + 7);
+  g.command(0, { t: 'attack', ids: [me.id], unit: foe.id });
+  for (let i = 0; i < 30 * 4; i++) g.step(1 / 30);
+  check(P.dev.deeds[0] > k0, 'zabity wróg to czyn Wojny');
+  // zapis
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(JSON.stringify(copy.players[0].dev) === JSON.stringify(P.dev) && copy.players[0].popCap === P.popCap, 'rozwój przetrwa zapis');
+  // zjednoczenie: wszystkie ludy w sojuszu i przewaga ziem
+  const N = g.nations!;
+  for (const n of N.list) n.rep[0] = 80;
+  for (const b of g.buildings.filter(b => b.team === 1 && b.kind !== 'townhall')) b.hp = 0;
+  let won = -1;
+  for (let i = 0; i < 30 * 260 && g.winners === null; i++) { g.step(1 / 30); for (const n of N.list) n.rep[0] = 80; if (g.winners) won = g.time; }
+  check(!!g.unity || g.winners !== null, 'ktoś jednoczy krainę');
+  check(g.winners !== null && g.winners.includes(0), `zjednoczenie daje zwycięstwo (po ${Math.round(won)} s)`);
+}
+// Bitwa: wszyscy od razu w ostatniej epoce
+{
+  const g = new Game({ seed: 'wiec-1', size: 256, type: 'kontynent' }, { mode: 'bitwa', players: 2 });
+  check(g.players.slice(0, 2).every(p => p.techs.includes('epoka4')), 'Bitwa zaczyna się w epoce Korony');
+}
+
+// ---------- postawy, patrol, straż, szyki ----------
+{
+  // otwarty, płaski teren 26×38 (bez drzew i budynków): szukamy na kilku mapach
+  let g!: Game, open: [number, number] | null = null;
+  for (const seed of ['gniezno-966', 'wiec-1', 'jantar-7', 'pole-5', 'lan-9']) {
+    g = new Game({ seed, size: 256, type: 'lad' }, { mode: 'podboj', players: 2, beasts: false, events: false, nations: false });
+    const w = g.world, [cx, cy] = g.spawns[0];
+    for (let r = 10; r < 100 && !open; r += 2) for (let k = 0; k < 16 && !open; k++) {
+      const x0 = Math.round(cx + Math.cos(k / 16 * Math.PI * 2) * r), y0 = Math.round(cy + Math.sin(k / 16 * Math.PI * 2) * r);
+      let ok = true;
+      for (let y = y0 - 8; y < y0 + 30 && ok; y++) for (let x = x0 - 8; x < x0 + 18 && ok; x++) if (TERRAIN[w.terrain(x, y)].cost === 0 || g.buildings.some(b => x >= b.x - 1 && y >= b.y - 1 && x <= b.x + b.size && y <= b.y + b.size) || Math.abs(w.height(x, y) - w.height(x0, y0)) > 1.5) ok = false;
+      if (ok) { for (let y = y0 - 8; y < y0 + 30; y++) for (let x = x0 - 8; x < x0 + 18; x++) w.setObj(x, y, 0); open = [x0, y0]; }
+    }
+    if (open) break;
+  }
+  check(!!open, 'znaleziono otwarty teren do testu');
+  open ??= g.spawns[0];
+  const [sx, sy] = open;
+  const a = g.createUnit('swordsman', 0, sx, sy), foe = g.createUnit('crossbowman', 1, sx + 4, sy);
+  foe.order = { k: 'idle' }; foe.stance = 2;
+  g.command(0, { t: 'stance', ids: [a.id], s: 2 });
+  const x0 = a.x;
+  for (let i = 0; i < 30 * 3; i++) { g.step(1 / 30); foe.cd = 99; }
+  check(Math.abs(a.x - x0) < 0.6, `postawa „w miejscu”: nie goni (przesunięcie ${(a.x - x0).toFixed(2)})`);
+  g.command(0, { t: 'stance', ids: [a.id], s: 0 });
+  for (let i = 0; i < 30 * 3; i++) { g.step(1 / 30); foe.cd = 99; }
+  check(a.x - x0 > 1, 'postawa agresywna: goni wroga');
+  // patrol
+  const p1 = g.createUnit('horseman', 0, sx - 6, sy + 4);
+  g.command(0, { t: 'patrol', ids: [p1.id], x: sx + 14, y: sy + 4 });
+  let far = 0, back = false;
+  for (let i = 0; i < 30 * 20; i++) { g.step(1 / 30); far = Math.max(far, p1.x - (sx - 6)); if (far > 8 && p1.x < sx - 2) back = true; }
+  check(p1.order.k === 'patrol' && far > 8 && back, `patrol chodzi tam i z powrotem (max ${far.toFixed(1)})`);
+  // straż
+  const king = g.createUnit('knight', 0, sx - 4, sy + 8), gd = g.createUnit('swordsman', 0, sx - 7, sy + 8);
+  g.command(0, { t: 'guard', ids: [gd.id], unit: king.id });
+  g.command(0, { t: 'move', ids: [king.id], x: sx - 4, y: sy + 18 });
+  for (let i = 0; i < 30 * 12; i++) g.step(1 / 30);
+  check(gd.order.k === 'guard' && Math.hypot(gd.x - king.x, gd.y - king.y) < 4, `straż idzie za pilnowanym (${Math.hypot(gd.x - king.x, gd.y - king.y).toFixed(1)})`);
+  // szyk: linia, strzelcy z tyłu
+  const grp = [...Array(4)].map((_, i) => g.createUnit('swordsman', 0, sx + 6 + i, sy + 8)).concat([...Array(4)].map((_, i) => g.createUnit('crossbowman', 0, sx + 6 + i, sy + 9)));
+  g.command(0, { t: 'move', ids: grp.map(u => u.id), x: sx + 7, y: sy + 26, form: 'linia' });
+  for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
+  const front = grp.slice(0, 4).reduce((s, u) => s + u.y, 0) / 4, rear = grp.slice(4).reduce((s, u) => s + u.y, 0) / 4;
+  check(front > rear, `szyk: piechota przed strzelcami (${front.toFixed(1)} > ${rear.toFixed(1)})`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

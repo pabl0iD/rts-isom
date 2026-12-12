@@ -621,6 +621,10 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       wallH: 22, roofH: 34, wallL: '#7a5634', wallR: '#5a3e24', lines: 'plank',
       roofL: '#6f5a3a', roofR: '#4e3f28', roofBack: '#3f3320', roofLines: 'rgba(30,20,10,0.4)', door: 12, windows: 0, flag: false, overhang: 6,
     })),
+    swiatynia: make2(t => house(2, t, {
+      wallH: 22, roofH: 34, wallL: '#7a5634', wallR: '#5a3e24', lines: 'plank',
+      roofL: '#6f5a3a', roofR: '#4e3f28', roofBack: '#3f3320', roofLines: 'rgba(30,20,10,0.4)', door: 12, windows: 0, flag: false, overhang: 6,
+    })),
     chata: make2(t => house(2, t, {
       wallH: 18, roofH: 28, wallL: '#9a7246', wallR: '#73532f', lines: 'plank',
       roofL: '#d6b665', roofR: '#a3843f', roofBack: '#8a6e32', roofLines: 'rgba(90,64,20,0.45)', door: 12, windows: 0, flag: false, overhang: 7,

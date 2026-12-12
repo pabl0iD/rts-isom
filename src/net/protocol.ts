@@ -6,6 +6,7 @@ import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Pace,
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
+import { DevView, devView } from '../sim/dev';
 import { MapParams } from '../sim/mapgen';
 import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
@@ -86,6 +87,8 @@ export interface SnapshotInfo {
   fx: number[][];
   /** Reżyser: moje karty decyzji, wydarzenia na mapie, moje skutki czasowe (tylko po zmianie). */
   dr?: DirectorView;
+  /** Rozwój: epoka, ścieżki, zjednoczenie. */
+  dv?: DevView;
   /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
   na?: { nations: NationInfo[]; quests: QuestInfo[] };
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
@@ -111,7 +114,8 @@ export class ClientView {
   sent = new Map<number, [number, number, number, number, number]>();
   na = '';
   dr = '';
-  reset() { this.sent.clear(); this.na = ''; this.dr = ''; }
+  dv = '';
+  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -121,7 +125,7 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
   const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
-  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0);
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4;
   return [a | 0, b | 0, c | 0, d, e];
 }
 
@@ -172,6 +176,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     fx: g.effects.filter(e => e.t > since && (!vis || vis.visible(e.x, e.y))).map(e => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
     hr: null,
   };
+  {
+    const d = devView(g, team), key = JSON.stringify(d);
+    if (key !== view.dv) { view.dv = key; info.dv = d; }
+  }
   if (g.director) {
     const dv = directorView(g, team), key = JSON.stringify(dv);
     if (key !== view.dr) { view.dr = key; info.dr = dv; }
@@ -260,6 +268,7 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   u.lvl = (a[i + 11] >> 3) & 15;
   const e = a[i + 13];
   u.bAtk = e & 1 ? 1 : 0; u.bSlow = e & 2 ? 1 : 0; u.bHaste = e & 4 ? 1 : 0; u.life = e & 8 ? 1 : 0;
+  u.stance = (e >> 4) & 3;
   return u;
 }
 

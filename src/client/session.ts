@@ -1,5 +1,6 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
+import { DevView, devView, newDev } from '../sim/dev';
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
@@ -62,6 +63,8 @@ export interface Session {
   readonly quests: QuestInfo[];
   /** Reżyser: karty decyzji z wydarzeń, wydarzenia na mapie (kometa, zaćmienie, jarmark), moje skutki czasowe. */
   readonly director: DirectorView;
+  /** Rozwój: epoka, ścieżki, zjednoczenie. */
+  readonly dev: DevView;
   /** Koniec czasu pokoju na start (s). */
   readonly peaceUntil: number;
   send(c: Command): void;
@@ -123,6 +126,9 @@ export class LocalSession implements Session {
   private dvT = -1;
   get director() { if (this.game.time - this.dvT >= 0.25 || this.dvT > this.game.time) { this.dvT = this.game.time; this.dv = directorView(this.game, this.me); } return this.dv; }
   get quests() { return this.view().quests; }
+  private devv: DevView | null = null;
+  private devT = -1;
+  get dev() { if (!this.devv || this.game.time - this.devT >= 0.25 || this.devT > this.game.time) { this.devT = this.game.time; this.devv = devView(this.game, this.me); } return this.devv; }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
     this.acc += dt;
@@ -163,6 +169,7 @@ export class NetSession implements Session {
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
+  dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null };
   private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];
@@ -185,7 +192,7 @@ export class NetSession implements Session {
     this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
-    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: null };
+    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: null, dev: newDev() };
     this.al = start.allies.map(a => start.allies.reduce((m, b, j) => (a === b ? m | (1 << j) : m), 0));
     for (const [x, y, o] of start.objs) this.world.setObj(x, y, o);
     // mgłę liczymy u siebie z własnych i sojuszniczych jednostek; wrogów i tak przysyła tylko to, co serwer uznał za widoczne
@@ -241,6 +248,7 @@ export class NetSession implements Session {
     for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
     if (info.dr) this.director = info.dr;
+    if (info.dv) this.dev = info.dv;
     if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
     this.defeated = info.def.map(x => x === 1);
     this.winners = info.win;
