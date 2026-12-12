@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (krok 4 z 7, wersja 0.8)
+# Korona: izometryczny RTS (wersja 0.14)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -11,7 +11,16 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
-W tej iteracji (0.8): **reżyser najazdów i wydarzenia, gra z kolegą bez VPS.**
+W wersji 0.14: **gra sieciowa na kilka wieczorów, naprawa i przejmowanie budynków.**
+
+- **Zapis gry sieciowej:** autozapis co 2 minuty i przy każdym rozłączeniu, zapis ręczny z Menu; zapis trafia do przeglądarki
+  każdego gracza. **Kontynuuj grę sieciową** zakłada pokój z zapisem, gracze wracają na swoje miejsca po imieniu. Wspólna pauza.
+- **Namiestnik:** osadą nieobecnego gracza zarządza komputer (zbiera, buduje, broni się, nie atakuje), aż właściciel wróci.
+- **Naprawa:** chłopi naprawiają uszkodzone budynki (PPM albo „Napraw”); 10% życia kosztuje 4% ceny budowy.
+- **Przejmowanie:** wojsko osłabia wrogi budynek do 1/3 życia i zajmuje go, gdy nie ma obrońców w pobliżu. Zdobyte koszary
+  i stajnie szkolą też jednostki frakcji wroga. Komputer naprawia swoje budynki i sam przejmuje osłabione.
+
+W wersji 0.8: **reżyser najazdów i wydarzenia, gra z kolegą bez VPS.**
 
 - **Najazdy bez zegara:** Waregowie albo Pieczyngowie przychodzą, gdy osada kusi: bogactwo w skarbcu, rozbudowa, technologie
   i artefakty przyspieszają najazd, słabe wojsko też. Zrównoważony rytm: pierwszy najazd ok. 7. minuty, potem co ok. 3–5 minut,
@@ -66,6 +75,10 @@ Z kolegą można grać prosto ze strony, bez żadnego serwera: **Przez sieć →
 Załóż pokój**, a potem przycisk **Zaproś kolegę** wysyła link (koniecznie przed startem) (`…/?dolacz=KOD`). Przeglądarka gospodarza liczy grę, a połączenie
 idzie bezpośrednio między przeglądarkami (WebRTC; do zestawienia go służy darmowy pośrednik PeerJS). Karta gospodarza
 musi zostać otwarta do końca meczu. Szczegóły i plan B: [docs/gra-z-kolega.md](docs/gra-z-kolega.md).
+
+Długą grę sieciową można rozłożyć na kilka wieczorów: autozapis (co 2 min i przy rozłączeniu) i zapisy ręczne trafiają
+do przeglądarek wszystkich graczy, **Kontynuuj grę sieciową** zakłada pokój z zapisem, gracze wracają na swoje miejsca po
+imieniu, a nieobecnym zarządza namiestnik (komputer, który się broni, ale nie atakuje). Jest też wspólna pauza.
 
 Do gry przez własny serwer potrzebny jest serwer meczowy z HTTPS (instrukcja: [docs/serwer-vps.md](docs/serwer-vps.md)). Stronę z Pages
 można z nim połączyć linkiem z parametrem `serwer`, np.:

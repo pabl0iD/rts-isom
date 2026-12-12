@@ -8,7 +8,7 @@ import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
 import { DevView, devView } from '../sim/dev';
 import { MapParams } from '../sim/mapgen';
-import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
+import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
@@ -23,9 +23,19 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'leave' }
   | { t: 'chat'; text: string; allies: boolean }
-  | { t: 'cmd'; c: Command };
+  | { t: 'cmd'; c: Command }
+  /** Zapis gry: prośba o zapis, kawałek wczytywanego zapisu (gospodarz w poczekalni), pauza. */
+  | { t: 'save' }
+  | { t: 'loadpart'; i: number; n: number; part: string }
+  | { t: 'unload' }
+  | { t: 'pause'; on: boolean };
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
+/** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
+export interface LoadInfo { time: number; names: string[]; mode: Mode; size: number; }
+/** Dzieli długi tekst na kawałki do wysłania (ramki WebRTC mają ograniczony rozmiar). */
+export const CHUNK = 16000; // znaki; po UTF-8 i opakowaniu JSON wiadomość mieści się w limicie 64 KB serwera
+export function chunks(text: string): string[] { const out: string[] = []; for (let i = 0; i < text.length; i += CHUNK) out.push(text.slice(i, i + CHUNK)); return out.length ? out : ['']; }
 
 export interface StartMsg {
   t: 'start';
@@ -48,10 +58,13 @@ export interface StartMsg {
 export interface ChatMsg { t: 'chat'; from: string; team: number; text: string; allies: boolean; }
 
 export type ServerMsg =
-  | { t: 'lobby'; code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions }
+  | { t: 'lobby'; code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo }
   | { t: 'error'; text: string }
   | StartMsg
-  | ChatMsg;
+  | ChatMsg
+  /** Kawałek zapisu gry sieciowej (zapis bywa większy niż jedna ramka WebRTC). */
+  | { t: 'savepart'; id: number; i: number; n: number; part: string; auto: boolean }
+  | { t: 'paused'; on: boolean; by: string };
 
 /** Część migawki zapisana jako JSON (budynki, pociski i reszta drobiazgów). */
 export interface SnapshotInfo {
@@ -152,6 +165,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     x.id, BUILDING_LIST.indexOf(x.kind), x.team, x.x, x.y, Math.ceil(x.hp), x.maxHp, Math.round(x.progress * 1000), x.done ? 1 : 0,
     x.team === team ? x.queue.map(q => UNIT_TYPE_LIST.indexOf(q)) : [], r100(x.qt), x.rally && x.team === team ? x.rally[0] : -1, x.rally && x.team === team ? x.rally[1] : -1, x.stalled ? 1 : 0,
     x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1, r100(x.rt),
+    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1,
   ]);
   const p: number[] = [];
   for (const q of g.projectiles) {
@@ -281,6 +295,7 @@ export function decodeBuilding(a: (number | number[])[], into?: Building): Build
   b.queue = (a[9] as number[]).map(q => UNIT_TYPE_LIST[q]); b.qt = n[10] / 100;
   b.rally = n[11] >= 0 ? [n[11], n[12]] : null; b.stalled = n[13] === 1;
   b.research = n[14] >= 0 ? TECH_LIST[n[14]] : null; b.rt = (n[15] ?? 0) / 100;
+  b.cap = n[16] ? n[16] / 100 : undefined; b.capTeam = (n[17] ?? -1) >= 0 ? n[17] : undefined; b.fac = (n[18] ?? -1) >= 0 ? FACTION_LIST[n[18]] : undefined;
   return b;
 }
 

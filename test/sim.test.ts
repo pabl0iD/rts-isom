@@ -708,6 +708,49 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
   const front = grp.slice(0, 4).reduce((s, u) => s + u.y, 0) / 4, rear = grp.slice(4).reduce((s, u) => s + u.y, 0) / 4;
   check(front > rear, `szyk: piechota przed strzelcami (${front.toFixed(1)} > ${rear.toFixed(1)})`);
+
+  // ---------- naprawa budynków ----------
+  for (const u of [...g.units]) if (Math.hypot(u.x - sx, u.y - sy) < 40 && u.type !== 'king') u.hp = 0;
+  g.step(1 / 30);
+  const P0 = g.players[0], P1 = g.players[1];
+  const own = g.addBuilding('barracks', 0, sx + 1, sy + 12, true);
+  own.hp = 300;
+  const rp = [g.createUnit('peasant', 0, sx, sy + 11), g.createUnit('peasant', 0, sx, sy + 13)];
+  P0.res.wood = 0; P0.res.stone = 0;
+  g.command(0, { t: 'help', ids: rp.map(u => u.id), bld: own.id });
+  for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
+  check(own.hp === 300, `naprawa bez surowców stoi (${Math.round(own.hp)})`);
+  P0.res.wood = 1000; P0.res.stone = 1000;
+  for (let i = 0; i < 30 * 40 && own.hp < own.maxHp; i++) g.step(1 / 30);
+  const paidW = 1000 - P0.res.wood, paidS = 1000 - P0.res.stone;
+  check(own.hp === own.maxHp, `chłopi naprawili koszary (${Math.round(own.hp)}/${own.maxHp})`);
+  check(paidW >= 40 && paidW <= 60 && paidS >= 10 && paidS <= 25, `naprawa kosztuje ok. 40% ceny za pełne życie: drewno ${paidW}, kamień ${paidS}`);
+  // ---------- przejmowanie ----------
+  P0.faction = 'azja'; P1.faction = 'arabia';
+  const foeB = g.addBuilding('barracks', 1, sx + 8, sy + 12, true);
+  const caps = [...Array(4)].map((_, i) => g.createUnit('swordsman', 0, sx + 6 + i, sy + 17));
+  const guardU = g.createUnit('swordsman', 1, sx + 16, sy + 13);
+  guardU.stance = 2; guardU.order = { k: 'idle' };
+  g.command(0, { t: 'capture', ids: caps.map(u => u.id), bld: foeB.id });
+  let minHp = foeB.hp;
+  for (let i = 0; i < 30 * 40; i++) { g.step(1 / 30); guardU.cd = 99; minHp = Math.min(minHp, foeB.hp); }
+  check(foeB.hp > 0 && minHp >= foeB.maxHp / 3 - 1, `przejmujący nie burzą: życie najniżej ${Math.round(minHp)} (próg ${Math.round(foeB.maxHp / 3)})`);
+  check(foeB.team === 1 && (foeB.cap ?? 0) < 0.1, `obrońca w pobliżu blokuje przejęcie (postęp ${((foeB.cap ?? 0) * 100).toFixed(0)}%)`);
+  guardU.hp = 0;
+  let took = -1;
+  for (let i = 0; i < 30 * 30 && foeB.team === 1; i++) { g.step(1 / 30); took = i / 30; }
+  check(foeB.team === 0, `bez obrońców budynek przechodzi na zdobywców (po ${took.toFixed(1)} s)`);
+  check(foeB.fac === 'arabia' && foeB.queue.length === 0, `zdobyte koszary pamiętają frakcję: ${foeB.fac}`);
+  check(caps.every(u => u.order.k !== 'attack' || u.order.bld !== foeB.id), 'po zdobyciu oddział przestaje atakować budynek');
+  P0.techs.push('epoka1', 'epoka2'); P0.res.food = P0.res.gold = P0.res.iron = 1000;
+  g.command(0, { t: 'train', bld: foeB.id, unit: 'sorcerer' });
+  check(foeB.queue[0] === 'sorcerer', 'w zdobytych koszarach można szkolić jednostki frakcji wroga');
+  g.command(0, { t: 'train', bld: own.id, unit: 'sorcerer' });
+  check(own.queue.length === 0, 'we własnych koszarach nie (inna frakcja)');
+  // nie da się przejąć budowy ani muru
+  const site = g.addBuilding('house', 1, sx + 2, sy + 22, false);
+  g.command(0, { t: 'capture', ids: caps.map(u => u.id), bld: site.id });
+  check(caps.every(u => u.order.k !== 'attack' || !u.order.cap), 'budowy nie da się przejąć');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

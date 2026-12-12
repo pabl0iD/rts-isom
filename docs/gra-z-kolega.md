@@ -5,11 +5,22 @@
 Nic nie trzeba instalować. Obaj otwieracie https://pabl0id.github.io/rts-isom/.
 
 1. Ty: **Przez sieć**, w polu **Połączenie** wybierz **Przez przeglądarkę**, kliknij **Załóż pokój**.
-2. W poczekalni kliknij **Zaproś kolegę**: telefon otworzy menu udostępniania, komputer skopiuje link (`…?dolacz=KOD`). Link widać też w polu pod przyciskiem. Wyślij go koledze **przed startem**: do trwającej gry nikt już nie dołączy.
+2. W poczekalni kliknij **Zaproś kolegę**: telefon otworzy menu udostępniania, komputer skopiuje link (`…?dolacz=KOD`). Link widać też w polu pod przyciskiem. Wyślij go koledze **przed startem**: do trwającej gry nikt nowy już nie dołączy (wrócić może tylko gracz, który się rozłączył, pod tym samym imieniem).
 3. Kolega otwiera link i od razu trafia do pokoju (albo wpisuje 4-literowy kod ręcznie). Poczekaj, aż jego imię pojawi się na liście graczy.
 4. Ustawiasz tryb, mapę i tempo najazdów, potem **Rozpocznij grę**.
 
 Twoja przeglądarka liczy grę, więc nie zamykaj tej karty i nie usypiaj komputera do końca meczu. Połączenie idzie wprost między wami (WebRTC). Darmowy pośrednik PeerJS tylko was ze sobą zapoznaje. W rzadkich sieciach (np. niektóre sieci komórkowe albo firmowe) bezpośrednie połączenie się nie uda. Wtedy użyj sposobu poniżej.
+
+## Długa gra na kilka wieczorów
+
+Grę sieciową można przerwać i dokończyć kiedy indziej, bez serwera i bez VPS. Zapis trzyma **każdy z graczy** w swojej przeglądarce, więc grę może wznowić którykolwiek z was.
+
+- **Autozapis** co 2 minuty i zawsze, gdy ktoś się rozłączy. **Menu → Zapisz bieżącą grę** robi zapis ręczny (trzy miejsca, najstarszy jest nadpisywany). **Pobierz plik zapisu** zapisuje plik `.korona`, który można przenieść na inny komputer albo wysłać koledze.
+- **Pauza** na górnym pasku wstrzymuje grę obu graczom (np. na obiad). Wznawia ten, kto kliknie **Wznów**.
+- **Kolejna sesja:** Menu → Przez sieć → **Kontynuuj grę sieciową**. Gra zakłada pokój z ostatnim zapisem. Zaproś kolegę jak zwykle (link albo kod), a on wchodzi **pod tym samym imieniem co poprzednio** i wraca do swojej osady. Poczekalnia pokazuje miejsca z zapisu; ✓ oznacza, że gracz już jest. Potem **Wznów grę**. Inny zapis wybierzesz w poczekalni (**Kontynuuj z zapisu**) albo z listy zapisów w menu; plik `.korona` z grą sieciową wczytany przez **Wczytaj z pliku** też zakłada pokój.
+- **Namiestnik:** jeśli kolegi nie ma (rozłączył się albo jeszcze nie doszedł), jego osadą zarządza komputer: zbiera, buduje, broni się, ale nie atakuje i nie wydaje punktów rozwoju. Gdy kolega dołączy tym samym kodem pokoju i tym samym imieniem, od razu przejmuje osadę z powrotem.
+
+Nie ma w tym nic do konfigurowania. Ważne jest tylko to samo imię w obu sesjach.
 
 ## Plan B: serwer na twoim komputerze i tunel Cloudflare
 

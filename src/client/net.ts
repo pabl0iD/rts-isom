@@ -1,9 +1,10 @@
 // Połączenie z serwerem meczowym przez WebSocket.
 import { Command, Mode } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
-import { ChatMsg, ClientMsg, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, decodeSnapshot } from '../net/protocol';
+import { ChatMsg, ClientMsg, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
+import type { SaveData } from '../sim/game';
 
-export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; }
+export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; }
 
 export interface NetHandlers {
   lobby(l: LobbyState): void;
@@ -12,6 +13,9 @@ export interface NetHandlers {
   chat(m: ChatMsg): void;
   error(text: string): void;
   closed(): void;
+  /** Zapis gry sieciowej (ręczny albo autozapis) i pauza. */
+  saved?(data: SaveData, auto: boolean): void;
+  paused?(on: boolean, by: string): void;
 }
 
 /** Domyślny adres serwera: ten sam host, z którego otwarto grę, albo lokalny serwer. */
@@ -94,6 +98,22 @@ export class NetClient {
     else if (m.t === 'lobby') this.h.lobby(m);
     else if (m.t === 'start') this.h.start(m);
     else if (m.t === 'error') this.h.error(m.text);
+    else if (m.t === 'paused') this.h.paused?.(m.on, m.by);
+    else if (m.t === 'savepart') {
+      // zapis przychodzi w kawałkach; składamy go po identyfikatorze
+      const buf = this.parts.get(m.id) ?? Array(m.n).fill(null);
+      buf[m.i] = m.part; this.parts.set(m.id, buf);
+      if (buf.some(x => x === null)) return;
+      this.parts.delete(m.id);
+      try { this.h.saved?.(JSON.parse(buf.join('')), m.auto); } catch (err) { console.warn('Zły zapis', err); }
+    }
+  }
+  private parts = new Map<number, (string | null)[]>();
+
+  /** Gospodarz w poczekalni wysyła zapis do kontynuacji (w kawałkach). */
+  sendSave(data: SaveData) {
+    const parts = chunks(JSON.stringify(data));
+    parts.forEach((part, i) => this.send({ t: 'loadpart', i, n: parts.length, part }));
   }
 
   send(m: ClientMsg) {

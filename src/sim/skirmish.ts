@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
 import { Rng } from './rng';
 import { BOT_PATH_ORDER, ERA_TECHS, PATH_LIST, epochOf, eraNeeds, pathCap } from './dev';
@@ -66,6 +66,8 @@ export class SkirmishAI {
   private rng: Rng;
   readonly p: Profile;
 
+  /** Namiestnik: zarządza osadą nieobecnego gracza (gospodarka i obrona, bez ataków i wielkich decyzji). */
+  keeper = false;
   constructor(readonly team: number, readonly diff: Difficulty, seed: number) {
     this.p = PROFILES[diff];
     this.rng = new Rng((seed ^ Math.imul(team + 1, 0x5bd1e995)) >>> 0);
@@ -91,9 +93,39 @@ export class SkirmishAI {
     const battle = g.mode === 'bitwa';
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army.length);
     this.military(g, home, blds, army, battle, saving);
-    if (!battle) this.adventures(g, home, army, peasants);
+    if (!battle) this.repairs(g, blds, peasants);
+    if (!this.keeper && this.diff !== 'latwy') this.captures(g, army);
+    if (!battle && !this.keeper) this.adventures(g, home, army, peasants);
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+
+  // ---------- naprawy i przejmowanie ----------
+
+  /** Uszkodzony budynek bez wroga w pobliżu: dwóch najbliższych chłopów idzie go naprawić. */
+  private repairs(g: Game, blds: Building[], peasants: Unit[]) {
+    const hurt = blds.filter(b => b.done && b.hp < b.maxHp * 0.75 && !BUILDINGS[b.kind].wall).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (!hurt) return;
+    const cx = hurt.x + hurt.size / 2, cy = hurt.y + hurt.size / 2;
+    if (g.units.some(u => u.hp > 0 && g.isEnemy(u.team, this.team) && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) < 10)) return;
+    const busy = peasants.filter(u => u.order.k === 'build' && u.order.bld === hurt.id).length;
+    const P = g.players[this.team];
+    if (busy >= 2 || !(Object.entries(repairCostOf(hurt.kind)) as [Res, number][]).every(([r, v]) => P.res[r] >= v + 50)) return;
+    const free = peasants.filter(u => u.order.k !== 'build').sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 2 - busy);
+    if (free.length) g.command(this.team, { t: 'help', ids: free.map(u => u.id), bld: hurt.id });
+  }
+
+  /** Wojsko, które burzy osłabiony budynek, próbuje go zdobyć (koszary i warsztaty wroga przydają się). */
+  private captures(g: Game, army: Unit[]) {
+    const by = new Map<number, number[]>();
+    for (const u of army) {
+      const o = u.order;
+      if (o.k !== 'attack' || o.bld === undefined || o.cap || !canCapture(u.type)) continue;
+      const b = g.building(o.bld);
+      if (!b || b.hp > b.maxHp * 0.5 || !g.capturable(b, this.team)) continue;
+      by.set(b.id, [...(by.get(b.id) ?? []), u.id]);
+    }
+    for (const [bld, ids] of by) if (ids.length >= 2) g.command(this.team, { t: 'capture', ids, bld });
   }
 
   // ---------- przygody: miejsca, skarby, turnieje, wyprawy ----------
@@ -166,9 +198,9 @@ export class SkirmishAI {
       else saving = BUILDINGS.house.cost;
     }
 
-    // epoki: badanie w zamku, gdy spełnione wymagania (oszczędza na nie przed budowami)
+    // epoki: badanie w zamku, gdy spełnione wymagania (oszczędza na nie przed budowami); namiestnik nie decyduje
     const era = epochOf(P);
-    if (era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some(b => b.research && TECHS[b.research].era)) {
+    if (!this.keeper && era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some(b => b.research && TECHS[b.research].era)) {
       const tech = ERA_TECHS[era];
       if (eraNeeds(g, me, era + 1).every(n => n.ok)) {
         if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: 'research', bld: th.id, tech });
@@ -177,7 +209,7 @@ export class SkirmishAI {
       }
     }
     // punkty ścieżek
-    for (let k = 0; k < BOT_PATH_ORDER.length && P.dev.pts > 0; k++) {
+    for (let k = 0; k < BOT_PATH_ORDER.length && P.dev.pts > 0 && !this.keeper; k++) {
       const path = BOT_PATH_ORDER[(k + this.team) % BOT_PATH_ORDER.length];
       if (P.dev.lv[PATH_LIST.indexOf(path)] < pathCap(era)) g.command(me, { t: 'path', path });
     }
@@ -401,7 +433,13 @@ export class SkirmishAI {
       return;
     }
 
-    // atak
+    // atak (namiestnik nie atakuje: tylko zbiera wojsko przy osadzie)
+    if (this.keeper) {
+      const [rx, ry] = this.rally(g, home);
+      const idleFar = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 9);
+      if (idleFar.length) g.command(me, { t: 'move', ids: idleFar.map(u => u.id), x: rx, y: ry });
+      return;
+    }
     const waveSize = waveNow;
     const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + (calm ? 1200 : 300));
     if (this.s.target >= 0) {

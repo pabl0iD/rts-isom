@@ -972,6 +972,14 @@ export class Renderer {
       }
     }
     if (selected || b.hp < b.maxHp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / b.maxHp);
+    if (b.cap && b.capTeam !== undefined) {
+      // przejmowanie: pasek w barwie zdobywców i chorągiewka
+      const y = sy - (b.kind === 'farm' ? 20 : sp.ay - 26), w = 18 + b.size * 12;
+      g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(sx - w / 2 - 1, y - 1, w + 2, 5);
+      g.fillStyle = TEAM_COLORS[this.game.color(b.capTeam)]; g.fillRect(sx - w / 2, y, w * Math.min(1, b.cap), 3);
+      g.strokeStyle = '#2a1a0c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx - w / 2 - 6, y + 4); g.lineTo(sx - w / 2 - 6, y - 9); g.stroke();
+      g.beginPath(); g.moveTo(sx - w / 2 - 6, y - 9); g.lineTo(sx - w / 2 + 2, y - 6.5); g.lineTo(sx - w / 2 - 6, y - 4); g.closePath(); g.fill();
+    }
     if (!b.done) {
       g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(sx - 20, sy - (b.kind === 'farm' ? 4 : sp.ay - 42), 40, 4);
       g.fillStyle = '#e8c86a'; g.fillRect(sx - 19, sy - (b.kind === 'farm' ? 3 : sp.ay - 43), 38 * b.progress, 2);

@@ -312,6 +312,15 @@ export function bldMaxHp(kind: BuildingKind, faction: FactionId | undefined): nu
 }
 
 /** Czy frakcja może szkolić jednostkę. */
+/** Koszt naprawy 10% życia budynku: 4% ceny budowy (bez żywności), co najmniej 1 sztuka każdego surowca. */
+export function repairCostOf(kind: BuildingKind): Cost {
+  const c: Cost = {};
+  for (const [r, v] of Object.entries(BUILDINGS[kind].cost) as [Res, number][]) if (r !== 'food' && v > 0) c[r] = Math.max(1, Math.ceil(v * 0.04));
+  return c;
+}
+/** Kto może przejmować budynki: wojsko (nie chłopi, cywile, zwierzęta ani bestie). */
+export function canCapture(t: UnitType): boolean { const d = UNITS[t]; return !d.gatherer && !d.civil && !d.animal && !d.beast; }
+
 export function canTrain(type: UnitType, faction: FactionId | undefined): boolean {
   const d = UNITS[type], f = d.faction;
   return !d.horde && !d.beast && !d.nation && type !== 'king' && (!f || f === faction);

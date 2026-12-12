@@ -2,7 +2,7 @@
 // i Podbój z mgłą wojny. Sprawdza migawki binarne (różnicowe, filtrowane mgłą). Uruchom: npm run test:net
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
-import { SNAP_UNIT_FIELDS, ServerMsg, decodeSnapshot } from '../src/net/protocol';
+import { SNAP_UNIT_FIELDS, ServerMsg, chunks, decodeSnapshot } from '../src/net/protocol';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else console.log('  ok:', msg); };
@@ -84,6 +84,84 @@ for (const mode of ['najazd', 'podboj'] as const) {
   check(moved, 'po rozkazie migawki niosą ruch jednostek');
   a.ws.close(); b.ws.close();
   await wait(300);
+}
+// ---------- zapis gry sieciowej, kontynuacja w poczekalni, pauza, namiestnik ----------
+console.log('zapis i kontynuacja:');
+{
+  const parts = (c: Client, auto: boolean) => {
+    const got = c.msgs.filter(m => m.t === 'savepart' && m.auto === auto) as Extract<ServerMsg, { t: 'savepart' }>[];
+    if (!got.length) return null;
+    const id = got.at(-1)!.id, mine = got.filter(m => m.id === id).sort((x, y) => x.i - y.i);
+    return mine.length === mine[0].n ? JSON.parse(mine.map(m => m.part).join('')) : null;
+  };
+  const a = await client(), b = await client();
+  sendTo(a, { t: 'create', name: 'Ala', mode: 'podboj', params: { seed: 'siec-zapis', size: 128, type: 'kontynent' }, opts: { regicide: false, fog: true }, faction: 'azja' });
+  await wait(200);
+  sendTo(b, { t: 'join', name: 'Bolek', code: last(a, 'lobby')!.code, faction: 'arabia' });
+  await wait(200);
+  sendTo(a, { t: 'start' });
+  await wait(1500);
+  // pauza: migawki przestają płynąć, czas gry stoi
+  sendTo(b, { t: 'pause', on: true });
+  await wait(300);
+  check(last(a, 'paused')?.on === true && last(a, 'paused')?.by === 'Bolek', 'pauza dociera do wszystkich z imieniem');
+  const n0 = a.snaps.length, t0 = a.snaps.at(-1)!.info.time;
+  await wait(600);
+  check(a.snaps.at(-1)!.info.time === t0, `w pauzie czas gry stoi (${t0.toFixed(1)} s, migawek ${a.snaps.length - n0})`);
+  sendTo(a, { t: 'pause', on: false });
+  await wait(500);
+  check(a.snaps.at(-1)!.info.time > t0, 'po wznowieniu gra rusza');
+  // zapis ręczny trafia do obu graczy
+  sendTo(b, { t: 'save' });
+  await wait(500);
+  const sa = parts(a, false), sb = parts(b, false);
+  check(!!sa && !!sb && sa.time === sb.time && sa.opts.names[0] === 'Ala' && sa.opts.names[1] === 'Bolek', `zapis ręczny u obu graczy (${sa ? Math.round(JSON.stringify(sa).length / 1024) : 0} KB, ${sa?.time.toFixed(1)} s)`);
+  // Bolek się rozłącza: namiestnik + autozapis
+  b.ws.close();
+  await wait(500);
+  check(a.msgs.some(m => m.t === 'chat' && m.team === -1 && /namiestnik/.test(m.text)), 'rozłączenie: komunikat o namiestniku');
+  check(!!parts(a, true), 'rozłączenie: autozapis u gracza, który został');
+  const b2 = await client();
+  sendTo(b2, { t: 'join', name: 'Bolek', code: last(a, 'lobby')!.code });
+  await wait(400);
+  check(last(b2, 'start')?.team === 1, 'powrót pod tym samym imieniem na swoje miejsce');
+  a.ws.close(); b2.ws.close();
+  await wait(300);
+  // następnego dnia: Bolek zakłada pokój i wczytuje zapis; Ala dołącza i wraca na miejsce 0
+  const c = await client(), d = await client();
+  sendTo(c, { t: 'create', name: 'Bolek', mode: 'najazd', params: { seed: 'inny', size: 128, type: 'wyspy' }, opts: {}, faction: 'azja' });
+  await wait(200);
+  // dopychamy zapis polskimi znakami, by przeszedł w kilku kawałkach przez limit wiadomości serwera
+  const txt = JSON.stringify({ ...sb, _pad: 'żółć'.repeat(15000) });
+  const pcs = chunks(txt), n = pcs.length;
+  pcs.forEach((part, i) => sendTo(c, { t: 'loadpart', i, n, part }));
+  await wait(300);
+  const lob = last(c, 'lobby')!;
+  check(!!lob.load && lob.load.names.join() === 'Ala,Bolek' && lob.mode === 'podboj', `poczekalnia pokazuje kontynuację (${lob.load?.names.join(', ')}, ${lob.mode}; zapis w ${n} kawałkach)`);
+  sendTo(d, { t: 'join', name: 'Ala', code: lob.code, faction: 'arabia' });
+  await wait(200);
+  sendTo(c, { t: 'start' });
+  await wait(1200);
+  const sc = last(c, 'start'), sd = last(d, 'start');
+  check(sc?.team === 1 && sd?.team === 0, `miejsca po imieniu: Bolek ${sc?.team}, Ala ${sd?.team}`);
+  check(sc?.params.seed === 'siec-zapis' && c.snaps.at(-1)!.info.time >= sb.time, `gra toczy się dalej z zapisu (${c.snaps.at(-1)?.info.time.toFixed(1)} s ≥ ${sb.time.toFixed(1)} s)`);
+  c.ws.close(); d.ws.close();
+  await wait(300);
+  // gospodarz sam: brakujące miejsce prowadzi namiestnik, a kolega może dołączyć później
+  const e = await client();
+  sendTo(e, { t: 'create', name: 'Bolek', mode: 'podboj', params: { seed: 'x', size: 128, type: 'kontynent' }, opts: {} });
+  await wait(200);
+  pcs.forEach((part, i) => sendTo(e, { t: 'loadpart', i, n, part }));
+  await wait(200);
+  sendTo(e, { t: 'start' });
+  await wait(800);
+  check(last(e, 'start')?.team === 1, 'kontynuacja w pojedynkę: gospodarz na swoim miejscu');
+  const f = await client();
+  sendTo(f, { t: 'join', name: 'Ala', code: last(e, 'lobby')!.code });
+  await wait(400);
+  check(last(f, 'start')?.team === 0, 'Ala dołącza do trwającej kontynuacji i przejmuje osadę od namiestnika');
+  e.ws.close(); f.ws.close();
+  await wait(200);
 }
 srv.kill();
 console.log(failures ? `\n${failures} błędów` : '\nSieć w porządku');

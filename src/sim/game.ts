@@ -5,10 +5,10 @@ import { MapParams } from './mapgen';
 import { findPath, freeTilesAround, pathStats, reachableTilesAround } from './pathfinding';
 import { Rng } from './rng';
 import {
-  ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
+  FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
-  bldMaxHp, buyPrice, canTrain, costText, damage, heroMul, isAnimal, sellPrice, sightMul,
+  bldMaxHp, buyPrice, canCapture, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sellPrice, sightMul,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
@@ -28,9 +28,10 @@ export type Order =
   | { k: 'idle' }
   | { k: 'move'; x: number; y: number }
   | { k: 'amove'; x: number; y: number }
-  | { k: 'attack'; unit?: number; bld?: number; auto: boolean; resume?: Order }
+  | { k: 'attack'; unit?: number; bld?: number; auto: boolean; resume?: Order; cap?: boolean }
   | { k: 'gather'; x: number; y: number; res: Res; farm?: number; animal?: number; phase: 'go' | 'work' | 'return' }
-  | { k: 'build'; bld: number }
+  /** Budowa; rep: naprawa gotowego budynku. */
+  | { k: 'build'; bld: number; rep?: boolean }
   /** Bohater idzie w zasięg czaru i go rzuca. */
   | { k: 'cast'; spell: SpellId; x: number; y: number; unit?: number }
   /** Patrol: atak w marszu do (x, y), potem z powrotem do (bx, by) i tak w kółko. */
@@ -130,6 +131,13 @@ export interface Building {
   /** Trwające badanie i jego postęp (s). */
   research: TechId | null;
   rt: number;
+  /** Przejmowanie: postęp 0..1 i drużyna, która przejmuje. */
+  cap?: number;
+  capTeam?: number;
+  /** Zdobyty budynek innej frakcji: szkoli jej jednostki. */
+  fac?: FactionId;
+  /** Naprawa: ile punktów życia jest już opłacone. */
+  rc?: number;
 }
 
 export interface Player {
@@ -214,6 +222,8 @@ export type Command =
   | { t: 'move'; ids: number[]; x: number; y: number; form?: Formation }
   | { t: 'amove'; ids: number[]; x: number; y: number; form?: Formation }
   | { t: 'attack'; ids: number[]; unit?: number; bld?: number }
+  /** Przejęcie wrogiego budynku: wojsko osłabia go do 1/3 życia i zajmuje, gdy w pobliżu nie ma obrońców. */
+  | { t: 'capture'; ids: number[]; bld: number }
   | { t: 'gather'; ids: number[]; x: number; y: number; animal?: number }
   | { t: 'build'; ids: number[]; kind: BuildingKind; x: number; y: number }
   | { t: 'wall'; ids: number[]; x0: number; y0: number; x1: number; y1: number }
@@ -258,6 +268,11 @@ export type Command =
   | { t: 'guard'; ids: number[]; unit?: number; bld?: number };
 
 const IDLE: Order = { k: 'idle' };
+/** Przejmowanie budynków: próg życia, czas (s, dla budynku 2×2 i jednego żołnierza; do 5 żołnierzy przyspiesza) i promień obrony. */
+export const CAPTURE_HP = 1 / 3, CAPTURE_TIME = 30, CAPTURE_GUARD = 6;
+/** Naprawa: szybkość względem budowy (na chłopa). */
+export const REPAIR_SPEED = 0.8;
+const repairCost = (b: Building) => repairCostOf(b.kind);
 /** Ile węzłów A* wolno przejrzeć w jednym kroku symulacji; reszta tras czeka na następny krok. */
 const PATH_BUDGET = 40000;
 /** Bok kubełka siatki przestrzennej (w kafelkach). */
@@ -914,6 +929,15 @@ export class Game {
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
         break;
       }
+      case 'capture': {
+        const tb = this.bldById.get(c.bld);
+        if (!tb || !this.isEnemy(tb.team, team)) break;
+        if (!this.capturable(tb, team)) { this.msg(team, tb.done ? 'Tego budynku nie da się przejąć' : 'Budowy nie da się przejąć, tylko zburzyć', 'warn'); break; }
+        const us = own(c.ids).filter(u => canCapture(u.type));
+        if (!us.length) { this.msg(team, 'Budynki przejmuje wojsko (nie chłopi, mnisi ani zwierzęta)', 'warn'); break; }
+        for (const u of us) this.setOrder(u, { k: 'attack', bld: tb.id, auto: false, cap: true });
+        break;
+      }
       case 'gather': {
         const us = own(c.ids);
         const gatherers = us.filter(u => UNITS[u.type].gatherer);
@@ -976,14 +1000,15 @@ export class Game {
       case 'help': {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team) break;
-        for (const u of own(c.ids)) if (UNITS[u.type].gatherer) this.setOrder(u, { k: 'build', bld: b.id });
+        if (b.done && b.hp >= b.maxHp) break;
+        for (const u of own(c.ids)) if (UNITS[u.type].gatherer) this.setOrder(u, { k: 'build', bld: b.id, rep: b.done });
         break;
       }
       case 'train': {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].trains?.includes(c.unit)) break;
         const faithUnit = b.kind === 'swiatynia' && this.players[team].faith && FAITHS[this.players[team].faith!].unit === c.unit;
-        if (!faithUnit && !canTrain(c.unit, this.players[team].faction)) break;
+        if (!faithUnit && !canTrain(c.unit, this.players[team].faction) && !(b.fac && canTrain(c.unit, b.fac))) break;
         if (!this.epochOk(team, UNITS[c.unit].epoch)) { this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch!].name}`, 'warn'); break; }
         if (UNITS[c.unit].hero && this.hasHero(team)) { this.msg(team, 'Możesz mieć tylko jednego bohatera naraz', 'warn'); break; }
         if (b.queue.length >= QUEUE_LIMIT) { this.msg(team, 'Kolejka jest pełna', 'warn'); break; }
@@ -1248,6 +1273,16 @@ export class Game {
       this.units.push(u); this.unitById.set(u.id, u);
     });
     this.recountPop();
+  }
+  /** Namiestnicy rozłączonych graczy (gra sieciowa; nie trafiają do zapisu). */
+  keepers = new Map<number, SkirmishAI>();
+  setKeeper(team: number, on: boolean) {
+    if (!on) { this.keepers.delete(team); return; }
+    if (this.keepers.has(team) || !this.players[team] || this.players[team].bot || this.defeated[team]) return;
+    const k = new SkirmishAI(team, 'sredni', (this.world.gen.seedNum ^ Math.floor(this.time * 1000)) >>> 0);
+    k.keeper = true;
+    k.delay(1e9);
+    this.keepers.set(team, k);
   }
   /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
   rebel = -1;
@@ -1689,10 +1724,12 @@ export class Game {
     this.rebuildGrid();
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
+    this.updateCapture(dt);
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
+    for (const k of this.keepers.values()) if (!this.defeated[k.team]) k.tick(this);
     this.nations?.update(this);
     this.director?.update(this);
     this.updateHorde();
@@ -1934,7 +1971,17 @@ export class Game {
       this.setOrder(u, o.resume && o.resume.k !== 'idle' ? o.resume : { k: 'move', x: u.ax, y: u.ay! });
       return;
     }
-    if (inRange) {
+    // przejmowanie: gdy budynek jest już osłabiony, wszyscy podchodzą pod same mury
+    const capping = !!(o.cap && b && b.hp <= b.maxHp * CAPTURE_HP + 0.5 && this.capturable(b, u.team));
+    if (o.cap && b && !this.capturable(b, u.team)) { this.setOrder(u, IDLE); return; }
+    if (capping) inRange = dist <= 1.3;
+    if (capping && inRange) {
+      u.path = []; u.pathIndex = 0; u.pathWait = false; u.goal = -1; u.moving = false; u.working = true; u.blocked = 0;
+      u.dir = screenDir(tx - u.x, ty - u.y);
+      let by = this.capturers.get(b!.id);
+      if (!by) this.capturers.set(b!.id, by = new Map());
+      by.set(u.team, (by.get(u.team) ?? 0) + 1);
+    } else if (inRange) {
       u.path = []; u.pathIndex = 0; u.pathWait = false; u.goal = -1; u.moving = false; u.working = true; u.blocked = 0;
       u.dir = screenDir(tx - u.x, ty - u.y);
       if (u.cd <= 0) {
@@ -1991,7 +2038,9 @@ export class Game {
   }
 
   private hitBuilding(b: Building, dmg: number, from: Unit | null) {
-    b.hp -= dmg;
+    // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
+    const floor = from && from.order.k === 'attack' && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
+    b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
@@ -2198,6 +2247,7 @@ export class Game {
   private updateBuild(u: Unit, o: Extract<Order, { k: 'build' }>, dt: number) {
     const b = this.bldById.get(o.bld);
     if (!b || b.hp <= 0) { this.setOrder(u, IDLE); return; }
+    if (o.rep && b.done && b.hp < b.maxHp && b.team === u.team) { this.updateRepair(u, b, dt); return; }
     if (b.done) {
       if (b.kind === 'farm') { this.setOrder(u, { k: 'gather', x: b.x + 1, y: b.y + 1, res: 'food', farm: b.id, phase: 'go' }); return; }
       let next: Building | null = null, nd = 10;
@@ -2227,6 +2277,82 @@ export class Game {
       }
       this.follow(u, dt);
     }
+  }
+
+  /** Naprawa: chłop przy budynku przywraca życie; pełna naprawa kosztuje 40% ceny budowy (bez żywności), płacone co 10%. */
+  private updateRepair(u: Unit, b: Building, dt: number) {
+    const def = BUILDINGS[b.kind];
+    if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) > 1.25) {
+      if (u.pathIndex >= u.path.length && !u.pathWait) {
+        if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 2.5) this.approach(u, b.x, b.y, b.x + b.size, b.y + b.size, dt);
+        else if (u.think <= 0) { u.think = 0.4; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size); }
+      }
+      this.follow(u, dt);
+      return;
+    }
+    u.moving = false; u.path = []; u.pathIndex = 0; u.pathWait = false;
+    u.dir = screenDir(b.x + b.size / 2 - u.x, b.y + b.size / 2 - u.y);
+    const add = Math.min(b.maxHp - b.hp, (b.maxHp * REPAIR_SPEED * dt) / def.buildTime * this.players[u.team].mods.work);
+    if ((b.rc ?? 0) < add) {
+      const cost = repairCost(b);
+      if (!this.afford(u.team, cost, true)) {
+        u.working = false;
+        if (u.think <= 0) { u.think = 6; this.msg(u.team, `Brak surowców na naprawę (${def.name}): potrzeba ${costText(cost)}`, 'warn', [b.x, b.y]); }
+        return;
+      }
+      this.pay(u.team, cost);
+      b.rc = (b.rc ?? 0) + b.maxHp * 0.1;
+    }
+    u.working = true;
+    b.hp += add; b.rc = Math.max(0, (b.rc ?? 0) - add);
+    if (b.hp >= b.maxHp - 0.01) { b.hp = b.maxHp; this.msg(u.team, `Naprawiono: ${def.name}`); }
+  }
+
+  /** Czy drużyna może przejąć ten budynek (gotowy, nie mur ani brama, nie siedziba ludu). */
+  capturable(b: Building, team: number): boolean {
+    const def = BUILDINGS[b.kind];
+    return b.done && !def.wall && !def.gate && !def.nation && this.contender(team) && this.isEnemy(b.team, team) && !this.nations?.of(b.team);
+  }
+
+  /** Postęp przejmowania: liczy przejmujących przy budynku i obrońców w pobliżu. */
+  private capturers = new Map<number, Map<number, number>>();
+  private updateCapture(dt: number) {
+    for (const b of this.buildings) {
+      const by = this.capturers.get(b.id);
+      if (!by && !b.cap) continue;
+      let team = -1, n = 0;
+      if (by) for (const [t, k] of by) if (k > n) { n = k; team = t; }
+      if (team < 0 || b.hp <= 0) { b.cap = Math.max(0, (b.cap ?? 0) - dt * 0.1); if (!b.cap) { b.cap = undefined; b.capTeam = undefined; } continue; }
+      if (b.capTeam !== team) { b.cap = 0; b.capTeam = team; this.msg(b.team, `Wróg przejmuje: ${BUILDINGS[b.kind].name}!`, 'alert', [b.x, b.y]); }
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      const guarded = this.unitsNear(cx, cy, CAPTURE_GUARD + b.size / 2).some(v => v.hp > 0 && this.friends(v.team, b.team) && canCapture(v.type)
+        && Math.hypot(v.x - cx, v.y - cy) <= CAPTURE_GUARD + b.size / 2);
+      if (guarded) { b.cap = Math.max(0, (b.cap ?? 0) - dt * 0.15); continue; }
+      b.cap = (b.cap ?? 0) + (dt * Math.min(n, 5)) / (CAPTURE_TIME * Math.max(1, b.size / 2));
+      if (b.cap >= 1) this.captureBuilding(b, team);
+    }
+    this.capturers.clear();
+  }
+
+  /** Budynek przechodzi na drużynę zdobywców. */
+  captureBuilding(b: Building, team: number) {
+    const old = b.team, def = BUILDINGS[b.kind];
+    b.queue = []; b.qt = 0; b.research = null; b.rt = 0; b.rally = null; b.stalled = false;
+    b.cap = undefined; b.capTeam = undefined; b.rc = 0;
+    const of = b.fac ?? this.players[old]?.faction;
+    b.fac = of && of !== this.players[team].faction ? of : undefined;
+    b.team = team;
+    b.hp = Math.max(b.hp, Math.round(b.maxHp * 0.2));
+    for (const u of this.units) {
+      // zwierzęta z zagrody przechodzą razem z nią; rozkazy dotyczące budynku wygasają
+      if (u.home === b.id && u.team === old) this.convert(u, team);
+      const o = u.order;
+      if ((o.k === 'attack' && o.bld === b.id) || (o.k === 'build' && o.bld === b.id) || (o.k === 'guard' && o.bld === b.id) || (o.k === 'gather' && o.farm === b.id && u.team !== team)) this.setOrder(u, IDLE);
+    }
+    this.recountPop();
+    this.msg(team, `Zdobyto: ${def.name}${b.fac ? ` (szkoli jednostki: ${FACTIONS[b.fac].name})` : ''}`, 'info', [b.x, b.y]);
+    this.msg(old, `Utracono: ${def.name}, przejęty przez: ${this.names[team]}`, 'alert', [b.x, b.y]);
+    this.deed(team, 'wojna', 2 + b.size);
   }
 
   /** Rozpychanie: jednostki nie stoją jedna w drugiej. Siatka kafelków jako tablica mieszająca z listami (bez alokacji). */

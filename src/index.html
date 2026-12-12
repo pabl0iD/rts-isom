@@ -94,6 +94,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .dev .pts{font-size:15px;margin:8px 0 2px}.dev .pts b{color:#ffe9a0}
 .dev .uni{margin-top:10px;padding:8px 10px;border:1px solid #6a5030;border-radius:4px;font-size:14px}.dev .uni .ok{color:#9be28a}.dev .uni .no{color:#ff9a84}
 .tb.glow{border-color:#ffd36a;color:#ffe9a0;box-shadow:0 0 6px #ffd36a88}
+.pausenote{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;background:rgba(20,14,8,.92);border:1px solid var(--brass);border-radius:6px;padding:14px 22px;font-size:20px;color:#ffe9a0;text-align:center;pointer-events:none}
 .popbox h3{margin:0 0 4px;font-size:16px}.popbox h4{margin:8px 0 2px;font-size:14px}.popbox ul{margin:0;padding-left:18px}.popbox p{margin:2px 0}.popbox .warn{color:#ff9a84}
 .group button{min-height:0;padding:0;width:40px;height:44px;position:relative;background:#140d06}
 .group button canvas{width:38px;height:42px;display:block}
@@ -206,6 +207,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <div class="res" id="res"></div>
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
+  <button class="tb hidden" id="pauseBtn" type="button" title="Pauza w grze sieciowej (dla wszystkich graczy)">Pauza</button>
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
   <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
@@ -224,6 +226,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 
 <div class="grp" id="grp" aria-label="Oddziały"></div>
 <div class="popbox frame hidden" id="popBox" aria-live="off"></div>
+<div class="pausenote hidden" id="pauseNote"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="chatlog" id="chatlog"></div>
 <form class="chatbox frame hidden" id="chatbox"><input id="chatIn" maxlength="200" autocomplete="off" placeholder="Wiadomość…"><button type="button" id="chatAllies" title="Tylko do sojuszników">Do wszystkich</button><button type="submit">Wyślij</button></form>
@@ -272,6 +275,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <div id="serverBox"><label for="server">Adres serwera</label><input id="server" spellcheck="false" autocomplete="off"></div>
       <p class="sub" id="viaInfo"></p>
       <button id="create" class="primary" type="button">Załóż pokój</button>
+      <button id="netContinue" class="primary hidden" type="button" style="margin-top:6px"></button>
       <label for="code">albo dołącz kodem pokoju</label>
       <div class="row"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="np. KRAK"><button id="join" type="button">Dołącz</button></div>
     </div>
@@ -296,6 +300,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <h2>Pokój <span id="lobbyCode" style="color:#fff1cc;letter-spacing:.12em"></span></h2>
     <p class="sub" id="lobbyInfo"></p>
     <ol id="lobbyPlayers"></ol>
+    <div id="lobbyLoad" class="invite hidden"></div>
     <div id="lobbyInviteBox" class="invite hidden">
       <button id="lobbyInvite" class="primary" type="button">Zaproś kolegę</button>
       <input id="lobbyLink" readonly spellcheck="false" aria-label="Link z zaproszeniem">
@@ -329,7 +334,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <h2>Sterowanie</h2>
     <dl>
       <dt>LPM</dt><dd>zaznacz; przeciągnij, by objąć grupę; dwuklik: wszyscy tego typu na ekranie. Kliknięcie cudzej jednostki, budynku, przedmiotu, drzewa, złoża albo wody pokazuje o nich informacje; obwódka pod kursorem mówi, kto to: zielona twoi, niebieska sojusznik, czerwona wróg, żółta neutralni</dd>
-      <dt>PPM</dt><dd>rozkaz zależny od celu: marsz, atak, zbieranie, pomoc przy budowie; dla budynku punkt zbiórki</dd>
+      <dt>PPM</dt><dd>rozkaz zależny od celu: marsz, atak, zbieranie, pomoc przy budowie i naprawa uszkodzonego budynku (chłopi); dla budynku punkt zbiórki</dd>
       <dt>Q W E R · A S D F · Z X C V</dt><dd>przyciski siatki rozkazów (jak na panelu)</dd>
       <dt>Ctrl + 1–9</dt><dd>zapamiętaj oddział; 1–9 przywołaj, dwa razy: pokaż. Oddziały są też na pasku nad minimapą: „+” zapisuje zaznaczenie, PPM albo przytrzymanie na numerze nadpisuje oddział, „Wojsko” zaznacza całą armię</dd>
       <dt>Zaznaczenie</dt><dd>w panelu oddziału przyciski Konnica, Strzelcy, Piechota i Ranni zawężają zaznaczenie; przy jednej jednostce „Wszyscy” zaznacza cały ten rodzaj na mapie</dd>
@@ -342,6 +347,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Zjednoczenie</dt><dd>w Podboju wygrywa też ten, kto ma po swojej stronie więcej niż połowę ludów niezależnych (sojusz albo hołd) i o 25% więcej ziem niż każdy rywal, i utrzyma to przez 4 minuty</dd>
       <dt>Postawa · Szyk</dt><dd>w siatce rozkazów wojska: postawa agresywna (goni), obronna (wraca na miejsce) albo w miejscu (nie rusza się); szyk linia, klin albo kolumna ustawia oddział przy marszu, strzelcy z tyłu</dd>
       <dt>Patrol · Straż</dt><dd>Patrol: wskaż punkt, oddział chodzi tam i z powrotem. Straż: wskaż swoją jednostkę albo budynek, oddział go pilnuje</dd>
+      <dt>Naprawa</dt><dd>zaznacz chłopów i kliknij PPM uszkodzony budynek albo wybierz budynek i „Napraw” (idą trzej najbliżsi chłopi). Każde 10% życia kosztuje 4% ceny budowy (bez żywności)</dd>
+      <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
       <dt>Ludność</dt><dd>kliknij liczbę ludności na górnym pasku: kto czym się zajmuje i ile miejsca zostało; żółta liczba: prawie pełno, czerwona: zbuduj dom</dd>
       <dt>Woda i brody</dt><dd>przez wodę nie da się przejść; rzeki i cieśniny przecinają brody (żwir prześwitujący przez wodę), którymi wojsko idzie wolniej</dd>
       <dt>Mur</dt><dd>wybierz Mur i przeciągnij linię (albo kliknij początek i koniec); bramę stawia się też na murze</dd>
@@ -365,6 +372,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Wstecz</dt><dd>na telefonie przycisk lub gest „Wstecz” otwiera menu gry zamiast z niej wychodzić</dd>
       <dt>Noc</dt><dd>co 8 minut zapada noc: wzrok jednostek słabnie, widać tylko to, co blisko</dd>
       <dt>Zapis</dt><dd>gra z komputerem zapisuje się sama co minutę i przy zamknięciu karty; w Menu są ręczne zapisy i plik do przeniesienia</dd>
+      <dt>Gra sieciowa na raty</dt><dd>zapis gry przez sieć trafia do każdego gracza (autozapis co 2 min i przy rozłączeniu, ręczny w Menu). Następnym razem: Przez sieć → „Kontynuuj grę sieciową”; kolega dołącza pod tym samym imieniem. Nieobecnym zarządza namiestnik. „Pauza” na górnym pasku wstrzymuje grę wszystkim</dd>
       <dt>Esc · Backspace</dt><dd>anuluj tryb lub zaznaczenie · anuluj ostatnie szkolenie</dd>
       <dt>Dotyk</dt><dd>stuknij swoje, by zaznaczyć; stuknij cel, by wydać rozkaz; przesuwaj palcem; uszczypnij, by przybliżyć; przytrzymaj i przeciągnij, by objąć grupę; przytrzymaj bez ruchu: informacje o tym, co jest pod palcem (wróg, zwierzę, złoże, przedmiot); dwa stuknięcia w swoją jednostkę: wszyscy tego typu; ✕ w panelu odznacza</dd>
     </dl>

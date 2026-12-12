@@ -1,7 +1,7 @@
 // Pokoje i mecze: ten sam kod działa w serwerze Node.js (WebSocket) i w przeglądarce gospodarza (WebRTC).
 // Serwer jest autorytatywny: liczy symulację, przyjmuje od graczy tylko komendy i rozsyła migawki 15 razy na sekundę.
-import { ClientMsg, ClientView, DEFAULT_OPTIONS, MatchOptions, ServerMsg, encodeSnapshot } from './protocol';
-import { Game, MAX_PLAYERS, MODE_NAMES, Mode, PACE_LIST, Pace } from '../sim/game';
+import { ClientMsg, ClientView, DEFAULT_OPTIONS, LoadInfo, MatchOptions, ServerMsg, CHUNK, chunks, encodeSnapshot } from './protocol';
+import { Game, MAX_PLAYERS, MODE_NAMES, Mode, PACE_LIST, Pace, SaveData, loadGame } from '../sim/game';
 import { FACTION_LIST, FactionId } from '../sim/rules';
 import { DIFFICULTY_LIST, Difficulty } from '../sim/skirmish';
 import { MAP_SIZES, MapParams } from '../sim/mapgen';
@@ -16,11 +16,18 @@ export interface Conn {
 
 const TICK = 1 / 30;
 const SNAPSHOT_EVERY = 2;
+/** Autozapis gry sieciowej u wszystkich graczy co tyle sekund gry. */
+const AUTOSAVE_EVERY = 120;
+/** Największy przyjmowany zapis (znaki JSON). */
+const MAX_PARTS = 400, MAX_SAVE = MAX_PARTS * CHUNK;
 
 interface Player { name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; }
 interface Room {
   code: string; host: number; players: Player[]; params: MapParams; mode: Mode; opts: MatchOptions;
   game: Game | null; timer: ReturnType<typeof setInterval> | null; since: number; ticks: number; last: number; acc: number; endT?: number;
+  /** Zapis do wczytania przy starcie (kawałki w drodze i gotowy stan). */
+  parts?: string[]; load?: SaveData; info?: LoadInfo;
+  paused?: boolean; saveAt?: number; saveId?: number;
 }
 
 const MODES: Mode[] = ['podboj', 'bitwa', 'najazd'];
@@ -78,7 +85,7 @@ export class RoomServer {
 
   private broadcastLobby(room: Room) {
     room.players.forEach((p, i) => this.send(p.conn, {
-      t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode, opts: room.opts,
+      t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode, opts: room.opts, load: room.info,
       players: room.players.map(q => ({ name: q.name, connected: !!q.conn, faction: q.faction })),
     }));
   }
@@ -97,23 +104,72 @@ export class RoomServer {
   }
 
   private startGame(room: Room) {
-    room.game = new Game(room.params, {
+    if (room.load) this.startFromSave(room, room.load);
+    else room.game = new Game(room.params, {
       mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
       regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, bots: room.opts.bots, difficulty: room.opts.difficulty,
     });
-    room.game.world.dirty = [];
-    room.since = room.game.time;
+    room.saveAt = room.game!.time + AUTOSAVE_EVERY;
+    room.game!.world.dirty = [];
+    room.since = room.game!.time;
     room.players.forEach((_, i) => this.sendStart(room, i));
     room.last = Date.now(); room.acc = 0; room.ticks = 0;
     room.timer = setInterval(() => this.tick(room), 1000 * TICK);
     this.log(`pokój ${room.code}: start (${MODE_NAMES[room.mode]}, mapa ${room.params.size}, graczy ${room.players.length})`);
   }
 
+  /**
+   * Kontynuacja z zapisu: drużyny ludzi z zapisu dostają graczy o tych samych imionach, pozostali zajmują wolne
+   * miejsca po kolei. Miejsca bez gracza czekają na powrót (do tego czasu osadą zarządza namiestnik).
+   */
+  private startFromSave(room: Room, save: SaveData) {
+    const g = loadGame(save);
+    const humans = save.opts.players ?? 1;
+    const names = g.names.slice(0, humans);
+    const free = [...room.players];
+    const seats: Player[] = names.map(n => {
+      const i = free.findIndex(p => p.name === n);
+      return i >= 0 ? free.splice(i, 1)[0] : (null as unknown as Player);
+    });
+    for (let t = 0; t < humans; t++) if (!seats[t]) seats[t] = free.shift() ?? { name: names[t], conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 };
+    // gracze z poczekalni, dla których zabrakło miejsca w zapisie, zostają widzami poza grą
+    for (const p of free) this.send(p.conn, { t: 'error', text: `Zapis ma tylko ${humans} miejsc dla ludzi` });
+    room.players = seats;
+    for (const [conn, c] of this.clients) if (c.room === room) {
+      const i = seats.findIndex(p => p.conn === conn);
+      if (i < 0) this.clients.delete(conn); else c.index = i;
+    }
+    room.host = Math.max(0, seats.findIndex(p => !!p.conn));
+    seats.forEach((p, t) => { g.names[t] = p.name; p.faction = g.players[t].faction; if (!p.conn) g.setKeeper(t, true); });
+    room.params = save.params; room.mode = save.opts.mode; room.opts = sanitizeOpts({ ...room.opts, ...save.opts } as Partial<MatchOptions>);
+    room.game = g;
+    room.load = undefined; room.info = undefined;
+  }
+
+  /** Zapis gry sieciowej wysłany w kawałkach do jednego albo do wszystkich graczy. */
+  private sendSave(room: Room, to: number | null, auto: boolean) {
+    const g = room.game;
+    if (!g) return;
+    const text = JSON.stringify(g.toSave());
+    const id = room.saveId = (room.saveId ?? 0) + 1;
+    const parts = chunks(text);
+    room.players.forEach((p, i) => {
+      if (to !== null && i !== to) return;
+      parts.forEach((part, k) => this.send(p.conn, { t: 'savepart', id, i: k, n: parts.length, part, auto }));
+    });
+  }
+
+  private system(room: Room, text: string) {
+    room.players.forEach(p => this.send(p.conn, { t: 'chat', from: 'Gra', team: -1, text, allies: false }));
+  }
+
   private tick(room: Room) {
     const g = room.game!;
     const now = Date.now();
+    if (room.paused) { room.last = now; return; }
     room.acc += Math.min(0.25, (now - room.last) / 1000);
     room.last = now;
+    if (room.saveAt !== undefined && g.time >= room.saveAt && !g.over) { room.saveAt = g.time + AUTOSAVE_EVERY; this.sendSave(room, null, true); }
     while (room.acc >= TICK) {
       g.step(TICK);
       room.acc -= TICK;
@@ -150,6 +206,11 @@ export class RoomServer {
     } else {
       p.conn = null;
       this.log(`pokój ${room.code}: ${p.name} rozłączony`);
+      if (!room.game.over) {
+        room.game.setKeeper(index, true);
+        this.system(room, `${p.name} rozłączony: jego osadą zarządza namiestnik (zbiera, buduje, broni się, nie atakuje). Gdy wróci z tym samym imieniem, przejmie ją z powrotem.`);
+        this.sendSave(room, null, true);
+      }
     }
     if (!room.players.some(q => q.conn)) { this.closeRoom(room); return; }
     if (!room.game) this.broadcastLobby(room);
@@ -194,6 +255,8 @@ export class RoomServer {
           room.players[i].conn = conn;
           this.clients.set(conn, { room, index: i });
           this.log(`pokój ${room.code}: ${name} wrócił`);
+          room.game.setKeeper(i, false);
+          this.system(room, `${name} wraca do gry i przejmuje swoją osadę`);
           return this.sendStart(room, i);
         }
         if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: 'error', text: `Pokój jest pełny (najwyżej ${MAX_PLAYERS} graczy)` });
@@ -204,7 +267,7 @@ export class RoomServer {
       }
       case 'start': {
         if (!c || c.room.game || c.index !== c.room.host) return;
-        if (c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return this.send(conn, { t: 'error', text: 'Do tego trybu potrzeba co najmniej dwóch graczy albo komputerowego przeciwnika' });
+        if (!c.room.load && c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return this.send(conn, { t: 'error', text: 'Do tego trybu potrzeba co najmniej dwóch graczy albo komputerowego przeciwnika' });
         this.startGame(c.room);
         break;
       }
@@ -239,6 +302,41 @@ export class RoomServer {
         break;
       }
       case 'leave': this.leave(conn); break;
+      case 'save': {
+        // zapis trafia do wszystkich: każdy może potem założyć pokój i kontynuować
+        if (!c?.room.game) return;
+        this.sendSave(c.room, null, false);
+        this.system(c.room, `${c.room.players[c.index].name} zapisał grę. Zapis jest u każdego gracza (Menu → Kontynuuj grę sieciową).`);
+        break;
+      }
+      case 'pause': {
+        if (!c?.room.game || c.room.game.over) return;
+        c.room.paused = !!m.on;
+        const by = c.room.players[c.index].name;
+        c.room.players.forEach(p => this.send(p.conn, { t: 'paused', on: !!m.on, by }));
+        break;
+      }
+      case 'loadpart': {
+        if (!c || c.room.game || c.index !== c.room.host) return;
+        const room = c.room, n = Math.min(MAX_PARTS, Math.max(1, m.n | 0)), i = m.i | 0;
+        if (i === 0 || !room.parts || room.parts.length !== n) room.parts = Array(n).fill('');
+        if (i < 0 || i >= n) return;
+        room.parts[i] = String(m.part ?? '');
+        if (room.parts.some(x => !x) && n > 1) return;
+        const text = room.parts.join(''); room.parts = undefined;
+        if (text.length > MAX_SAVE) return this.send(conn, { t: 'error', text: 'Zapis jest za duży' });
+        try {
+          const save = JSON.parse(text) as SaveData;
+          const test = loadGame(save);
+          const humans = save.opts.players ?? 1;
+          room.load = save;
+          room.info = { time: Math.round(test.time), names: test.names.slice(0, humans), mode: save.opts.mode, size: save.params.size };
+          room.params = save.params; room.mode = save.opts.mode;
+        } catch (e) { this.log('zły zapis', e); return this.send(conn, { t: 'error', text: 'Nie udało się wczytać zapisu' }); }
+        this.broadcastLobby(room);
+        break;
+      }
+      case 'unload': if (c && !c.room.game && c.index === c.room.host) { c.room.load = undefined; c.room.info = undefined; this.broadcastLobby(c.room); } break;
       case 'cmd': {
         if (!c || !c.room.game || !m.c || typeof m.c !== 'object') return;
         try { c.room.game.command(c.index, m.c); } catch (e) { this.log('zła komenda', e); }

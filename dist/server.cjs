@@ -3678,6 +3678,13 @@ var RES_LIST = ["food", "wood", "stone", "gold", "iron"];
 var RES_NAMES = { food: "\u017Bywno\u015B\u0107", wood: "Drewno", stone: "Kamie\u0144", gold: "Z\u0142oto", iron: "\u017Belazo" };
 var RES_GENITIVE = { food: "\u017Cywno\u015Bci", wood: "drewna", stone: "kamienia", gold: "z\u0142ota", iron: "\u017Celaza" };
 var FACTION_LIST = ["europa", "azja", "arabia", "natura", "krasnoludy"];
+var FACTIONS = {
+  europa: { name: "Europejczycy", adj: "europejska", bonus: "Rycerze; budynki o 25% wytrzymalsze" },
+  azja: { name: "Azjaci", adj: "azjatycka", bonus: "Ninja; ch\u0142opi zbieraj\u0105 o 20% szybciej" },
+  arabia: { name: "Arabowie", adj: "arabska", bonus: "Czarownicy; szkolenie o 20% szybsze" },
+  natura: { name: "Kr\xF3lestwo Natury", adj: "le\u015Bna", bonus: "Drzewce; jednostki lecz\u0105 si\u0119 przy drzewach, drewno o 25% szybciej" },
+  krasnoludy: { name: "Krasnoludy", adj: "krasnoludzka", bonus: "Topornicy; kamie\u0144, z\u0142oto i \u017Celazo wydobywaj\u0105 o 25% szybciej" }
+};
 var FACTION_MUL = {
   europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false },
   azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, mine: 1, forestHeal: false },
@@ -3888,6 +3895,15 @@ function daylight(time) {
 var sightMul = (time) => 0.65 + 0.35 * daylight(time);
 function bldMaxHp(kind, faction2) {
   return Math.round(BUILDINGS[kind].hp * (faction2 ? FACTION_MUL[faction2].bldHp : 1));
+}
+function repairCostOf(kind) {
+  const c = {};
+  for (const [r, v] of Object.entries(BUILDINGS[kind].cost)) if (r !== "food" && v > 0) c[r] = Math.max(1, Math.ceil(v * 0.04));
+  return c;
+}
+function canCapture(t) {
+  const d = UNITS[t];
+  return !d.gatherer && !d.civil && !d.animal && !d.beast;
 }
 function canTrain(type, faction2) {
   const d = UNITS[type], f = d.faction;
@@ -5787,6 +5803,12 @@ var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "
 
 // src/net/protocol.ts
 var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne" };
+var CHUNK = 16e3;
+function chunks(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i += CHUNK) out.push(text.slice(i, i + CHUNK));
+  return out.length ? out : [""];
+}
 var r100 = (v) => Math.round(v * 100);
 var UNIT_BYTES = 19;
 var ClientView = class {
@@ -5846,7 +5868,10 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     x.rally && x.team === team ? x.rally[1] : -1,
     x.stalled ? 1 : 0,
     x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1,
-    r100(x.rt)
+    r100(x.rt),
+    x.cap ? Math.round(x.cap * 100) : 0,
+    x.capTeam ?? -1,
+    x.fac ? FACTION_LIST.indexOf(x.fac) : -1
   ]);
   const p = [];
   for (const q of g.projectiles) {
@@ -6161,6 +6186,8 @@ var SkirmishAI = class {
   s;
   rng;
   p;
+  /** Namiestnik: zarządza osadą nieobecnego gracza (gospodarka i obrona, bez ataków i wielkich decyzji). */
+  keeper = false;
   save() {
     return { ...this.s, rng: this.rng.state };
   }
@@ -6186,9 +6213,36 @@ var SkirmishAI = class {
     const battle = g.mode === "bitwa";
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army2.length);
     this.military(g, home, blds, army2, battle, saving);
-    if (!battle) this.adventures(g, home, army2, peasants);
+    if (!battle) this.repairs(g, blds, peasants);
+    if (!this.keeper && this.diff !== "latwy") this.captures(g, army2);
+    if (!battle && !this.keeper) this.adventures(g, home, army2, peasants);
     const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+  // ---------- naprawy i przejmowanie ----------
+  /** Uszkodzony budynek bez wroga w pobliżu: dwóch najbliższych chłopów idzie go naprawić. */
+  repairs(g, blds, peasants) {
+    const hurt = blds.filter((b) => b.done && b.hp < b.maxHp * 0.75 && !BUILDINGS[b.kind].wall).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    if (!hurt) return;
+    const cx = hurt.x + hurt.size / 2, cy = hurt.y + hurt.size / 2;
+    if (g.units.some((u) => u.hp > 0 && g.isEnemy(u.team, this.team) && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) < 10)) return;
+    const busy = peasants.filter((u) => u.order.k === "build" && u.order.bld === hurt.id).length;
+    const P = g.players[this.team];
+    if (busy >= 2 || !Object.entries(repairCostOf(hurt.kind)).every(([r, v]) => P.res[r] >= v + 50)) return;
+    const free = peasants.filter((u) => u.order.k !== "build").sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 2 - busy);
+    if (free.length) g.command(this.team, { t: "help", ids: free.map((u) => u.id), bld: hurt.id });
+  }
+  /** Wojsko, które burzy osłabiony budynek, próbuje go zdobyć (koszary i warsztaty wroga przydają się). */
+  captures(g, army2) {
+    const by = /* @__PURE__ */ new Map();
+    for (const u of army2) {
+      const o = u.order;
+      if (o.k !== "attack" || o.bld === void 0 || o.cap || !canCapture(u.type)) continue;
+      const b = g.building(o.bld);
+      if (!b || b.hp > b.maxHp * 0.5 || !g.capturable(b, this.team)) continue;
+      by.set(b.id, [...by.get(b.id) ?? [], u.id]);
+    }
+    for (const [bld, ids] of by) if (ids.length >= 2) g.command(this.team, { t: "capture", ids, bld });
   }
   // ---------- przygody: miejsca, skarby, turnieje, wyprawy ----------
   adventures(g, home, army2, peasants) {
@@ -6250,14 +6304,14 @@ var SkirmishAI = class {
       else saving = BUILDINGS.house.cost;
     }
     const era = epochOf(P);
-    if (era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some((b) => b.research && TECHS[b.research].era)) {
+    if (!this.keeper && era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some((b) => b.research && TECHS[b.research].era)) {
       const tech = ERA_TECHS[era];
       if (eraNeeds(g, me, era + 1).every((n) => n.ok)) {
         if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: "research", bld: th.id, tech });
         else if (armyN >= this.p.wave) saving = TECHS[tech].cost;
       }
     }
-    for (let k = 0; k < BOT_PATH_ORDER.length && P.dev.pts > 0; k++) {
+    for (let k = 0; k < BOT_PATH_ORDER.length && P.dev.pts > 0 && !this.keeper; k++) {
       const path = BOT_PATH_ORDER[(k + this.team) % BOT_PATH_ORDER.length];
       if (P.dev.lv[PATH_LIST.indexOf(path)] < pathCap(era)) g.command(me, { t: "path", path });
     }
@@ -6461,6 +6515,12 @@ var SkirmishAI = class {
     if (threat) {
       const idleDefenders = army2.filter((u) => u.order.k !== "attack");
       if (idleDefenders.length) g.command(me, { t: "amove", ids: idleDefenders.map((u) => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
+      return;
+    }
+    if (this.keeper) {
+      const [rx2, ry2] = this.rally(g, home);
+      const idleFar = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx2, u.y - ry2) > 9);
+      if (idleFar.length) g.command(me, { t: "move", ids: idleFar.map((u) => u.id), x: rx2, y: ry2 });
       return;
     }
     const waveSize = waveNow;
@@ -7032,14 +7092,14 @@ var MapGen = class {
 };
 
 // src/sim/world.ts
-var CHUNK = 32;
-var CHUNK_AREA = CHUNK * CHUNK;
-var CW = CHUNK + 1;
+var CHUNK2 = 32;
+var CHUNK_AREA = CHUNK2 * CHUNK2;
+var CW = CHUNK2 + 1;
 var World = class {
   constructor(params) {
     this.params = params;
     this.size = params.size;
-    this.chunksPerSide = Math.ceil(params.size / CHUNK);
+    this.chunksPerSide = Math.ceil(params.size / CHUNK2);
     this.gen = new MapGen(params);
     this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
   }
@@ -7081,13 +7141,13 @@ var World = class {
       h: new Float32Array(CHUNK_AREA),
       revision: 0
     };
-    const x0 = cx * CHUNK, y0 = cy * CHUNK;
-    for (let ly = 0; ly < CHUNK; ly++) {
-      for (let lx = 0; lx < CHUNK; lx++) {
+    const x0 = cx * CHUNK2, y0 = cy * CHUNK2;
+    for (let ly = 0; ly < CHUNK2; ly++) {
+      for (let lx = 0; lx < CHUNK2; lx++) {
         const x = x0 + lx, y = y0 + ly;
         if (x >= this.size || y >= this.size) continue;
         const t = this.gen.tile(x, y);
-        const i = ly * CHUNK + lx;
+        const i = ly * CHUNK2 + lx;
         c.terrain[i] = t.terrain;
         c.obj[i] = t.obj;
         c.look[i] = t.look;
@@ -7095,7 +7155,7 @@ var World = class {
     }
     const water = (x, y) => {
       if (!this.inBounds(x, y)) return true;
-      const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
+      const t = x >= x0 && y >= y0 && x < x0 + CHUNK2 && y < y0 + CHUNK2 ? c.terrain[(y - y0) * CHUNK2 + (x - x0)] : this.gen.base(x, y).terrain;
       return isWaterLevel(t);
     };
     for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
@@ -7103,9 +7163,9 @@ var World = class {
       const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
       c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
     }
-    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+    for (let j = 0; j < CHUNK2; j++) for (let i = 0; i < CHUNK2; i++) {
       const k = j * CW + i;
-      c.h[j * CHUNK + i] = (c.corners[k] + c.corners[k + 1] + c.corners[k + CW] + c.corners[k + CW + 1]) / 4;
+      c.h[j * CHUNK2 + i] = (c.corners[k] + c.corners[k + 1] + c.corners[k + CW] + c.corners[k + CW + 1]) / 4;
     }
     this.generatedTiles += CHUNK_AREA;
     return c;
@@ -7114,8 +7174,8 @@ var World = class {
   corner(x, y) {
     x = Math.max(0, Math.min(this.size, x));
     y = Math.max(0, Math.min(this.size, y));
-    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK));
-    return this.chunk(cx, cy).corners[(y - cy * CHUNK) * CW + (x - cx * CHUNK)];
+    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK2)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK2));
+    return this.chunk(cx, cy).corners[(y - cy * CHUNK2) * CW + (x - cx * CHUNK2)];
   }
   /** Wysokość powierzchni w dowolnym punkcie (kafelki jako współrzędne zmiennoprzecinkowe). */
   surface(fx, fy) {
@@ -7136,8 +7196,8 @@ var World = class {
     return { h: sum / ((n + 1) * (n + 1)), uneven: hi - lo };
   }
   at(x, y) {
-    const c = this.chunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-    return [c, y % CHUNK * CHUNK + x % CHUNK];
+    const c = this.chunk(Math.floor(x / CHUNK2), Math.floor(y / CHUNK2));
+    return [c, y % CHUNK2 * CHUNK2 + x % CHUNK2];
   }
   terrain(x, y) {
     if (!this.inBounds(x, y)) return 0;
@@ -7197,7 +7257,7 @@ var World = class {
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
   canStep(x0, y0, x1, y1, pass = 0) {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
-    const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
+    const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK2 + (x1 & 31);
     const b = c.block[i];
     if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
@@ -7211,6 +7271,11 @@ var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
 var MAX_PLAYERS = 4;
 var IDLE = { k: "idle" };
+var CAPTURE_HP = 1 / 3;
+var CAPTURE_TIME = 30;
+var CAPTURE_GUARD = 6;
+var REPAIR_SPEED = 0.8;
+var repairCost = (b) => repairCostOf(b.kind);
 var PATH_BUDGET = 4e4;
 var CELL = 8;
 var SEP_TABLE = 1 << 15;
@@ -7938,6 +8003,21 @@ var Game = class {
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: "attack", unit: c.unit, bld: c.bld, auto: false });
         break;
       }
+      case "capture": {
+        const tb = this.bldById.get(c.bld);
+        if (!tb || !this.isEnemy(tb.team, team)) break;
+        if (!this.capturable(tb, team)) {
+          this.msg(team, tb.done ? "Tego budynku nie da si\u0119 przej\u0105\u0107" : "Budowy nie da si\u0119 przej\u0105\u0107, tylko zburzy\u0107", "warn");
+          break;
+        }
+        const us = own(c.ids).filter((u) => canCapture(u.type));
+        if (!us.length) {
+          this.msg(team, "Budynki przejmuje wojsko (nie ch\u0142opi, mnisi ani zwierz\u0119ta)", "warn");
+          break;
+        }
+        for (const u of us) this.setOrder(u, { k: "attack", bld: tb.id, auto: false, cap: true });
+        break;
+      }
       case "gather": {
         const us = own(c.ids);
         const gatherers = us.filter((u) => UNITS[u.type].gatherer);
@@ -8023,14 +8103,15 @@ var Game = class {
       case "help": {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team) break;
-        for (const u of own(c.ids)) if (UNITS[u.type].gatherer) this.setOrder(u, { k: "build", bld: b.id });
+        if (b.done && b.hp >= b.maxHp) break;
+        for (const u of own(c.ids)) if (UNITS[u.type].gatherer) this.setOrder(u, { k: "build", bld: b.id, rep: b.done });
         break;
       }
       case "train": {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].trains?.includes(c.unit)) break;
         const faithUnit = b.kind === "swiatynia" && this.players[team].faith && FAITHS[this.players[team].faith].unit === c.unit;
-        if (!faithUnit && !canTrain(c.unit, this.players[team].faction)) break;
+        if (!faithUnit && !canTrain(c.unit, this.players[team].faction) && !(b.fac && canTrain(c.unit, b.fac))) break;
         if (!this.epochOk(team, UNITS[c.unit].epoch)) {
           this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch].name}`, "warn");
           break;
@@ -8409,6 +8490,19 @@ var Game = class {
       this.unitById.set(u.id, u);
     });
     this.recountPop();
+  }
+  /** Namiestnicy rozłączonych graczy (gra sieciowa; nie trafiają do zapisu). */
+  keepers = /* @__PURE__ */ new Map();
+  setKeeper(team, on) {
+    if (!on) {
+      this.keepers.delete(team);
+      return;
+    }
+    if (this.keepers.has(team) || !this.players[team] || this.players[team].bot || this.defeated[team]) return;
+    const k = new SkirmishAI(team, "sredni", (this.world.gen.seedNum ^ Math.floor(this.time * 1e3)) >>> 0);
+    k.keeper = true;
+    k.delay(1e9);
+    this.keepers.set(team, k);
   }
   /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
   rebel = -1;
@@ -8950,10 +9044,12 @@ var Game = class {
     this.rebuildGrid();
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
+    this.updateCapture(dt);
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
+    for (const k of this.keepers.values()) if (!this.defeated[k.team]) k.tick(this);
     this.nations?.update(this);
     this.director?.update(this);
     this.updateHorde();
@@ -9240,7 +9336,25 @@ var Game = class {
       this.setOrder(u, o.resume && o.resume.k !== "idle" ? o.resume : { k: "move", x: u.ax, y: u.ay });
       return;
     }
-    if (inRange) {
+    const capping = !!(o.cap && b && b.hp <= b.maxHp * CAPTURE_HP + 0.5 && this.capturable(b, u.team));
+    if (o.cap && b && !this.capturable(b, u.team)) {
+      this.setOrder(u, IDLE);
+      return;
+    }
+    if (capping) inRange = dist <= 1.3;
+    if (capping && inRange) {
+      u.path = [];
+      u.pathIndex = 0;
+      u.pathWait = false;
+      u.goal = -1;
+      u.moving = false;
+      u.working = true;
+      u.blocked = 0;
+      u.dir = screenDir(tx - u.x, ty - u.y);
+      let by = this.capturers.get(b.id);
+      if (!by) this.capturers.set(b.id, by = /* @__PURE__ */ new Map());
+      by.set(u.team, (by.get(u.team) ?? 0) + 1);
+    } else if (inRange) {
       u.path = [];
       u.pathIndex = 0;
       u.pathWait = false;
@@ -9320,7 +9434,8 @@ var Game = class {
     if (!UNITS[t.type].gatherer && !UNITS[t.type].civil && !busy && this.isEnemy(from.team, t.team)) this.setOrder(t, { k: "attack", unit: from.id, auto: true, resume: t.order.k === "amove" ? t.order : IDLE });
   }
   hitBuilding(b, dmg, from) {
-    b.hp -= dmg;
+    const floor = from && from.order.k === "attack" && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
+    b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
@@ -9615,6 +9730,10 @@ var Game = class {
       this.setOrder(u, IDLE);
       return;
     }
+    if (o.rep && b.done && b.hp < b.maxHp && b.team === u.team) {
+      this.updateRepair(u, b, dt);
+      return;
+    }
     if (b.done) {
       if (b.kind === "farm") {
         this.setOrder(u, { k: "gather", x: b.x + 1, y: b.y + 1, res: "food", farm: b.id, phase: "go" });
@@ -9659,6 +9778,116 @@ var Game = class {
       }
       this.follow(u, dt);
     }
+  }
+  /** Naprawa: chłop przy budynku przywraca życie; pełna naprawa kosztuje 40% ceny budowy (bez żywności), płacone co 10%. */
+  updateRepair(u, b, dt) {
+    const def = BUILDINGS[b.kind];
+    if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) > 1.25) {
+      if (u.pathIndex >= u.path.length && !u.pathWait) {
+        if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 2.5) this.approach(u, b.x, b.y, b.x + b.size, b.y + b.size, dt);
+        else if (u.think <= 0) {
+          u.think = 0.4;
+          u.goal = -1;
+          this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size);
+        }
+      }
+      this.follow(u, dt);
+      return;
+    }
+    u.moving = false;
+    u.path = [];
+    u.pathIndex = 0;
+    u.pathWait = false;
+    u.dir = screenDir(b.x + b.size / 2 - u.x, b.y + b.size / 2 - u.y);
+    const add = Math.min(b.maxHp - b.hp, b.maxHp * REPAIR_SPEED * dt / def.buildTime * this.players[u.team].mods.work);
+    if ((b.rc ?? 0) < add) {
+      const cost = repairCost(b);
+      if (!this.afford(u.team, cost, true)) {
+        u.working = false;
+        if (u.think <= 0) {
+          u.think = 6;
+          this.msg(u.team, `Brak surowc\xF3w na napraw\u0119 (${def.name}): potrzeba ${costText(cost)}`, "warn", [b.x, b.y]);
+        }
+        return;
+      }
+      this.pay(u.team, cost);
+      b.rc = (b.rc ?? 0) + b.maxHp * 0.1;
+    }
+    u.working = true;
+    b.hp += add;
+    b.rc = Math.max(0, (b.rc ?? 0) - add);
+    if (b.hp >= b.maxHp - 0.01) {
+      b.hp = b.maxHp;
+      this.msg(u.team, `Naprawiono: ${def.name}`);
+    }
+  }
+  /** Czy drużyna może przejąć ten budynek (gotowy, nie mur ani brama, nie siedziba ludu). */
+  capturable(b, team) {
+    const def = BUILDINGS[b.kind];
+    return b.done && !def.wall && !def.gate && !def.nation && this.contender(team) && this.isEnemy(b.team, team) && !this.nations?.of(b.team);
+  }
+  /** Postęp przejmowania: liczy przejmujących przy budynku i obrońców w pobliżu. */
+  capturers = /* @__PURE__ */ new Map();
+  updateCapture(dt) {
+    for (const b of this.buildings) {
+      const by = this.capturers.get(b.id);
+      if (!by && !b.cap) continue;
+      let team = -1, n = 0;
+      if (by) {
+        for (const [t, k] of by) if (k > n) {
+          n = k;
+          team = t;
+        }
+      }
+      if (team < 0 || b.hp <= 0) {
+        b.cap = Math.max(0, (b.cap ?? 0) - dt * 0.1);
+        if (!b.cap) {
+          b.cap = void 0;
+          b.capTeam = void 0;
+        }
+        continue;
+      }
+      if (b.capTeam !== team) {
+        b.cap = 0;
+        b.capTeam = team;
+        this.msg(b.team, `Wr\xF3g przejmuje: ${BUILDINGS[b.kind].name}!`, "alert", [b.x, b.y]);
+      }
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      const guarded = this.unitsNear(cx, cy, CAPTURE_GUARD + b.size / 2).some((v) => v.hp > 0 && this.friends(v.team, b.team) && canCapture(v.type) && Math.hypot(v.x - cx, v.y - cy) <= CAPTURE_GUARD + b.size / 2);
+      if (guarded) {
+        b.cap = Math.max(0, (b.cap ?? 0) - dt * 0.15);
+        continue;
+      }
+      b.cap = (b.cap ?? 0) + dt * Math.min(n, 5) / (CAPTURE_TIME * Math.max(1, b.size / 2));
+      if (b.cap >= 1) this.captureBuilding(b, team);
+    }
+    this.capturers.clear();
+  }
+  /** Budynek przechodzi na drużynę zdobywców. */
+  captureBuilding(b, team) {
+    const old = b.team, def = BUILDINGS[b.kind];
+    b.queue = [];
+    b.qt = 0;
+    b.research = null;
+    b.rt = 0;
+    b.rally = null;
+    b.stalled = false;
+    b.cap = void 0;
+    b.capTeam = void 0;
+    b.rc = 0;
+    const of = b.fac ?? this.players[old]?.faction;
+    b.fac = of && of !== this.players[team].faction ? of : void 0;
+    b.team = team;
+    b.hp = Math.max(b.hp, Math.round(b.maxHp * 0.2));
+    for (const u of this.units) {
+      if (u.home === b.id && u.team === old) this.convert(u, team);
+      const o = u.order;
+      if (o.k === "attack" && o.bld === b.id || o.k === "build" && o.bld === b.id || o.k === "guard" && o.bld === b.id || o.k === "gather" && o.farm === b.id && u.team !== team) this.setOrder(u, IDLE);
+    }
+    this.recountPop();
+    this.msg(team, `Zdobyto: ${def.name}${b.fac ? ` (szkoli jednostki: ${FACTIONS[b.fac].name})` : ""}`, "info", [b.x, b.y]);
+    this.msg(old, `Utracono: ${def.name}, przej\u0119ty przez: ${this.names[team]}`, "alert", [b.x, b.y]);
+    this.deed(team, "wojna", 2 + b.size);
   }
   /** Rozpychanie: jednostki nie stoją jedna w drugiej. Siatka kafelków jako tablica mieszająca z listami (bez alokacji). */
   sepHead = new Int32Array(SEP_TABLE);
@@ -10137,10 +10366,17 @@ function peaceTime(mode, pace) {
   if (mode === "najazd") return pace === "umiarkowane" ? 150 : 300;
   return pace === "umiarkowane" ? 480 : pace === "brak" ? 1200 : 900;
 }
+function loadGame(d) {
+  if (d.v !== SAVE_VERSION && d.v !== 1) throw new Error("Ten zapis pochodzi z innej wersji gry.");
+  return new Game(d.params, d.opts, d);
+}
 
 // src/net/rooms.ts
 var TICK = 1 / 30;
 var SNAPSHOT_EVERY = 2;
+var AUTOSAVE_EVERY = 120;
+var MAX_PARTS = 400;
+var MAX_SAVE = MAX_PARTS * CHUNK;
 var MODES = ["podboj", "bitwa", "najazd"];
 var faction = (f) => FACTION_LIST.includes(f) ? f : "europa";
 function sanitizeOpts(o) {
@@ -10199,6 +10435,7 @@ var RoomServer = class {
       params: room.params,
       mode: room.mode,
       opts: room.opts,
+      load: room.info,
       players: room.players.map((q) => ({ name: q.name, connected: !!q.conn, faction: q.faction }))
     }));
   }
@@ -10225,7 +10462,8 @@ var RoomServer = class {
     room.since = since;
   }
   startGame(room) {
-    room.game = new Game(room.params, {
+    if (room.load) this.startFromSave(room, room.load);
+    else room.game = new Game(room.params, {
       mode: room.mode,
       players: room.players.length,
       names: room.players.map((p) => p.name),
@@ -10240,6 +10478,7 @@ var RoomServer = class {
       bots: room.opts.bots,
       difficulty: room.opts.difficulty
     });
+    room.saveAt = room.game.time + AUTOSAVE_EVERY;
     room.game.world.dirty = [];
     room.since = room.game.time;
     room.players.forEach((_, i) => this.sendStart(room, i));
@@ -10249,11 +10488,68 @@ var RoomServer = class {
     room.timer = setInterval(() => this.tick(room), 1e3 * TICK);
     this.log(`pok\xF3j ${room.code}: start (${MODE_NAMES[room.mode]}, mapa ${room.params.size}, graczy ${room.players.length})`);
   }
+  /**
+   * Kontynuacja z zapisu: drużyny ludzi z zapisu dostają graczy o tych samych imionach, pozostali zajmują wolne
+   * miejsca po kolei. Miejsca bez gracza czekają na powrót (do tego czasu osadą zarządza namiestnik).
+   */
+  startFromSave(room, save) {
+    const g = loadGame(save);
+    const humans = save.opts.players ?? 1;
+    const names = g.names.slice(0, humans);
+    const free = [...room.players];
+    const seats = names.map((n) => {
+      const i = free.findIndex((p) => p.name === n);
+      return i >= 0 ? free.splice(i, 1)[0] : null;
+    });
+    for (let t = 0; t < humans; t++) if (!seats[t]) seats[t] = free.shift() ?? { name: names[t], conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 };
+    for (const p of free) this.send(p.conn, { t: "error", text: `Zapis ma tylko ${humans} miejsc dla ludzi` });
+    room.players = seats;
+    for (const [conn, c] of this.clients) if (c.room === room) {
+      const i = seats.findIndex((p) => p.conn === conn);
+      if (i < 0) this.clients.delete(conn);
+      else c.index = i;
+    }
+    room.host = Math.max(0, seats.findIndex((p) => !!p.conn));
+    seats.forEach((p, t) => {
+      g.names[t] = p.name;
+      p.faction = g.players[t].faction;
+      if (!p.conn) g.setKeeper(t, true);
+    });
+    room.params = save.params;
+    room.mode = save.opts.mode;
+    room.opts = sanitizeOpts({ ...room.opts, ...save.opts });
+    room.game = g;
+    room.load = void 0;
+    room.info = void 0;
+  }
+  /** Zapis gry sieciowej wysłany w kawałkach do jednego albo do wszystkich graczy. */
+  sendSave(room, to, auto) {
+    const g = room.game;
+    if (!g) return;
+    const text = JSON.stringify(g.toSave());
+    const id = room.saveId = (room.saveId ?? 0) + 1;
+    const parts = chunks(text);
+    room.players.forEach((p, i) => {
+      if (to !== null && i !== to) return;
+      parts.forEach((part, k) => this.send(p.conn, { t: "savepart", id, i: k, n: parts.length, part, auto }));
+    });
+  }
+  system(room, text) {
+    room.players.forEach((p) => this.send(p.conn, { t: "chat", from: "Gra", team: -1, text, allies: false }));
+  }
   tick(room) {
     const g = room.game;
     const now = Date.now();
+    if (room.paused) {
+      room.last = now;
+      return;
+    }
     room.acc += Math.min(0.25, (now - room.last) / 1e3);
     room.last = now;
+    if (room.saveAt !== void 0 && g.time >= room.saveAt && !g.over) {
+      room.saveAt = g.time + AUTOSAVE_EVERY;
+      this.sendSave(room, null, true);
+    }
     while (room.acc >= TICK) {
       g.step(TICK);
       room.acc -= TICK;
@@ -10291,6 +10587,11 @@ var RoomServer = class {
     } else {
       p.conn = null;
       this.log(`pok\xF3j ${room.code}: ${p.name} roz\u0142\u0105czony`);
+      if (!room.game.over) {
+        room.game.setKeeper(index, true);
+        this.system(room, `${p.name} roz\u0142\u0105czony: jego osad\u0105 zarz\u0105dza namiestnik (zbiera, buduje, broni si\u0119, nie atakuje). Gdy wr\xF3ci z tym samym imieniem, przejmie j\u0105 z powrotem.`);
+        this.sendSave(room, null, true);
+      }
     }
     if (!room.players.some((q) => q.conn)) {
       this.closeRoom(room);
@@ -10347,6 +10648,8 @@ var RoomServer = class {
           room.players[i].conn = conn;
           this.clients.set(conn, { room, index: i });
           this.log(`pok\xF3j ${room.code}: ${name} wr\xF3ci\u0142`);
+          room.game.setKeeper(i, false);
+          this.system(room, `${name} wraca do gry i przejmuje swoj\u0105 osad\u0119`);
           return this.sendStart(room, i);
         }
         if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: "error", text: `Pok\xF3j jest pe\u0142ny (najwy\u017Cej ${MAX_PLAYERS} graczy)` });
@@ -10357,7 +10660,7 @@ var RoomServer = class {
       }
       case "start": {
         if (!c || c.room.game || c.index !== c.room.host) return;
-        if (c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return this.send(conn, { t: "error", text: "Do tego trybu potrzeba co najmniej dw\xF3ch graczy albo komputerowego przeciwnika" });
+        if (!c.room.load && c.room.players.length < minPlayers(c.room.mode, c.room.opts)) return this.send(conn, { t: "error", text: "Do tego trybu potrzeba co najmniej dw\xF3ch graczy albo komputerowego przeciwnika" });
         this.startGame(c.room);
         break;
       }
@@ -10392,6 +10695,51 @@ var RoomServer = class {
       }
       case "leave":
         this.leave(conn);
+        break;
+      case "save": {
+        if (!c?.room.game) return;
+        this.sendSave(c.room, null, false);
+        this.system(c.room, `${c.room.players[c.index].name} zapisa\u0142 gr\u0119. Zapis jest u ka\u017Cdego gracza (Menu \u2192 Kontynuuj gr\u0119 sieciow\u0105).`);
+        break;
+      }
+      case "pause": {
+        if (!c?.room.game || c.room.game.over) return;
+        c.room.paused = !!m.on;
+        const by = c.room.players[c.index].name;
+        c.room.players.forEach((p) => this.send(p.conn, { t: "paused", on: !!m.on, by }));
+        break;
+      }
+      case "loadpart": {
+        if (!c || c.room.game || c.index !== c.room.host) return;
+        const room = c.room, n = Math.min(MAX_PARTS, Math.max(1, m.n | 0)), i = m.i | 0;
+        if (i === 0 || !room.parts || room.parts.length !== n) room.parts = Array(n).fill("");
+        if (i < 0 || i >= n) return;
+        room.parts[i] = String(m.part ?? "");
+        if (room.parts.some((x) => !x) && n > 1) return;
+        const text = room.parts.join("");
+        room.parts = void 0;
+        if (text.length > MAX_SAVE) return this.send(conn, { t: "error", text: "Zapis jest za du\u017Cy" });
+        try {
+          const save = JSON.parse(text);
+          const test = loadGame(save);
+          const humans = save.opts.players ?? 1;
+          room.load = save;
+          room.info = { time: Math.round(test.time), names: test.names.slice(0, humans), mode: save.opts.mode, size: save.params.size };
+          room.params = save.params;
+          room.mode = save.opts.mode;
+        } catch (e) {
+          this.log("z\u0142y zapis", e);
+          return this.send(conn, { t: "error", text: "Nie uda\u0142o si\u0119 wczyta\u0107 zapisu" });
+        }
+        this.broadcastLobby(room);
+        break;
+      }
+      case "unload":
+        if (c && !c.room.game && c.index === c.room.host) {
+          c.room.load = void 0;
+          c.room.info = void 0;
+          this.broadcastLobby(c.room);
+        }
         break;
       case "cmd": {
         if (!c || !c.room.game || !m.c || typeof m.c !== "object") return;

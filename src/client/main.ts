@@ -13,7 +13,7 @@ import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } f
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
   OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
-  UNITS, UnitType, buyPrice, canTrain, costText, daylight, sellPrice,
+  UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { deleteSave, listSaves, readSave, writeSave } from './saves';
@@ -70,7 +70,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -211,6 +211,9 @@ import { GameAudio } from './audio';
 
   const params = (): MapParams => ({ seed: seedIn.value.trim() || randomSeed(), size: Number(sizeIn.value), type: typeIn.value as MapType });
 
+  let exportNext = false, netPaused = false;
+  /** Zapis do kontynuacji przez sieć: wysyłany gospodarzowi pokoju zaraz po jego utworzeniu. */
+  let pendingLoad: SaveData | null = null;
   function startSession(s: Session, keepMenu = false) {
     game = s;
     endShown = false;
@@ -227,6 +230,7 @@ import { GameAudio } from './audio';
     modal(endBox, false); modal(lobbyBox, false);
     cmdSig = ''; selSig = '';
     $('chatBtn').classList.toggle('hidden', !s.online);
+    $('pauseBtn').classList.toggle('hidden', !s.online); $('pauseNote').classList.add('hidden'); netPaused = false; $('pauseBtn').textContent = 'Pauza';
     $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
     $('kronikaBtn').classList.toggle('hidden', !s.nations.length && s.mode === 'bitwa');
     $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
@@ -310,22 +314,54 @@ import { GameAudio } from './audio';
     if (peer) u.searchParams.set('peer', peer);
     return u.toString();
   }
-  let startConfirm = false, lobbyHumans = 0;
+  let startConfirm = false, lobbyHumans = 0, lobbyLoaded = false;
+  /** Poczekalnia: kontynuacja z zapisu (informacja dla wszystkich, wybór zapisu dla gospodarza). */
+  function renderLobbyLoad(l: LobbyState, isHost: boolean) {
+    const box = $('lobbyLoad');
+    const kids: Node[] = [];
+    if (l.load) {
+      const seats = l.load.names.map(n => `${n}${l.players.some(p => p.name === n) ? ' ✓' : ''}`).join(', ');
+      kids.push(el('p', { className: 'sub', style: 'grid-column:1/-1;margin:0', textContent: `Kontynuacja zapisu: ${MODE_NAMES[l.load.mode]}, ${Math.floor(l.load.time / 60)} min gry. Miejsca: ${seats}. Gracze wracają na miejsca po imieniu; puste miejsce prowadzi namiestnik, póki właściciel nie dołączy.` }));
+      if (isHost) {
+        const b = el('button', { type: 'button', textContent: 'Nowa gra zamiast zapisu' });
+        b.addEventListener('click', () => net.send({ t: 'unload' }));
+        kids.push(b);
+      }
+    } else if (isHost) {
+      const sel = el('select', { id: 'lobbySaveSel' }) as HTMLSelectElement;
+      const btn = el('button', { type: 'button', textContent: 'Kontynuuj z zapisu' });
+      void listSaves().then(list => {
+        const ok = list.filter(m => m.slot.startsWith('net'));
+        sel.replaceChildren(...ok.map(m => el('option', { value: m.slot, textContent: `${m.title.replace(/^Przez sieć · /, '')} · ${Math.floor(m.time / 60)} min · ${new Date(m.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` })));
+        box.classList.toggle('hidden', !ok.length);
+      }).catch(() => box.classList.add('hidden'));
+      btn.addEventListener('click', async () => { const d = await readSave(sel.value).catch(() => null); if (d) net.sendSave(d); });
+      kids.push(btn, sel);
+    }
+    box.replaceChildren(...kids);
+    box.classList.toggle('hidden', !kids.length);
+  }
   function renderLobby(l: LobbyState) {
     modal(menu, false); modal(lobbyBox, true);
+    const isHost = l.you === l.host;
+    if (pendingLoad && isHost && !l.load) { net.sendSave(pendingLoad); pendingLoad = null; }
+    renderLobbyLoad(l, isHost);
+    lobbyLoaded = !!l.load;
     lobbyHumans = l.players.length;
     $('lobbyCode').textContent = l.code;
-    $('lobbyInfo').textContent = `${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
+    $('lobbyInfo').textContent = `${l.load ? 'Kontynuacja · ' : ''}${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
+    // przy kontynuacji tryb, ustawienia i frakcje pochodzą z zapisu
+    $('lobbyHost').classList.toggle('hidden', !!l.load);
     $('lobbyPlayers').replaceChildren(...l.players.map((p, i) => {
       const dot = el('i'); dot.style.background = TEAM_COLORS[i];
       const name = el('span', { textContent: p.name + (i === l.host ? ' (gospodarz)' : '') + (i === l.you ? ' – Ty' : '') + (p.connected ? '' : ' · rozłączony') });
-      if (i === l.you) {
+      if (i === l.you && !l.load) {
         const s = el('select', { title: 'Twoja frakcja' });
         for (const f of FACTION_LIST) s.add(new Option(FACTIONS[f].name, f, false, f === p.faction));
         s.addEventListener('change', () => { faction = s.value as FactionId; savePrefs(); net.send({ t: 'faction', faction }); });
         return el('li', {}, dot, name, s);
       }
-      return el('li', {}, dot, name, el('small', { textContent: FACTIONS[p.faction].name, style: 'color:var(--muted)' }));
+      return el('li', {}, dot, name, el('small', { textContent: l.load ? 'z zapisu' : FACTIONS[p.faction].name, style: 'color:var(--muted)' }));
     }));
     const host = l.you === l.host;
     const setup = (patch: Partial<{ mode: Mode; opts: MatchOptions }>) => net.send({ t: 'setup', mode: patch.mode ?? l.mode, opts: patch.opts ?? l.opts });
@@ -356,7 +392,7 @@ import { GameAudio } from './audio';
     lw.onchange = () => setup({ opts: { ...l.opts, waves: Number(lw.value) || 12 } });
     $('lRegicideL').classList.toggle('hidden', l.mode === 'najazd');
     $('lWavesL').classList.toggle('hidden', l.mode !== 'najazd');
-    const min = l.mode === 'najazd' || l.opts.bots ? 1 : 2;
+    const min = l.load || l.mode === 'najazd' || l.opts.bots ? 1 : 2;
     const startBtn = $<HTMLButtonElement>('lobbyStart');
     startBtn.hidden = !host;
     startBtn.disabled = l.players.length < min;
@@ -365,9 +401,11 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('lobbyLink').value = inviteLink(l.code);
     // sam w pokoju przez przeglądarkę: start dopiero po potwierdzeniu, bo potem nikt już nie dołączy
     const humans = l.players.length;
-    startBtn.textContent = p2p && humans < 2 && startConfirm ? 'Zacznij bez kolegi' : 'Rozpocznij grę';
+    startBtn.textContent = l.load ? 'Wznów grę' : p2p && humans < 2 && startConfirm ? 'Zacznij bez kolegi' : 'Rozpocznij grę';
     if (humans >= 2) startConfirm = false;
-    $('lobbyHint').textContent = host
+    $('lobbyHint').textContent = l.load
+      ? (host ? 'Możesz wznowić grę teraz albo poczekać na kolegę. Jeśli wznowisz bez niego, jego osadą zarządza namiestnik, a kolega dołączy później tym samym kodem i imieniem.' : 'Czekam, aż gospodarz wznowi grę.')
+      : host
       ? (l.players.length < min ? (p2p ? 'Czekam na drugiego gracza. Wyślij mu link z zaproszeniem albo kod pokoju. Mecz liczy się w Twojej przeglądarce: nie zamykaj tej karty i nie wygaszaj ekranu.' : 'Czekam na drugiego gracza. Podaj znajomym kod pokoju i adres tej strony.') : 'Możesz zaczynać.')
       : 'Czekam, aż gospodarz rozpocznie grę.';
   }
@@ -385,6 +423,29 @@ import { GameAudio } from './audio';
       }
       renderChat();
       audio.play('select', 0.5);
+    },
+    saved(d, auto) {
+      const title = netSaveTitle(d);
+      // autozapis w jednym miejscu, ręczne w trzech (nadpisujemy najstarszy)
+      void (async () => {
+        let slot = 'net-auto';
+        if (!auto) {
+          const have = await listSaves().catch(() => []);
+          const slots = ['net-1', 'net-2', 'net-3'];
+          slot = slots.find(sl => !have.some(m => m.slot === sl)) ?? slots.map(sl => have.find(m => m.slot === sl)!).sort((x, y) => x.when - y.when)[0].slot;
+        }
+        await writeSave(slot, title, d);
+        void refreshSaves();
+      })().catch(e => console.warn('Zapis sieciowy', e));
+      if (!auto) flashTip('Gra sieciowa zapisana w tej przeglądarce (Menu: lista zapisów; „Kontynuuj grę sieciową”).');
+      if (exportNext) { exportNext = false; downloadSave(d); }
+    },
+    paused(on, by) {
+      netPaused = on;
+      const note = $('pauseNote');
+      note.textContent = `Pauza: wstrzymał${by ? ` ${by}` : 'a gra'}. Kliknij „Wznów” na górnym pasku.`;
+      note.classList.toggle('hidden', !on);
+      $('pauseBtn').textContent = on ? 'Wznów' : 'Pauza';
     },
     error(text) {
       genStat.textContent = text;
@@ -427,7 +488,7 @@ import { GameAudio } from './audio';
   $('join').addEventListener('click', join);
   codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
   $('lobbyStart').addEventListener('click', () => {
-    if (viaNow === 'p2p' && lobbyHumans < 2 && !startConfirm) {
+    if (viaNow === 'p2p' && lobbyHumans < 2 && !startConfirm && !lobbyLoaded) {
       startConfirm = true;
       $('lobbyStart').textContent = 'Zacznij bez kolegi';
       $('lobbyHint').textContent = 'Nikt jeszcze nie dołączył. Po starcie kolega już nie wejdzie do tej gry. Wyślij mu link („Zaproś kolegę”) i poczekaj, aż pojawi się na liście, albo kliknij jeszcze raz, by grać z komputerem.';
@@ -530,6 +591,8 @@ import { GameAudio } from './audio';
     burza: '<path d="M12 2v20M4 7l16 10M20 7L4 17M9 3l3 3 3-3M9 21l3-3 3 3"/>',
     salwa: '<path d="M4 20l9-9M8 20l9-9M12 20l9-9M13 11h4v4M17 11h4v4M9 11h4v4"/>',
     celny: '<path d="M12 12m-7 0a7 7 0 1014 0 7 7 0 10-14 0M12 12m-2.5 0a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+    naprawa: '<path d="M14.5 5.5a4 4 0 00-5 5L4 16l4 4 5.5-5.5a4 4 0 005-5l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+    flaga: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>',
     wilki: '<path d="M4 20l3-9-3-6 5 3h6l5-3-3 6 3 9-8-4z"/>',
   };
   const svgIcon = (name: string, color?: string) => {
@@ -586,7 +649,7 @@ import { GameAudio } from './audio';
         });
         return cells;
       }
-      const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction) || (b.kind === 'swiatynia' && faith && FAITHS[faith].unit === t));
+      const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction) || (!!b.fac && canTrain(t, b.fac)) || (b.kind === 'swiatynia' && faith && FAITHS[faith].unit === t));
       const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
         const hero = !!UNITS[t].hero;
@@ -613,6 +676,19 @@ import { GameAudio } from './audio';
           icon: () => svgIcon('tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
       });
+      if (b.done && b.hp < b.maxHp && b.team === game.me) {
+        const rc = repairCostOf(b.kind);
+        cells[10] = {
+          label: 'Napraw', tip: `Wysyła do naprawy trzech najbliższych chłopów (oderwanych od pracy). Każde 10% życia kosztuje ${costText(rc)}. Możesz też zaznaczyć chłopów i kliknąć budynek prawym przyciskiem.`,
+          cost: rc, poor: !affordable(rc), icon: () => svgIcon('naprawa'),
+          act: () => {
+            const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+            const ps = game.units.filter(u => u.team === game.me && UNITS[u.type].gatherer && u.hp > 0).sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy)).slice(0, 3);
+            if (!ps.length) { flashTip('Nie masz chłopów do naprawy'); return; }
+            send({ t: 'help', ids: ps.map(u => u.id), bld: b.id }); audio.play('order', 0.6);
+          },
+        };
+      }
       if (b.queue.length) cells[11] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
       else if (b.research) cells[11] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
       return cells;
@@ -670,6 +746,7 @@ import { GameAudio } from './audio';
       if (!h && !us.some(u => u.type === 'peasant')) {
         cells[0] = { label: 'Patrol', tip: 'Patrol: wskaż punkt; oddział chodzi tam i z powrotem i bije wrogów po drodze', active: mode.k === 'patrol', icon: () => svgIcon('patrol'), act: () => { mode = { k: 'patrol' }; cmdSig = ''; } };
         cells[1] = { label: 'Straż', tip: 'Straż: wskaż swoją jednostkę albo budynek; oddział trzyma się przy nim i broni go', active: mode.k === 'guard', icon: () => svgIcon('army'), act: () => { mode = { k: 'guard' }; cmdSig = ''; } };
+        cells[2] = { label: 'Przejmij', tip: 'Przejmij wrogi budynek: wskaż go. Oddział osłabia go do 1/3 życia (nie burzy), potem zajmuje, gdy w pobliżu nie ma obrońców. Im więcej żołnierzy przy murach, tym szybciej. Zdobyte koszary szkolą też jednostki frakcji wroga', active: mode.k === 'capture', icon: () => svgIcon('flaga'), act: () => { mode = { k: 'capture' }; cmdSig = ''; } };
       }
     }
     if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
@@ -899,7 +976,10 @@ import { GameAudio } from './audio';
     // wartości zmieniające się co chwilę: bez przebudowy panelu
     if (b) {
       if (hpFill) { hpFill.style.width = `${Math.max(0, Math.min(100, b.hp / b.maxHp * 100))}%`; hpFill.style.background = b.hp / b.maxHp > 0.5 ? '' : '#d6402e'; }
-      if (metaLine) metaLine.innerHTML = b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`;
+      if (metaLine) metaLine.innerHTML = (b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`)
+        + (b.cap && b.capTeam !== undefined ? ` · <b style="color:#ff8a6a">przejmuje: ${game.names[b.capTeam] ?? '?'} ${Math.floor(b.cap * 100)}%</b>` : '')
+        + (b.fac && b.team === game.me ? ` · zdobyty: szkoli też jednostki (${FACTIONS[b.fac].name})` : '')
+        + (b.done && b.team !== game.me && game.enemy(b.team, game.me) && b.hp <= b.maxHp / 3 + 0.5 ? ' · <b>można przejąć</b>' : '');
       if (qbar && b.queue.length) { qbar.style.width = `${Math.min(100, (b.qt / UNITS[b.queue[0]].time) * 100)}%`; qbar.style.background = b.stalled ? '#d6402e' : ''; }
       if (rbar && b.research) rbar.style.width = `${Math.min(100, (b.rt / TECHS[b.research].time) * 100)}%`;
     } else if (us.length === 1 && metaLine) {
@@ -1146,7 +1226,7 @@ import { GameAudio } from './audio';
     if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
     const b = renderer.pickBuilding(wx, wy);
     if (b && game.enemy(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
-    if (b && !b.done && b.team === game.me) {
+    if (b && (!b.done || (b.hp < b.maxHp && selUnits().some(u => UNITS[u.type].gatherer))) && b.team === game.me) {
       send({ t: 'help', ids, bld: b.id });
       const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);
       if (others.length && tile) send({ t: 'move', ids: others, x: tile[0], y: tile[1] });
@@ -1190,6 +1270,14 @@ import { GameAudio } from './audio';
   function modeDown(shift: boolean): boolean {
     if (mode.k === 'patrol') {
       if (hover) { send({ t: 'patrol', ids: selUnits().map(u => u.id), x: hover[0], y: hover[1] }); addMarker(hover[0], hover[1]); audio.play('order', 0.6); }
+      mode = { k: 'normal' }; cmdSig = '';
+      return true;
+    }
+    if (mode.k === 'capture') {
+      const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
+      const cb = renderer.pickBuilding(wx, wy);
+      if (cb && game.enemy(cb.team, game.me)) { send({ t: 'capture', ids: selUnits().map(u => u.id), bld: cb.id }); audio.play('order', 0.6); }
+      else flashTip('Przejmij: wskaż wrogi budynek');
       mode = { k: 'normal' }; cmdSig = '';
       return true;
     }
@@ -1499,7 +1587,7 @@ import { GameAudio } from './audio';
       if (sel.building !== null) { const b = game.building(sel.building); if (!b || !renderer.seesBuilding(b)) { sel.building = null; lost = true; } }
       if (lost) { cmdSig = ''; selSig = ''; }
 
-      canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
+      canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' || mode.k === 'capture' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
       renderer.aim = null;
       if (mode.k === 'cast' && hover) {
         const sp = SPELLS[mode.spell], h = game.unit(mode.id);
@@ -1878,23 +1966,51 @@ import { GameAudio } from './audio';
   });
 
   // ---------- zapis gry ----------
+  const netSaveTitle = (d: SaveData) => `Przez sieć · ${(d.opts.names ?? []).slice(0, d.opts.players ?? 2).join(', ')} · ${MODE_NAMES[d.opts.mode]}`;
+  function downloadSave(d: SaveData) {
+    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `korona-${d.params.seed}-${Math.floor(d.time / 60)}min.korona` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  /** Kontynuacja gry sieciowej: zakłada pokój i wysyła zapis do poczekalni. */
+  function continueOnline(d: SaveData) {
+    pendingLoad = d;
+    netTab = true; renderMenu();
+    // imię jak w zapisie, żeby gospodarz wrócił na swoje miejsce
+    const names = (d.opts.names ?? []).slice(0, d.opts.players ?? 2);
+    if (!names.includes(nameIn.value.trim()) && names[0]) nameIn.value = names[0];
+    $('create').click();
+  }
+  $('pauseBtn').addEventListener('click', () => { if (game?.online) net.send({ t: 'pause', on: !netPaused }); });
   const local = () => (game instanceof LocalSession ? game.game : null);
   const saveTitle = (g: Game) => `${MODE_NAMES[g.mode]} · ${FACTIONS[g.players[0].faction].name} · ${g.params.seed}`;
   const fmtTime = (s: number) => `${Math.floor(s / 60)} min`;
   async function refreshSaves() {
     const lg = local();
-    $<HTMLButtonElement>('saveBtn').disabled = $<HTMLButtonElement>('exportBtn').disabled = !lg || lg.over;
+    const onl = !!game?.online && !game.outcome;
+    $<HTMLButtonElement>('saveBtn').disabled = $<HTMLButtonElement>('exportBtn').disabled = !onl && (!lg || lg.over);
     let saves: Awaited<ReturnType<typeof listSaves>> = [];
     try { saves = await listSaves(); } catch { $('saves').classList.add('hidden'); return; }
     const auto = saves.find(m => m.slot === 'auto');
     const cont = $('continueBtn');
     cont.classList.toggle('hidden', !auto);
     if (auto) cont.textContent = `Kontynuuj: ${auto.title}, ${fmtTime(auto.time)} gry (autozapis ${new Date(auto.when).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })})`;
+    const netSave = saves.find(m => m.slot.startsWith('net'));
+    const nc = $('netContinue');
+    nc.classList.toggle('hidden', !netSave);
+    if (netSave) nc.textContent = `Kontynuuj grę sieciową: ${netSave.title.replace(/^Przez sieć · /, '')}, ${fmtTime(netSave.time)} (${new Date(netSave.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })})`;
+    nc.onclick = async () => { if (!netSave) return; const d = await readSave(netSave.slot).catch(() => null); if (d) continueOnline(d); };
     $('saveList').replaceChildren(...saves.map(m => {
-      const load = el('button', { type: 'button', textContent: 'Wczytaj' });
-      load.addEventListener('click', () => void loadSlot(m.slot));
-      const kids: Node[] = [el('span', {}, m.slot === 'auto' ? 'Autozapis' : m.title, ' ', el('small', { textContent: `· ${fmtTime(m.time)} gry · ${new Date(m.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` })), load];
-      if (m.slot !== 'auto') {
+      const isNet = m.slot.startsWith('net');
+      const load = el('button', { type: 'button', textContent: isNet ? 'Kontynuuj przez sieć' : 'Wczytaj', title: isNet ? 'Zakłada pokój z tym zapisem; kolega dołącza i wraca na swoje miejsce' : '' });
+      load.addEventListener('click', async () => {
+        if (!isNet) return void loadSlot(m.slot);
+        const d = await readSave(m.slot).catch(() => null);
+        if (d) continueOnline(d);
+      });
+      const kids: Node[] = [el('span', {}, m.slot === 'auto' ? 'Autozapis' : m.slot === 'net-auto' ? `Autozapis sieciowy · ${m.title.replace(/^Przez sieć · /, '')}` : m.title, ' ', el('small', { textContent: `· ${fmtTime(m.time)} gry · ${new Date(m.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` })), load];
+      if (m.slot !== 'auto' && m.slot !== 'net-auto') {
         const del = el('button', { type: 'button', textContent: 'Usuń' });
         del.addEventListener('click', async () => { await deleteSave(m.slot); void refreshSaves(); });
         kids.push(del);
@@ -1925,6 +2041,7 @@ import { GameAudio } from './audio';
   }
   $('continueBtn').addEventListener('click', () => void loadSlot('auto'));
   $('saveBtn').addEventListener('click', async () => {
+    if (game?.online) { net.send({ t: 'save' }); genStat.textContent = 'Zapisuję grę sieciową…'; return; }
     const lg = local();
     if (!lg) return;
     const saves = await listSaves().catch(() => []);
@@ -1936,18 +2053,20 @@ import { GameAudio } from './audio';
     void refreshSaves();
   });
   $('exportBtn').addEventListener('click', () => {
+    if (game?.online) { exportNext = true; net.send({ t: 'save' }); return; }
     const lg = local();
     if (!lg) return;
-    const blob = new Blob([JSON.stringify(lg.toSave())], { type: 'application/json' });
-    const a = el('a', { href: URL.createObjectURL(blob), download: `korona-${lg.params.seed}-${Math.floor(lg.time / 60)}min.korona` });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    downloadSave(lg.toSave());
   });
   $('importBtn').addEventListener('click', () => $<HTMLInputElement>('importFile').click());
   $<HTMLInputElement>('importFile').addEventListener('change', async e => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
-    try { startFromSave(JSON.parse(await f.text())); }
+    try {
+      const d = JSON.parse(await f.text()) as SaveData;
+      // zapis gry z kolegą: kontynuacja przez sieć
+      if ((d.opts.players ?? 1) >= 2) continueOnline(d); else startFromSave(d);
+    }
     catch (err) { genStat.textContent = `To nie jest poprawny zapis gry (${err instanceof Error ? err.message : err}).`; }
     (e.target as HTMLInputElement).value = '';
   });
