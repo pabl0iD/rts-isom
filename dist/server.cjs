@@ -5385,7 +5385,6 @@ function directorView(g, team) {
 }
 
 // src/sim/places.ts
-var SITE_NAMES = { ruiny: "Ruiny", jaskinia: "Jaskinia", gaj: "\u015Awi\u0119ty gaj" };
 var DESTS = [
   { name: "Dalekie stepy", time: 150, power: 300, info: "\u0142atwa: z\u0142oto i \u017Cywno\u015B\u0107 od koczownik\xF3w" },
   { name: "G\xF3ry Olbrzym\xF3w", time: 210, power: 700, info: "\u015Brednia: przedmioty i do\u015Bwiadczenie" },
@@ -5509,7 +5508,7 @@ var Places = class {
         parts.push(`artefakt: ${ARTIFACTS[a].name}`);
       }
     }
-    g.story(team, `${SITE_NAMES[site.kind]} zdobyte! Znaleziono: ${parts.join(", ")}.`, -1, "story", [site.x, site.y]);
+    g.story(team, `${site.kind === "jaskinia" ? "Jaskinia zdobyta" : "Ruiny zdobyte"}! Znaleziono: ${parts.join(", ")}.`, -1, "story", [site.x, site.y]);
     g.deed(team, "wojna", 3);
   }
   updateGrove(g, site) {
@@ -6187,8 +6186,49 @@ var SkirmishAI = class {
     const battle = g.mode === "bitwa";
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army2.length);
     this.military(g, home, blds, army2, battle, saving);
+    if (!battle) this.adventures(g, home, army2, peasants);
     const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+  // ---------- przygody: miejsca, skarby, turnieje, wyprawy ----------
+  adventures(g, home, army2, peasants) {
+    const PL = g.places, t = g.time, me = this.team, P = g.players[me];
+    if (!PL || t < (this.s.advAt ?? 0)) return;
+    this.s.advAt = t + 6;
+    const era = epochOf(P);
+    const tr = PL.s.treasures.find((x) => x.team === me);
+    if (tr && !g.unitsNear(tr.x + 0.5, tr.y + 0.5, 2).some((u) => u.team === me)) {
+      const digger = army2.filter((u) => u.order.k === "idle" && !u.lvl)[0] ?? peasants[0];
+      if (digger) g.command(me, { t: "move", ids: [digger.id], x: tr.x, y: tr.y });
+    }
+    if (!tr && this.diff !== "latwy" && P.res.gold > 900 && g.nations?.list.some((N) => N.kind === "kupcy" && !N.gone && !g.nations.hostile(N, me)) && this.rng.next() < 0.1) g.command(me, { t: "buymap" });
+    if (era >= 1 && P.res.gold > 700 && P.res.food > 700 && !PL.s.tourneys.some((x) => x.team === me) && t >= (PL.s.nextTourney[me] ?? 0) && this.rng.next() < 0.15) g.command(me, { t: "tournament" });
+    const hero = army2.find((u) => u.lvl > 0);
+    const free = army2.filter((u) => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !UNITS[u.type].civil);
+    if (hero && this.s.target < 0 && !PL.awayOf(me) && free.length >= this.p.wave && this.rng.next() < 0.08) {
+      const dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0;
+      g.command(me, { t: "expedition", id: hero.id, dest, ids: free.slice(0, 3 + dest * 2).map((u) => u.id) });
+      return;
+    }
+    const raid = (this.s.raid ?? []).map((id) => g.unit(id)).filter((u) => !!u && u.hp > 0);
+    if (raid.length) {
+      const site2 = PL.s.sites.filter((s) => s.kind !== "gaj" && s.looted < 0).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+      if (!site2) {
+        this.s.raid = [];
+        return;
+      }
+      const idle = raid.filter((u) => u.order.k === "idle");
+      if (idle.length) g.command(me, { t: "amove", ids: idle.map((u) => u.id), x: site2.x, y: site2.y + 1 });
+      return;
+    }
+    this.s.raid = [];
+    if (this.s.target >= 0 || free.length < this.p.wave + 4) return;
+    const site = PL.s.sites.filter((s) => s.kind !== "gaj" && s.looted < 0 && Math.hypot(s.x - home[0], s.y - home[1]) < g.world.size * 0.45).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+    if (!site) return;
+    const n = site.kind === "jaskinia" ? 10 : 7;
+    const party = free.sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1])).slice(0, n);
+    this.s.raid = party.map((u) => u.id);
+    g.command(me, { t: "amove", ids: this.s.raid, x: site.x, y: site.y + 1 });
   }
   // ---------- gospodarka ----------
   afford(g, c, keep = {}) {
@@ -6458,7 +6498,7 @@ var SkirmishAI = class {
       return;
     }
     const [rx, ry] = this.rally(g, home);
-    const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7);
+    const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: "move", ids: strays.map((u) => u.id), x: rx, y: ry });
   }
   centroid(us) {
@@ -8841,9 +8881,11 @@ var Game = class {
   /** Najbliższy wróg w zasięgu. Mury i bramy atakuje sam z siebie tylko komputer (gdy coś go blokuje). */
   findEnemy(u, r, walls = false) {
     if (UNITS[u.type].civil) return null;
+    const peace = this.time < this.peaceUntil && this.contender(u.team);
+    const calm = (team) => peace && this.contender(team);
     let best = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
-      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
       if (d < bd) {
         bd = d;
@@ -8853,7 +8895,7 @@ var Game = class {
     if (best) return { unit: best.id };
     let bb = null, bbd = r;
     for (const b of this.buildingsNear(u.x, u.y, r)) {
-      if (!this.isEnemy(b.team, u.team) || b.hp <= 0) continue;
+      if (!this.isEnemy(b.team, u.team) || b.hp <= 0 || calm(b.team)) continue;
       const isWall = BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate;
       if (isWall && !walls) continue;
       const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);

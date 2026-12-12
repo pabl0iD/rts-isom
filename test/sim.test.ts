@@ -680,6 +680,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(!!open, 'znaleziono otwarty teren do testu');
   open ??= g.spawns[0];
   const [sx, sy] = open;
+  (g as unknown as { peaceUntil: number }).peaceUntil = 0; // w czasie pokoju rywale się nie zaczepiają
   const a = g.createUnit('swordsman', 0, sx, sy), foe = g.createUnit('crossbowman', 1, sx + 4, sy);
   foe.order = { k: 'idle' }; foe.stance = 2;
   g.command(0, { t: 'stance', ids: [a.id], s: 2 });

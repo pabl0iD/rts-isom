@@ -120,7 +120,7 @@ export class Places {
       const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
       if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); g.applyMods(team); parts.push(`artefakt: ${ARTIFACTS[a].name}`); }
     }
-    g.story(team, `${SITE_NAMES[site.kind]} zdobyte! Znaleziono: ${parts.join(', ')}.`, -1, 'story', [site.x, site.y]);
+    g.story(team, `${site.kind === 'jaskinia' ? 'Jaskinia zdobyta' : 'Ruiny zdobyte'}! Znaleziono: ${parts.join(', ')}.`, -1, 'story', [site.x, site.y]);
     g.deed(team, 'wojna', 3);
   }
 

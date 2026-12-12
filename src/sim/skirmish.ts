@@ -56,6 +56,9 @@ export interface BotState {
   /** Ostatnia rozmowa z targiem i przegląd chłopów. */
   tradeAt: number;
   balanceAt: number;
+  /** Przygody (od wersji 0.13): kiedy następny przegląd i oddział wysłany na miejsce albo po skarb. */
+  advAt?: number;
+  raid?: number[];
 }
 
 export class SkirmishAI {
@@ -88,8 +91,53 @@ export class SkirmishAI {
     const battle = g.mode === 'bitwa';
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army.length);
     this.military(g, home, blds, army, battle, saving);
+    if (!battle) this.adventures(g, home, army, peasants);
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+
+  // ---------- przygody: miejsca, skarby, turnieje, wyprawy ----------
+
+  private adventures(g: Game, home: [number, number], army: Unit[], peasants: Unit[]) {
+    const PL = g.places, t = g.time, me = this.team, P = g.players[me];
+    if (!PL || t < (this.s.advAt ?? 0)) return;
+    this.s.advAt = t + 6;
+    const era = epochOf(P);
+    // skarb z mapy: najbliższy wolny żołnierz albo chłop idzie kopać
+    const tr = PL.s.treasures.find(x => x.team === me);
+    if (tr && !g.unitsNear(tr.x + 0.5, tr.y + 0.5, 2).some(u => u.team === me)) {
+      const digger = army.filter(u => u.order.k === 'idle' && !u.lvl)[0] ?? peasants[0];
+      if (digger) g.command(me, { t: 'move', ids: [digger.id], x: tr.x, y: tr.y });
+    }
+    if (!tr && this.diff !== 'latwy' && P.res.gold > 900 && g.nations?.list.some(N => N.kind === 'kupcy' && !N.gone && !g.nations!.hostile(N, me)) && this.rng.next() < 0.1) g.command(me, { t: 'buymap' });
+    // turniej, gdy jest nadwyżka
+    if (era >= 1 && P.res.gold > 700 && P.res.food > 700 && !PL.s.tourneys.some(x => x.team === me) && t >= (PL.s.nextTourney[me] ?? 0) && this.rng.next() < 0.15) g.command(me, { t: 'tournament' });
+    const hero = army.find(u => u.lvl > 0);
+    const free = army.filter(u => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !UNITS[u.type].civil);
+    // wyprawa bohatera z kilkoma żołnierzami, gdy nie ma ataku i osada jest bezpieczna
+    if (hero && this.s.target < 0 && !PL.awayOf(me) && free.length >= this.p.wave && this.rng.next() < 0.08) {
+      const dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0;
+      g.command(me, { t: 'expedition', id: hero.id, dest, ids: free.slice(0, 3 + dest * 2).map(u => u.id) });
+      return;
+    }
+    // oddział na najbliższe niezdobyte ruiny albo jaskinię, gdy wojsko się nudzi
+    const raid = (this.s.raid ?? []).map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
+    if (raid.length) {
+      const site = PL.s.sites.filter(s => s.kind !== 'gaj' && s.looted < 0).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+      if (!site) { this.s.raid = []; return; }
+      const idle = raid.filter(u => u.order.k === 'idle');
+      if (idle.length) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: site.x, y: site.y + 1 });
+      return;
+    }
+    this.s.raid = [];
+    if (this.s.target >= 0 || free.length < this.p.wave + 4) return;
+    const site = PL.s.sites.filter(s => s.kind !== 'gaj' && s.looted < 0 && Math.hypot(s.x - home[0], s.y - home[1]) < g.world.size * 0.45)
+      .sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+    if (!site) return;
+    const n = site.kind === 'jaskinia' ? 10 : 7;
+    const party = free.sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1])).slice(0, n);
+    this.s.raid = party.map(u => u.id);
+    g.command(me, { t: 'amove', ids: this.s.raid, x: site.x, y: site.y + 1 });
   }
 
   // ---------- gospodarka ----------
@@ -391,7 +439,7 @@ export class SkirmishAI {
     }
     // zbiórka przed osadą
     const [rx, ry] = this.rally(g, home);
-    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7);
+    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: 'move', ids: strays.map(u => u.id), x: rx, y: ry });
   }
 

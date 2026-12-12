@@ -17,6 +17,9 @@ import type { SpritePack } from './pack';
 import type { PlacesView, SiteKind } from '../sim/places';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
+/** Potwory rysowane większe od zwykłych jednostek. */
+const MONSTER_SCALE: Partial<Record<string, number>> = { smok: 2.4, golem: 1.45, skgiant: 1.45, bear: 1.2 };
+
 export interface RenderState {
   readonly world: World;
   readonly units: Unit[];
@@ -154,7 +157,7 @@ export class Renderer {
     for (const u of units) {
       if (!this.seesUnit(u)) continue;
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      const big = UNITS[u.type].radius ?? 0.55, hw = 11 * big / 0.55, top = UNITS[u.type].mounted ? 46 : u.type === 'skgiant' ? 60 : 36;
+      const big = UNITS[u.type].radius ?? 0.55, hw = 11 * big / 0.55 * (MONSTER_SCALE[u.type] ?? 1), top = u.type === 'smok' ? 120 : UNITS[u.type].mounted ? 46 : u.type === 'skgiant' || u.type === 'golem' ? 70 : 36;
       if (wx > sx - hw && wx < sx + hw && wy > sy - top && wy < sy + 4 && u.x + u.y > bd) { best = u; bd = u.x + u.y; }
     }
     return best;
@@ -533,10 +536,13 @@ export class Renderer {
         const an = UNITS[u.type].animal;
         // młode zwierzę jest mniejsze
         const k = an && u.age < an.grow ? 0.62 + 0.38 * Math.max(0, u.age / an.grow) : 1;
-        // bohater nieco większy, przywołany wilk półprzezroczysty
-        const k2 = u.lvl > 0 ? k * 1.12 : k;
+        // bohater nieco większy, przywołany wilk półprzezroczysty; potwory wyraźnie większe od ludzi
+        const k2 = (u.lvl > 0 ? k * 1.12 : k) * (MONSTER_SCALE[u.type] ?? 1);
         if (u.life > 0) g.globalAlpha = 0.8;
-        if (k2 !== 1) g.drawImage(sp.img, sx - sp.ax * k2, sy - sp.ay * k2, sp.w * k2, sp.h * k2);
+        // smok lata: cień na ziemi, sylwetka wysoko i lekko się kołysze
+        const fly = u.type === 'smok' ? 34 + Math.sin(time * 2.2 + u.id) * 5 : 0;
+        if (fly) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(sx, sy, 30, 13, 0, 0, Math.PI * 2); g.fill(); }
+        if (k2 !== 1 || fly) g.drawImage(sp.img, sx - sp.ax * k2, sy - fly - sp.ay * k2, sp.w * k2, sp.h * k2);
         else g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
         g.globalAlpha = 1;
         if (u.bSlow > 0) {

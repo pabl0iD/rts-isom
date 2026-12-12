@@ -1630,16 +1630,19 @@ export class Game {
   /** Najbliższy wróg w zasięgu. Mury i bramy atakuje sam z siebie tylko komputer (gdy coś go blokuje). */
   private findEnemy(u: Unit, r: number, walls = false): { unit?: number; bld?: number } | null {
     if (UNITS[u.type].civil) return null;
+    // czas pokoju: gracze i komputerowi rywale nie zaczepiają się sami (tylko na wyraźny rozkaz)
+    const peace = this.time < this.peaceUntil && this.contender(u.team);
+    const calm = (team: number) => peace && this.contender(team);
     let best: Unit | null = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
-      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
       if (d < bd) { bd = d; best = v; }
     }
     if (best) return { unit: best.id };
     let bb: Building | null = null, bbd = r;
     for (const b of this.buildingsNear(u.x, u.y, r)) {
-      if (!this.isEnemy(b.team, u.team) || b.hp <= 0) continue;
+      if (!this.isEnemy(b.team, u.team) || b.hp <= 0 || calm(b.team)) continue;
       const isWall = BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate;
       if (isWall && !walls) continue;
       const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
