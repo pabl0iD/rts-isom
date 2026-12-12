@@ -236,8 +236,18 @@ import { GameAudio } from './audio';
   interface ChatLine { from: string; text: string; team: number; allies: boolean; t: number; }
   const chat: ChatLine[] = [];
 
+  function inviteLink(code: string) {
+    const u = new URL(location.href);
+    u.search = ''; u.hash = '';
+    u.searchParams.set('dolacz', code);
+    const peer = new URLSearchParams(location.search).get('peer');
+    if (peer) u.searchParams.set('peer', peer);
+    return u.toString();
+  }
+  let startConfirm = false, lobbyHumans = 0;
   function renderLobby(l: LobbyState) {
     modal(menu, false); modal(lobbyBox, true);
+    lobbyHumans = l.players.length;
     $('lobbyCode').textContent = l.code;
     $('lobbyInfo').textContent = `${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
     $('lobbyPlayers').replaceChildren(...l.players.map((p, i) => {
@@ -285,7 +295,12 @@ import { GameAudio } from './audio';
     startBtn.hidden = !host;
     startBtn.disabled = l.players.length < min;
     const p2p = viaNow === 'p2p';
-    $('lobbyInvite').classList.toggle('hidden', !p2p);
+    $('lobbyInviteBox').classList.toggle('hidden', !p2p);
+    $<HTMLInputElement>('lobbyLink').value = inviteLink(l.code);
+    // sam w pokoju przez przeglądarkę: start dopiero po potwierdzeniu, bo potem nikt już nie dołączy
+    const humans = l.players.length;
+    startBtn.textContent = p2p && humans < 2 && startConfirm ? 'Zacznij bez kolegi' : 'Rozpocznij grę';
+    if (humans >= 2) startConfirm = false;
     $('lobbyHint').textContent = host
       ? (l.players.length < min ? (p2p ? 'Czekam na drugiego gracza. Wyślij mu link z zaproszeniem albo kod pokoju. Mecz liczy się w Twojej przeglądarce: nie zamykaj tej karty i nie wygaszaj ekranu.' : 'Czekam na drugiego gracza. Podaj znajomym kod pokoju i adres tej strony.') : 'Możesz zaczynać.')
       : 'Czekam, aż gospodarz rozpocznie grę.';
@@ -345,7 +360,16 @@ import { GameAudio } from './audio';
   const join = () => online({ t: 'join', name: nameIn.value.trim() || 'Gracz', code: codeIn.value.trim().toUpperCase(), faction });
   $('join').addEventListener('click', join);
   codeIn.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
-  $('lobbyStart').addEventListener('click', () => net.send({ t: 'start' }));
+  $('lobbyStart').addEventListener('click', () => {
+    if (viaNow === 'p2p' && lobbyHumans < 2 && !startConfirm) {
+      startConfirm = true;
+      $('lobbyStart').textContent = 'Zacznij bez kolegi';
+      $('lobbyHint').textContent = 'Nikt jeszcze nie dołączył. Po starcie kolega już nie wejdzie do tej gry. Wyślij mu link („Zaproś kolegę”) i poczekaj, aż pojawi się na liście, albo kliknij jeszcze raz, by grać z komputerem.';
+      return;
+    }
+    startConfirm = false;
+    net.send({ t: 'start' });
+  });
   $('lobbyLeave').addEventListener('click', () => { net.send({ t: 'leave' }); net.close(); modal(lobbyBox, false); renderMenu(); modal(menu, true); genStat.textContent = ''; });
   $('lobbyChatForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -357,17 +381,16 @@ import { GameAudio } from './audio';
   if (!staticHost() || linkServer || invite) netTab = true;
   if (invite) genStat.textContent = `Zaproszenie do pokoju ${codeIn.value}: wpisz swoje imię i kliknij „Dołącz”.`;
   $('lobbyInvite').addEventListener('click', async () => {
-    const u = new URL(location.href);
-    u.search = ''; u.hash = '';
-    u.searchParams.set('dolacz', $('lobbyCode').textContent ?? '');
-    const peer = new URLSearchParams(location.search).get('peer');
-    if (peer) u.searchParams.set('peer', peer);
-    const link = u.toString();
+    const link = inviteLink($('lobbyCode').textContent ?? '');
     try {
       if (navigator.share) await navigator.share({ title: 'Korona: zaproszenie do gry', text: `Zagraj ze mną w Koronę! Kod pokoju: ${$('lobbyCode').textContent}`, url: link });
-      else { await navigator.clipboard.writeText(link); $('lobbyInvite').textContent = 'Skopiowano!'; setTimeout(() => { $('lobbyInvite').textContent = 'Zaproś'; }, 1500); }
-    } catch { prompt('Skopiuj link z zaproszeniem:', link); }
+      else { await navigator.clipboard.writeText(link); $('lobbyInvite').textContent = 'Skopiowano!'; setTimeout(() => { $('lobbyInvite').textContent = 'Zaproś kolegę'; }, 1500); }
+    } catch (err) {
+      // anulowane udostępnianie to nie błąd; gdy nic nie działa, link jest w polu obok do skopiowania
+      if ((err as Error)?.name !== 'AbortError') { const f = $<HTMLInputElement>('lobbyLink'); f.focus(); f.select(); }
+    }
   });
+  $<HTMLInputElement>('lobbyLink').addEventListener('focus', e => (e.target as HTMLInputElement).select());
 
   // ---------- czat w grze ----------
   const chatBox = $('chatbox'), chatIn = $<HTMLInputElement>('chatIn'), chatAllies = $('chatAllies'), chatLog = $('chatlog');
@@ -1503,12 +1526,31 @@ import { GameAudio } from './audio';
     if (lg && !lg.over && lg.time > 30) { void autosave(); e.preventDefault(); e.returnValue = ''; }
     else if (game?.online && !game.outcome) { e.preventDefault(); e.returnValue = ''; }
   });
+  // telefon zabiera grafice pamięć, gdy przeglądarka idzie w tło: odtwarzamy teren bez przeładowania
+  let lostTimer = 0;
   ground.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     void autosave();
-    loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.';
+    loading.textContent = 'Przywracam obraz…';
     loading.classList.add('on');
+    clearTimeout(lostTimer);
+    lostTimer = window.setTimeout(() => { loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'; }, 8000);
   });
+  ground.addEventListener('webglcontextrestored', () => {
+    clearTimeout(lostTimer);
+    try { terrain.restore(); loading.classList.remove('on'); }
+    catch (err) { loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'; console.warn(err); }
+  });
+
+  // ekran nie gaśnie w trakcie gry (ważne zwłaszcza u gospodarza gry przez przeglądarkę)
+  let wake: { release(): Promise<void> } | null = null;
+  const keepAwake = async () => {
+    const wl = (navigator as unknown as { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    if (!wl || wake || document.visibilityState !== 'visible' || !game || game.outcome) return;
+    try { wake = await wl.request('screen'); (wake as unknown as EventTarget).addEventListener?.('release', () => { wake = null; }); } catch { /* bateria oszczędna albo brak zgody */ }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void keepAwake(); });
+  addEventListener('pointerdown', () => void keepAwake(), { passive: true });
 
   // ---------- aplikacja instalowana (PWA) i przycisk „Wstecz” ----------
   // manifest i service worker tylko tam, gdzie leżą obok strony (GitHub Pages, własny serwer), nie w podglądzie claude.ai
@@ -1533,6 +1575,9 @@ import { GameAudio } from './audio';
     $('installBtn').classList.add('hidden');
   });
   // „Wstecz” (przycisk albo gest Androida) nie zamyka gry: otwiera menu albo zamyka otwarte okno
+  let lastBack = 0;
+  const backHint = el('div', { className: 'backhint', textContent: 'Wstecz jeszcze raz otworzy menu' });
+  document.body.append(backHint);
   history.pushState({ korona: 1 }, '');
   addEventListener('popstate', () => {
     history.pushState({ korona: 1 }, '');
@@ -1540,6 +1585,16 @@ import { GameAudio } from './audio';
     if (open) { modal(open, false); return; }
     if (isOpen(chatBox)) { closeChat(); return; }
     if (isOpen(menu)) { if (game) modal(menu, false); return; }
+    if (isOpen(lobbyBox)) return;
+    // gest „wstecz” z krawędzi ekranu łatwo wywołać przy przesuwaniu mapy: menu dopiero za drugim razem
+    const now = performance.now();
+    if (game && !game.outcome && now - lastBack > 2500) {
+      lastBack = now;
+      backHint.classList.add('on');
+      setTimeout(() => backHint.classList.remove('on'), 2200);
+      return;
+    }
+    lastBack = 0; backHint.classList.remove('on');
     void autosave();
     renderMenu(); modal(menu, true);
   });

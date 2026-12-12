@@ -140,9 +140,9 @@ const LODS = [1, 2, 4, 8];
 
 export class TerrainGL {
   readonly gl: WebGL2RenderingContext;
-  private prog: WebGLProgram;
+  private prog!: WebGLProgram;
   private vaos: { vao: WebGLVertexArrayObject; count: number }[] = [];
-  private inst: WebGLBuffer;
+  private inst!: WebGLBuffer;
   private instData = new Float32Array(2 * 4096);
   private heightTex: WebGLTexture | null = null;
   private infoTex: WebGLTexture | null = null;
@@ -151,7 +151,7 @@ export class TerrainGL {
   private fogSrc: Vision | null = null;
   /** Jasność doby: 1 dzień, 0 noc. */
   light = 1;
-  private terrainTex: WebGLTexture;
+  private terrainTex!: WebGLTexture;
   private world: World | null = null;
   private uploaded = new Set<number>();
   private u: Record<string, WebGLUniformLocation | null> = {};
@@ -161,6 +161,21 @@ export class TerrainGL {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: false });
     if (!gl) throw new Error('Ta przeglądarka nie obsługuje WebGL2, potrzebnego do rysowania terenu.');
     this.gl = gl;
+    this.init();
+  }
+
+  /**
+   * Po utracie kontekstu (telefon zwalnia pamięć karty graficznej, gdy przeglądarka idzie w tło)
+   * odtwarza wszystkie zasoby: shadery, siatki, tekstury i dane bieżącej mapy.
+   */
+  restore() {
+    this.vaos = []; this.heightTex = null; this.infoTex = null; this.fogTex = null;
+    this.init();
+    if (this.world) this.setWorld(this.world);
+  }
+
+  private init() {
+    const gl = this.gl;
     this.prog = this.program(VS, FS);
     for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog', 'uLight']) this.u[name] = gl.getUniformLocation(this.prog, name);
     this.inst = gl.createBuffer()!;
@@ -303,6 +318,7 @@ export class TerrainGL {
 
   render(cam: { x: number; y: number; zoom: number }, dpr: number, time: number, grid: boolean, clouds: boolean) {
     const gl = this.gl, w = this.world;
+    if (gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.071, 0.102, 0.122, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

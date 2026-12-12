@@ -5,8 +5,8 @@
 Nic nie trzeba instalować. Obaj otwieracie https://pabl0id.github.io/rts-isom/.
 
 1. Ty: **Przez sieć**, w polu **Połączenie** wybierz **Przez przeglądarkę**, kliknij **Załóż pokój**.
-2. W poczekalni kliknij **Zaproś**: telefon otworzy menu udostępniania, komputer skopiuje link (`…?dolacz=KOD`). Wyślij go koledze.
-3. Kolega otwiera link i od razu trafia do pokoju (albo wpisuje 4-literowy kod ręcznie).
+2. W poczekalni kliknij **Zaproś kolegę**: telefon otworzy menu udostępniania, komputer skopiuje link (`…?dolacz=KOD`). Link widać też w polu pod przyciskiem. Wyślij go koledze **przed startem**: do trwającej gry nikt już nie dołączy.
+3. Kolega otwiera link i od razu trafia do pokoju (albo wpisuje 4-literowy kod ręcznie). Poczekaj, aż jego imię pojawi się na liście graczy.
 4. Ustawiasz tryb, mapę i tempo najazdów, potem **Rozpocznij grę**.
 
 Twoja przeglądarka liczy grę, więc nie zamykaj tej karty i nie usypiaj komputera do końca meczu. Połączenie idzie wprost między wami (WebRTC). Darmowy pośrednik PeerJS tylko was ze sobą zapoznaje. W rzadkich sieciach (np. niektóre sieci komórkowe albo firmowe) bezpośrednie połączenie się nie uda. Wtedy użyj sposobu poniżej.

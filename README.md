@@ -63,7 +63,7 @@ Każde wypchnięcie na `main` publikuje grę pod adresem **https://pabl0id.githu
 Source: GitHub Actions*.
 
 Z kolegą można grać prosto ze strony, bez żadnego serwera: **Przez sieć → Połączenie: Przez przeglądarkę →
-Załóż pokój**, a potem przycisk **Zaproś** wysyła link (`…/?dolacz=KOD`). Przeglądarka gospodarza liczy grę, a połączenie
+Załóż pokój**, a potem przycisk **Zaproś kolegę** wysyła link (koniecznie przed startem) (`…/?dolacz=KOD`). Przeglądarka gospodarza liczy grę, a połączenie
 idzie bezpośrednio między przeglądarkami (WebRTC; do zestawienia go służy darmowy pośrednik PeerJS). Karta gospodarza
 musi zostać otwarta do końca meczu. Szczegóły i plan B: [docs/gra-z-kolega.md](docs/gra-z-kolega.md).
 

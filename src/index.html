@@ -137,6 +137,13 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .checks input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--brass)}
 .checks input[type=number]{width:70px;min-height:32px;padding:4px 6px}
 .stat{margin-top:10px;font-size:13px;color:var(--muted)}
+.invite{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;margin:0 0 12px;padding:10px;border:1px solid var(--brass);border-radius:4px;background:rgba(120,90,30,.18)}
+.invite .sub{grid-column:1/-1;margin:0}
+.invite input{font-size:13px;min-width:0}
+@media (max-width:600px){.invite{grid-template-columns:1fr}}
+.backhint{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:9;background:rgba(20,14,8,.92);border:1px solid var(--brass);border-radius:20px;padding:8px 16px;color:#f4dfa8;pointer-events:none;opacity:0;transition:opacity .2s}
+.backhint.on{opacity:1}
+.loading{text-align:center;padding:0 24px}
 .lobby ol{margin:8px 0 12px;padding:0;list-style:none;display:grid;gap:6px}
 .lobby li{display:flex;gap:8px;align-items:center;background:var(--wood3);border:1px solid var(--brass2);border-radius:4px;padding:5px 8px}
 .lobby li i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #120c06;flex:none}
@@ -264,6 +271,11 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <h2>Pokój <span id="lobbyCode" style="color:#fff1cc;letter-spacing:.12em"></span></h2>
     <p class="sub" id="lobbyInfo"></p>
     <ol id="lobbyPlayers"></ol>
+    <div id="lobbyInviteBox" class="invite hidden">
+      <button id="lobbyInvite" class="primary" type="button">Zaproś kolegę</button>
+      <input id="lobbyLink" readonly spellcheck="false" aria-label="Link z zaproszeniem">
+      <p class="sub">Wyślij link koledze, zanim zaczniesz: po starcie nikt już nie dołączy.</p>
+    </div>
     <div id="lobbyHost">
       <label>Tryb (wybiera gospodarz)</label>
       <div class="cards modes" id="lobbyModes"></div>
@@ -282,7 +294,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <label>Czat</label>
     <div class="chatlines" id="lobbyChat"></div>
     <form class="row" id="lobbyChatForm"><input id="lobbyChatIn" maxlength="200" autocomplete="off" placeholder="Napisz do graczy…"><button type="submit">Wyślij</button></form>
-    <div class="row" style="margin-top:10px"><button id="lobbyStart" class="primary" type="button">Rozpocznij grę</button><button id="lobbyInvite" type="button" class="hidden" style="margin-top:12px">Zaproś</button><button id="lobbyLeave" type="button" style="margin-top:12px">Wyjdź</button></div>
+    <div class="row" style="margin-top:10px"><button id="lobbyStart" class="primary" type="button">Rozpocznij grę</button><button id="lobbyLeave" type="button" style="margin-top:12px">Wyjdź</button></div>
     <p class="stat" id="lobbyHint"></p>
   </div>
 </div>
