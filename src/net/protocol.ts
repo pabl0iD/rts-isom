@@ -7,8 +7,9 @@ import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
 import { DevView, devView } from '../sim/dev';
+import { EconView, econView } from '../sim/steward';
 import { MapParams } from '../sim/mapgen';
-import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
+import { ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
@@ -102,6 +103,8 @@ export interface SnapshotInfo {
   dr?: DirectorView;
   /** Rozwój: epoka, ścieżki, zjednoczenie. */
   dv?: DevView;
+  /** Gospodarka: chłopi według zajęć i zarządca (tylko po zmianie). */
+  ec?: EconView;
   /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
   na?: { nations: NationInfo[]; quests: QuestInfo[] };
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
@@ -128,7 +131,8 @@ export class ClientView {
   na = '';
   dr = '';
   dv = '';
-  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; }
+  ec = '';
+  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; this.ec = ''; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -183,8 +187,8 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map(x => (x ? 1 : 0)), win: g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),
-    tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_LIST.indexOf(r)),
-    rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
+    tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_KEYS.indexOf(r)),
+    rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_KEYS.indexOf(r.kind), r.x, r.y]),
     mk: TRADE_RES.map(r => Math.round(g.market[r])),
     lt: g.loot.filter(l => !vis || vis.isExplored(l.x, l.y)).map(l => [l.id, ITEM_LIST.indexOf(l.kind), l.x, l.y]),
     fx: g.effects.filter(e => e.t > since && (!vis || vis.visible(e.x, e.y))).map(e => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
@@ -193,6 +197,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   {
     const d = devView(g, team), key = JSON.stringify(d);
     if (key !== view.dv) { view.dv = key; info.dv = d; }
+  }
+  {
+    const e = econView(g, team), key = JSON.stringify(e);
+    if (key !== view.ec) { view.ec = key; info.ec = e; }
   }
   if (g.director) {
     const dv = directorView(g, team), key = JSON.stringify(dv);
@@ -257,7 +265,7 @@ export function decodeSnapshot(raw: ArrayBuffer | ArrayBufferView): Snapshot {
 
 export const SNAP_UNIT_FIELDS = UNIT_FIELDS;
 export const decodeTechs = (a: number[]): TechId[] => a.map(i => TECH_LIST[i]);
-export const decodeRelicKinds = (a: number[]): ArtifactId[] => a.map(i => ARTIFACT_LIST[i]);
+export const decodeRelicKinds = (a: number[]): ArtifactId[] => a.map(i => ARTIFACT_KEYS[i]);
 export const decodeLoot = (a: number[][]): Loot[] => a.map(([id, k, x, y]) => ({ id, kind: ITEM_LIST[k], x, y }));
 export const decodeEffects = (a: number[][]): Effect[] => a.map(([k, x, y, r, t]) => ({ k, x: x / 100, y: y / 100, r: r / 10, t: t / 100 }));
 export function decodeHero(h: SnapshotInfo['hr']): HeroInfo | null {

@@ -754,6 +754,34 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(caps.every(u => u.order.k !== 'attack' || !u.order.cap), 'budowy nie da się przejąć');
 }
 
+// ---------- gospodarka: przydział chłopów i zarządca ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 128, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false });
+  const jobs = () => { const c: Record<string, number> = {}; for (const u of g.units) if (u.team === 0 && UNITS[u.type].gatherer) { const k = u.order.k === 'gather' ? u.order.res : u.order.k; c[k] = (c[k] ?? 0) + 1; } return c; };
+  const [sx, sy] = g.spawns[0];
+  for (let i = 0; i < 4; i++) g.createUnit('peasant', 0, sx - 1, sy + i);
+  g.step(1 / 30);
+  const n0 = g.units.filter(u => u.team === 0 && UNITS[u.type].gatherer).length;
+  check((jobs().idle ?? 0) === n0, `na starcie ${n0} bezczynnych chłopów`);
+  g.command(0, { t: 'assign', res: 'wood', n: 3 });
+  g.command(0, { t: 'assign', res: 'food', n: 2 });
+  check(jobs().wood === 3 && jobs().food === 2, `przydział: drewno ${jobs().wood}, żywność ${jobs().food}`);
+  g.command(0, { t: 'assign', res: 'wood', n: -1 });
+  check(jobs().wood === 2, 'odwołany chłop staje bezczynny');
+  // zarządca: rozdziela bezczynnych i przesuwa nadwyżki
+  g.command(0, { t: 'steward', on: true, want: { food: 1, wood: 3, gold: 1, stone: 1, iron: 0 }, rest: null });
+  for (let i = 0; i < 30 * 12; i++) g.step(1 / 30);
+  const j = jobs();
+  check(j.food === 1 && j.wood === 3 && j.gold === 1 && j.stone === 1 && j.idle === n0 - 6, `zarządca pilnuje przydziału co do chłopa: ${JSON.stringify(j)}`);
+  // chłopi ponad przydział idą do wybranego surowca, także nowi
+  g.command(0, { t: 'steward', on: true, want: { food: 1, wood: 3, gold: 1, stone: 1, iron: 0 }, rest: 'food' });
+  const extra = g.createUnit('peasant', 0, sx - 2, sy);
+  for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
+  check(extra.order.k === 'gather' && !jobs().idle && jobs().food === 1 + (n0 + 1 - 6), `chłopi ponad przydział idą do żywności: ${JSON.stringify(jobs())}`);
+  const save = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(save.players[0].steward?.on === true && save.players[0].steward?.rest === 'food', 'ustawienia zarządcy w zapisie');
+}
+
 // ---------- dzicz: mroźna północ, legowiska, potwory, smoki ----------
 {
   const t0 = Date.now();

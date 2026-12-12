@@ -3865,6 +3865,7 @@ var ARTIFACTS = {
     m.income.gold = (m.income.gold ?? 0) + 1;
   } }
 };
+var ARTIFACT_KEYS = Object.keys(ARTIFACTS);
 var ARTIFACT_LIST = Object.keys(ARTIFACTS).filter((a) => !ARTIFACTS[a].legend);
 var RANKS = [
   { name: "Rekrut", kills: 0, mul: 1, armor: 0 },
@@ -5824,6 +5825,143 @@ function devView(g, team) {
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
 
+// src/sim/steward.ts
+var newSteward = () => ({ on: false, want: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, rest: "food" });
+function targets(st, c) {
+  const pool = RES_LIST.reduce((s, r) => s + c[r], 0) + c.idle;
+  const sum = RES_LIST.reduce((s, r) => s + st.want[r], 0);
+  const t = { ...st.want };
+  if (st.rest) t[st.rest] += Math.max(0, pool - sum);
+  return t;
+}
+function jobOf(u) {
+  const o = u.order;
+  if (o.k === "gather") return o.res;
+  if (o.k === "build") return "build";
+  if (o.k === "idle") return "idle";
+  return "other";
+}
+function jobCounts(g, team) {
+  const c = { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 };
+  for (const u of g.units) if (u.team === team && u.hp > 0 && UNITS[u.type].gatherer) c[jobOf(u)]++;
+  return c;
+}
+function peasants(g, team) {
+  return g.units.filter((u) => u.team === team && u.hp > 0 && UNITS[u.type].gatherer);
+}
+function workFor(g, team, u, res2, busyFarms) {
+  if (res2 === "food") {
+    const farms = g.buildings.filter((b) => b.team === team && b.kind === "farm" && b.done && !busyFarms.has(b.id)).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
+    if (farms[0]) return { x: farms[0].x + 1, y: farms[0].y + 1, farm: farms[0] };
+  }
+  const drop = g.buildings.filter((b) => b.team === team && b.done && (b.kind === "townhall" || b.kind === "storehouse")).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+  const from = drop ? [[drop.x + 1, drop.y + 1], [Math.floor(u.x), Math.floor(u.y)]] : [[Math.floor(u.x), Math.floor(u.y)]];
+  for (const [cx, cy] of from) {
+    const p = nearestRes(g, team, res2, cx, cy, 40);
+    if (p) return { x: p[0], y: p[1] };
+  }
+  return null;
+}
+function nearestRes(g, team, res2, x0, y0, R) {
+  const w = g.world, v = g.visions[team];
+  for (let r = 1; r <= R; r++) {
+    let best = null, bd = Infinity;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = x0 + dx, y = y0 + dy;
+      if (!w.inBounds(x, y)) continue;
+      const o = OBJECT_RES[w.obj(x, y)];
+      if (!o || o.res !== res2 || g.resourceLeft(x, y) <= 0 || v && !v.isExplored(x, y)) continue;
+      const d = dx * dx + dy * dy;
+      if (d < bd) {
+        bd = d;
+        best = [x, y];
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+function farmsInUse(g, team) {
+  const s = /* @__PURE__ */ new Set();
+  for (const u of peasants(g, team)) if (u.order.k === "gather" && u.order.farm !== void 0) s.add(u.order.farm);
+  return s;
+}
+function send(g, team, u, res2, busy) {
+  const w = workFor(g, team, u, res2, busy);
+  if (!w) return false;
+  if (w.farm) {
+    busy.add(w.farm.id);
+    g.setOrderOf(u, { k: "gather", x: w.x, y: w.y, res: "food", farm: w.farm.id, phase: "go" });
+  } else g.setOrderOf(u, { k: "gather", x: w.x, y: w.y, res: res2, phase: "go" });
+  return true;
+}
+function pickFree(g, team, not, st) {
+  const ps = peasants(g, team);
+  const idle = ps.find((u) => u.order.k === "idle");
+  if (idle) return idle;
+  const c = jobCounts(g, team), tg = st?.on ? targets(st, c) : null;
+  const surplus = (r) => tg ? c[r] - tg[r] : c[r];
+  const from = RES_LIST.filter((r) => r !== not && c[r] > 0).sort((a, b) => surplus(b) - surplus(a))[0];
+  if (!from || st?.on && surplus(from) <= 0) return null;
+  return ps.filter((u) => u.order.k === "gather" && u.order.res === from).sort((a, b) => a.carryN - b.carryN)[0] ?? null;
+}
+function assign(g, team, res2, n) {
+  const P = g.players[team];
+  if (n < 0) {
+    const ps = peasants(g, team).filter((u) => u.order.k === "gather" && u.order.res === res2).sort((a, b) => a.carryN - b.carryN);
+    for (const u of ps.slice(0, -n)) g.setOrderOf(u, { k: "idle" });
+    return;
+  }
+  const busy = farmsInUse(g, team);
+  let moved = 0;
+  for (let i = 0; i < n; i++) {
+    const u = pickFree(g, team, res2, P.steward);
+    if (!u || !send(g, team, u, res2, busy)) break;
+    moved++;
+  }
+  if (moved < n) g.msg(team, moved ? `Do pracy posz\u0142o ${moved} z ${n} ch\u0142op\xF3w` : res2 === "food" ? "Brak wolnych p\xF3l i krzew\xF3w w zasi\u0119gu: zbuduj farm\u0119" : "Nie ma wolnych ch\u0142op\xF3w albo z\u0142\xF3\u017C w zasi\u0119gu", "warn");
+}
+function updateStewards(g) {
+  if (g.steps % 60 !== 17) return;
+  g.players.forEach((P, team) => {
+    const st = P.steward;
+    if (!st?.on || g.defeated[team]) return;
+    const c = jobCounts(g, team), tg = targets(st, c);
+    const deficit = (r2) => tg[r2] - c[r2];
+    const need = RES_LIST.filter((r2) => deficit(r2) > 0).sort((a, b) => deficit(b) - deficit(a));
+    const over = RES_LIST.filter((x) => c[x] > tg[x]).sort((a, b) => c[b] - tg[b] - (c[a] - tg[a]))[0];
+    const busy = farmsInUse(g, team);
+    if (!need.length) {
+      if (over) {
+        const u2 = peasants(g, team).filter((v) => v.order.k === "gather" && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
+        if (u2) g.setOrderOf(u2, { k: "idle" });
+      }
+      return;
+    }
+    const idle = peasants(g, team).filter((u2) => u2.order.k === "idle");
+    for (const u2 of idle) {
+      const r2 = need.find((x) => deficit(x) > 0);
+      if (!r2) break;
+      if (send(g, team, u2, r2, busy)) c[r2]++;
+      else need.splice(need.indexOf(r2), 1);
+    }
+    if (idle.length) return;
+    const r = need.find((x) => deficit(x) > 0);
+    if (!r || !over) return;
+    const u = peasants(g, team).filter((v) => v.order.k === "gather" && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
+    if (u) send(g, team, u, r, busy);
+  });
+}
+var gotCache = /* @__PURE__ */ new WeakMap();
+function econView(g, team) {
+  const P = g.players[team], t = Math.floor(g.time / 5) * 5;
+  const cache = gotCache.get(P);
+  const got = cache && cache.t === t ? cache.got : { ...P.got ?? { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 } };
+  if (!cache || cache.t !== t) gotCache.set(P, { t, got });
+  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t };
+}
+
 // src/net/protocol.ts
 var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne" };
 var CHUNK = 16e3;
@@ -5839,11 +5977,13 @@ var ClientView = class {
   na = "";
   dr = "";
   dv = "";
+  ec = "";
   reset() {
     this.sent.clear();
     this.na = "";
     this.dr = "";
     this.dv = "";
+    this.ec = "";
   }
 };
 function packUnit(u) {
@@ -5921,8 +6061,8 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b2) => g.wantsAlly(a, b2) ? m | 1 << b2 : m, 0)),
     tech: P.techs.map((t) => TECH_LIST.indexOf(t)),
-    rel: P.relics.map((r) => ARTIFACT_LIST.indexOf(r)),
-    rl: g.relics.filter((r) => !vis || vis.isExplored(r.x, r.y)).map((r) => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
+    rel: P.relics.map((r) => ARTIFACT_KEYS.indexOf(r)),
+    rl: g.relics.filter((r) => !vis || vis.isExplored(r.x, r.y)).map((r) => [r.id, ARTIFACT_KEYS.indexOf(r.kind), r.x, r.y]),
     mk: TRADE_RES.map((r) => Math.round(g.market[r])),
     lt: g.loot.filter((l) => !vis || vis.isExplored(l.x, l.y)).map((l) => [l.id, ITEM_LIST.indexOf(l.kind), l.x, l.y]),
     fx: g.effects.filter((e) => e.t > since && (!vis || vis.visible(e.x, e.y))).map((e) => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
@@ -5933,6 +6073,13 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     if (key !== view.dv) {
       view.dv = key;
       info.dv = d2;
+    }
+  }
+  {
+    const e = econView(g, team), key = JSON.stringify(e);
+    if (key !== view.ec) {
+      view.ec = key;
+      info.ec = e;
     }
   }
   if (g.director) {
@@ -6228,31 +6375,31 @@ var SkirmishAI = class {
     const me = this.team;
     const mine = g.units.filter((u) => u.team === me && u.hp > 0);
     const blds = g.buildings.filter((b) => b.team === me);
-    const peasants = mine.filter((u) => UNITS[u.type].gatherer);
+    const peasants2 = mine.filter((u) => UNITS[u.type].gatherer);
     const king = mine.find((u) => u.type === "king");
     const army2 = mine.filter((u) => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== "king" && u.life <= 0);
     const th = blds.find((b) => b.kind === "townhall" && b.done) ?? blds.find((b) => b.kind === "townhall");
-    const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army2[0] ? [army2[0].x, army2[0].y] : g.spawns[me];
+    const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants2[0] ? [peasants2[0].x, peasants2[0].y] : army2[0] ? [army2[0].x, army2[0].y] : g.spawns[me];
     const battle = g.mode === "bitwa";
-    const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army2.length);
+    const saving = battle ? {} : this.economy(g, home, th, peasants2, blds, army2.length);
     this.military(g, home, blds, army2, battle, saving);
-    if (!battle) this.repairs(g, blds, peasants);
+    if (!battle) this.repairs(g, blds, peasants2);
     if (!this.keeper && this.diff !== "latwy") this.captures(g, army2);
-    if (!battle && !this.keeper) this.adventures(g, home, army2, peasants);
+    if (!battle && !this.keeper) this.adventures(g, home, army2, peasants2);
     const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
   }
   // ---------- naprawy i przejmowanie ----------
   /** Uszkodzony budynek bez wroga w pobliżu: dwóch najbliższych chłopów idzie go naprawić. */
-  repairs(g, blds, peasants) {
+  repairs(g, blds, peasants2) {
     const hurt = blds.filter((b) => b.done && b.hp < b.maxHp * 0.75 && !BUILDINGS[b.kind].wall).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (!hurt) return;
     const cx = hurt.x + hurt.size / 2, cy = hurt.y + hurt.size / 2;
     if (g.units.some((u) => u.hp > 0 && g.isEnemy(u.team, this.team) && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) < 10)) return;
-    const busy = peasants.filter((u) => u.order.k === "build" && u.order.bld === hurt.id).length;
+    const busy = peasants2.filter((u) => u.order.k === "build" && u.order.bld === hurt.id).length;
     const P = g.players[this.team];
     if (busy >= 2 || !Object.entries(repairCostOf(hurt.kind)).every(([r, v]) => P.res[r] >= v + 50)) return;
-    const free = peasants.filter((u) => u.order.k !== "build").sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 2 - busy);
+    const free = peasants2.filter((u) => u.order.k !== "build").sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 2 - busy);
     if (free.length) g.command(this.team, { t: "help", ids: free.map((u) => u.id), bld: hurt.id });
   }
   /** Wojsko, które burzy osłabiony budynek, próbuje go zdobyć (koszary i warsztaty wroga przydają się). */
@@ -6268,14 +6415,14 @@ var SkirmishAI = class {
     for (const [bld, ids] of by) if (ids.length >= 2) g.command(this.team, { t: "capture", ids, bld });
   }
   // ---------- przygody: miejsca, skarby, turnieje, wyprawy ----------
-  adventures(g, home, army2, peasants) {
+  adventures(g, home, army2, peasants2) {
     const PL = g.places, t = g.time, me = this.team, P = g.players[me];
     if (!PL || t < (this.s.advAt ?? 0)) return;
     this.s.advAt = t + 6;
     const era = epochOf(P);
     const tr = PL.s.treasures.find((x) => x.team === me);
     if (tr && !g.unitsNear(tr.x + 0.5, tr.y + 0.5, 2).some((u) => u.team === me)) {
-      const digger = army2.filter((u) => u.order.k === "idle" && !u.lvl)[0] ?? peasants[0];
+      const digger = army2.filter((u) => u.order.k === "idle" && !u.lvl)[0] ?? peasants2[0];
       if (digger) g.command(me, { t: "move", ids: [digger.id], x: tr.x, y: tr.y });
     }
     if (!tr && this.diff !== "latwy" && P.res.gold > 900 && g.nations?.list.some((N) => N.kind === "kupcy" && !N.gone && !g.nations.hostile(N, me)) && this.rng.next() < 0.1) g.command(me, { t: "buymap" });
@@ -6313,17 +6460,17 @@ var SkirmishAI = class {
     return RES_LIST.every((r) => (c[r] || 0) + (keep[r] || 0) <= P.res[r]);
   }
   /** Gospodarka; zwraca koszt budynku, na który komputer teraz oszczędza (wojsko go nie ruszy). */
-  economy(g, home, th, peasants, blds, armyN) {
+  economy(g, home, th, peasants2, blds, armyN) {
     let saving = {};
     const P = g.players[this.team], t = g.time, me = this.team;
     const count = (k) => blds.filter((b) => b.kind === k).length;
     const building = blds.filter((b) => !b.done && !BUILDINGS[b.kind].wall);
-    if (th?.done && peasants.length + th.queue.filter((q) => q === "peasant").length < this.p.workers && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
+    if (th?.done && peasants2.length + th.queue.filter((q) => q === "peasant").length < this.p.workers && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: "train", bld: th.id, unit: "peasant" });
-    if (!th && peasants.length && this.afford(g, BUILDINGS.townhall.cost)) this.build(g, "townhall", home, peasants, 2);
+    if (!th && peasants2.length && this.afford(g, BUILDINGS.townhall.cost)) this.build(g, "townhall", home, peasants2, 2);
     const houseBuilding = building.some((b) => b.kind === "house");
     if (P.popCap < 200 && P.popCap - P.pop <= 3 + Math.floor(P.pop / 12) && !houseBuilding) {
-      if (this.afford(g, BUILDINGS.house.cost)) this.build(g, "house", home, peasants, 1);
+      if (this.afford(g, BUILDINGS.house.cost)) this.build(g, "house", home, peasants2, 1);
       else saving = BUILDINGS.house.cost;
     }
     const era = epochOf(P);
@@ -6341,11 +6488,11 @@ var SkirmishAI = class {
     if (building.filter((b) => b.kind !== "house").length < (this.diff === "trudny" ? 2 : 1)) {
       const barracks = count("barracks");
       const plan = [
-        [barracks === 0 && (peasants.length >= 7 || t > 150), "barracks"],
-        [count("storehouse") === 0 && peasants.length >= 6 && (this.woodFar(g, home) || t > 240), "storehouse"],
+        [barracks === 0 && (peasants2.length >= 7 || t > 150), "barracks"],
+        [count("storehouse") === 0 && peasants2.length >= 6 && (this.woodFar(g, home) || t > 240), "storehouse"],
         [era >= 1 && this.p.techs && count("forge") === 0 && barracks > 0, "forge"],
         [era >= 1 && this.p.stable && count("stable") === 0 && barracks > 0, "stable"],
-        [this.needFarm(g, home, blds, peasants), "farm"],
+        [this.needFarm(g, home, blds, peasants2), "farm"],
         [barracks > 0 && barracks < this.p.barracks && t > 400, "barracks"],
         [era >= 1 && this.p.market && count("market") === 0 && t > 540, "market"],
         [era >= 1 && this.diff !== "latwy" && count("swiatynia") === 0 && t > 600, "swiatynia"]
@@ -6353,7 +6500,7 @@ var SkirmishAI = class {
       for (const [want, kind] of plan) {
         if (!want) continue;
         const keep = kind === "farm" ? {} : { food: 50 };
-        if (this.afford(g, BUILDINGS[kind].cost, keep)) this.build(g, kind, home, peasants, kind === "farm" ? 1 : 2);
+        if (this.afford(g, BUILDINGS[kind].cost, keep)) this.build(g, kind, home, peasants2, kind === "farm" ? 1 : 2);
         else if (!Object.keys(saving).length) saving = BUILDINGS[kind].cost;
         break;
       }
@@ -6380,22 +6527,22 @@ var SkirmishAI = class {
       else if (poor && P.res.gold >= buyPrice(g.market[poor]) + 150) g.command(me, { t: "trade", bld: market.id, res: poor, buy: true });
       else if (rich && sellPrice(g.market[rich]) > 60 && P.res.gold < 900) g.command(me, { t: "trade", bld: market.id, res: rich, buy: false });
     }
-    this.assignWorkers(g, home, peasants, blds);
+    this.assignWorkers(g, home, peasants2, blds);
     return saving;
   }
   woodFar(g, home) {
     const w = this.findRes(g, "wood", home[0], home[1], 9);
     return !w;
   }
-  needFarm(g, home, blds, peasants) {
+  needFarm(g, home, blds, peasants2) {
     const farms = blds.filter((b) => b.kind === "farm").length;
-    if (peasants.length < 8) return false;
-    const food = Math.round(this.shares(g).food * peasants.length);
+    if (peasants2.length < 8) return false;
+    const food = Math.round(this.shares(g).food * peasants2.length);
     const cap = this.findRes(g, "food", home[0], home[1], 12) ? 2 : Math.min(food, 8);
     return farms < cap;
   }
   /** Postaw budynek w pobliżu osady, wysyłając najbliższych chłopów. */
-  build(g, kind, home, peasants, workers) {
+  build(g, kind, home, peasants2, workers) {
     let center = home;
     if (kind === "storehouse") {
       const w = this.findRes(g, "wood", home[0], home[1], 30) ?? this.findRes(g, "gold", home[0], home[1], 30);
@@ -6403,7 +6550,7 @@ var SkirmishAI = class {
     }
     const spot = this.findSpot(g, kind, center, kind === "storehouse" ? 2 : kind === "farm" ? 3 : 4);
     if (!spot) return;
-    const free = peasants.filter((u) => u.order.k !== "build").sort((a, b) => Math.hypot(a.x - spot[0], a.y - spot[1]) - Math.hypot(b.x - spot[0], b.y - spot[1]));
+    const free = peasants2.filter((u) => u.order.k !== "build").sort((a, b) => Math.hypot(a.x - spot[0], a.y - spot[1]) - Math.hypot(b.x - spot[0], b.y - spot[1]));
     const ids = free.slice(0, workers).map((u) => u.id);
     if (!ids.length) return;
     g.command(this.team, { t: "build", ids, kind, x: spot[0], y: spot[1] });
@@ -6462,24 +6609,24 @@ var SkirmishAI = class {
     if (t < 540) return { food: 0.35, wood: 0.27, gold: 0.13, stone: 0.07, iron: 0.18 };
     return { food: 0.3, wood: 0.25, gold: 0.18, stone: 0.05, iron: 0.22 };
   }
-  assignWorkers(g, home, peasants, blds) {
+  assignWorkers(g, home, peasants2, blds) {
     const P = g.players[this.team];
     const counts = { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 };
-    for (const u of peasants) if (u.order.k === "gather") counts[u.order.res]++;
-    const want = this.shares(g), N = peasants.length;
+    for (const u of peasants2) if (u.order.k === "gather") counts[u.order.res]++;
+    const want = this.shares(g), N = peasants2.length;
     const deficit = (r) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0);
-    const idle = peasants.filter((u) => u.order.k === "idle");
+    const idle = peasants2.filter((u) => u.order.k === "idle");
     if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
       this.s.balanceAt = g.time + 8;
       const over = RES_LIST.filter((r) => counts[r] > 0).sort((a, b) => deficit(a) - deficit(b))[0];
       const under = RES_LIST.slice().sort((a, b) => deficit(b) - deficit(a))[0];
       if (over && under && over !== under && deficit(under) - deficit(over) >= 2) {
-        const u = peasants.filter((v) => v.order.k === "gather" && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
+        const u = peasants2.filter((v) => v.order.k === "gather" && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
         if (u) idle.push(u);
       }
     }
     const farmUse = /* @__PURE__ */ new Map();
-    for (const u of peasants) if (u.order.k === "gather" && u.order.farm !== void 0) farmUse.set(u.order.farm, (farmUse.get(u.order.farm) ?? 0) + 1);
+    for (const u of peasants2) if (u.order.k === "gather" && u.order.farm !== void 0) farmUse.set(u.order.farm, (farmUse.get(u.order.farm) ?? 0) + 1);
     for (const u of idle) {
       const order = RES_LIST.slice().sort((a, b) => deficit(b) - deficit(a));
       let done = false;
@@ -8537,6 +8684,15 @@ var Game = class {
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: "attack", unit: c.unit, bld: c.bld, auto: false });
         break;
       }
+      case "assign":
+        if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n))));
+        break;
+      case "steward": {
+        const want = {};
+        for (const r of RES_LIST) want[r] = Math.max(0, Math.min(500, Math.round(Number(c.want?.[r]) || 0)));
+        this.players[team].steward = { on: !!c.on, want, rest: c.rest && RES_LIST.includes(c.rest) ? c.rest : null };
+        break;
+      }
       case "capture": {
         const tb = this.bldById.get(c.bld);
         if (!tb || !this.isEnemy(tb.team, team)) break;
@@ -9298,6 +9454,10 @@ var Game = class {
     }
     this.follow(u, dt);
   }
+  /** Rozkaz z zewnątrz symulacji (zarządca gospodarki). */
+  setOrderOf(u, o) {
+    this.setOrder(u, o);
+  }
   setOrder(u, o, path = true) {
     u.order = o;
     u.path = [];
@@ -9381,7 +9541,7 @@ var Game = class {
   groupMove(us, tx, ty, k, form) {
     if (!us.length) return;
     const ally = this.passMask(us[0].team);
-    const targets = reachableTilesAround(this.world, tx, ty, us.length, Math.max(12, Math.ceil(Math.sqrt(us.length)) + 4), ally);
+    const targets2 = reachableTilesAround(this.world, tx, ty, us.length, Math.max(12, Math.ceil(Math.sqrt(us.length)) + 4), ally);
     const free = us.slice();
     const assigned = [];
     if (form && us.length >= 2 && (form === "linia" || form === "klin" || form === "kolumna")) {
@@ -9395,7 +9555,7 @@ var Game = class {
       order.forEach((u, i) => {
         let [gx, gy] = slots[i];
         if (this.world.walkCost(gx, gy, ally) === 0 || used.has(gy * this.world.size + gx)) {
-          const alt = targets.find(([x, y]) => !used.has(y * this.world.size + x));
+          const alt = targets2.find(([x, y]) => !used.has(y * this.world.size + x));
           if (alt) [gx, gy] = alt;
         }
         used.add(gy * this.world.size + gx);
@@ -9403,7 +9563,7 @@ var Game = class {
       });
       free.length = 0;
     }
-    for (const [gx, gy] of free.length ? targets : []) {
+    for (const [gx, gy] of free.length ? targets2 : []) {
       let bi = 0, bd = Infinity;
       for (let i = 0; i < free.length; i++) {
         const d = (free[i].x - gx) ** 2 + (free[i].y - gy) ** 2;
@@ -9614,6 +9774,7 @@ var Game = class {
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
+    updateStewards(this);
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
@@ -10034,7 +10195,9 @@ var Game = class {
         return;
       }
       if (distRect(u.x, u.y, d.x, d.y, d.x + d.size, d.y + d.size) <= 1.25) {
-        this.players[u.team].res[u.carry] += u.carryN;
+        const P = this.players[u.team];
+        P.res[u.carry] += u.carryN;
+        (P.got ??= { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 })[u.carry] += u.carryN;
         if (u.carry === "food") this.deed(u.team, "ziemia", u.carryN / 100);
         u.carryN = 0;
         o.phase = "go";
@@ -10858,7 +11021,7 @@ var Game = class {
       steps: this.steps,
       nextId: this.nextId,
       rng: this.rng.state,
-      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0 })),
+      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0 })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
@@ -10903,6 +11066,7 @@ var Game = class {
       this.players[t].dev = p.dev ?? newDev();
       this.players[t].faith = p.faith ?? null;
       if (p.dyn) this.players[t].dyn = p.dyn;
+      if (p.steward) this.players[t].steward = p.steward;
     });
     this.unity = d.unity ?? null;
     this.allied = d.allied;

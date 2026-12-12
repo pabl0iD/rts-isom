@@ -48,7 +48,7 @@ import { GameAudio } from './audio';
   $('popBox').addEventListener('click', () => { popOpen = false; updatePopBox(); });
   resBar.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
   const menu = $('menu'), lobbyBox = $('lobby'), helpBox = $('help'), endBox = $('end');
-  const cardBox = $('card'), kronikaBox = $('kronika'), devBox = $('devBox');
+  const cardBox = $('card'), kronikaBox = $('kronika'), devBox = $('devBox'), econBox = $('econBox');
   /** Kronika: opowieści ludów; karty decyzji odłożone na później (lud:krok). */
   const chron: GameMessage[] = [];
   let seenMsgs = new WeakSet<GameMessage>();
@@ -1506,7 +1506,7 @@ import { GameAudio } from './audio';
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !game) return;
-    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox)) { if (e.key === 'Escape' && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); } return; }
+    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
@@ -1529,6 +1529,7 @@ import { GameAudio } from './audio';
     if (gi >= 0 && !e.shiftKey && grid[gi]) { grid[gi]!.act(); updateGrid(); return; }
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
     if (k === 'h' && game.mode !== 'bitwa') { renderDev(true); modal(devBox, true); }
+    if (k === 'j') { renderEcon(true); modal(econBox, true); }
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
     if (k === ' ') { e.preventDefault(); if (!centerOnSelection() && lastAlert) centerAt(lastAlert[0] + 0.5, lastAlert[1] + 0.5, game.world.height(lastAlert[0], lastAlert[1])); }
@@ -1607,7 +1608,7 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
-        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev();
+        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev(); renderEcon();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
           const win = game.outcome === 'win';
@@ -1781,6 +1782,98 @@ import { GameAudio } from './audio';
 
   // ---------- okno rozwoju: epoki, ścieżki, zjednoczenie ----------
   let devSig = '';
+  // ---------- gospodarka: przydział chłopów ----------
+  let econSig = '';
+  /** Próbki zebranych surowców (czas gry, suma) do tempa na minutę. */
+  let gotHist: { t: number; got: Record<Res, number> }[] = [];
+  /** Szybkie układy: udział chłopów w surowcach (ułamki). */
+  const ECON_PRESETS: [string, string, Partial<Record<Res, number>>][] = [
+    ['Rozwój', 'żywność i drewno na nowych chłopów i domy', { food: 0.5, wood: 0.35, stone: 0.05, gold: 0.1 }],
+    ['Budowa', 'drewno i kamień na budynki i mury', { food: 0.3, wood: 0.4, stone: 0.25, gold: 0.05 }],
+    ['Wojna', 'złoto i żelazo na wojsko', { food: 0.35, wood: 0.15, gold: 0.3, iron: 0.2 }],
+    ['Po równo', 'każdy surowiec tyle samo', { food: 0.2, wood: 0.2, gold: 0.2, stone: 0.2, iron: 0.2 }],
+  ];
+  function econRates(): Record<Res, number> | null {
+    const e = game.econ;
+    if (!gotHist.length || gotHist[gotHist.length - 1].t !== e.t) gotHist.push({ t: e.t, got: e.got });
+    gotHist = gotHist.filter(h => h.t >= e.t - 65 && h.t <= e.t);
+    const a = gotHist[0], b = gotHist[gotHist.length - 1];
+    if (!a || b.t - a.t < 15) return null;
+    const out = {} as Record<Res, number>;
+    for (const r of RES_LIST) out[r] = Math.round(((b.got[r] - a.got[r]) / (b.t - a.t)) * 60);
+    return out;
+  }
+  function renderEcon(force = false) {
+    if (!game) return;
+    const rates = econRates();
+    if (!force && !isOpen(econBox)) return;
+    const e = game.econ, st = e.st, j = e.jobs;
+    const sig = JSON.stringify([e.jobs, st, rates]);
+    if (sig === econSig && !force) return;
+    econSig = sig;
+    const total = RES_LIST.reduce((s, r) => s + j[r], 0) + j.build + j.idle + j.other;
+    const kids: Node[] = [];
+    kids.push(el('div', { className: 'sum', innerHTML: `Chłopów <b>${total}</b> · przy surowcach <b>${RES_LIST.reduce((s, r) => s + j[r], 0)}</b> · przy budowie <b>${j.build}</b> · bezczynnych <b>${j.idle}</b>${j.other ? ` · w drodze lub w walce <b>${j.other}</b>` : ''}` }));
+    const sw = el('input', { type: 'checkbox', checked: st.on }) as HTMLInputElement;
+    sw.addEventListener('change', () => {
+      // włączając zarządcę zaczynamy od obecnego układu, żeby nikt nie został nagle przesunięty
+      const want = { ...st.want };
+      if (sw.checked && RES_LIST.every(r => !st.want[r])) for (const r of RES_LIST) want[r] = j[r];
+      send({ t: 'steward', on: sw.checked, want, rest: st.rest ?? null });
+    });
+    kids.push(el('label', { className: 'sw', title: 'Zarządca co 2 s kieruje bezczynnych i nowych chłopów tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym' }, sw, el('span', { innerHTML: '<b>Zarządca</b> pilnuje przydziału: +/− ustawiają, ilu chłopów ma być przy surowcu' })));
+    if (st.on) {
+      const rest = el('select', { title: 'Dokąd idą chłopi ponad przydział, np. nowo wyszkoleni' }) as HTMLSelectElement;
+      rest.append(...RES_LIST.map(r => el('option', { value: r, textContent: `do: ${RES_NAMES[r].toLowerCase()}` })), el('option', { value: '', textContent: 'zostają bezczynni' }));
+      rest.value = st.rest ?? '';
+      rest.addEventListener('change', () => send({ t: 'steward', on: true, want: st.want, rest: (rest.value || null) as Res | null }));
+      kids.push(el('div', { className: 'sum' }, 'Chłopi ponad przydział (np. nowi): ', rest));
+    }
+    const maxN = Math.max(1, ...RES_LIST.map(r => Math.max(j[r], st.on ? st.want[r] : 0)));
+    for (const r of RES_LIST) {
+      const n = j[r], want = st.want[r];
+      const bar = el('div', { className: 'bar2' }), fill = el('i');
+      fill.style.width = `${(n / maxN) * 100}%`; fill.style.background = RES_COLOR[RES_LIST.indexOf(r)]; bar.append(fill);
+      const rate = rates ? `${rates[r]} na minutę` : 'tempo: za chwilę';
+      const ctl = el('div', { className: 'ctl' });
+      const btn = (label: string, tip: string, f: () => void) => { const b = el('button', { type: 'button', textContent: label, title: tip }); b.addEventListener('click', f); return b; };
+      if (st.on) {
+        const set = (v: number) => send({ t: 'steward', on: true, want: { ...st.want, [r]: Math.max(0, v) }, rest: st.rest ?? null });
+        ctl.append(btn('−', `Mniej chłopów przy: ${RES_NAMES[r].toLowerCase()}`, () => set(want - 1)), el('span', { className: 'want', textContent: String(want), title: 'Ilu chłopów ma tu pracować' }), btn('+', `Więcej chłopów przy: ${RES_NAMES[r].toLowerCase()}`, () => set(want + 1)), btn('+5', '', () => set(want + 5)));
+      } else {
+        ctl.append(btn('−', 'Odwołaj jednego chłopa (stanie bezczynny)', () => send({ t: 'assign', res: r, n: -1 })), btn('+', 'Dodaj chłopa: najpierw bezczynny, potem z najliczniejszej grupy', () => send({ t: 'assign', res: r, n: 1 })), btn('+5', 'Dodaj pięciu chłopów', () => send({ t: 'assign', res: r, n: 5 })));
+      }
+      const cls = st.on ? (n < want ? 'n lack' : n === want ? 'n ok' : 'n') : 'n';
+      kids.push(el('div', { className: 'row' },
+        el('span', { className: 'dot', style: `background:${RES_COLOR[RES_LIST.indexOf(r)]}` }),
+        el('div', {}, el('b', { textContent: RES_NAMES[r] }), el('small', { textContent: `${rate} · w skarbcu ${Math.floor(game.player.res[r])}${st.on && n !== want ? ` · ${n < want ? `brakuje ${want - n}` : `nadwyżka ${n - want}`}` : ''}` })),
+        el('span', { className: cls, textContent: String(n), title: st.on ? `${n} z ${want}` : `${n} chłopów` }),
+        bar, ctl));
+    }
+    // szybkie układy: rozdział wszystkich chłopów (poza budowniczymi) według udziałów
+    const pool = total - j.build;
+    const presets = el('div', { className: 'presets' });
+    for (const [name, info, share] of ECON_PRESETS) {
+      const b = el('button', { type: 'button', textContent: name, title: `${info}; włącza zarządcę` });
+      b.addEventListener('click', () => {
+        const want = {} as Record<Res, number>;
+        let left = pool;
+        const rs = RES_LIST.filter(r => share[r]).sort((a, b2) => share[b2]! - share[a]!);
+        for (const r of RES_LIST) want[r] = 0;
+        for (const r of rs) { want[r] = Math.floor(pool * share[r]!); left -= want[r]; }
+        for (let i = 0; left > 0; i++, left--) want[rs[i % rs.length]]++;
+        // nowi chłopi trafią do głównego surowca układu
+        send({ t: 'steward', on: true, want, rest: rs[0] });
+      });
+      presets.append(b);
+    }
+    kids.push(el('div', { className: 'sum', style: 'margin-top:10px', textContent: 'Szybki układ (rozdziela wszystkich chłopów poza budowniczymi):' }), presets);
+    kids.push(el('p', { className: 'sub', textContent: st.on
+      ? 'Zarządca: bezczynni i nowi chłopi idą tam, gdzie brakuje; nadwyżka przechodzi po jednym co 2 s. Żywność to najpierw wolne pola (jeden chłop na pole), potem krzewy. Ręczne rozkazy nadal działają.'
+      : 'Bez zarządcy +/− przesuwają chłopów od razu: najpierw bezczynnych, potem z najliczniejszej grupy. Budowniczych nikt nie rusza.' }));
+    $('econBody').replaceChildren(...kids);
+  }
+
   function renderDev(force = false) {
     if (!game || (!force && !isOpen(devBox))) return;
     const d = game.dev, P = game.player;
@@ -1920,6 +2013,9 @@ import { GameAudio } from './audio';
     $('devBody').replaceChildren(...kids);
   }
   $('devBtn').addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+  $('econBtn').addEventListener('click', () => { renderEcon(true); modal(econBox, true); });
+  $('econClose').addEventListener('click', () => modal(econBox, false));
+  econBox.addEventListener('pointerdown', e => { if (e.target === econBox) modal(econBox, false); });
   $('devClose').addEventListener('click', () => modal(devBox, false));
   devBox.addEventListener('pointerdown', e => { if (e.target === devBox) modal(devBox, false); });
 

@@ -86,6 +86,18 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .dev .era{display:flex;gap:4px;margin:6px 0 4px}.dev .era span{flex:1;text-align:center;padding:5px 2px;font-size:13px;border:1px solid #6a5030;border-radius:3px;color:var(--muted)}
 .dev .era span.done{background:#3b2a16;color:var(--ink)}.dev .era span.now{border-color:var(--brass);color:#ffe9a0;font-weight:700}
 .dev ul.needs{margin:4px 0 6px;padding-left:4px;list-style:none;font-size:14px}.dev ul.needs li.ok{color:#9be28a}.dev ul.needs li.no{color:#ff9a84}
+.econ .frame{max-width:560px}
+.econ .sum{margin:4px 0 8px;color:var(--muted);font-size:14px}.econ .sum b{color:var(--ink)}
+.econ .row{display:grid;grid-template-columns:14px 1fr 44px 92px auto;gap:6px 10px;align-items:center;padding:7px 0;border-top:1px solid #4a3620}
+.econ .dot{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #0006}
+.econ .row b{font-size:15px}.econ .row small{color:var(--muted);font-size:12px;display:block}
+.econ .n{font-size:20px;font-weight:700;text-align:right}.econ .n.lack{color:#ff9a84}.econ .n.ok{color:#9be28a}
+.econ .bar2{height:8px;background:#2a1d10;border-radius:4px;overflow:hidden}.econ .bar2 i{display:block;height:100%}
+.econ .ctl{display:flex;gap:4px}.econ .ctl button{min-width:34px;min-height:34px;padding:2px 6px}
+.econ .want{min-width:30px;text-align:center;font-weight:700}
+.econ label.sw input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:#c9a24a}.econ label.sw span{flex:1}
+.econ select{min-height:34px;width:auto}
+.econ .presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.econ label.sw{display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-size:15px}
 .dev .path{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid #4a3620}
 .dev .path b{font-size:15px}.dev .path small{grid-column:1/-1;color:var(--muted);font-size:13px}
 .dev .pips{display:flex;gap:3px}.dev .pips i{width:14px;height:14px;border:1px solid #8a6a32;border-radius:2px;background:#1a120a}.dev .pips i.on{background:#d9b25a}.dev .pips i.cap{border-style:dashed;opacity:.45}
@@ -208,6 +220,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb hidden" id="pauseBtn" type="button" title="Pauza w grze sieciowej (dla wszystkich graczy)">Pauza</button>
+  <button class="tb" id="econBtn" type="button" title="Gospodarka: ilu chłopów przy którym surowcu, przydział i zarządca (klawisz J)">Gospodarka</button>
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
   <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
@@ -347,6 +360,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Zjednoczenie</dt><dd>w Podboju wygrywa też ten, kto ma po swojej stronie więcej niż połowę ludów niezależnych (sojusz albo hołd) i o 25% więcej ziem niż każdy rywal, i utrzyma to przez 4 minuty</dd>
       <dt>Postawa · Szyk</dt><dd>w siatce rozkazów wojska: postawa agresywna (goni), obronna (wraca na miejsce) albo w miejscu (nie rusza się); szyk linia, klin albo kolumna ustawia oddział przy marszu, strzelcy z tyłu</dd>
       <dt>Patrol · Straż</dt><dd>Patrol: wskaż punkt, oddział chodzi tam i z powrotem. Straż: wskaż swoją jednostkę albo budynek, oddział go pilnuje</dd>
+      <dt>Gospodarka (J)</dt><dd>ilu chłopów pracuje przy każdym surowcu, ile zbierają na minutę i przyciski +/− do przesuwania ich między zadaniami (najpierw idą bezczynni, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Zarządca pilnuje ustawionych liczb: bezczynnych i nowych chłopów kieruje tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym co 2 s. Szybkie układy: Rozwój, Budowa, Wojna, Po równo</dd>
       <dt>Naprawa</dt><dd>zaznacz chłopów i kliknij PPM uszkodzony budynek albo wybierz budynek i „Napraw” (idą trzej najbliżsi chłopi). Każde 10% życia kosztuje 4% ceny budowy (bez żywności)</dd>
       <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
@@ -411,6 +425,14 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <p id="cardText"></p>
     <div id="cardOpts" class="opts"></div>
     <button type="button" id="cardLater">Później (decyzja czeka w Kronice)</button>
+  </div>
+</div>
+
+<div class="modal hidden econ" id="econBox">
+  <div class="frame">
+    <h2>Gospodarka</h2>
+    <div id="econBody"></div>
+    <button class="primary" id="econClose" type="button">Zamknij</button>
   </div>
 </div>
 

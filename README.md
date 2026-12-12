@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.15)
+# Korona: izometryczny RTS (wersja 0.16)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,11 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.16: **gospodarka i zarządca.** Panel „Gospodarka” (klawisz J) pokazuje, ilu chłopów pracuje przy każdym
+surowcu i ile zbierają na minutę; +/− przesuwają ich od razu (najpierw bezczynnych, budowniczych nikt nie rusza).
+Zarządca pilnuje ustawionych liczb: bezczynnych, nowych i nadwyżki kieruje tam, gdzie brakuje rąk, a chłopi ponad przydział
+idą do wybranego surowca. Szybkie układy: Rozwój, Budowa, Wojna, Po równo.
 
 W wersji 0.15: **dzicz, mroźna północ i legendarne potwory.**
 

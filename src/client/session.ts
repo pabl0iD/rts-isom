@@ -1,6 +1,7 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
 import { DevView, devView, newDev } from '../sim/dev';
+import { EconView, econView, newSteward } from '../sim/steward';
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
@@ -9,7 +10,7 @@ import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
 import { HeroInfo, MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeEffects, decodeHero, decodeLoot, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeUnit } from '../net/protocol';
-import { ARTIFACT_LIST, BASE_PRICE, TRADE_RES } from '../sim/rules';
+import { ARTIFACT_KEYS, BASE_PRICE, TRADE_RES } from '../sim/rules';
 import { BEAST_COLOR, HORDE_COLOR } from './sprites';
 
 export interface Session {
@@ -65,6 +66,8 @@ export interface Session {
   readonly director: DirectorView;
   /** Rozwój: epoka, ścieżki, zjednoczenie. */
   readonly dev: DevView;
+  /** Gospodarka: chłopi według zajęć i zarządca. */
+  readonly econ: EconView;
   /** Koniec czasu pokoju na start (s). */
   readonly peaceUntil: number;
   send(c: Command): void;
@@ -128,6 +131,9 @@ export class LocalSession implements Session {
   get quests() { return this.view().quests; }
   private devv: DevView | null = null;
   private devT = -1;
+  get econ() { if (!this.ecv || this.game.time - this.ecT >= 0.5 || this.ecT > this.game.time) { this.ecT = this.game.time; this.ecv = econView(this.game, this.me); } return this.ecv; }
+  private ecv: EconView | null = null;
+  private ecT = 0;
   get dev() { if (!this.devv || this.game.time - this.devT >= 0.25 || this.devT > this.game.time) { this.devT = this.game.time; this.devv = devView(this.game, this.me); } return this.devv; }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
@@ -169,6 +175,7 @@ export class NetSession implements Session {
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
+  econ: EconView = { jobs: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 }, st: newSteward(), got: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, t: 0 };
   dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null };
   private colors?: number[];
   private winners: number[] | null = null;
@@ -249,13 +256,14 @@ export class NetSession implements Session {
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
     if (info.dr) this.director = info.dr;
     if (info.dv) this.dev = info.dv;
+    if (info.ec) this.econ = info.ec;
     if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
     this.defeated = info.def.map(x => x === 1);
     this.winners = info.win;
     this.al = info.al;
     this.player.techs = decodeTechs(info.tech);
     this.player.relics = decodeRelicKinds(info.rel);
-    this.relics = info.rl.map(([id, k, x, y]) => ({ id, kind: ARTIFACT_LIST[k], x, y }));
+    this.relics = info.rl.map(([id, k, x, y]) => ({ id, kind: ARTIFACT_KEYS[k], x, y }));
     this.loot = decodeLoot(info.lt ?? []);
     // efekty czarów: czas serwera przeliczony na czas klienta (oba płyną tak samo)
     for (const e of decodeEffects(info.fx ?? [])) this.effects.push(e);

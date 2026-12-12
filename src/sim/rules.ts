@@ -253,6 +253,8 @@ export const ARTIFACTS: Record<ArtifactId, ArtifactDef> = {
   medrcy: { name: 'Kamień Mędrców', info: 'badania i szkolenie o 25% szybsze', color: '#e08bff', apply: m => { m.work *= 1.25; } },
   serce: { name: 'Serce Eenhedvera', info: '+3 do ataku i +1 pancerza dla wszystkich, +1 złota na sekundę', color: '#ff4a2a', legend: true, apply: m => { m.meleeAtk += 3; m.rangedAtk += 3; m.armor += 1; m.income.gold = (m.income.gold ?? 0) + 1; } },
 };
+/** Wszystkie artefakty (kolejność w zapisach i migawkach sieciowych). */
+export const ARTIFACT_KEYS = Object.keys(ARTIFACTS) as ArtifactId[];
 /** Artefakty z legowisk i jaskiń (bez legendarnych). */
 export const ARTIFACT_LIST = (Object.keys(ARTIFACTS) as ArtifactId[]).filter(a => !ARTIFACTS[a].legend);
 

@@ -17,6 +17,7 @@ import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
 import { Places, PlacesState } from './places';
 import { Wilds, WildsState } from './wilds';
+import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
@@ -165,6 +166,10 @@ export interface Player {
   /** Wybrana wiara (null: jeszcze nie) i dynastia władcy (tylko gracze i komputerowi rywale). */
   faith?: FaithId | null;
   dyn?: DynState;
+  /** Zarządca gospodarki: przydział chłopów do surowców. */
+  steward?: Steward;
+  /** Zebrane surowce od początku (do tempa w panelu gospodarki; nie zapisywane). */
+  got?: Record<Res, number>;
 }
 
 export interface Projectile {
@@ -229,6 +234,9 @@ export type Command =
   | { t: 'attack'; ids: number[]; unit?: number; bld?: number }
   /** Przejęcie wrogiego budynku: wojsko osłabia go do 1/3 życia i zajmuje, gdy w pobliżu nie ma obrońców. */
   | { t: 'capture'; ids: number[]; bld: number }
+  /** Gospodarka: n chłopów do surowca (n < 0: odwołaj), zarządca z liczbą chłopów na surowiec. */
+  | { t: 'assign'; res: Res; n: number }
+  | { t: 'steward'; on: boolean; want: Record<Res, number>; rest?: Res | null }
   | { t: 'gather'; ids: number[]; x: number; y: number; animal?: number }
   | { t: 'build'; ids: number[]; kind: BuildingKind; x: number; y: number }
   | { t: 'wall'; ids: number[]; x0: number; y0: number; x1: number; y1: number }
@@ -941,6 +949,13 @@ export class Game {
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
         break;
       }
+      case 'assign': if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n)))); break;
+      case 'steward': {
+        const want = {} as Record<Res, number>;
+        for (const r of RES_LIST) want[r] = Math.max(0, Math.min(500, Math.round(Number(c.want?.[r]) || 0)));
+        this.players[team].steward = { on: !!c.on, want, rest: c.rest && RES_LIST.includes(c.rest) ? c.rest : null };
+        break;
+      }
       case 'capture': {
         const tb = this.bldById.get(c.bld);
         if (!tb || !this.isEnemy(tb.team, team)) break;
@@ -1505,6 +1520,8 @@ export class Game {
     this.follow(u, dt);
   }
 
+  /** Rozkaz z zewnątrz symulacji (zarządca gospodarki). */
+  setOrderOf(u: Unit, o: Order) { this.setOrder(u, o); }
   private setOrder(u: Unit, o: Order, path = true) {
     u.order = o;
     u.path = []; u.pathIndex = 0; u.pathWait = false; u.goal = -1; u.timer = 0; u.think = 0; u.working = false; u.blocked = 0;
@@ -1763,6 +1780,7 @@ export class Game {
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
+    updateStewards(this);
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
@@ -2104,7 +2122,9 @@ export class Game {
         return;
       }
       if (distRect(u.x, u.y, d.x, d.y, d.x + d.size, d.y + d.size) <= 1.25) {
-        this.players[u.team].res[u.carry] += u.carryN;
+        const P = this.players[u.team];
+        P.res[u.carry] += u.carryN;
+        (P.got ??= { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 })[u.carry] += u.carryN;
         if (u.carry === 'food') this.deed(u.team, 'ziemia', u.carryN / 100);
         u.carryN = 0; o.phase = 'go'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false;
         return;
@@ -2791,7 +2811,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
@@ -2814,7 +2834,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; });
+    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners;
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
@@ -2864,7 +2884,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState }[];
+  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null;
   spawns: [number, number][]; enemySpawn: [number, number] | null;
