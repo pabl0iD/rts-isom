@@ -14,6 +14,7 @@ import type { Vision } from '../sim/vision';
 import { ARTIFACTS, ITEMS, daylight } from '../sim/rules';
 import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
+import type { PlacesView, SiteKind } from '../sim/places';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 export interface RenderState {
@@ -31,6 +32,8 @@ export interface RenderState {
   readonly weather: Weather;
   readonly director: { world: { kind: string; left: number }[] };
   readonly me: number;
+  /** Miejsca na mapie i mój skarb (z widoku rozwoju). */
+  readonly dev?: { pl: PlacesView | null };
   building(id: number): Building | undefined;
   friendly(a: number, b: number): boolean;
   enemy(a: number, b: number): boolean;
@@ -39,7 +42,7 @@ export interface RenderState {
 }
 
 /** Podgląd cudzej jednostki, przedmiotu, artefaktu albo kafelka (bez wydawania mu rozkazów). */
-export type Look = { k: 'unit'; id: number } | { k: 'loot'; id: number } | { k: 'relic'; id: number } | { k: 'tile'; x: number; y: number };
+export type Look = { k: 'unit'; id: number } | { k: 'loot'; id: number } | { k: 'relic'; id: number } | { k: 'site'; id: number } | { k: 'tile'; x: number; y: number };
 export interface Selection { units: Set<number>; building: number | null; look?: Look | null; }
 export interface Ghost { kind: BuildingKind; x: number; y: number; ok: boolean; /** Linia muru: kafelki i czy każdy jest wolny. */ tiles?: [number, number, boolean][]; }
 export interface Marker { x: number; y: number; z: number; t: number; }
@@ -469,6 +472,11 @@ export class Renderer {
     for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     for (const r of this.game.relics) if (!fog || fog.isExplored(r.x, r.y)) entities.push({ d: r.x + r.y + 0.5, k: 5, x: r.x, y: r.y, ref: r });
     for (const l of this.game.loot) if (!fog || fog.isExplored(l.x, l.y)) entities.push({ d: l.x + l.y + 0.5, k: 6, x: l.x, y: l.y, ref: l });
+    const pl = this.game.dev?.pl;
+    if (pl) {
+      for (const s of pl.sites) entities.push({ d: s.x + s.y + 0.4, k: 7, x: s.x, y: s.y, ref: s as unknown as Loot });
+      if (pl.treasure) entities.push({ d: pl.treasure.x + pl.treasure.y + 0.3, k: 8, x: pl.treasure.x, y: pl.treasure.y, ref: pl.treasure as unknown as Loot });
+    }
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
@@ -476,6 +484,8 @@ export class Renderer {
       if (e.k === 0) this.drawObject(g, e.x, e.y, time, sway);
       else if (e.k === 5) this.drawRelic(g, e.ref as Relic, time);
       else if (e.k === 6) this.drawLoot(g, e.ref as Loot, time);
+      else if (e.k === 7) this.drawSite(g, e.ref as unknown as { kind: SiteKind; x: number; y: number; looted: boolean }, time);
+      else if (e.k === 8) this.drawTreasure(g, e.x, e.y, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -629,6 +639,57 @@ export class Renderer {
   }
 
   /** Przedmiot na ziemi: skrzynka z poświatą w barwie przedmiotu. */
+  /** Ruiny, jaskinia albo święty gaj (proste rysunki wektorowe). */
+  private drawSite(g: CanvasRenderingContext2D, s: { kind: SiteKind; x: number; y: number; looted: boolean }, time: number) {
+    const h = this.world.footprint(s.x, s.y, 1).h;
+    const [sx, sy] = toScreen(s.x + 0.5, s.y + 0.5, h);
+    g.save();
+    if (s.looted && s.kind !== 'gaj') g.globalAlpha = 0.75;
+    if (s.kind === 'ruiny') {
+      // posadzka i połamane kolumny
+      g.fillStyle = '#8f8778'; g.beginPath(); g.moveTo(sx, sy - 22); g.lineTo(sx + 44, sy); g.lineTo(sx, sy + 22); g.lineTo(sx - 44, sy); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(40,34,28,.35)'; g.lineWidth = 1; g.stroke();
+      const cols: [number, number, number][] = [[-26, -4, 30], [-8, -14, 18], [14, -10, 38], [28, 4, 12], [-14, 10, 22], [6, 12, 8]];
+      for (const [dx, dy, hh] of cols) {
+        const x = sx + dx, y = sy + dy;
+        g.fillStyle = '#d8d0bd'; g.fillRect(x - 4, y - hh, 5, hh);
+        g.fillStyle = '#a69d89'; g.fillRect(x + 1, y - hh, 3, hh);
+        g.fillStyle = '#efe8d6'; g.fillRect(x - 5, y - hh - 2, 10, 3);
+      }
+      g.fillStyle = '#b5ad9a';
+      for (const [dx, dy] of [[-34, 8], [20, 14], [34, -6], [-2, 18]]) { g.beginPath(); g.ellipse(sx + dx, sy + dy, 4, 2.5, 0, 0, Math.PI * 2); g.fill(); }
+    } else if (s.kind === 'jaskinia') {
+      // skalne wzgórze z czarnym otworem
+      g.fillStyle = '#6f675c'; g.beginPath(); g.moveTo(sx - 46, sy + 6); g.quadraticCurveTo(sx - 30, sy - 58, sx + 4, sy - 52); g.quadraticCurveTo(sx + 40, sy - 46, sx + 48, sy + 6); g.closePath(); g.fill();
+      g.fillStyle = '#857c6f'; g.beginPath(); g.moveTo(sx - 30, sy - 20); g.quadraticCurveTo(sx - 20, sy - 50, sx + 4, sy - 48); g.quadraticCurveTo(sx - 8, sy - 30, sx - 30, sy - 20); g.fill();
+      g.fillStyle = '#120d0a'; g.beginPath(); g.moveTo(sx - 14, sy + 6); g.quadraticCurveTo(sx - 12, sy - 28, sx + 4, sy - 26); g.quadraticCurveTo(sx + 18, sy - 24, sx + 16, sy + 6); g.closePath(); g.fill();
+      if (!s.looted) { g.fillStyle = `rgba(255,120,40,${0.35 + 0.2 * Math.sin(time * 3)})`; g.beginPath(); g.arc(sx + 1, sy - 8, 3, 0, Math.PI * 2); g.arc(sx + 7, sy - 8, 3, 0, Math.PI * 2); g.fill(); }
+    } else {
+      // krąg kamieni wokół świętego dębu, zielona poświata
+      const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 50);
+      grd.addColorStop(0, `rgba(140,230,120,${0.28 + 0.08 * Math.sin(time * 2)})`); grd.addColorStop(1, 'rgba(140,230,120,0)');
+      g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, 50, 26, 0, 0, Math.PI * 2); g.fill();
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2, x = sx + Math.cos(a) * 36, y = sy + Math.sin(a) * 18;
+        g.fillStyle = '#7d7a72'; g.fillRect(x - 3, y - 14, 6, 14); g.fillStyle = '#9b978d'; g.fillRect(x - 3, y - 14, 3, 14);
+      }
+      g.fillStyle = '#5a3d22'; g.fillRect(sx - 3, sy - 30, 6, 30);
+      g.fillStyle = '#3f7a2e'; g.beginPath(); g.arc(sx, sy - 40, 18, 0, Math.PI * 2); g.arc(sx - 12, sy - 32, 12, 0, Math.PI * 2); g.arc(sx + 12, sy - 32, 12, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#5c9a3e'; g.beginPath(); g.arc(sx - 4, sy - 46, 9, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  /** Krzyżyk na mapie skarbów. */
+  private drawTreasure(g: CanvasRenderingContext2D, x: number, y: number, time: number) {
+    const h = this.world.footprint(x, y, 1).h;
+    const [sx, sy] = toScreen(x + 0.5, y + 0.5, h);
+    const k = 1 + 0.12 * Math.sin(time * 4);
+    g.save(); g.strokeStyle = '#c0261b'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(sx - 10 * k, sy - 5 * k); g.lineTo(sx + 10 * k, sy + 5 * k); g.moveTo(sx + 10 * k, sy - 5 * k); g.lineTo(sx - 10 * k, sy + 5 * k); g.stroke();
+    g.restore();
+  }
+
   /** Jednostka pod kursorem myszy (ustawia ją klient). */
   hoverUnit = -1;
 
@@ -647,7 +708,7 @@ export class Renderer {
     let x = 0, y = 0;
     if (look.k === 'tile') { x = look.x; y = look.y; }
     else {
-      const o = look.k === 'loot' ? this.game.loot.find(l => l.id === look.id) : this.game.relics.find(r => r.id === look.id);
+      const o = look.k === 'loot' ? this.game.loot.find(l => l.id === look.id) : look.k === 'site' ? this.game.dev?.pl?.sites.find(s => s.id === look.id) : this.game.relics.find(r => r.id === look.id);
       if (!o) return;
       x = o.x; y = o.y;
     }

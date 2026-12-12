@@ -9,6 +9,7 @@ import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
+import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
   OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
@@ -736,6 +737,11 @@ import { GameAudio } from './audio';
       kids.push(el('div', { className: 'rel neutral', textContent: 'przedmiot na ziemi' }));
       kids.push(meta(`Działanie: <b>${it.info}</b>`));
       kids.push(el('div', { className: 'hint', textContent: 'Podniesie go bohater, który do niego podejdzie.' }));
+    } else if (look.k === 'site') {
+      const s = game.dev.pl!.sites.find(x => x.id === look.id)!;
+      kids.push(el('h2', { textContent: SITE_NAMES[s.kind] }));
+      kids.push(el('div', { className: 'rel neutral', textContent: s.kind === 'gaj' ? 'miejsce święte' : s.looted ? 'już splądrowane' : 'nie zdobyte' }));
+      kids.push(el('div', { className: 'hint', textContent: SITE_INFO[s.kind] + (s.kind !== 'gaj' && !s.looted ? ' Pokonaj strażników i podejdź jednostką do wejścia.' : '') }));
     } else if (look.k === 'relic') {
       const r = game.relics.find(x => x.id === look.id)!, a = ARTIFACTS[r.kind];
       kids.push(el('h2', { style: `color:${a.color}`, textContent: a.name }));
@@ -795,7 +801,7 @@ import { GameAudio } from './audio';
     const us = selUnits();
     const look = !b && !us.length ? sel.look ?? null : null;
     const lu = look?.k === 'unit' ? game.unit(look.id) : undefined;
-    if (look && (look.k === 'unit' && !lu || look.k === 'loot' && !game.loot.some(l => l.id === look.id) || look.k === 'relic' && !game.relics.some(r => r.id === look.id))) sel.look = null;
+    if (look && (look.k === 'unit' && !lu || look.k === 'loot' && !game.loot.some(l => l.id === look.id) || look.k === 'relic' && !game.relics.some(r => r.id === look.id) || look.k === 'site' && !game.dev.pl?.sites.some(s => s.id === look.id))) sel.look = null;
     const lookSig = look ? [look, lu ? Math.ceil(lu.hp) : 0, lu?.rank, look.k === 'tile' ? [game.world.obj(look.x, look.y), game.resourceLeft(look.x, look.y), game.world.terrain(look.x, look.y)] : 0] : 0;
     const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join()] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length, lookSig]);
     if (sig !== selSig) {
@@ -1049,6 +1055,8 @@ import { GameAudio } from './audio';
     if (l) return { k: 'loot', id: l.id };
     const r = game.relics.find(near);
     if (r) return { k: 'relic', id: r.id };
+    const st = game.dev.pl?.sites.find(s => Math.abs(s.x - x) <= 2 && Math.abs(s.y - y) <= 2);
+    if (st) return { k: 'site', id: st.id };
     const tt = game.world.terrain(x, y);
     if (game.world.obj(x, y) || TERRAIN[tt].cost === 0 || tt === T.FORD) return { k: 'tile', x, y };
     return null;
@@ -1722,6 +1730,48 @@ import { GameAudio } from './audio';
       kids.push(el('div', { className: 'path' }, el('span', {}, el('b', { textContent: `${def.name} ` }), pips), plus,
         el('small', { textContent: `${def.info}. Punkt za czyny: ${def.deed}.` }), bar));
     });
+    const pl = d.pl;
+    if (pl) {
+      const mm = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      const box = el('div', { className: 'uni' }, el('b', { textContent: 'Dwór i wyprawy' }), el('br'));
+      // turniej
+      if (pl.tourney > 0) box.append(el('span', { textContent: `Turniej trwa: zostało ${pl.tourney} s` }), el('br'));
+      else {
+        const tb = el('button', { type: 'button', textContent: `Turniej rycerski (${TOURNEY_COST.gold} złota, ${TOURNEY_COST.food} żywności)`, title: 'Minuta zawodów przy zamku: ludy +8 reputacji, do 3 żołnierzy awansuje, sława daje punkt rozwoju' }) as HTMLButtonElement;
+        tb.disabled = d.era < 1 || pl.nextTourney > 0 || game.player.res.gold < TOURNEY_COST.gold || game.player.res.food < TOURNEY_COST.food;
+        tb.addEventListener('click', () => { send({ t: 'tournament' }); audio.play('order', 0.6); });
+        box.append(tb, el('small', { className: 'sub', textContent: d.era < 1 ? ' od epoki Grodu' : pl.nextTourney > 0 ? ` następny za ${mm(pl.nextTourney)}` : ` co ${TOURNEY_EVERY / 60} min` }), el('br'));
+      }
+      // mapa skarbów
+      if (pl.treasure) {
+        const tr = pl.treasure;
+        const b = el('button', { type: 'button', textContent: 'Pokaż skarb' });
+        b.addEventListener('click', () => { modal(devBox, false); centerAt(tr.x + 0.5, tr.y + 0.5, game.world.height(tr.x, tr.y)); minimap.ping = { x: tr.x, y: tr.y, t: performance.now() }; });
+        box.append(el('span', { textContent: `Mapa skarbów: poślij kogoś na krzyżyk i poczekaj chwilę, aż odkopie skarb${tr.dig > 0 ? ` (kopanie ${Math.round(tr.dig / 8 * 100)}%)` : ''}. ` }), b, el('br'));
+      } else {
+        const kupcy = game.nations.find(n => n.kind === 'kupcy');
+        const mb = el('button', { type: 'button', textContent: `Kup mapę skarbów od kupców (${MAP_COST} złota)` }) as HTMLButtonElement;
+        mb.disabled = !kupcy || game.player.res.gold < MAP_COST;
+        mb.addEventListener('click', () => { send({ t: 'buymap' }); audio.play('order', 0.6); });
+        box.append(mb, el('small', { className: 'sub', textContent: kupcy ? ' mapy znajdziesz też w ruinach' : ' bez kupców: mapy tylko w ruinach' }), el('br'));
+      }
+      // wyprawa
+      if (pl.away) box.append(el('span', { textContent: `Wyprawa: ${DESTS[pl.away.dest].name} (${pl.away.n} os.), powrót za ${mm(pl.away.left)}` }));
+      else {
+        const hero = game.units.find(u => u.team === game.me && UNITS[u.type].hero);
+        if (!hero) box.append(el('span', { className: 'sub', textContent: 'Wyprawy: najpierw wyszkol bohatera w zamku (epoka Gród).' }));
+        else {
+          const escort = selUnits().filter(u => u.id !== hero.id && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal);
+          box.append(el('span', { className: 'sub', textContent: `Wyprawa bohatera w tle: ${UNITS[hero.type].name} i ${escort.length} zaznaczonych żołnierzy (zaznacz drużynę przed otwarciem okna).` }), el('br'));
+          DESTS.forEach((D, i) => {
+            const b = el('button', { type: 'button', textContent: `${D.name} (${Math.round(D.time / 60)} min)`, title: D.info });
+            b.addEventListener('click', () => { send({ t: 'expedition', id: hero.id, dest: i, ids: escort.map(u => u.id) }); audio.play('order', 0.6); });
+            box.append(b, el('small', { className: 'sub', textContent: ` ${D.info} ` }), el('br'));
+          });
+        }
+      }
+      kids.push(box);
+    }
     const dy = d.dyn;
     if (dy) {
       // wiara

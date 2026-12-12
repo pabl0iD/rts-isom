@@ -15,6 +15,7 @@ import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
 import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
+import { Places, PlacesState } from './places';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
 import { O, T, TERRAIN, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
@@ -241,6 +242,10 @@ export type Command =
   | { t: 'war'; nation: number }
   /** Punkt rozwoju w ścieżkę. */
   | { t: 'path'; path: PathId }
+  /** Turniej rycerski, mapa skarbów od kupców, wyprawa bohatera (z drużyną) w tle. */
+  | { t: 'tournament' }
+  | { t: 'buymap' }
+  | { t: 'expedition'; id: number; dest: number; ids?: number[] }
   /** Wiara (raz na grę, gdy stoi świątynia), małżeństwo władcy z ludem, wybór dziedzica. */
   | { t: 'faith'; f: FaithId }
   | { t: 'marry'; nation: number }
@@ -347,6 +352,8 @@ export class Game {
   bots: SkirmishAI[] = [];
   nations: Nations | null = null;
   director: Director | null = null;
+  /** Ruiny, jaskinie, gaje, mapy skarbów, turnieje i wyprawy bohaterów. */
+  places: Places | null = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity: UnityState | null = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -428,6 +435,7 @@ export class Game {
     this.ai.next = Math.max(210, this.peaceUntil);
     this.players.forEach((p, t) => { if (p.bot) { const b = new SkirmishAI(t, p.bot, seed); b.delay(this.peaceUntil); this.bots.push(b); } });
     if (withNations) this.nations = new Nations(seed);
+    if (opts.mode !== 'bitwa') this.places = new Places(seed, n);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -441,10 +449,12 @@ export class Game {
       else this.setupMatch(humans + bots);
       if (this.beasts) this.setupLairs();
       if (this.nations) this.nations.setup(this, n0);
+      if (this.places) this.places.setup(this, this.beasts);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
     if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
     if (save?.projectiles) this.projectiles = save.projectiles.map(p => ({ ...p }));
+    if (save && this.places && save.places) this.places.load(save.places);
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
@@ -1118,6 +1128,9 @@ export class Game {
         if (!P.bot) this.msg(team, `${PATHS[c.path].name}: poziom ${P.dev.lv[i]}`);
         break;
       }
+      case 'tournament': if (this.contender(team) && this.places && epochOf(this.players[team]) >= 1) this.places.tourney(this, team); break;
+      case 'buymap': if (this.contender(team) && this.places) this.places.buyMap(this, team); break;
+      case 'expedition': if (this.contender(team) && this.places) this.places.expedition(this, team, c.id, c.dest, c.ids ?? []); break;
       case 'faith': if (this.contender(team) && this.buildings.some(b => b.team === team && b.kind === 'swiatynia' && b.done)) chooseFaith(this, team, c.f); break;
       case 'marry': if (this.contender(team)) marry(this, team, c.nation); break;
       case 'heir': {
@@ -1204,6 +1217,38 @@ export class Game {
     this.setOrder(u, IDLE);
     this.recountPop();
   }
+  /** Płaskie miejsce na ląd w pobliżu (x, y) albo null. */
+  spotFor(x: number, y: number, half = 2): [number, number] | null { return this.findSpawn(x, y, 6, half); }
+  reachableFrom(a: [number, number], b: [number, number]): boolean { return this.reachable(a[0], a[1], b[0], b[1]); }
+  /** Usuwa drzewa i kamienie wokół miejsca (oprócz złota). */
+  clearAround(x: number, y: number, r: number) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (OBJECT_RES[this.world.obj(x + dx, y + dy)]?.res !== 'gold') this.world.setObj(x + dx, y + dy, O.NONE);
+  }
+  dropItem(kind: ItemId, x: number, y: number) { this.loot.push({ id: this.nextId++, kind, x, y }); }
+  /** Uroczystość przy zamku (efekt na ekranie). */
+  festive(team: number) {
+    const th = this.buildings.find(b => b.team === team && b.kind === 'townhall' && b.done);
+    if (th) this.fx(EFFECT.poziom, th.x + 1.5 + (this.rnd() - 0.5) * 4, th.y + 1.5 + (this.rnd() - 0.5) * 4, 1);
+  }
+  /** Awans o jeden stopień (turniej). */
+  promote(u: Unit) {
+    if (u.rank >= 3) return;
+    u.rank++; u.xp = Math.max(u.xp, RANKS[u.rank].kills);
+    const nm = this.maxHpOf(u); u.hp += nm - u.maxHp; u.maxHp = nm;
+  }
+  /** Powrót z wyprawy: jednostki stają przy zamku. */
+  welcomeBack(team: number, us: Unit[]) {
+    const home = this.homeOf(team) ?? this.spawns[team] ?? [this.world.size / 2, this.world.size / 2];
+    const spots = reachableTilesAround(this.world, Math.floor(home[0]) + 3, Math.floor(home[1]) + 3, us.length, 12, this.passMask(team));
+    us.forEach((u, i) => {
+      const [x, y] = spots[i] ?? [Math.floor(home[0]), Math.floor(home[1])];
+      u.x = x + 0.5; u.y = y + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y;
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1; u.stuck = 0; u.blocked = 0;
+      if (u.lvl) { while (u.lvl < HERO_MAX_LEVEL && u.xp >= HERO_XP[u.lvl]) u.lvl++; this.heroStats(u); }
+      this.units.push(u); this.unitById.set(u.id, u);
+    });
+    this.recountPop();
+  }
   /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
   rebel = -1;
   rebelTeam(): number { return this.rebel >= 0 ? this.rebel : this.beastTeam; }
@@ -1286,7 +1331,7 @@ export class Game {
 
   heroOf(team: number): Unit | undefined { return this.units.find(u => u.team === team && UNITS[u.type].hero && u.hp > 0); }
   private hasHero(team: number): boolean {
-    return !!this.heroOf(team) || this.buildings.some(b => b.team === team && b.queue.some(q => UNITS[q].hero));
+    return !!this.heroOf(team) || this.buildings.some(b => b.team === team && b.queue.some(q => UNITS[q].hero)) || !!this.places?.awayOf(team);
   }
   maxManaOf(u: Unit): number {
     return 100 + 10 * (u.lvl - 1) + u.items.reduce((s, i) => s + (ITEMS[i].mana ?? 0), 0);
@@ -1652,6 +1697,7 @@ export class Game {
     this.updateLoot();
     this.updateIncome();
     updateDynasty(this);
+    this.places?.update(this);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -2579,6 +2625,7 @@ export class Game {
       loot: this.loot.map(l => ({ ...l })), market: { ...this.market }, bots: this.bots.map(b => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : undefined,
       director: this.director ? this.director.save() : undefined,
+      places: this.places ? this.places.save() : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
@@ -2654,6 +2701,7 @@ export interface SaveData {
   bots?: BotState[];
   nations?: { list: Nation[]; rng: number };
   director?: DirectorState;
+  places?: PlacesState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }

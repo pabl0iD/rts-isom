@@ -5384,6 +5384,294 @@ function directorView(g, team) {
   };
 }
 
+// src/sim/places.ts
+var SITE_NAMES = { ruiny: "Ruiny", jaskinia: "Jaskinia", gaj: "\u015Awi\u0119ty gaj" };
+var DESTS = [
+  { name: "Dalekie stepy", time: 150, power: 300, info: "\u0142atwa: z\u0142oto i \u017Cywno\u015B\u0107 od koczownik\xF3w" },
+  { name: "G\xF3ry Olbrzym\xF3w", time: 210, power: 700, info: "\u015Brednia: przedmioty i do\u015Bwiadczenie" },
+  { name: "Kraina \u017Bmija", time: 270, power: 1300, info: "trudna: wielki skarb i szansa na artefakt" }
+];
+var TOURNEY_COST = { gold: 300, food: 300 };
+var TOURNEY_TIME = 60;
+var TOURNEY_EVERY = 600;
+var MAP_COST = 250;
+var Places = class {
+  s;
+  rng;
+  constructor(seed, players) {
+    this.rng = new Rng((seed ^ 1366514337) >>> 0);
+    this.s = { rng: this.rng.state, sites: [], treasures: [], tourneys: [], nextTourney: Array(players).fill(0), away: [] };
+  }
+  save() {
+    return JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state }));
+  }
+  load(st) {
+    this.s = st;
+    this.rng.state = st.rng >>> 0;
+  }
+  // ---------- rozmieszczenie ----------
+  setup(g, withMonsters) {
+    const w = g.world, want = Math.max(1, Math.round(w.size / 128));
+    const kinds = [];
+    for (let i = 0; i < want; i++) {
+      if (withMonsters) kinds.push("ruiny", "jaskinia");
+      kinds.push("gaj");
+    }
+    const taken = [...g.spawns, ...g.relics.map((r) => [r.x, r.y]), ...(g.nations?.list ?? []).map((N) => [N.x, N.y])];
+    for (const kind of kinds) {
+      for (let tries = 0; tries < 60; tries++) {
+        const x = 14 + Math.floor(this.rng.next() * (w.size - 28)), y = 14 + Math.floor(this.rng.next() * (w.size - 28));
+        const p = g.spotFor(x, y);
+        if (!p || taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < (kind === "gaj" ? 22 : 30))) continue;
+        if (g.spawns[0] && !g.reachableFrom([g.spawns[0][0] + 3, g.spawns[0][1] + 3], p)) continue;
+        taken.push(p);
+        g.clearAround(p[0], p[1], 2);
+        const site = { id: g.newId(), kind, x: p[0], y: p[1], guards: [], looted: -1, visited: [] };
+        if (kind !== "gaj" && g.beastTeam >= 0) {
+          const guard = kind === "ruiny" ? [["skeleton", 3], ["skwarrior", 2]] : [["wolf", 2], ["bear", 1], [this.rng.next() < 0.5 ? "golem" : "skgiant", 1]];
+          for (const u of g.spawnUnits(g.beastTeam, p[0] + 1, p[1] + 1, guard)) {
+            u.hx = p[0];
+            u.hy = p[1];
+            u.stance = 1;
+            u.ax = p[0];
+            u.ay = p[1];
+            site.guards.push(u.id);
+          }
+        }
+        this.s.sites.push(site);
+        break;
+      }
+    }
+  }
+  // ---------- co sekundę ----------
+  update(g) {
+    if (g.steps % 15) return;
+    for (const site of this.s.sites) {
+      if (site.kind === "gaj") {
+        this.updateGrove(g, site);
+        continue;
+      }
+      if (site.looted >= 0) continue;
+      site.guards = site.guards.filter((id) => {
+        const u = g.unit(id);
+        return !!u && u.hp > 0;
+      });
+      if (site.guards.length) continue;
+      const taker = g.unitsNear(site.x + 0.5, site.y + 0.5, 2.5).find((u) => u.hp > 0 && g.contender(u.team) && !UNITS[u.type].animal && Math.hypot(u.x - site.x - 0.5, u.y - site.y - 0.5) < 2);
+      if (taker) this.loot(g, site, taker);
+    }
+    for (const tr of this.s.treasures.slice()) {
+      const digger = g.unitsNear(tr.x + 0.5, tr.y + 0.5, 2).find((u) => u.team === tr.team && u.hp > 0 && Math.hypot(u.x - tr.x - 0.5, u.y - tr.y - 0.5) < 1.6);
+      if (!digger) continue;
+      tr.dig += 0.5;
+      if (tr.dig < 8) continue;
+      this.s.treasures.splice(this.s.treasures.indexOf(tr), 1);
+      const gold = 700 + Math.round(this.rng.next() * 400);
+      g.players[tr.team].res.gold += gold;
+      g.dropItem(this.item(), tr.x, tr.y);
+      g.story(tr.team, `Skarb odkopany! ${gold} z\u0142ota i przedmiot w skrzyni (podnie\u015B go bohaterem).`, -1, "story", [tr.x, tr.y]);
+    }
+    for (const t of this.s.tourneys.slice()) {
+      if (g.steps % 90 === 0) g.festive(t.team);
+      if (g.time < t.until) continue;
+      this.s.tourneys.splice(this.s.tourneys.indexOf(t), 1);
+      this.endTourney(g, t.team);
+    }
+    for (const e of this.s.away.slice()) if (g.time >= e.until) {
+      this.s.away.splice(this.s.away.indexOf(e), 1);
+      this.returnHome(g, e);
+    }
+  }
+  item() {
+    const list = ITEM_LIST.filter((i) => i !== "pierscien");
+    return list[Math.floor(this.rng.next() * list.length) % list.length];
+  }
+  loot(g, site, taker) {
+    const team = taker.team, P = g.players[team];
+    site.looted = team;
+    const parts = [];
+    const gold = site.kind === "ruiny" ? 150 + Math.round(this.rng.next() * 150) : 250 + Math.round(this.rng.next() * 250);
+    P.res.gold += gold;
+    parts.push(`${gold} z\u0142ota`);
+    if (this.rng.next() < (site.kind === "ruiny" ? 0.45 : 0.75)) {
+      g.dropItem(this.item(), site.x, site.y + 1);
+      parts.push("przedmiot (podnie\u015B bohaterem)");
+    }
+    if (site.kind === "ruiny" && this.rng.next() < 0.5 && !this.s.treasures.some((t) => t.team === team)) {
+      if (this.giveMap(g, team)) parts.push("map\u0119 skarb\xF3w");
+    }
+    if (site.kind === "jaskinia" && this.rng.next() < 0.3) {
+      const free = ARTIFACT_LIST.filter((a) => !P.relics.includes(a));
+      if (free.length) {
+        const a = free[Math.floor(this.rng.next() * free.length) % free.length];
+        P.relics.push(a);
+        g.applyMods(team);
+        parts.push(`artefakt: ${ARTIFACTS[a].name}`);
+      }
+    }
+    g.story(team, `${SITE_NAMES[site.kind]} zdobyte! Znaleziono: ${parts.join(", ")}.`, -1, "story", [site.x, site.y]);
+    g.deed(team, "wojna", 3);
+  }
+  updateGrove(g, site) {
+    for (const u of g.unitsNear(site.x + 0.5, site.y + 0.5, 4.5)) {
+      const P = g.players[u.team];
+      if (!P || P.faith !== "dawni" || u.hp <= 0 || UNITS[u.type].animal) continue;
+      u.hp = Math.min(u.maxHp, u.hp + 1);
+      if (!site.visited.includes(u.team) && g.contender(u.team)) {
+        site.visited.push(u.team);
+        g.deed(u.team, "wiara", 5);
+        g.story(u.team, "Modlitwa w \u015Bwi\u0119tym gaju: Perun i Weles patrz\u0105 na ciebie \u0142askawie (czyny Wiary). Twoi wojownicy lecz\u0105 si\u0119 tu szybciej.", -1, "story", [site.x, site.y]);
+      }
+    }
+  }
+  // ---------- mapa skarbów ----------
+  /** Daje drużynie mapę do skarbu w odległym, osiągalnym miejscu. */
+  giveMap(g, team) {
+    const home = g.homeOf(team);
+    if (!home) return false;
+    for (let tries = 0; tries < 60; tries++) {
+      const x = 12 + Math.floor(this.rng.next() * (g.world.size - 24)), y = 12 + Math.floor(this.rng.next() * (g.world.size - 24));
+      if (Math.hypot(x - home[0], y - home[1]) < Math.min(40, g.world.size * 0.25)) continue;
+      const p = g.spotFor(x, y, 1);
+      if (!p || !g.reachableFrom([Math.floor(home[0]) + 3, Math.floor(home[1]) + 3], p)) continue;
+      this.s.treasures.push({ team, x: p[0], y: p[1], dig: 0 });
+      return true;
+    }
+    return false;
+  }
+  buyMap(g, team) {
+    const K = g.nations?.list.find((N) => N.kind === "kupcy" && !N.gone);
+    const P = g.players[team];
+    if (!K) {
+      g.msg(team, "Nie ma tu kupc\xF3w, kt\xF3rzy sprzedaliby map\u0119", "warn");
+      return;
+    }
+    if (g.nations.hostile(K, team)) {
+      g.msg(team, "Kupcy nie handluj\u0105 z wrogiem", "warn");
+      return;
+    }
+    if (this.s.treasures.some((t2) => t2.team === team)) {
+      g.msg(team, "Masz ju\u017C map\u0119 skarb\xF3w: najpierw odkop ten skarb", "warn");
+      return;
+    }
+    if (P.res.gold < MAP_COST) {
+      g.msg(team, `Mapa kosztuje ${MAP_COST} z\u0142ota`, "warn");
+      return;
+    }
+    if (!this.giveMap(g, team)) return;
+    P.res.gold -= MAP_COST;
+    const t = this.s.treasures.find((x) => x.team === team);
+    g.story(team, `${K.name} sprzedaje ci star\u0105 map\u0119. Krzy\u017Cyk wskazuje miejsce na ${t.x < g.world.size / 2 ? "zachodzie" : "wschodzie"} krainy. Po\u015Blij tam kogo\u015B, by odkopa\u0142 skarb.`, K.team, "story", [t.x, t.y]);
+  }
+  // ---------- turniej ----------
+  tourney(g, team) {
+    const P = g.players[team];
+    if (this.s.tourneys.some((t) => t.team === team)) return;
+    if (g.time < (this.s.nextTourney[team] ?? 0)) {
+      g.msg(team, `Nast\u0119pny turniej za ${Math.ceil(((this.s.nextTourney[team] ?? 0) - g.time) / 60)} min`, "warn");
+      return;
+    }
+    if (!g.buildings.some((b) => b.team === team && b.kind === "townhall" && b.done)) return;
+    if (P.res.gold < TOURNEY_COST.gold || P.res.food < TOURNEY_COST.food) {
+      g.msg(team, `Turniej kosztuje ${TOURNEY_COST.gold} z\u0142ota i ${TOURNEY_COST.food} \u017Cywno\u015Bci`, "warn");
+      return;
+    }
+    P.res.gold -= TOURNEY_COST.gold;
+    P.res.food -= TOURNEY_COST.food;
+    this.s.tourneys.push({ team, until: g.time + TOURNEY_TIME });
+    this.s.nextTourney[team] = g.time + TOURNEY_EVERY;
+    g.story(team, "Og\u0142aszasz turniej rycerski! Heroldowie jad\u0105 do wszystkich lud\xF3w krainy, rycerze ostrz\u0105 kopie. Turniej potrwa minut\u0119.", -1);
+    for (const t of g.contenders()) if (t !== team && !g.players[t].bot) g.msg(t, `${g.names[team]} wyprawia turniej rycerski`, "info");
+  }
+  endTourney(g, team) {
+    const P = g.players[team];
+    for (const N of g.nations?.list ?? []) if (!N.gone && !g.nations.hostile(N, team)) g.nations.change(g, N, team, 8, `go\u015Bcie na turnieju u ${g.names[team]}`, true);
+    const knights = g.units.filter((u) => u.team === team && u.hp > 0 && !UNITS[u.type].gatherer && !UNITS[u.type].hero && !UNITS[u.type].civil && !UNITS[u.type].animal && u.rank < 3).sort((a, b) => Number(!!UNITS[b.type].mounted) - Number(!!UNITS[a.type].mounted) || b.rank - a.rank).slice(0, 3);
+    for (const u of knights) g.promote(u);
+    P.dev.pts += 1;
+    g.deed(team, "handel", 2);
+    g.story(team, `Turniej zako\u0144czony! Zwyci\u0119zcy w szrankach awansuj\u0105 (${knights.length}), ludy krainy cieplej patrz\u0105 na tw\xF3j dw\xF3r (+8), a s\u0142awa daje punkt rozwoju.`, -1);
+  }
+  // ---------- wyprawy ----------
+  /** Bohater (i jego drużyna) wyrusza na wyprawę: znika z mapy i wraca po czasie z wynikiem. */
+  expedition(g, team, heroId, dest, escort) {
+    const h = g.unit(heroId);
+    const D = DESTS[dest];
+    if (!h || h.team !== team || !UNITS[h.type].hero || !D) return;
+    if (this.s.away.some((e) => e.team === team)) {
+      g.msg(team, "Jedna wyprawa naraz", "warn");
+      return;
+    }
+    const party = [h, ...escort.map((id) => g.unit(id)).filter((u) => !!u && u.team === team && u.id !== h.id && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal && u.type !== "king").slice(0, 11)];
+    const units = party.map((u) => ({ ...u, path: [], pathIndex: 0, order: { k: "idle" }, moving: false, working: false }));
+    for (const u of party) g.vanish(u);
+    this.s.away.push({ team, dest, until: g.time + D.time, units });
+    g.story(team, `${UNITS[h.type].name} wyrusza na wypraw\u0119: ${D.name} (${party.length - 1} towarzyszy). Wr\xF3ci za ${Math.round(D.time / 60)} min.`, -1);
+  }
+  returnHome(g, e) {
+    const D = DESTS[e.dest], P = g.players[e.team];
+    const power = e.units.reduce((s, u) => s + u.hp * Math.max(1, UNITS[u.type].atk) / 10, 0);
+    const luck = this.rng.next();
+    const ratio = power / D.power;
+    const lossShare = Math.max(0, Math.min(0.9, (1.1 - ratio) * 0.6 + (luck - 0.5) * 0.3));
+    const hero = e.units.find((u) => UNITS[u.type].hero);
+    const others = e.units.filter((u) => u !== hero);
+    const lost = others.slice(0, Math.round(others.length * lossShare));
+    const back = e.units.filter((u) => !lost.includes(u));
+    for (const u of back) u.hp = Math.max(1, u.hp * (1 - lossShare * 0.6));
+    const success = ratio * (0.7 + luck * 0.6) >= 0.8;
+    const parts = [];
+    if (success) {
+      const gold = Math.round([250, 450, 800][e.dest] * (0.8 + luck * 0.5));
+      P.res.gold += gold;
+      parts.push(`${gold} z\u0142ota`);
+      if (e.dest === 0) {
+        P.res.food += 300;
+        parts.push("300 \u017Cywno\u015Bci");
+      }
+      if (e.dest >= 1 && hero.items.length < 4) {
+        hero.items.push(this.item());
+        parts.push("przedmiot dla bohatera");
+      }
+      if (e.dest === 2 && this.rng.next() < 0.45) {
+        const free = ARTIFACT_LIST.filter((a) => !P.relics.includes(a));
+        if (free.length) {
+          const a = free[Math.floor(this.rng.next() * free.length) % free.length];
+          P.relics.push(a);
+          parts.push(`artefakt: ${ARTIFACTS[a].name}`);
+        }
+      }
+      hero.xp += [3, 6, 10][e.dest];
+      g.deed(e.team, "wojna", [2, 4, 8][e.dest]);
+    } else {
+      const gold = Math.round([60, 120, 200][e.dest] * luck);
+      P.res.gold += gold;
+      parts.push(`tylko ${gold} z\u0142ota`);
+    }
+    g.welcomeBack(e.team, back);
+    g.applyMods(e.team);
+    g.story(e.team, `Powr\xF3t z wyprawy (${D.name}): ${success ? "udana!" : "nieudana."} \u0141up: ${parts.join(", ")}.${lost.length ? ` Polegli w drodze: ${lost.length}.` : " Wszyscy wr\xF3cili."}`, -1);
+  }
+  awayOf(team) {
+    return this.s.away.find((e) => e.team === team);
+  }
+};
+function placesView(g, team) {
+  const P = g.places;
+  if (!P) return null;
+  const vis = g.fog ? g.visionFor(team) : null;
+  const tr = P.s.treasures.find((t) => t.team === team);
+  const tn = P.s.tourneys.find((t) => t.team === team);
+  const aw = P.awayOf(team);
+  return {
+    sites: P.s.sites.filter((s) => !vis || vis.isExplored(s.x, s.y)).map((s) => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0 })),
+    treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
+    tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,
+    nextTourney: Math.max(0, Math.ceil((P.s.nextTourney[team] ?? 0) - g.time)),
+    away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null
+  };
+}
+
 // src/sim/dev.ts
 var EPOCHS = [
   { name: "Osada", info: "domy, farmy, magazyn, zagroda, koszary, mury" },
@@ -5492,7 +5780,8 @@ function devView(g, team) {
     needs: era < 4 ? eraNeeds(g, team, era + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
-    dyn: dynView(g, team)
+    dyn: dynView(g, team),
+    pl: placesView(g, team)
   };
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
@@ -6962,6 +7251,8 @@ var Game = class {
   bots = [];
   nations = null;
   director = null;
+  /** Ruiny, jaskinie, gaje, mapy skarbów, turnieje i wyprawy bohaterów. */
+  places = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -7054,6 +7345,7 @@ var Game = class {
       }
     });
     if (withNations) this.nations = new Nations(seed);
+    if (opts.mode !== "bitwa") this.places = new Places(seed, n);
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);
       this.names[raidTeam] = this.director.raidersName;
@@ -7069,6 +7361,7 @@ var Game = class {
       else this.setupMatch(humans + bots);
       if (this.beasts) this.setupLairs();
       if (this.nations) this.nations.setup(this, n0);
+      if (this.places) this.places.setup(this, this.beasts);
       this.active = this.players.map((_, t) => this.units.some((u) => u.team === t) || this.buildings.some((b) => b.team === t));
     }
     if (save && this.nations && save.nations) {
@@ -7076,6 +7369,7 @@ var Game = class {
       for (const N of this.nations.list) this.names[N.team] = N.name;
     }
     if (save?.projectiles) this.projectiles = save.projectiles.map((p) => ({ ...p }));
+    if (save && this.places && save.places) this.places.load(save.places);
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
@@ -7902,6 +8196,15 @@ var Game = class {
         if (!P.bot) this.msg(team, `${PATHS[c.path].name}: poziom ${P.dev.lv[i]}`);
         break;
       }
+      case "tournament":
+        if (this.contender(team) && this.places && epochOf(this.players[team]) >= 1) this.places.tourney(this, team);
+        break;
+      case "buymap":
+        if (this.contender(team) && this.places) this.places.buyMap(this, team);
+        break;
+      case "expedition":
+        if (this.contender(team) && this.places) this.places.expedition(this, team, c.id, c.dest, c.ids ?? []);
+        break;
       case "faith":
         if (this.contender(team) && this.buildings.some((b) => b.team === team && b.kind === "swiatynia" && b.done)) chooseFaith(this, team, c.f);
         break;
@@ -8013,6 +8316,60 @@ var Game = class {
     this.setOrder(u, IDLE);
     this.recountPop();
   }
+  /** Płaskie miejsce na ląd w pobliżu (x, y) albo null. */
+  spotFor(x, y, half = 2) {
+    return this.findSpawn(x, y, 6, half);
+  }
+  reachableFrom(a, b) {
+    return this.reachable(a[0], a[1], b[0], b[1]);
+  }
+  /** Usuwa drzewa i kamienie wokół miejsca (oprócz złota). */
+  clearAround(x, y, r) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (OBJECT_RES[this.world.obj(x + dx, y + dy)]?.res !== "gold") this.world.setObj(x + dx, y + dy, O.NONE);
+  }
+  dropItem(kind, x, y) {
+    this.loot.push({ id: this.nextId++, kind, x, y });
+  }
+  /** Uroczystość przy zamku (efekt na ekranie). */
+  festive(team) {
+    const th = this.buildings.find((b) => b.team === team && b.kind === "townhall" && b.done);
+    if (th) this.fx(EFFECT.poziom, th.x + 1.5 + (this.rnd() - 0.5) * 4, th.y + 1.5 + (this.rnd() - 0.5) * 4, 1);
+  }
+  /** Awans o jeden stopień (turniej). */
+  promote(u) {
+    if (u.rank >= 3) return;
+    u.rank++;
+    u.xp = Math.max(u.xp, RANKS[u.rank].kills);
+    const nm = this.maxHpOf(u);
+    u.hp += nm - u.maxHp;
+    u.maxHp = nm;
+  }
+  /** Powrót z wyprawy: jednostki stają przy zamku. */
+  welcomeBack(team, us) {
+    const home = this.homeOf(team) ?? this.spawns[team] ?? [this.world.size / 2, this.world.size / 2];
+    const spots = reachableTilesAround(this.world, Math.floor(home[0]) + 3, Math.floor(home[1]) + 3, us.length, 12, this.passMask(team));
+    us.forEach((u, i) => {
+      const [x, y] = spots[i] ?? [Math.floor(home[0]), Math.floor(home[1])];
+      u.x = x + 0.5;
+      u.y = y + 0.5;
+      u.z = this.world.surface(u.x, u.y);
+      u.lastX = u.x;
+      u.lastY = u.y;
+      u.order = IDLE;
+      u.path = [];
+      u.pathIndex = 0;
+      u.goal = -1;
+      u.stuck = 0;
+      u.blocked = 0;
+      if (u.lvl) {
+        while (u.lvl < HERO_MAX_LEVEL && u.xp >= HERO_XP[u.lvl]) u.lvl++;
+        this.heroStats(u);
+      }
+      this.units.push(u);
+      this.unitById.set(u.id, u);
+    });
+    this.recountPop();
+  }
   /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
   rebel = -1;
   rebelTeam() {
@@ -8113,7 +8470,7 @@ var Game = class {
     return this.units.find((u) => u.team === team && UNITS[u.type].hero && u.hp > 0);
   }
   hasHero(team) {
-    return !!this.heroOf(team) || this.buildings.some((b) => b.team === team && b.queue.some((q) => UNITS[q].hero));
+    return !!this.heroOf(team) || this.buildings.some((b) => b.team === team && b.queue.some((q) => UNITS[q].hero)) || !!this.places?.awayOf(team);
   }
   maxManaOf(u) {
     return 100 + 10 * (u.lvl - 1) + u.items.reduce((s, i) => s + (ITEMS[i].mana ?? 0), 0);
@@ -8562,6 +8919,7 @@ var Game = class {
     this.updateLoot();
     this.updateIncome();
     updateDynasty(this);
+    this.places?.update(this);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -9673,6 +10031,7 @@ var Game = class {
       bots: this.bots.map((b) => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : void 0,
       director: this.director ? this.director.save() : void 0,
+      places: this.places ? this.places.save() : void 0,
       projectiles: this.projectiles.map((p) => ({ ...p }))
     };
   }

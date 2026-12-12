@@ -610,6 +610,58 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(JSON.stringify(copy.players[0].dyn) === JSON.stringify(d) && copy.players[0].faith === 'dawni', 'dynastia i wiara przetrwają zapis');
 }
 
+// ---------- miejsca, skarby, turniej, wyprawy ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false, nations: true });
+  const PL = g.places!, P = g.players[0];
+  const kinds = PL.s.sites.map(s => s.kind);
+  check(kinds.includes('ruiny') && kinds.includes('jaskinia') && kinds.includes('gaj'), `miejsca na mapie: ${kinds.join(', ')}`);
+  const ruins = PL.s.sites.find(s => s.kind === 'ruiny')!;
+  check(ruins.guards.length === 5, 'ruin strzegą szkielety');
+  for (const id of ruins.guards) g.unit(id)!.hp = 0;
+  g.step(1 / 30);
+  const gold0 = P.res.gold;
+  const scout = g.createUnit('horseman', 0, ruins.x, ruins.y + 1);
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(ruins.looted === 0 && P.res.gold > gold0 && !!scout, `ruiny splądrowane (+${P.res.gold - gold0} złota)`);
+  // mapa skarbów od kupców i kopanie
+  const K = g.nations!.list.find(n => n.kind === 'kupcy');
+  PL.s.treasures = PL.s.treasures.filter(t => t.team !== 0);
+  P.res.gold = 2000;
+  g.command(0, { t: 'buymap' });
+  const tr = PL.s.treasures.find(t => t.team === 0);
+  check(!K || (!!tr && P.res.gold === 2000 - 250), 'mapa skarbów od kupców');
+  if (tr) {
+    const digger = g.createUnit('peasant', 0, tr.x, tr.y);
+    const g0 = P.res.gold;
+    for (let i = 0; i < 30 * 10; i++) g.step(1 / 30);
+    check(!PL.s.treasures.includes(tr) && P.res.gold >= g0 + 700 && !!digger, `skarb odkopany (+${P.res.gold - g0})`);
+  }
+  // turniej
+  P.techs.push('epoka1'); g.applyMods(0);
+  Object.assign(P.res, { gold: 2000, food: 2000 });
+  const sw = g.units.filter(u => u.team === 0 && u.type === 'swordsman');
+  const pts0 = P.dev.pts, rank0 = sw.reduce((s, u) => s + u.rank, 0);
+  g.command(0, { t: 'tournament' });
+  check(PL.s.tourneys.length === 1 && P.res.gold === 1700, 'turniej ogłoszony');
+  for (let i = 0; i < 30 * 62; i++) g.step(1 / 30);
+  check(P.dev.pts === pts0 + 1 && sw.reduce((s, u) => s + u.rank, 0) > rank0, 'turniej: punkt rozwoju i awanse');
+  g.command(0, { t: 'tournament' });
+  check(PL.s.tourneys.length === 0, 'następny turniej dopiero po 10 minutach');
+  // wyprawa bohatera
+  const hero = g.createUnit('hwarrior', 0, g.spawns[0][0] + 4, g.spawns[0][1] + 4);
+  const team = [0, 1, 2, 3].map(i => g.createUnit('knight', 0, g.spawns[0][0] + 5 + i, g.spawns[0][1] + 5));
+  g.command(0, { t: 'expedition', id: hero.id, dest: 0, ids: team.map(u => u.id) });
+  g.step(1 / 30);
+  check(!g.unit(hero.id) && PL.s.away.length === 1, 'bohater wyrusza i znika z mapy');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  const gold1 = P.res.gold;
+  for (let i = 0; i < 30 * 155; i++) g.step(1 / 30);
+  check(!!g.unit(hero.id) && PL.s.away.length === 0 && P.res.gold > gold1, `bohater wraca z łupem (+${P.res.gold - gold1})`);
+  for (let i = 0; i < 30 * 155; i++) copy.step(1 / 30);
+  check(!!copy.unit(hero.id) && copy.players[0].res.gold === P.res.gold, 'wyprawa przetrwa zapis');
+}
+
 // ---------- postawy, patrol, straż, szyki ----------
 {
   // otwarty, płaski teren 26×38 (bez drzew i budynków): szukamy na kilku mapach

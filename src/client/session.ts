@@ -169,7 +169,7 @@ export class NetSession implements Session {
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
-  dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null };
+  dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null };
   private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];

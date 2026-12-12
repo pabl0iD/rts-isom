@@ -2,6 +2,7 @@
 import type { Game, Player } from './game';
 import { BUILDINGS, BuildingKind, Mods, RES_LIST, TECHS, TechId } from './rules';
 import { DynView, dynView } from './dynasty';
+import { PlacesView, placesView } from './places';
 
 // ---------- epoki ----------
 
@@ -149,6 +150,8 @@ export interface DevView {
   me: { friends: number; total: number; land: number; rival: number; majority: boolean; ahead: boolean } | null;
   /** Wiara i dynastia (null w Bitwie). */
   dyn: DynView | null;
+  /** Miejsca, skarb, turniej, wyprawa. */
+  pl: PlacesView | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -163,6 +166,7 @@ export function devView(g: Game, team: number): DevView {
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
     dyn: dynView(g, team),
+    pl: placesView(g, team),
   };
 }
 
