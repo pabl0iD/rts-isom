@@ -158,7 +158,7 @@ export class TerrainGL {
   stats = { chunks: 0, generated: 0 };
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: false });
+    const gl = canvas.getContext('webgl2', { antialias: !matchMedia('(pointer:coarse)').matches, alpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('Ta przeglądarka nie obsługuje WebGL2, potrzebnego do rysowania terenu.');
     this.gl = gl;
     this.init();

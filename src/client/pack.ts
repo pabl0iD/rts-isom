@@ -1,7 +1,7 @@
 // Wczytywanie arkuszy sprite'ów wyrenderowanych z modeli 3D (tools/sprites). Build osadza je w stronie jako
 // window.__SPRITES__. Czego brakuje w arkuszach, to zostaje narysowane kodem (sprites.ts).
 import type { BuildingKind, UnitType } from '../sim/rules';
-import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites, WallSprites } from './sprites';
+import { ObjectSprites, Sprite, TEAM_COLORS, UnitSprites, WallSprites, lazyArray } from './sprites';
 
 type Rect = [number, number, number, number, number];
 interface Box { w: number; h: number; ax: number; ay: number; }
@@ -33,31 +33,18 @@ export function spriteScale(): number {
   return matchMedia('(pointer:coarse)').matches || mem <= 4 ? 0.5 : 1;
 }
 
-/** Tablica, której elementy powstają przy pierwszym odczycie (barwy drużyn liczone tylko dla tych, które grają). */
-function lazyArray<T>(n: number, make: (i: number) => T): T[] {
-  const arr: T[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    Object.defineProperty(arr, i, {
-      configurable: true, enumerable: true,
-      get() { const v = make(i); Object.defineProperty(arr, i, { value: v, configurable: true, enumerable: true, writable: true }); return v; },
-    });
-  }
-  return arr;
-}
 
 export async function loadSpritePack(): Promise<SpritePack | null> {
   const p = window.__SPRITES__;
   if (!p) return null;
   const S = spriteScale();
-  const imgs = new Map<string, HTMLImageElement>();
-  await Promise.all(p.json.sheets.map(name => new Promise<void>((res, rej) => {
-    const im = new Image();
-    im.onload = () => res(); im.onerror = () => rej(new Error(`nie wczytano ${name}`));
-    im.src = p.images[name]; imgs.set(name, im);
-  })));
+  // arkusze dekodujemy po kolei i od razu w docelowej skali: na telefonie to 1/4 pamięci pełnych 4096×4096
+  const imgs = new Map<string, { src: CanvasImageSource; k: number; free(): void }>();
+  for (const name of p.json.sheets) imgs.set(name, await decodeSheet(p.images[name], S));
   const cut = (r: Rect, kind: 'color' | 'mask') => {
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r[3] * S)); c.height = Math.max(1, Math.round(r[4] * S));
-    c.getContext('2d')!.drawImage(imgs.get(`${kind}-${r[0]}.png`)!, r[1], r[2], r[3], r[4], 0, 0, c.width, c.height);
+    const im = imgs.get(`${kind}-${r[0]}.png`)!, k = im.k;
+    c.getContext('2d')!.drawImage(im.src, r[1] * k, r[2] * k, r[3] * k, r[4] * k, 0, 0, c.width, c.height);
     return c;
   };
   /** Szare miejsca z maski mnożone przez kolor drużyny; przezroczystość zostaje z obrazu bazowego. */
@@ -72,6 +59,7 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
     tg.globalCompositeOperation = 'source-in'; tg.fillStyle = color; tg.fillRect(0, 0, t.width, t.height);
     g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0);
     g.globalCompositeOperation = 'destination-in'; g.drawImage(base, 0, 0);
+    t.width = t.height = 0; // pomocnicze płótno zwalniamy od razu (na Androidzie trzyma pamięć karty graficznej)
     return c;
   };
   const pack: SpritePack = { units: {}, buildings: {}, objects: {}, walls: null, count: 0 };
@@ -107,7 +95,46 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
     pack.count++;
   }
   // arkusze są już pocięte: zwalniamy duże obrazy
-  for (const im of imgs.values()) im.src = '';
+  for (const im of imgs.values()) im.free();
   imgs.clear();
+  p.images = {}; // napisy base64 (kilka MB) nie są już potrzebne
   return pack;
+}
+
+/** Dekoduje arkusz z adresu data: w skali S (createImageBitmap z resize), a gdy się nie da, zwykłym obrazem. */
+async function decodeSheet(url: string, S: number): Promise<{ src: CanvasImageSource; k: number; free(): void }> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const blob = dataUrlBlob(url);
+      let size = S < 1 ? imageSize(new Uint8Array(await blob.slice(0, 32).arrayBuffer())) : null;
+      if (S < 1 && !size) { const full = await createImageBitmap(blob); size = [full.width, full.height]; full.close(); }
+      const opts: ImageBitmapOptions = size ? { resizeWidth: Math.round(size[0] * S), resizeHeight: Math.round(size[1] * S), resizeQuality: 'high' } : {};
+      const bm = await createImageBitmap(blob, opts);
+      return { src: bm, k: size ? S : 1, free: () => bm.close() };
+    } catch (e) { console.warn('Arkusz przez obraz:', e); }
+  }
+  const im = new Image();
+  await new Promise<void>((res, rej) => { im.onload = () => res(); im.onerror = () => rej(new Error('nie wczytano arkusza')); im.src = url; });
+  return { src: im, k: 1, free: () => { im.src = ''; } };
+}
+
+/** Wymiary obrazu z nagłówka PNG albo bezstratnego WebP (bez dekodowania pikseli). */
+export function imageSize(b: Uint8Array): [number, number] | null {
+  if (b[0] === 0x89 && b[1] === 0x50) return [(b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0];
+  const tag = String.fromCharCode(...b.slice(8, 16));
+  if (tag === 'WEBPVP8L' && b[20] === 0x2f) {
+    const v = b[21] | b[22] << 8 | b[23] << 16 | b[24] << 24;
+    return [(v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1];
+  }
+  return null;
+}
+
+/** Adres data: na Blob bez fetch (fetch dużego data: potrafi trwać kilkanaście sekund). */
+function dataUrlBlob(url: string): Blob {
+  const comma = url.indexOf(',');
+  const type = /^data:([^;,]+)/.exec(url)?.[1] ?? 'application/octet-stream';
+  const bin = atob(url.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
 }

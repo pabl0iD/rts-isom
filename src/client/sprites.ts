@@ -12,6 +12,18 @@ export const HORDE_COLOR = 4;
 export const BEAST_COLOR = 5;
 const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10', '#45305f', '#4d3c2c', '#8f8670', '#136660', '#382b20', '#8f501a'];
 
+/** Tablica, której elementy powstają przy pierwszym odczycie (barwy drużyn liczone tylko dla tych, które grają). */
+export function lazyArray<T>(n: number, make: (i: number) => T): T[] {
+  const arr: T[] = new Array(n);
+  for (let i = 0; i < n; i++) {
+    Object.defineProperty(arr, i, {
+      configurable: true, enumerable: true,
+      get() { const v = make(i); Object.defineProperty(arr, i, { value: v, configurable: true, enumerable: true, writable: true }); return v; },
+    });
+  }
+  return arr;
+}
+
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
   const c = document.createElement('canvas');
   c.width = w * ART; c.height = h * ART;
@@ -30,6 +42,7 @@ function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRend
     og.fillRect(0, 0, o.width, o.height);
     og.globalCompositeOperation = 'source-over';
     og.drawImage(c, 0, 0);
+    c.width = c.height = 0;
     return { img: o, ax, ay, w, h };
   }
   return { img: c, ax, ay, w, h };
@@ -401,7 +414,8 @@ const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
 export function buildUnitSprites(): UnitSprites {
   const out = {} as UnitSprites;
   for (const type of ['peasant', 'swordsman', 'crossbowman'] as UnitType[]) {
-    out[type] = TEAM_COLORS.map((_, team) => {
+    // barwy drużyn rysowane dopiero przy pierwszym użyciu (zwykle 3–5 z 10)
+    out[type] = lazyArray(TEAM_COLORS.length, team => {
       const arr: Sprite[] = [];
       for (let dir = 0; dir < 8; dir++) {
         for (let f = 0; f < UNIT_FRAMES; f++) {
@@ -560,7 +574,7 @@ const STONE = { wallL: '#b9ab90', wallR: '#8a7c66' };
 const RED_ROOF = { roofL: '#b4613f', roofR: '#7a3b27', roofBack: '#6e3322', roofLines: 'rgba(60,24,12,0.35)' };
 
 export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
-  const make2 = (f: (team: number) => Sprite) => TEAM_COLORS.map((_, i) => f(i));
+  const make2 = (f: (team: number) => Sprite) => lazyArray(TEAM_COLORS.length, i => f(i));
   return {
     townhall: make2(t => house(3, t, { wallH: 42, roofH: 44, ...STONE, lines: 'brick', ...RED_ROOF, door: 18, windows: 3, flag: true, overhang: 8 })),
     house: make2(t => house(2, t, {
@@ -675,7 +689,7 @@ export function WALLS_FALLBACK(): WallSprites {
     prism(g, quad(0, 0, dx * 0.5, dy * 0.5, 0.13), 24);
     for (let k = 1; k <= 2; k++) { const f = k / 3 * 0.5; prism(g, quad(dx * f - dx * 0.04, dy * f - dy * 0.04, dx * f + dx * 0.04, dy * f + dy * 0.04, 0.13), 29); }
   }));
-  const gate = [[1, 0], [0, 1]].map(([dx, dy]) => TEAM_COLORS.map(col => make(W, H, AX, AY, g => {
+  const gate = [[1, 0], [0, 1]].map(([dx, dy]) => lazyArray(TEAM_COLORS.length, ci => make(W, H, AX, AY, g => { const col = TEAM_COLORS[ci];
     const tx = -dy, ty = dx;
     prism(g, quad(-dx * 0.5, -dy * 0.5, -dx * 0.22, -dy * 0.22, 0.17), 34);
     prism(g, quad(dx * 0.22, dy * 0.22, dx * 0.5, dy * 0.5, 0.17), 34);
