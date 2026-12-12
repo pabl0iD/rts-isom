@@ -158,12 +158,12 @@ export function updateStewards(g: Game) {
 const gotCache = new WeakMap<object, { t: number; got: Record<Res, number> }>();
 
 /** Widok gospodarki dla interfejsu: chłopi według zajęć i ustawienia zarządcy. */
-export interface EconView { jobs: Record<Job, number>; st: Steward; /** Zebrane od początku (tempo liczy interfejs). */ got: Record<Res, number>; t: number; }
+export interface EconView { jobs: Record<Job, number>; st: Steward; /** Zebrane od początku (tempo liczy interfejs). */ got: Record<Res, number>; t: number; /** Dowództwo: odwrót rannych włączony. */ ret: boolean; }
 export function econView(g: Game, team: number): EconView {
   const P = g.players[team], t = Math.floor(g.time / 5) * 5;
   // zebrane surowce odświeżamy co 5 s, żeby migawka sieciowa nie zmieniała się przy każdym oddaniu urobku
   const cache = gotCache.get(P);
   const got = cache && cache.t === t ? cache.got : { ...(P.got ?? { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }) };
   if (!cache || cache.t !== t) gotCache.set(P, { t, got });
-  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t };
+  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t, ret: !!P.retreat };
 }

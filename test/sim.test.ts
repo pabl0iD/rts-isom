@@ -782,6 +782,35 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(save.players[0].steward?.on === true && save.players[0].steward?.rest === 'food', 'ustawienia zarządcy w zapisie');
 }
 
+// ---------- dowództwo: odwrót rannych i odpoczynek ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 128, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false });
+  (g as any).peaceUntil = 0;
+  const [sx, sy] = g.spawns[0];
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  // przeciwnik słaby, ale nie do zabicia: walka trwa, a ranny ma czas się wycofać
+  const foe = g.createUnit('skeleton', 1, sx + 22, sy);
+  foe.hp = foe.maxHp = 1e6; foe.stance = 2;
+  const sw = g.createUnit('swordsman', 0, sx + 20, sy);
+  sw.hp = sw.maxHp * 0.25;
+  g.command(0, { t: 'retreat', on: true });
+  g.command(0, { t: 'attack', ids: [sw.id], unit: foe.id });
+  for (let i = 0; i < 40; i++) g.step(1 / 30);
+  check(sw.ret === 1 && sw.order.k === 'move', `ranny żołnierz wycofuje się (rozkaz ${sw.order.k})`);
+  for (let i = 0; i < 30 * 25 && Math.hypot(sw.x - th.x, sw.y - th.y) > 7; i++) g.step(1 / 30);
+  const hp1 = sw.hp;
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  check(Math.hypot(sw.x - th.x, sw.y - th.y) < 8 && sw.hp > hp1 + 20, `pod zamkiem odpoczywa i się leczy (${Math.round(hp1)} → ${Math.round(sw.hp)})`);
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.players[0].retreat === true, 'odwrót rannych w zapisie');
+  g.command(0, { t: 'retreat', on: false });
+  const sw2 = g.createUnit('swordsman', 0, sx + 20, sy + 1);
+  sw2.hp = sw2.maxHp * 0.2;
+  g.command(0, { t: 'attack', ids: [sw2.id], unit: foe.id });
+  for (let i = 0; i < 40; i++) g.step(1 / 30);
+  check(!sw2.ret && sw2.order.k === 'attack', 'bez odwrotu ranny walczy dalej');
+}
+
 // ---------- dzicz: mroźna północ, legowiska, potwory, smoki ----------
 {
   const t0 = Date.now();

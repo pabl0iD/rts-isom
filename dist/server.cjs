@@ -5959,7 +5959,7 @@ function econView(g, team) {
   const cache = gotCache.get(P);
   const got = cache && cache.t === t ? cache.got : { ...P.got ?? { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 } };
   if (!cache || cache.t !== t) gotCache.set(P, { t, got });
-  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t };
+  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t, ret: !!P.retreat };
 }
 
 // src/net/protocol.ts
@@ -7999,7 +7999,7 @@ function canPlaceAt(w, buildings, units, kind, x, y, team = -1) {
   }
   return true;
 }
-var Game = class {
+var Game = class _Game {
   world;
   units = [];
   buildings = [];
@@ -8136,6 +8136,7 @@ var Game = class {
     this.allied = this.players.map((a) => this.players.map((b) => a.ally === b.ally));
     this.defeated = Array(n).fill(false);
     this.lastAlert = Array(n).fill(-99);
+    this.lastRetreatMsg = Array(n).fill(-99);
     this.kings = Array(n).fill(null);
     if (save) this.restore(save);
     else {
@@ -8686,6 +8687,9 @@ var Game = class {
       }
       case "assign":
         if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n))));
+        break;
+      case "retreat":
+        this.players[team].retreat = !!c.on;
         break;
       case "steward": {
         const want = {};
@@ -9248,6 +9252,39 @@ var Game = class {
       this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, "story", [r.x, r.y]);
     }
   }
+  /** Miejsca odpoczynku: zamek, koszary, stajnia i świątynia (leczą stojących w pobliżu). */
+  static REST = /* @__PURE__ */ new Set(["townhall", "barracks", "stable", "swiatynia"]);
+  /** Odwrót rannych: poniżej 30% zdrowia żołnierz wraca do najbliższego miejsca odpoczynku i czeka do 85%. */
+  updateRetreat() {
+    if (this.steps % 30 !== 11) return;
+    for (const u of this.units) {
+      if (u.hp <= 0) continue;
+      const P = this.players[u.team], d = UNITS[u.type];
+      if (u.ret) {
+        if (u.hp >= u.maxHp * 0.85 || !P.retreat) u.ret = 0;
+        continue;
+      }
+      if (!P.retreat || d.gatherer || d.civil || d.animal || d.beast || u.life > 0 || u.hp >= u.maxHp * 0.3) continue;
+      if (u.order.k !== "attack" && u.order.k !== "amove" && u.order.k !== "patrol" && u.order.k !== "guard") continue;
+      let best = null, bd = Infinity;
+      for (const b of this.buildings) {
+        if (b.team !== u.team || !b.done || !_Game.REST.has(b.kind)) continue;
+        const dd = Math.hypot(b.x - u.x, b.y - u.y);
+        if (dd < bd) {
+          bd = dd;
+          best = b;
+        }
+      }
+      if (!best || bd < 4) continue;
+      u.ret = 1;
+      this.groupMove([u], best.x + Math.floor(best.size / 2), best.y + best.size + 1, "move");
+      if (this.time - this.lastRetreatMsg[u.team] > 20) {
+        this.lastRetreatMsg[u.team] = this.time;
+        this.msg(u.team, `Ranny ${d.name.toLowerCase()} wycofuje si\u0119 na odpoczynek`, "info", [Math.floor(u.x), Math.floor(u.y)]);
+      }
+    }
+  }
+  lastRetreatMsg = [];
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
   canHit(u, v) {
     return !v.air || !!UNITS[u.type].ranged;
@@ -9775,6 +9812,7 @@ var Game = class {
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
     updateStewards(this);
+    this.updateRetreat();
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
@@ -10971,6 +11009,14 @@ var Game = class {
       if (v) p.res[r] += v;
     }
     for (const b of this.buildings) {
+      if (!b.done || b.kind !== "townhall" && b.kind !== "barracks" && b.kind !== "stable") continue;
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      for (const u of this.unitsNear(cx, cy, b.size / 2 + 4)) {
+        if (u.team !== b.team || u.hp <= 0 || u.hp >= u.maxHp || u.moving || u.order.k === "attack" || UNITS[u.type].animal) continue;
+        u.hp = Math.min(u.maxHp, u.hp + (u.ret ? 3 : 1.5));
+      }
+    }
+    for (const b of this.buildings) {
       if (b.kind !== "swiatynia" || !b.done) continue;
       this.deed(b.team, "wiara", 1 / 60);
       const lv = this.players[b.team].dev.lv[2], cx = b.x + 1, cy = b.y + 1;
@@ -11021,7 +11067,7 @@ var Game = class {
       steps: this.steps,
       nextId: this.nextId,
       rng: this.rng.state,
-      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0 })),
+      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0 })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
@@ -11067,6 +11113,7 @@ var Game = class {
       this.players[t].faith = p.faith ?? null;
       if (p.dyn) this.players[t].dyn = p.dyn;
       if (p.steward) this.players[t].steward = p.steward;
+      if (p.retreat) this.players[t].retreat = true;
     });
     this.unity = d.unity ?? null;
     this.allied = d.allied;

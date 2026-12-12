@@ -48,7 +48,7 @@ import { GameAudio } from './audio';
   $('popBox').addEventListener('click', () => { popOpen = false; updatePopBox(); });
   resBar.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
   const menu = $('menu'), lobbyBox = $('lobby'), helpBox = $('help'), endBox = $('end');
-  const cardBox = $('card'), kronikaBox = $('kronika'), devBox = $('devBox'), econBox = $('econBox');
+  const cardBox = $('card'), kronikaBox = $('kronika'), devBox = $('devBox'), econBox = $('econBox'), armyBox = $('armyBox');
   /** Kronika: opowieści ludów; karty decyzji odłożone na później (lud:krok). */
   const chron: GameMessage[] = [];
   let seenMsgs = new WeakSet<GameMessage>();
@@ -1506,7 +1506,7 @@ import { GameAudio } from './audio';
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !game) return;
-    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); } return; }
+    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox) || isOpen(armyBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox)) || (e.key.toLowerCase() === 'k' && isOpen(armyBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); modal(armyBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
@@ -1530,6 +1530,8 @@ import { GameAudio } from './audio';
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
     if (k === 'h' && game.mode !== 'bitwa') { renderDev(true); modal(devBox, true); }
     if (k === 'j') { renderEcon(true); modal(econBox, true); }
+    if (k === 'k') { renderArmy(true); modal(armyBox, true); }
+    if (k === ',') selectWhere(u => isArmy(u) && standing(u));
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
     if (k === ' ') { e.preventDefault(); if (!centerOnSelection() && lastAlert) centerAt(lastAlert[0] + 0.5, lastAlert[1] + 0.5, game.world.height(lastAlert[0], lastAlert[1])); }
@@ -1608,7 +1610,7 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
-        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev(); renderEcon();
+        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
           const win = game.outcome === 'win';
@@ -1782,6 +1784,102 @@ import { GameAudio } from './audio';
 
   // ---------- okno rozwoju: epoki, ścieżki, zjednoczenie ----------
   let devSig = '';
+  // ---------- dowództwo: wojsko, oddziały, posiłki ----------
+  /** Stoi bez zajęcia (po stronie klienta nie znamy rozkazów, więc: nie idzie i nie walczy). */
+  const standing = (u: Unit) => !u.moving && !u.working;
+  const wounded = (u: Unit) => u.hp < (u.maxHp || UNITS[u.type].hp) * 0.5;
+  let armySig = '';
+  /** Posiłki: do którego oddziału dołączają nowi żołnierze (0: do żadnego). */
+  let reinforceTo = 0;
+  let seenUnits: Set<number> | null = null, seenFor: unknown = null;
+  /** Nowi żołnierze dołączają do wybranego oddziału i maszerują do niego. */
+  function reinforce() {
+    if (seenFor !== game) { seenFor = game; seenUnits = null; reinforceTo = 0; }
+    if (!game || game.outcome) { seenUnits = null; return; }
+    const mine = game.units.filter(u => u.team === game.me && isArmy(u));
+    if (!seenUnits) { seenUnits = new Set(mine.map(u => u.id)); return; }
+    const fresh = mine.filter(u => !seenUnits!.has(u.id));
+    for (const u of fresh) seenUnits.add(u.id);
+    if (!fresh.length || !reinforceTo) return;
+    const g = (groups.get(reinforceTo) ?? []).map(id => game.unit(id)).filter((u): u is Unit => !!u);
+    groups.set(reinforceTo, [...g.map(u => u.id), ...fresh.map(u => u.id)]);
+    grpSig = '';
+    if (g.length) {
+      const cx = g.reduce((s, u) => s + u.x, 0) / g.length, cy = g.reduce((s, u) => s + u.y, 0) / g.length;
+      send({ t: 'amove', ids: fresh.map(u => u.id), x: Math.floor(cx), y: Math.floor(cy) });
+    }
+  }
+  /** Punkt zbiórki przy zamku (przed bramą). */
+  function castleSpot(): [number, number] | null {
+    const th = game.buildings.find(b => b.team === game.me && b.kind === 'townhall' && b.done) ?? game.buildings.find(b => b.team === game.me && b.done);
+    return th ? [th.x + Math.floor(th.size / 2), th.y + th.size + 2] : null;
+  }
+  function renderArmy(force = false) {
+    if (!game || (!force && !isOpen(armyBox))) return;
+    const army = game.units.filter(u => u.team === game.me && isArmy(u));
+    const sig = JSON.stringify([army.map(u => [u.id, u.type, Math.round(u.hp / 10), standing(u), u.stance ?? 0]), [...groups].map(([n, ids]) => [n, ids.length]), reinforceTo, game.econ.ret]);
+    if (sig === armySig && !force) return;
+    armySig = sig;
+    const kids: Node[] = [];
+    const idle = army.filter(standing), hurt = army.filter(wounded);
+    const cls = new Map<string, number>();
+    for (const u of army) cls.set(unitClass(u.type), (cls.get(unitClass(u.type)) ?? 0) + 1);
+    kids.push(el('div', { className: 'sum', innerHTML: `Wojsko <b>${army.length}</b>${[...cls].map(([k, n]) => ` · ${k.toLowerCase()} <b>${n}</b>`).join('')} · stoi bez zajęcia <b>${idle.length}</b> · rannych <b>${hurt.length}</b>` }));
+    const btn = (label: string, tip: string, f: () => void, dis = false) => { const b = el('button', { type: 'button', textContent: label, title: tip, disabled: dis }) as HTMLButtonElement; b.addEventListener('click', f); return b; };
+    const home = castleSpot();
+    const ids = (us: Unit[]) => us.map(u => u.id);
+    kids.push(el('div', { className: 'acts' },
+      btn(`Zaznacz bezczynnych (${idle.length})`, 'Żołnierze, którzy stoją bez zajęcia (klawisz ,)', () => { selectWhere(u => isArmy(u) && standing(u)); modal(armyBox, false); }, !idle.length),
+      btn('Bezczynni pod zamek', 'Stojący bez zajęcia zbierają się przed zamkiem', () => { if (home) send({ t: 'move', ids: ids(idle), x: home[0], y: home[1] }); }, !idle.length || !home),
+      btn(`Ranni na odpoczynek (${hurt.length})`, 'Ranni poniżej połowy zdrowia wracają pod zamek; przy zamku, koszarach i stajni stojący się leczą', () => { if (home) send({ t: 'move', ids: ids(hurt), x: home[0], y: home[1] }); }, !hurt.length || !home),
+      btn('Wszyscy: obrona', 'Postawa obronna dla całego wojska: gonią wroga tylko w pobliżu swojego miejsca', () => send({ t: 'stance', ids: ids(army), s: 1 }), !army.length),
+      btn('Wszyscy: atak', 'Postawa agresywna dla całego wojska', () => send({ t: 'stance', ids: ids(army), s: 0 }), !army.length)));
+    const ret = el('input', { type: 'checkbox', checked: game.econ.ret }) as HTMLInputElement;
+    ret.addEventListener('change', () => send({ t: 'retreat', on: ret.checked }));
+    kids.push(el('label', { className: 'sw' }, ret, el('span', { innerHTML: '<b>Odwrót rannych:</b> żołnierz z mniej niż 30% zdrowia sam wraca pod zamek, koszary albo świątynię i czeka, aż wydobrzeje' })));
+    const rf = el('select', { title: 'Nowo wyszkoleni żołnierze dołączają do oddziału i maszerują do niego' }) as HTMLSelectElement;
+    rf.append(el('option', { value: '0', textContent: 'nie, zostają przy koszarach' }), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => el('option', { value: String(n), textContent: `do oddziału ${n}${groups.get(n)?.some(id => game.unit(id)) ? '' : ' (pusty: zbierze nowych)'}` })));
+    rf.value = String(reinforceTo);
+    rf.addEventListener('change', () => { reinforceTo = Number(rf.value); armySig = ''; });
+    kids.push(el('div', { className: 'sum' }, 'Posiłki: nowi żołnierze ', rf));
+    // rodzaje jednostek
+    const types = new Map<UnitType, Unit[]>();
+    for (const u of army) types.set(u.type, [...(types.get(u.type) ?? []), u]);
+    if (types.size) kids.push(el('h3', { textContent: 'Rodzaje' }));
+    for (const [t, us] of [...types].sort((a, b) => b[1].length - a[1].length)) {
+      const hp = us.reduce((s, u) => s + u.hp / (u.maxHp || UNITS[t].hp), 0) / us.length;
+      const bar = el('div', { className: 'bar2' }), fill = el('i'); fill.style.width = `${hp * 100}%`; fill.style.background = hp > 0.6 ? '#7cc45a' : hp > 0.3 ? '#e0b040' : '#d0503a'; bar.append(fill);
+      const st = us.filter(standing).length, hr = us.filter(wounded).length;
+      kids.push(el('div', { className: 'urow' },
+        el('div', {}, el('b', { textContent: UNITS[t].name }), el('small', { textContent: `${unitClass(t)}${st ? ` · stoi ${st}` : ''}${hr ? ` · rannych ${hr}` : ''}` })),
+        el('span', { className: 'n', textContent: String(us.length) }),
+        el('small', { textContent: `zdrowie ${Math.round(hp * 100)}%` }), bar,
+        el('div', { className: 'ctl' },
+          btn('Zaznacz', `Zaznacz wszystkich: ${UNITS[t].name}`, () => { selectWhere(u => u.type === t); modal(armyBox, false); }),
+          btn('Stojących', 'Tylko tych bez zajęcia', () => { selectWhere(u => u.type === t && standing(u)); modal(armyBox, false); }, !st))));
+    }
+    // oddziały
+    const live = [...groups].map(([n, gi]) => [n, gi.map(id => game.unit(id)).filter((u): u is Unit => !!u)] as [number, Unit[]]).filter(([, us]) => us.length).sort((a, b) => a[0] - b[0]);
+    kids.push(el('h3', { textContent: 'Oddziały' }));
+    if (!live.length) kids.push(el('p', { className: 'sub', textContent: 'Zaznacz żołnierzy i wciśnij Ctrl+cyfra (albo „+” na pasku nad minimapą), by zapisać oddział.' }));
+    for (const [n, us] of live) {
+      const comp = new Map<UnitType, number>();
+      for (const u of us) comp.set(u.type, (comp.get(u.type) ?? 0) + 1);
+      const hp = us.reduce((s, u) => s + u.hp / (u.maxHp || UNITS[u.type].hp), 0) / us.length;
+      const bar = el('div', { className: 'bar2' }), fill = el('i'); fill.style.width = `${hp * 100}%`; fill.style.background = hp > 0.6 ? '#7cc45a' : hp > 0.3 ? '#e0b040' : '#d0503a'; bar.append(fill);
+      kids.push(el('div', { className: 'urow squad' },
+        el('div', {}, el('b', { textContent: `Oddział ${n}${reinforceTo === n ? ' · posiłki' : ''}` }), el('small', { textContent: [...comp].map(([t, k]) => `${k} ${UNITS[t].name.toLowerCase()}`).join(', ') })),
+        el('span', { className: 'n', textContent: String(us.length) }),
+        el('small', { textContent: `zdrowie ${Math.round(hp * 100)}%` }), bar,
+        el('div', { className: 'ctl' },
+          btn('Zaznacz', `Klawisz ${n}`, () => { recallGroup(n); modal(armyBox, false); }),
+          btn('Pokaż', 'Pokaż oddział na mapie', () => { recallGroup(n); centerOnSelection(); modal(armyBox, false); }),
+          btn('Pod zamek', 'Oddział wraca pod zamek', () => { if (home) send({ t: 'move', ids: ids(us), x: home[0], y: home[1] }); }, !home),
+          btn('✕', 'Rozwiąż oddział (jednostki zostają)', () => { groups.delete(n); if (reinforceTo === n) reinforceTo = 0; grpSig = ''; armySig = ''; renderArmy(true); }))));
+    }
+    $('armyBody').replaceChildren(...kids);
+  }
+
   // ---------- gospodarka: przydział chłopów ----------
   let econSig = '';
   /** Próbki zebranych surowców (czas gry, suma) do tempa na minutę. */
@@ -2014,6 +2112,9 @@ import { GameAudio } from './audio';
   }
   $('devBtn').addEventListener('click', () => { renderDev(true); modal(devBox, true); });
   $('econBtn').addEventListener('click', () => { renderEcon(true); modal(econBox, true); });
+  $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
+  $('armyClose').addEventListener('click', () => modal(armyBox, false));
+  armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
   $('econClose').addEventListener('click', () => modal(econBox, false));
   econBox.addEventListener('pointerdown', e => { if (e.target === econBox) modal(econBox, false); });
   $('devClose').addEventListener('click', () => modal(devBox, false));

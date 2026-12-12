@@ -108,6 +108,8 @@ export interface Unit {
   air?: number;
   /** Drużyna, która ostatnio zadała cios (pogromca bestii). */
   by?: number;
+  /** Wycofuje się ranny (1), dopóki nie wydobrzeje. */
+  ret?: number;
 }
 
 /** Przedmiot leżący na ziemi (z bestii albo po poległym bohaterze). */
@@ -168,6 +170,8 @@ export interface Player {
   dyn?: DynState;
   /** Zarządca gospodarki: przydział chłopów do surowców. */
   steward?: Steward;
+  /** Ranni żołnierze sami wycofują się na odpoczynek do zamku, koszar albo świątyni. */
+  retreat?: boolean;
   /** Zebrane surowce od początku (do tempa w panelu gospodarki; nie zapisywane). */
   got?: Record<Res, number>;
 }
@@ -237,6 +241,8 @@ export type Command =
   /** Gospodarka: n chłopów do surowca (n < 0: odwołaj), zarządca z liczbą chłopów na surowiec. */
   | { t: 'assign'; res: Res; n: number }
   | { t: 'steward'; on: boolean; want: Record<Res, number>; rest?: Res | null }
+  /** Dowództwo: ranni sami wracają na odpoczynek. */
+  | { t: 'retreat'; on: boolean }
   | { t: 'gather'; ids: number[]; x: number; y: number; animal?: number }
   | { t: 'build'; ids: number[]; kind: BuildingKind; x: number; y: number }
   | { t: 'wall'; ids: number[]; x0: number; y0: number; x1: number; y1: number }
@@ -472,6 +478,7 @@ export class Game {
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
     this.defeated = Array(n).fill(false);
     this.lastAlert = Array(n).fill(-99);
+    this.lastRetreatMsg = Array(n).fill(-99);
     this.kings = Array(n).fill(null);
     if (save) this.restore(save);
     else {
@@ -950,6 +957,7 @@ export class Game {
         break;
       }
       case 'assign': if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n)))); break;
+      case 'retreat': this.players[team].retreat = !!c.on; break;
       case 'steward': {
         const want = {} as Record<Res, number>;
         for (const r of RES_LIST) want[r] = Math.max(0, Math.min(500, Math.round(Number(c.want?.[r]) || 0)));
@@ -1347,6 +1355,34 @@ export class Game {
       this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, 'story', [r.x, r.y]);
     }
   }
+  /** Miejsca odpoczynku: zamek, koszary, stajnia i świątynia (leczą stojących w pobliżu). */
+  static readonly REST = new Set<BuildingKind>(['townhall', 'barracks', 'stable', 'swiatynia']);
+  /** Odwrót rannych: poniżej 30% zdrowia żołnierz wraca do najbliższego miejsca odpoczynku i czeka do 85%. */
+  private updateRetreat() {
+    if (this.steps % 30 !== 11) return;
+    for (const u of this.units) {
+      if (u.hp <= 0) continue;
+      const P = this.players[u.team], d = UNITS[u.type];
+      if (u.ret) {
+        if (u.hp >= u.maxHp * 0.85 || !P.retreat) u.ret = 0;
+        continue;
+      }
+      if (!P.retreat || d.gatherer || d.civil || d.animal || d.beast || u.life > 0 || u.hp >= u.maxHp * 0.3) continue;
+      if (u.order.k !== 'attack' && u.order.k !== 'amove' && u.order.k !== 'patrol' && u.order.k !== 'guard') continue;
+      let best: Building | null = null, bd = Infinity;
+      for (const b of this.buildings) {
+        if (b.team !== u.team || !b.done || !Game.REST.has(b.kind)) continue;
+        const dd = Math.hypot(b.x - u.x, b.y - u.y);
+        if (dd < bd) { bd = dd; best = b; }
+      }
+      if (!best || bd < 4) continue;
+      u.ret = 1;
+      this.groupMove([u], best.x + Math.floor(best.size / 2), best.y + best.size + 1, 'move');
+      if (this.time - this.lastRetreatMsg[u.team] > 20) { this.lastRetreatMsg[u.team] = this.time; this.msg(u.team, `Ranny ${d.name.toLowerCase()} wycofuje się na odpoczynek`, 'info', [Math.floor(u.x), Math.floor(u.y)]); }
+    }
+  }
+  private lastRetreatMsg: number[] = [];
+
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
   canHit(u: Unit, v: Unit): boolean { return !v.air || !!UNITS[u.type].ranged; }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
@@ -1781,6 +1817,7 @@ export class Game {
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
     updateStewards(this);
+    this.updateRetreat();
     this.separate(dt);
     this.updateProjectiles(dt);
     this.updateAI();
@@ -2764,6 +2801,15 @@ export class Game {
   private updateIncome() {
     if (this.steps % 30) return;
     for (const p of this.players) for (const r of RES_LIST) { const v = p.mods.income[r]; if (v) p.res[r] += v; }
+    // odpoczynek: stojący przy zamku, koszarach i stajni powoli wracają do zdrowia
+    for (const b of this.buildings) {
+      if (!b.done || (b.kind !== 'townhall' && b.kind !== 'barracks' && b.kind !== 'stable')) continue;
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+      for (const u of this.unitsNear(cx, cy, b.size / 2 + 4)) {
+        if (u.team !== b.team || u.hp <= 0 || u.hp >= u.maxHp || u.moving || u.order.k === 'attack' || UNITS[u.type].animal) continue;
+        u.hp = Math.min(u.maxHp, u.hp + (u.ret ? 3 : 1.5));
+      }
+    }
     // świątynie: modlitwy (czyny Wiary) i leczenie jednostek w pobliżu
     for (const b of this.buildings) {
       if (b.kind !== 'swiatynia' || !b.done) continue;
@@ -2811,7 +2857,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
@@ -2834,7 +2880,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; });
+    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners;
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
@@ -2884,7 +2930,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward }[];
+  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null;
   spawns: [number, number][]; enemySpawn: [number, number] | null;

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.16)
+# Korona: izometryczny RTS (wersja 0.17)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,12 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.17: **dowództwo.** Panel „Dowództwo” (klawisz K): wojsko według rodzajów (ilu stoi bez zajęcia, ilu
+rannych, średnie zdrowie), zaznaczanie jednym przyciskiem, zbiórka i odpoczynek pod zamkiem, postawa dla całego wojska,
+oddziały 1–9 ze składem i zdrowiem. Posiłki: nowi żołnierze sami dołączają do wybranego oddziału i maszerują do niego.
+Odwrót rannych: poniżej 30% zdrowia żołnierz wraca pod zamek, koszary albo świątynię; stojący tam powoli się leczą.
+Przecinek zaznacza stojących bez zajęcia żołnierzy.
 
 W wersji 0.16: **gospodarka i zarządca.** Panel „Gospodarka” (klawisz J) pokazuje, ilu chłopów pracuje przy każdym
 surowcu i ile zbierają na minutę; +/− przesuwają ich od razu (najpierw bezczynnych, budowniczych nikt nie rusza).

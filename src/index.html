@@ -98,6 +98,12 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .econ label.sw input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:#c9a24a}.econ label.sw span{flex:1}
 .econ select{min-height:34px;width:auto}
 .econ .presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.econ label.sw{display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-size:15px}
+.army .frame{max-width:620px}
+.army .acts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.army .acts button{width:auto;min-height:36px;padding:4px 10px}
+.army .urow{display:grid;grid-template-columns:1fr 46px 84px 90px auto;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid #4a3620;font-size:14px}
+.army .urow small{color:var(--muted);display:block;font-size:12px}.army .urow .ctl button{min-width:0;width:auto;padding:2px 8px;min-height:32px}
+.army .urow.squad{grid-template-columns:1fr 46px 84px 90px}.army .urow.squad .ctl{grid-column:1/-1;justify-content:flex-end}
+.army h3{margin:12px 0 2px;font-size:16px;color:#ffe9a0}
 .dev .path{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid #4a3620}
 .dev .path b{font-size:15px}.dev .path small{grid-column:1/-1;color:var(--muted);font-size:13px}
 .dev .pips{display:flex;gap:3px}.dev .pips i{width:14px;height:14px;border:1px solid #8a6a32;border-radius:2px;background:#1a120a}.dev .pips i.on{background:#d9b25a}.dev .pips i.cap{border-style:dashed;opacity:.45}
@@ -220,6 +226,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb hidden" id="pauseBtn" type="button" title="Pauza w grze sieciowej (dla wszystkich graczy)">Pauza</button>
+  <button class="tb" id="armyBtn" type="button" title="Dowództwo: wojsko według rodzajów, oddziały, posiłki, odwrót rannych (klawisz K)">Dowództwo</button>
   <button class="tb" id="econBtn" type="button" title="Gospodarka: ilu chłopów przy którym surowcu, przydział i zarządca (klawisz J)">Gospodarka</button>
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
@@ -361,6 +368,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Postawa · Szyk</dt><dd>w siatce rozkazów wojska: postawa agresywna (goni), obronna (wraca na miejsce) albo w miejscu (nie rusza się); szyk linia, klin albo kolumna ustawia oddział przy marszu, strzelcy z tyłu</dd>
       <dt>Patrol · Straż</dt><dd>Patrol: wskaż punkt, oddział chodzi tam i z powrotem. Straż: wskaż swoją jednostkę albo budynek, oddział go pilnuje</dd>
       <dt>Gospodarka (J)</dt><dd>ilu chłopów pracuje przy każdym surowcu, ile zbierają na minutę i przyciski +/− do przesuwania ich między zadaniami (najpierw idą bezczynni, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Zarządca pilnuje ustawionych liczb: bezczynnych i nowych chłopów kieruje tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym co 2 s. Szybkie układy: Rozwój, Budowa, Wojna, Po równo</dd>
+      <dt>Dowództwo (K)</dt><dd>całe wojsko według rodzajów: ilu stoi bez zajęcia, ilu jest rannych; zaznaczanie jednym przyciskiem, zbiórka przy zamku, ranni na odpoczynek, postawa dla wszystkich. Oddziały 1–9 ze składem i zdrowiem. Posiłki: nowi żołnierze sami dołączają do wybranego oddziału. Odwrót rannych: poniżej 30% zdrowia żołnierz sam wraca pod zamek, koszary albo świątynię i czeka, aż wydobrzeje. Przy zamku, koszarach i stajni stojący powoli się leczą. Przecinek (,) zaznacza stojących bez zajęcia żołnierzy</dd>
       <dt>Naprawa</dt><dd>zaznacz chłopów i kliknij PPM uszkodzony budynek albo wybierz budynek i „Napraw” (idą trzej najbliżsi chłopi). Każde 10% życia kosztuje 4% ceny budowy (bez żywności)</dd>
       <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
@@ -425,6 +433,14 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <p id="cardText"></p>
     <div id="cardOpts" class="opts"></div>
     <button type="button" id="cardLater">Później (decyzja czeka w Kronice)</button>
+  </div>
+</div>
+
+<div class="modal hidden econ army" id="armyBox">
+  <div class="frame">
+    <h2>Dowództwo</h2>
+    <div id="armyBody"></div>
+    <button class="primary" id="armyClose" type="button">Zamknij</button>
   </div>
 </div>
 
