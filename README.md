@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.14)
+# Korona: izometryczny RTS (wersja 0.15)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,17 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.15: **dzicz, mroźna północ i legendarne potwory.**
+
+- **Mroźna północ:** śnieżny róg mapy z ośnieżonymi świerkami, lodem na jeziorach (da się po nim przejść), stadami reniferów
+  (chłopi na nie polują) i watahami wilków śnieżnych.
+- **Dzicz żyje:** legowiska odradzają się po kilku minutach i rosną w siłę z epokami, chyba że obok stoi osada. Nocą wilki,
+  niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają.
+- **Nowe stwory:** Golem błotny (przy wodzie, spowalnia ciosem i się zrasta), Liściec (ogromny ent w sercu puszczy, mści się
+  na drwalach), Grambuar (maruder od ok. 20. minuty: łupi spichlerze, łup oddaje pogromcy), Eenhedver, Czarny Smok (śpi w jamie
+  na północy, co kilka minut leci palić osady; w locie sięgają go tylko strzelcy i czary; nagroda: 1500 złota i Serce Eenhedvera).
+  Smok z wydarzenia też już lata.
 
 W wersji 0.14: **gra sieciowa na kilka wieczorów, naprawa i przejmowanie budynków.**
 

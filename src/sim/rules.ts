@@ -38,7 +38,8 @@ export type UnitType =
   | 'woj' | 'kniaz' | 'beduin' | 'szejk' | 'mnich' | 'karawana' | 'smok'
   | 'skeleton' | 'skwarrior' | 'skrogue' | 'skmage' | 'skgiant'
   | 'cow' | 'pig' | 'sheep'
-  | 'wolf' | 'bear' | 'golem';
+  | 'wolf' | 'bear' | 'golem'
+  | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -78,6 +79,14 @@ export interface UnitDef {
   nation?: boolean;
   /** Cywil: nie atakuje (wóz kupiecki, mnich). */
   civil?: boolean;
+  /** Lata: w powietrzu sięgają go tylko strzelcy i czary. */
+  flier?: boolean;
+  /** Cios spowalnia trafionego (s). */
+  slowHit?: number;
+  /** Samoleczenie (zdrowie na sekundę) w swoim żywiole: las, woda, legowisko. */
+  regen?: number;
+  /** Potwór legendarny: pasek zdrowia u góry ekranu i wielka nagroda. */
+  boss?: boolean;
   /** Leczy pobliskich sojuszników (hp/s). */
   heals?: number;
   /** Bohater: poziomy, mana, czary i przedmioty (jeden naraz na gracza). */
@@ -106,7 +115,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   szejk: { name: 'Szejk', hp: 420, atk: 15, armor: 3, range: 1.0, cooldown: 1.2, speed: 3.0, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: 'Wódz pustynnego plemienia' },
   mnich: { name: 'Mnich', hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: { food: 50, gold: 60 }, time: 20, nation: true, civil: true, heals: 4, info: 'Leczy rannych w pobliżu (świątynia po chrzcie)' },
   karawana: { name: 'Karawana', hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: 'Wóz kupiecki z bursztynem, solą i srebrem' },
-  smok: { name: 'Smok', hp: 3000, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 1.5, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, info: 'Legendarny smok: zieje ogniem i pali osady' },
+  smok: { name: 'Smok', hp: 3000, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 2.2, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, flier: true, boss: true, info: 'Legendarny smok: zieje ogniem i pali osady' },
   king: { name: 'Król', hp: 400, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 2.0, sight: 9, cost: {}, time: 0, info: 'Gdy zginie przy królobójstwie, przegrywasz' },
   skeleton: { name: 'Szkielet', hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: 'Kościany wojownik', hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -118,7 +127,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
   sheep: { name: 'Owca', hp: 50, atk: 0, armor: 0, range: 0, cooldown: 1, speed: 0.8, sight: 3, cost: { food: 50 }, time: 25, radius: 0.6, animal: { grow: 70, meat: 100, trickle: ['gold', 8] }, info: 'Dorosła daje wełnę na sprzedaż (+1 złota co 8 s); ubój: 100 żywności' },
   wolf: { name: 'Wilk', hp: 90, atk: 9, armor: 0, range: 0.95, cooldown: 0.9, speed: 3.0, sight: 6, cost: {}, time: 0, beast: true, radius: 0.6 },
   bear: { name: 'Niedźwiedź', hp: 280, atk: 18, armor: 2, range: 1.0, cooldown: 1.3, speed: 2.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.8 },
-  golem: { name: 'Golem kamienny', hp: 1200, atk: 34, armor: 6, range: 1.2, cooldown: 1.8, speed: 1.3, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, siege: 2 },
+  golem: { name: 'Golem kamienny', hp: 1200, atk: 34, armor: 6, range: 1.2, cooldown: 1.8, speed: 1.3, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, siege: 2, info: 'Strażnik skał i gór: twardy jak granit, rozbija mury' },
+  snowwolf: { name: 'Wilk śnieżny', hp: 140, atk: 13, armor: 1, range: 0.95, cooldown: 0.9, speed: 3.1, sight: 7, cost: {}, time: 0, beast: true, radius: 0.62, info: 'Poluje watahą na mroźnej północy; nocą schodzi na południe' },
+  renifer: { name: 'Renifer', hp: 80, atk: 0, armor: 0, range: 0, cooldown: 1, speed: 1.3, sight: 5, cost: {}, time: 0, radius: 0.65, animal: { grow: 0, meat: 260 }, info: 'Dzikie stado z północy: chłopi mogą na nie polować (260 żywności)' },
+  golembl: { name: 'Golem błotny', hp: 950, atk: 24, armor: 3, range: 1.2, cooldown: 1.7, speed: 1.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, slowHit: 3, regen: 6, info: 'Wyłazi z bagnistych brzegów: jego cios oblepia błotem i spowalnia, przy wodzie się zrasta' },
+  lisciec: { name: 'Liściec', hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2.0, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: 'Ogromny ent, pan puszczy: w lesie się leczy, a mści się na tych, którzy wycinają jego drzewa' },
+  grambuar: { name: 'Grambuar', hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: 'Ogromny maruder: włóczy się po krainie, łupi spichlerze i karawany, a łup nosi przy sobie' },
+  eenhedver: { name: 'Eenhedver', hp: 7000, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: 'Czarny Smok z mroźnej północy: śpi na skarbie w swojej jamie i co jakiś czas wylatuje palić osady' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -228,16 +243,18 @@ export const TECH_LIST = Object.keys(TECHS) as TechId[];
 
 // ---------- artefakty ----------
 
-export type ArtifactId = 'wicher' | 'zaranie' | 'przodkowie' | 'obfitosc' | 'medrcy';
-export interface ArtifactDef { name: string; info: string; color: string; apply(m: Mods): void; }
+export type ArtifactId = 'wicher' | 'zaranie' | 'przodkowie' | 'obfitosc' | 'medrcy' | 'serce';
+export interface ArtifactDef { name: string; info: string; color: string; apply(m: Mods): void; /** Legendarny: tylko z bossa, nie leży w legowiskach. */ legend?: boolean; }
 export const ARTIFACTS: Record<ArtifactId, ArtifactDef> = {
   wicher: { name: 'Korona Wichrów', info: 'wszystkie jednostki o 15% szybsze', color: '#8fe3ff', apply: m => { m.speed *= 1.15; } },
   zaranie: { name: 'Miecz Zarania', info: '+2 do ataku wszystkich jednostek', color: '#ffb347', apply: m => { m.meleeAtk += 2; m.rangedAtk += 2; } },
   przodkowie: { name: 'Tarcza Przodków', info: '+1 pancerza dla wszystkich', color: '#b9c4ff', apply: m => { m.armor += 1; } },
   obfitosc: { name: 'Róg Obfitości', info: '+30 żywności i +15 złota na minutę', color: '#9dff7a', apply: m => { m.income.food = (m.income.food ?? 0) + 0.5; m.income.gold = (m.income.gold ?? 0) + 0.25; } },
   medrcy: { name: 'Kamień Mędrców', info: 'badania i szkolenie o 25% szybsze', color: '#e08bff', apply: m => { m.work *= 1.25; } },
+  serce: { name: 'Serce Eenhedvera', info: '+3 do ataku i +1 pancerza dla wszystkich, +1 złota na sekundę', color: '#ff4a2a', legend: true, apply: m => { m.meleeAtk += 3; m.rangedAtk += 3; m.armor += 1; m.income.gold = (m.income.gold ?? 0) + 1; } },
 };
-export const ARTIFACT_LIST = Object.keys(ARTIFACTS) as ArtifactId[];
+/** Artefakty z legowisk i jaskiń (bez legendarnych). */
+export const ARTIFACT_LIST = (Object.keys(ARTIFACTS) as ArtifactId[]).filter(a => !ARTIFACTS[a].legend);
 
 /** Stopnie weteranów: zabici wrogowie potrzebni do awansu i premie (atak i zdrowie ×, pancerz +). */
 export const RANKS = [
@@ -333,6 +350,7 @@ export const isAnimal = (t: UnitType) => !!UNITS[t].animal;
 export const OBJECT_RES: Record<number, { res: Res; amount: number }> = {
   [O.OAK]: { res: 'wood', amount: 100 },
   [O.PINE]: { res: 'wood', amount: 100 },
+  [O.SPRUCE]: { res: 'wood', amount: 120 },
   [O.BUSH]: { res: 'food', amount: 120 },
   [O.STONE]: { res: 'stone', amount: 250 },
   [O.GOLD]: { res: 'gold', amount: 250 },

@@ -16,8 +16,9 @@ import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
 import { Places, PlacesState } from './places';
+import { Wilds, WildsState } from './wilds';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
-import { O, T, TERRAIN, objectBlocks } from './terrain';
+import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { World } from './world';
 
@@ -102,6 +103,10 @@ export interface Unit {
   stance?: number;
   ax?: number;
   ay?: number;
+  /** W powietrzu (smok w locie): sięgają go tylko strzelcy i czary. */
+  air?: number;
+  /** Drużyna, która ostatnio zadała cios (pogromca bestii). */
+  by?: number;
 }
 
 /** Przedmiot leżący na ziemi (z bestii albo po poległym bohaterze). */
@@ -291,7 +296,7 @@ function distRect(x: number, y: number, x0: number, y0: number, x1: number, y1: 
   return Math.hypot(dx, dy);
 }
 
-const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW]);
+const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW, T.ICE]);
 
 /**
  * Kafelki linii muru od (x0, y0) do (x1, y1). Linia przyciąga się do jednej z ośmiu osi siatki
@@ -369,6 +374,8 @@ export class Game {
   director: Director | null = null;
   /** Ruiny, jaskinie, gaje, mapy skarbów, turnieje i wyprawy bohaterów. */
   places: Places | null = null;
+  /** Dzicz: odradzające się legowiska, nocne wędrówki, Grambuar, Eenhedver. */
+  wilds: Wilds | null = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity: UnityState | null = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -451,6 +458,7 @@ export class Game {
     this.players.forEach((p, t) => { if (p.bot) { const b = new SkirmishAI(t, p.bot, seed); b.delay(this.peaceUntil); this.bots.push(b); } });
     if (withNations) this.nations = new Nations(seed);
     if (opts.mode !== 'bitwa') this.places = new Places(seed, n);
+    if (opts.mode !== 'bitwa' && this.beasts) this.wilds = new Wilds(seed, n);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -465,11 +473,13 @@ export class Game {
       if (this.beasts) this.setupLairs();
       if (this.nations) this.nations.setup(this, n0);
       if (this.places) this.places.setup(this, this.beasts);
+      if (this.wilds) this.wilds.setup(this);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
     if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
     if (save?.projectiles) this.projectiles = save.projectiles.map(p => ({ ...p }));
     if (save && this.places && save.places) this.places.load(save.places);
+    if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
@@ -577,6 +587,8 @@ export class Game {
         const b = gen.base(x + dx, y + dy);
         if (b.height !== h0 || LAND_BAD.has(b.terrain) || b.terrain === T.SAND) return false;
         if (strict && b.terrain === T.FOREST) return false;
+        // mroźna północ: tam nie stawiamy osad, legowisk z artefaktami ani miejsc (ma własną dzicz)
+        if (b.terrain === T.SNOWFIELD || b.terrain === T.ICE) return false;
       }
       return true;
     };
@@ -875,7 +887,7 @@ export class Game {
   }
   private nearBuf: Unit[] = [];
 
-  private *buildingsNear(x: number, y: number, r: number): Generator<Building> {
+  *buildingsNear(x: number, y: number, r: number): Generator<Building> {
     const c = this.gridCols, seen = new Set<number>();
     for (let by = Math.max(0, Math.floor((y - r) / CELL)); by <= Math.min(c - 1, Math.floor((y + r) / CELL)); by++)
       for (let bx = Math.max(0, Math.floor((x - r) / CELL)); bx <= Math.min(c - 1, Math.floor((x + r) / CELL)); bx++) {
@@ -943,7 +955,7 @@ export class Game {
         const gatherers = us.filter(u => UNITS[u.type].gatherer);
         const others = us.filter(u => !UNITS[u.type].gatherer);
         const an = c.animal !== undefined ? this.unitById.get(c.animal) : undefined;
-        if (an && an.team === team && UNITS[an.type].animal) {
+        if (an && (an.team === team || (an.team === this.beastTeam && an.team >= 0)) && UNITS[an.type].animal) {
           if (an.age < UNITS[an.type].animal!.grow) { this.msg(team, `${UNITS[an.type].name} jeszcze nie dorosła`, 'warn'); break; }
           for (const u of gatherers) this.setOrder(u, { k: 'gather', x: Math.floor(an.x), y: Math.floor(an.y), res: 'food', animal: an.id, phase: 'go' });
           break;
@@ -1320,6 +1332,32 @@ export class Game {
       this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, 'story', [r.x, r.y]);
     }
   }
+  /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
+  canHit(u: Unit, v: Unit): boolean { return !v.air || !!UNITS[u.type].ranged; }
+  /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
+  maxEpoch(): number { return Math.max(0, ...this.players.filter((_, t) => this.contender(t)).map(p => epochOf(p))); }
+  /** Cel dla ognia smoka: najbliższy wrogi budynek, a gdy go brak, jednostka. */
+  flameTarget(u: Unit, r: number): [number, number] | null {
+    let best: [number, number] | null = null, bd = r;
+    for (const b of this.buildingsNear(u.x, u.y, r)) {
+      if (!this.isEnemy(b.team, u.team) || b.hp <= 0) continue;
+      const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
+      if (d < bd) { bd = d; best = [b.x + b.size / 2, b.y + b.size / 2]; }
+    }
+    if (best) return best;
+    for (const v of this.unitsNear(u.x, u.y, r)) {
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
+      const d = Math.hypot(v.x - u.x, v.y - u.y);
+      if (d < bd) { bd = d; best = [v.x, v.y]; }
+    }
+    return best;
+  }
+  /** Ognisty oddech smoka w punkt (obrażenia obszarowe, pali budynki). */
+  breathe(u: Unit, tx: number, ty: number) {
+    const d = UNITS[u.type], dist = Math.hypot(tx - u.x, ty - u.y);
+    this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z + 2.5, tx, ty, tz: this.world.surface(tx, ty), dmg: d.atk, t: 0, dur: 0.2 + dist / 9, team: u.team, from: u.id, kind: 1, splash: d.splash ?? 1.5 });
+  }
+
   /** Wolne, osiągalne miejsce w pierścieniu wokół punktu. */
   spotNear(x: number, y: number, r0: number, r1: number): [number, number] | null {
     for (let tries = 0; tries < 40; tries++) {
@@ -1670,7 +1708,7 @@ export class Game {
     const calm = (team: number) => peace && this.contender(team);
     let best: Unit | null = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
-      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team)) continue;
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team) || !this.canHit(u, v)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
       if (d < bd) { bd = d; best = v; }
     }
@@ -1738,6 +1776,7 @@ export class Game {
     this.updateIncome();
     updateDynasty(this);
     this.places?.update(this);
+    this.wilds?.update(this, dt);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -1823,6 +1862,7 @@ export class Game {
     if (u.bAtk > 0) u.bAtk = Math.max(0, u.bAtk - dt);
     if (u.bSlow > 0) u.bSlow = Math.max(0, u.bSlow - dt);
     if (u.bHaste > 0) u.bHaste = Math.max(0, u.bHaste - dt);
+    if (u.air) return;
     if (u.lvl) {
       const regen = 1 + u.items.reduce((s, i) => s + (ITEMS[i].regen ?? 0), 0);
       u.mana = Math.min(this.maxManaOf(u), u.mana + dt * regen);
@@ -1836,7 +1876,7 @@ export class Game {
         const m = this.unitById.get(u.home);
         if (m && Math.hypot(m.x - u.x, m.y - u.y) > 4) { u.think = 1; this.setOrder(u, { k: 'move', x: Math.floor(m.x), y: Math.floor(m.y) }); return; }
       }
-    } else if (def.beast && u.type !== 'smok' && this.updateBeast(u)) return;
+    } else if (def.beast && this.updateBeast(u)) return;
     switch (o.k) {
       case 'idle':
         u.moving = false;
@@ -1906,7 +1946,7 @@ export class Game {
     const cx = Math.floor(x), cy = Math.floor(y);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const o = this.world.obj(cx + dx, cy + dy);
-      if (o === O.OAK || o === O.PINE) return true;
+      if (isTree(o)) return true;
     }
     return false;
   }
@@ -1919,13 +1959,16 @@ export class Game {
       u.trickle += dt;
       if (u.trickle >= a.trickle[1]) { u.trickle = 0; p.res[a.trickle[0]] += 1; }
     }
+    // dzikie stado: pasie się szerzej, a kiedy chłopi na nie polują, stoi
+    const wild = u.team === this.beastTeam;
+    if (wild && u.stock < (a.meat ?? 0) && u.order.k === 'move') this.setOrder(u, IDLE);
     if (u.order.k === 'move') { if (this.follow(u, dt)) this.setOrder(u, IDLE); }
     else {
       u.moving = false;
-      if (u.think <= 0) {
+      if (u.think <= 0 && !(wild && u.stock < a.meat)) {
         u.think = 3 + this.rnd() * 5;
         const pen = u.home >= 0 ? this.bldById.get(u.home) : undefined;
-        const [x0, y0, n] = pen ? [pen.x, pen.y, pen.size] : [u.hx - 1, u.hy - 1, 3];
+        const [x0, y0, n] = pen ? [pen.x, pen.y, pen.size] : wild ? [u.hx - 3, u.hy - 3, 7] : [u.hx - 1, u.hy - 1, 3];
         const tx = x0 + Math.floor(this.rnd() * n), ty = y0 + Math.floor(this.rnd() * n);
         if (this.world.walkCost(tx, ty) > 0) this.setOrder(u, { k: 'move', x: tx, y: ty });
       }
@@ -1948,7 +1991,7 @@ export class Game {
     const ai = this.players[u.team].ai;
     const t = o.unit !== undefined ? this.unitById.get(o.unit) : undefined;
     const b = o.bld !== undefined ? this.bldById.get(o.bld) : undefined;
-    if ((o.unit !== undefined && (!t || t.hp <= 0)) || (o.bld !== undefined && (!b || b.hp <= 0))) {
+    if ((o.unit !== undefined && (!t || t.hp <= 0 || !this.canHit(u, t))) || (o.bld !== undefined && (!b || b.hp <= 0))) {
       const next = o.auto || o.resume?.k === 'amove' ? this.findEnemy(u, def.sight, ai) : null;
       if (next) this.setOrder(u, { k: 'attack', ...next, auto: o.auto, resume: o.resume });
       else this.setOrder(u, o.resume ?? IDLE);
@@ -2029,6 +2072,10 @@ export class Game {
       // kto zadał cios (także ostatni): rabunek karawany, pogromca smoka
       if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
       if (t.type === 'smok') this.director?.hit(t, from.team);
+      if (t.type === 'eenhedver') this.wilds?.hit(t, from.team);
+      t.by = from.team;
+      const sh = UNITS[from.type].slowHit;
+      if (sh && t.hp > 0) t.bSlow = Math.max(t.bSlow, sh);
     }
     if (from && was > 0 && t.hp <= 0) this.gainXp(from, t);
     if (!from || t.hp <= 0) return;
@@ -2041,6 +2088,7 @@ export class Game {
     // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
     const floor = from && from.order.k === 'attack' && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
+    if (from?.type === 'grambuar') this.wilds?.plunder(this, from, b.team);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
@@ -2378,6 +2426,7 @@ export class Game {
         for (let j = head[(gy * size + gx) & (SEP_TABLE - 1)]; j >= 0; j = next[j]) {
           if (j <= i) continue;
           const v = units[j];
+          if (u.air || v.air) continue;
           if (Math.floor(v.x) !== gx || Math.floor(v.y) !== gy) continue;
           if (u.moving && v.moving) continue;
           const R = ru + (UNITS[v.type].radius ?? 0.55) / 2;
@@ -2570,6 +2619,7 @@ export class Game {
         this.dropLoot(u);
         this.nations?.unitDied(this, u);
         this.director?.unitDied(this, u);
+        this.wilds?.unitDied(this, u, u.by ?? -1);
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, 'król poległ – koniec panowania');
@@ -2755,6 +2805,7 @@ export class Game {
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : undefined,
       director: this.director ? this.director.save() : undefined,
       places: this.places ? this.places.save() : undefined,
+      wilds: this.wilds ? this.wilds.save() : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
@@ -2831,6 +2882,7 @@ export interface SaveData {
   nations?: { list: Nation[]; rng: number };
   director?: DirectorState;
   places?: PlacesState;
+  wilds?: WildsState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }

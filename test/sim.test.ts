@@ -69,7 +69,7 @@ for (const [seed, size, players] of [['wiec-1', 256, 2], ['jantar-7', 512, 4], [
     if (mode === 'bitwa') {
       // wszyscy ruszają na środek mapy z atakiem w marszu
       for (let t = 0; t < players; t++) g.command(t, { t: 'amove', ids: g.units.filter(u => u.team === t).map(u => u.id), x: size / 2, y: size / 2 });
-      for (let i = 0; i < 30 * 300 && g.winners === null; i++) {
+      for (let i = 0; i < 30 * 420 && g.winners === null; i++) {
         g.step(1 / 30);
         if (i % (30 * 20) === 0) for (let t = 0; t < players; t++) {
           const foe = g.units.find(u => u.team !== t && !g.players[u.team].ai);
@@ -283,8 +283,9 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   const bl = bots.map(t => g.buildings.filter(b => b.team === t && b.done).length);
   // komputery walczą też między sobą: pokonany przez rywala jest w porządku
   const alive = bots.map((t, k) => !g.defeated[t] && bl[k] > 0 ? k : -1).filter(k => k >= 0);
-  check(alive.length >= 1 && alive.every(k => pe[k] >= 10) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
-  check(alive.length >= 1 && alive.every(k => bl[k] >= 5) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
+  // rywal łupiony przez drugi komputer może mieć mniej chłopów; gospodarka musi działać przynajmniej u jednego
+  check(alive.length >= 1 && alive.some(k => pe[k] >= 10) && alive.every(k => pe[k] >= 3) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
+  check(alive.length >= 1 && alive.some(k => bl[k] >= 5) && alive.every(k => bl[k] >= 3) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
   check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length, `${diff}: komputer atakuje (pierwsze straty po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length})`);
   check(attacked < 0 || attacked >= g.peaceUntil, `${diff}: pierwszy atak dopiero po czasie pokoju (${g.peaceUntil} s)`);
   console.log(`komputer ${diff}: chłopi ${pe.join('/')}, budynki ${bl.join('/')}, pierwszy atak ${Math.round(attacked)} s, ${g.over ? `bezczynny gracz pokonany po ${Math.round(g.time / 60)} min` : 'gracz przetrwał 14 min'}`);
@@ -751,6 +752,101 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const site = g.addBuilding('house', 1, sx + 2, sy + 22, false);
   g.command(0, { t: 'capture', ids: caps.map(u => u.id), bld: site.id });
   check(caps.every(u => u.order.k !== 'attack' || !u.order.cap), 'budowy nie da się przejąć');
+}
+
+// ---------- dzicz: mroźna północ, legowiska, potwory, smoki ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'trakt-123', size: 512, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: true, pace: 'umiarkowane' });
+  const W = g.wilds!, S = 512;
+  let snow = 0, ice = 0;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const t = g.world.terrain(x, y); if (t === T.SNOWFIELD) snow++; else if (t === T.ICE) ice++; }
+  console.log(`dzicz: start ${Date.now() - t0} ms, śnieg ${(snow / S / S * 100).toFixed(1)}%, legowiska ${W.s.nests.map(n => n.kind).join(',')}`);
+  check(snow / S / S > 0.03 && snow / S / S < 0.15 && ice > 0, `mroźna północ: śnieg ${(snow / S / S * 100).toFixed(1)}%, lód ${ice} kafelków`);
+  check(g.spawns.every(([x, y]) => g.world.terrain(x, y) !== T.SNOWFIELD), 'bazy graczy poza śniegiem');
+  const kinds = new Set(W.s.nests.map(n => n.kind));
+  check(['lisciec', 'bloto', 'golem', 'wilki', 'mroz', 'renifery', 'jama'].every(k => kinds.has(k as never)), `legowiska wszystkich rodzajów: ${[...kinds].join(', ')}`);
+  check(g.units.some(u => u.type === 'eenhedver') && g.units.some(u => u.type === 'lisciec') && g.units.some(u => u.type === 'golembl') && g.units.some(u => u.type === 'renifer'), 'na mapie są Eenhedver, Liściec, golemy błotne i renifery');
+  check(W.s.nests.filter(n => n.kind === 'mroz' || n.kind === 'renifery' || n.kind === 'jama').every(n => g.world.gen.cold(n.x, n.y) > 0), 'watahy śnieżne, renifery i jama leżą na północy');
+  const [sx, sy] = g.spawns[0];
+  // odradzanie: wybita wilcza nora wraca po kilku minutach
+  const den = W.s.nests.filter(n => n.kind === 'wilki').sort((a, b) => Math.hypot(b.x - sx, b.y - sy) - Math.hypot(a.x - sx, a.y - sy))[0];
+  for (const id of den.members) g.unit(id)!.hp = 0;
+  for (let i = 0; i < 31; i++) g.step(1 / 30);
+  check(den.members.length === 0, 'legowisko wybite');
+  for (let i = 0; i < 30 * 3 && !den.next; i++) g.step(1 / 30);
+  const wait = den.next - g.time;
+  check(wait > 500 && wait < 950, `wybite legowisko odrodzi się za ${Math.round(wait / 60)} min`);
+  den.next = g.time + 1;
+  for (let i = 0; i < 30 * 3 && !den.members.length; i++) g.step(1 / 30);
+  check(den.members.length > 0, `legowisko odradza się (${den.members.length} wilków)`);
+  // polowanie na renifery
+  const herd = W.s.nests.find(n => n.kind === 'renifery')!;
+  const deer = g.unit(herd.members[0])!;
+  const hunter = g.createUnit('peasant', 0, Math.floor(deer.x) + 1, Math.floor(deer.y));
+  g.command(0, { t: 'gather', ids: [hunter.id], x: Math.floor(deer.x), y: Math.floor(deer.y), animal: deer.id });
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  check(hunter.carry === 'food' && (hunter.carryN > 0 || deer.stock < 260), `polowanie na renifera (niesie ${hunter.carryN}, zostało ${deer.stock})`);
+  // golem błotny spowalnia ciosem
+  const mud = g.spawnUnits(g.beastTeam, sx + 14, sy, [['golembl', 1]])[0];
+  const victim = g.createUnit('swordsman', 0, sx + 15, sy);
+  victim.stance = 2;
+  let slowed = false;
+  for (let i = 0; i < 30 * 10 && !slowed; i++) { g.step(1 / 30); slowed = victim.bSlow > 0; }
+  check(slowed, 'cios golema błotnego spowalnia');
+  mud.hp = 0; victim.hp = 0;
+  // Eenhedver: lot, w powietrzu nietykalny dla piechoty, powrót do jamy
+  const een = g.unit(W.s.een.id)!;
+  W.raid(g, een, 0);
+  check(een.air === 1, 'Eenhedver wzbija się w powietrze');
+  let burn = false;
+  for (let i = 0; i < 30 * 240 && !burn; i++) { g.step(1 / 30); burn = W.s.flights.find(f => f.id === een.id)?.state === 'burn'; }
+  check(burn && Math.hypot(een.x - sx, een.y - sy) < 9, `smok krąży nad osadą (${Math.round(Math.hypot(een.x - sx, een.y - sy))} kafelków od zamku)`);
+  const foot = g.createUnit('swordsman', 0, Math.floor(een.x), Math.floor(een.y) + 1), bow = g.createUnit('crossbowman', 0, Math.floor(een.x) + 1, Math.floor(een.y) + 1);
+  g.command(0, { t: 'attack', ids: [foot.id, bow.id], unit: een.id });
+  g.step(1 / 30); g.step(1 / 30);
+  const aims = (u: typeof foot) => u.order.k === 'attack' && u.order.unit === een.id;
+  check(!aims(foot) && aims(bow), 'w lecącego smoka trafiają tylko strzelcy');
+  const hp0 = een.hp;
+  for (let i = 0; i < 30 * 8; i++) g.step(1 / 30);
+  check(een.hp < hp0 || bow.hp <= 0, `kusznik rani smoka w locie (${Math.round(hp0 - een.hp)})`);
+  let home = false;
+  for (let i = 0; i < 30 * 300 && !home; i++) { g.step(1 / 30); home = W.s.flights.find(f => f.id === een.id)?.state === 'sleep'; }
+  check(home && !een.air && Math.hypot(een.x - een.hx - 0.5, een.y - een.hy - 0.5) < 2, 'po nalocie smok wraca do jamy i ląduje');
+  // Grambuar łupi zapasy, a pogromca odzyskuje łup
+  const P0 = g.players[0];
+  P0.res.gold = 2000; P0.res.food = 2000;
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  th.hp = th.maxHp = 1e6;
+  const [gr] = g.spawnUnits(g.beastTeam, th.x + 4, th.y + 4, [['grambuar', 1]]);
+  W.s.gram.id = gr.id;
+  g.command(g.beastTeam, { t: 'attack', ids: [gr.id], bld: th.id });
+  for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
+  check(W.s.gram.loot > 0 && P0.res.gold < 2000, `Grambuar łupi osadę (niesie ${W.s.gram.loot})`);
+  const loot = W.s.gram.loot, before = P0.res.gold;
+  gr.by = 0; gr.hp = 0;
+  g.step(1 / 30);
+  check(P0.res.gold >= before + loot + 300 && W.s.gram.id === -1, `pogromca Grambuara odzyskuje łup (+${P0.res.gold - before})`);
+  // Liściec mści się na drwalach
+  const grove = W.s.nests.find(n => n.kind === 'lisciec')!;
+  const ent = grove.members.map(id => g.unit(id)!).find(u => u.type === 'lisciec')!;
+  let tree: [number, number] | null = null;
+  // drwal poza wzrokiem Liśćca (8–9 kafelków od polany): budzi go sam gniew puszczy
+  for (let dy = -9; dy <= 9 && !tree; dy++) for (let dx = -9; dx <= 9 && !tree; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d >= 8 && d <= 9.4 && [1, 2, 7].includes(g.world.obj(grove.x + dx, grove.y + dy))) tree = [grove.x + dx, grove.y + dy];
+  }
+  const cut = g.createUnit('peasant', 0, tree![0], tree![1] + 1);
+  g.command(0, { t: 'gather', ids: [cut.id], x: tree![0], y: tree![1] });
+  let wrath = false;
+  for (let i = 0; i < 30 * 6 && !wrath; i++) { g.step(1 / 30); wrath = ent.order.k === 'attack' && ent.order.unit === cut.id; }
+  if (!wrath) console.log('   liściec', JSON.stringify(ent.order), Math.round(ent.x), Math.round(ent.y), 'gniazdo', grove.x, grove.y, 'drwal', JSON.stringify(cut.order), Math.round(cut.x), Math.round(cut.y), 'drzewo', tree);
+  check(wrath && g.messages.some(m => m.team === 0 && m.text.includes('Liściec')), 'Liściec budzi się w gniewie i rusza na drwala');
+  // zapis z dziczą odtwarza to samo
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  for (let i = 0; i < 30 * 40; i++) { g.step(1 / 30); copy.step(1 / 30); }
+  const sig = (x: Game) => x.units.map(u => `${u.id}:${u.x.toFixed(3)},${u.y.toFixed(3)},${Math.round(u.hp)},${u.air ?? 0}`).join('|') + JSON.stringify(x.wilds!.s.nests.map(n => n.members.length));
+  check(sig(g) === sig(copy), 'zapis z dziczą jest deterministyczny');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

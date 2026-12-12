@@ -271,12 +271,14 @@ export class Director {
     if (this.s.dragon < 0) return;
     const d = g.unit(this.s.dragon);
     if (!d) return;
-    if (d.order.k !== 'idle' || g.steps % (30 * 20)) return;
+    if (d.order.k !== 'idle' || g.steps % (30 * 20) || (g.wilds && !g.wilds.isResting(d.id))) return;
     // leci na najbardziej kuszącą osadę
     let best = -1, bl = -1;
     for (let t = 0; t < g.players.length; t++) if (g.contender(t) && !g.defeated[t]) { const l = this.measure(g, t).lure; if (l > bl) { bl = l; best = t; } }
     const home = best >= 0 ? g.homeOf(best) : null;
     if (!home) return;
+    // lot nad osadę i powrót do legowiska (w powietrzu sięgają go tylko strzelcy i czary)
+    if (g.wilds) { g.wilds.raid(g, d, best); return; }
     d.hx = home[0]; d.hy = home[1];
     g.command(d.team, { t: 'amove', ids: [d.id], x: home[0], y: home[1] });
     g.story(best, `Smok leci na twoją osadę ${compass(home[0] - d.x, home[1] - d.y)}!`, -1, 'alert', [Math.floor(d.x), Math.floor(d.y)]);

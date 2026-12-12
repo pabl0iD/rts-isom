@@ -20,6 +20,8 @@ PALETTE[T.FOREST] = { base: [66, 84, 42], dark: [46, 62, 32], light: [118, 96, 5
 PALETTE[T.ROCK] = { base: [126, 118, 106], dark: [90, 84, 76], light: [164, 156, 142] };
 PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 250, 252] };
 PALETTE[T.FORD] = { base: [150, 150, 124], dark: [104, 120, 112], light: [196, 190, 160] };
+PALETTE[T.SNOWFIELD] = { base: [222, 228, 234], dark: [176, 192, 212], light: [246, 248, 252] };
+PALETTE[T.ICE] = { base: [168, 204, 222], dark: [124, 168, 196], light: [222, 240, 248] };
 
 export const TEX_SIZE = 256;
 
@@ -62,6 +64,20 @@ function paint(t: number): Uint8ClampedArray {
       // bród: żwir i kamienie prześwitujące przez cienką warstwę wody
       if (mid < 0.42) c = mix(c, [92, 140, 146], 0.55);
       else if (fine > 0.7) c = mix(c, pal.light, 0.4);
+    } else if (t === T.SNOWFIELD) {
+      // zaspy: łagodne niebieskawe cienie, ślady i iskrzenie
+      const drift = Math.sin((x * 2 + y) * Math.PI * 2 * 3 + big * 8) * 0.5 + 0.5;
+      if (drift > 0.7) c = mix(c, pal.dark, (drift - 0.7) * 1.6);
+      else if (mid > 0.6) c = mix(c, pal.light, 0.5);
+      if (big < 0.36) c = mix(c, [150, 160, 150], Math.min(0.3, (0.36 - big) * 3));
+      k = 1 + (k - 1) * 0.5;
+    } else if (t === T.ICE) {
+      // lód: gładka tafla z pęknięciami i jaśniejszymi smugami
+      const crack = Math.abs(fbm(x, y, [6, 12, 24]) - 0.5);
+      if (crack < 0.018) c = mix(c, pal.light, 0.8);
+      else if (Math.sin((x - y) * Math.PI * 2 * 4 + mid * 5) > 0.9) c = mix(c, pal.light, 0.4);
+      else if (big < 0.4) c = mix(c, pal.dark, 0.35);
+      k = 1 + (k - 1) * 0.4;
     } else if (t === T.SAND) {
       const ripple = Math.sin((x * 3 + y) * Math.PI * 2 * 9 + big * 6);
       if (ripple > 0.85) c = mix(c, pal.light, 0.5);

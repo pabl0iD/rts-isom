@@ -138,7 +138,7 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
   const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
-  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4;
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
 
@@ -283,6 +283,7 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   const e = a[i + 13];
   u.bAtk = e & 1 ? 1 : 0; u.bSlow = e & 2 ? 1 : 0; u.bHaste = e & 4 ? 1 : 0; u.life = e & 8 ? 1 : 0;
   u.stance = (e >> 4) & 3;
+  u.air = (e >> 6) & 1;
   return u;
 }
 

@@ -33,7 +33,7 @@ export interface UnitSpec {
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
 export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot'; props?: string[]; }
-export interface ObjectSpec { files: string[]; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
+export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
   walls?: boolean;
@@ -47,10 +47,10 @@ export interface PackResult { sheets: { name: string; url: string }[]; json: unk
 
 const UNIT_FRAMES = 8;
 const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3 };
-const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6 };
+const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6, spruce: 7 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
-  oak: [68, 86, 34, 76, 1.7], pine: [52, 92, 26, 82, 1.95], bush: [34, 26, 17, 20, 0.4], stone: [60, 44, 30, 32, 0.5], gold: [60, 44, 30, 32, 0.5], iron: [60, 44, 30, 32, 0.5],
+  oak: [68, 86, 34, 76, 1.7], pine: [52, 92, 26, 82, 1.95], bush: [34, 26, 17, 20, 0.4], stone: [60, 44, 30, 32, 0.5], gold: [60, 44, 30, 32, 0.5], iron: [60, 44, 30, 32, 0.5], spruce: [54, 98, 27, 88, 2.05],
 };
 const DEFAULT_TEAM: TeamSpec = { hue: [345, 15], sat: 0.45 };
 const VPX = PX * Math.cos(Math.PI / 6); // pionowe piksele na jednostkę wysokości
@@ -275,7 +275,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[]; }
 
 /** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
@@ -320,9 +320,109 @@ function makeWagon(): Creature {
   return { root, body, head: new THREE.Group(), legs: h.legs, arms: [], biped: false, teamNames: [...h.teamNames, 'Canopy'] };
 }
 
+/** Ośnieżony świerk: piętra ciemnej zieleni z czapami śniegu. */
+function makeSpruce(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  let s = seed * 9301 + 49297;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const needles = flat(0x24452f, 1), needlesL = flat(0x2f5a3a, 1), snow = flat(0xf1f5fa, 0.85), bark = flat(0x4a3424);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.5, 6), bark); trunk.position.y = 0.25; g.add(trunk);
+  const tiers = 5, h0 = 0.3, top = 1.9 + rnd() * 0.2;
+  for (let i = 0; i < tiers; i++) {
+    const k = i / (tiers - 1), r = 0.5 * (1 - k) + 0.12, y = h0 + k * (top - h0 - 0.35);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, 0.55, 8), i % 2 ? needlesL : needles);
+    cone.position.y = y + 0.27; cone.rotation.y = rnd() * 3; g.add(cone);
+    // czapa śniegu na górnej połowie piętra, lekko przesunięta jak nawiana wiatrem
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.78, 0.3, 8), snow);
+    cap.position.set(-0.02, y + 0.42, 0.02); cap.rotation.y = rnd() * 3; g.add(cap);
+  }
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 6), snow); tip.position.y = top + 0.05; g.add(tip);
+  return g;
+}
+
 function makeCreature(kind: ProcKind): Creature {
   switch (kind) {
     case 'wagon': return makeWagon();
+    case 'snowwolf': {
+      // wilk śnieżny: większy, biało-srebrny, z niebieskimi oczami
+      const c = quadruped({ len: 0.56, w: 0.19, h: 0.21, y: 0.38, leg: 0.28, legW: 0.06, coat: 0xe9edf2, dark: 0x9aa6b4, head: [0.15, 0.15, 0.22], neck: 0.07 });
+      c.head.add(box(0.09, 0.08, 0.13, flat(0xf6f8fb), 0, -0.03, 0.2));
+      for (const x of [-0.045, 0.045]) c.head.add(box(0.04, 0.09, 0.03, flat(0xc8d2dc), x, 0.11, 0.02));
+      const eye = flat(0x8fe3ff, 0.3); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x1a6a9a);
+      for (const x of [-0.045, 0.045]) c.head.add(box(0.03, 0.02, 0.01, eye, x, 0.03, 0.15));
+      c.body.add(box(0.24, 0.12, 0.2, flat(0xf4f6f9), 0, 0.5, 0.18)); // grzywa
+      const tail = box(0.07, 0.07, 0.26, flat(0xdfe5ec), 0, 0.42, -0.36); tail.rotation.x = 0.4; c.body.add(tail);
+      return c;
+    }
+    case 'reindeer': {
+      const c = quadruped({ len: 0.6, w: 0.22, h: 0.24, y: 0.5, leg: 0.4, legW: 0.06, coat: 0x8a6a4e, dark: 0x3a2a1e, head: [0.13, 0.14, 0.24], neck: 0.16 });
+      c.body.add(box(0.24, 0.16, 0.18, flat(0xe6ddd0), 0, 0.6, 0.26)); // jasna grzywa na piersi
+      c.head.add(box(0.08, 0.07, 0.08, flat(0x2a201a), 0, -0.04, 0.2));
+      const horn = flat(0xd8c8a8);
+      for (const sd of [-1, 1]) {
+        const a = box(0.025, 0.3, 0.025, horn, sd * 0.06, 0.2, -0.02); a.rotation.z = -sd * 0.4; a.rotation.x = -0.3; c.head.add(a);
+        const b1 = box(0.02, 0.14, 0.02, horn, sd * 0.13, 0.3, 0.06); b1.rotation.x = 0.6; c.head.add(b1);
+        const b2 = box(0.02, 0.12, 0.02, horn, sd * 0.16, 0.36, -0.08); b2.rotation.z = -sd * 0.7; c.head.add(b2);
+      }
+      return c;
+    }
+    case 'mudgolem': {
+      // golem błotny: obła bryła mokrej ziemi, trzciny, kapiące błoto
+      const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+      const mud = flat(0x5a4632, 1), mudD = flat(0x3e3022, 1), wet = flat(0x6e5a40, 0.3), reed = flat(0x8a8a4a, 1);
+      const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), mud); torso.scale.set(1, 1.1, 0.85); torso.position.y = 0.92; body.add(torso);
+      for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08 + (i % 3) * 0.03, 0), i % 2 ? wet : mudD); b.position.set(Math.cos(i * 1.7) * 0.27, 0.8 + (i % 3) * 0.15, Math.sin(i * 1.7) * 0.22); body.add(b); }
+      for (let i = 0; i < 5; i++) { const r = box(0.02, 0.32, 0.02, reed, -0.12 + i * 0.06, 1.33, -0.08 + (i % 2) * 0.1); r.rotation.z = (i - 2) * 0.15; body.add(r); }
+      const head = new THREE.Group(); head.position.set(0, 1.2, 0.1); body.add(head);
+      head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 0), mudD));
+      const glow = flat(0xc8f06a, 0.3); (glow as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x5a8a10);
+      for (const x of [-0.06, 0.06]) head.add(box(0.045, 0.03, 0.02, glow, x, 0.02, 0.14));
+      const arms: THREE.Object3D[] = [], legs: THREE.Object3D[] = [];
+      for (const x of [-1, 1]) {
+        const a = new THREE.Group(); a.position.set(x * 0.34, 1.08, 0);
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.5, 6), mud); fore.position.y = -0.24; a.add(fore);
+        const fist = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mudD); fist.position.y = -0.5; a.add(fist);
+        body.add(a); arms.push(a);
+        const l = new THREE.Group(); l.position.set(x * 0.15, 0.62, 0);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.55, 6), mudD); leg.position.y = -0.3; l.add(leg);
+        body.add(l); legs.push(l);
+      }
+      return { root, body, head, legs, arms, biped: true, teamNames: [] };
+    }
+    case 'lisciec': {
+      // Liściec: ogromny ent, kora porośnięta mchem, korona liści i gałęzie zamiast rąk
+      const c = makeCreature('treant');
+      c.root.traverse(o => { if (o.name === 'TeamBand') o.visible = false; });
+      const moss = flat(0x4f7a2e, 1), leafA = flat(0x5d8f2f, 1), leafB = flat(0x86a83a, 1), shroom = flat(0xc8b48a);
+      c.body.add(box(0.16, 0.18, 0.06, moss, 0.06, 0.9, 0.17), box(0.12, 0.1, 0.06, moss, -0.08, 0.7, 0.18));
+      for (let i = 0; i < 8; i++) {
+        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13 + (i % 3) * 0.04, 0), i % 2 ? leafA : leafB);
+        const a = (i / 8) * Math.PI * 2; b.position.set(Math.cos(a) * 0.3, 0.32 + (i % 2) * 0.12, Math.sin(a) * 0.3); c.head.add(b);
+      }
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.02, 0.04, 8), shroom); cap.position.set(-0.17, 0.62, 0.12); c.body.add(cap);
+      for (const a of c.arms) { const t = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), leafA); t.position.set(0, -0.5, 0.04); a.add(t); }
+      c.head.scale.setScalar(1.15);
+      return c;
+    }
+    case 'blackdragon': {
+      // Eenhedver: czarny smok, czerwone ślepia i żarzące się łuski na grzbiecie
+      const c = makeCreature('dragon');
+      const black = 0x4a4556, belly = 0x7a6470, glowC = 0xff4a1a;
+      c.root.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = (m.material as THREE.MeshStandardMaterial).clone();
+        const hex = mat.color.getHex();
+        if (hex === 0xc9b46a) mat.color.setHex(belly);
+        else if (hex === 0xffc030) { mat.color.setHex(glowC); mat.emissive = new THREE.Color(0xcc1a00); }
+        else if (hex === 0x6a2a2a) mat.color.setHex(0x5a2230);
+        else if (hex === 0xe8dcc0) mat.color.setHex(0xc8c4cc);
+        else if (hex === 0x2f5f2c) { mat.color.setHex(0x7a1a10); mat.emissive = new THREE.Color(0x4a0a00); }
+        else mat.color.setHex(black);
+        m.material = mat;
+      });
+      return c;
+    }
     case 'cow': {
       const c = quadruped({ len: 0.56, w: 0.26, h: 0.26, y: 0.42, leg: 0.3, legW: 0.07, coat: 0xf4f1ea, dark: 0x2a2420, head: [0.16, 0.16, 0.2], neck: 0.04 });
       const black = flat(0x26221f), pink = flat(0xe9a3a0);
@@ -828,6 +928,15 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
     if (!id || !boxDef) { log.push(`nieznany obiekt ${name}`); continue; }
     const [w, h, ax, ay, height] = boxDef;
     const list: unknown[] = [];
+    if (spec.proc === 'spruce') {
+      for (let v = 0; v < 3; v++) {
+        const root = makeSpruce(v + 1);
+        place(root, { height: spec.height ?? height, maxRadius: (Math.min(ax, w - ax) / PX) * 0.95 });
+        const s = scene(3); s.add(root);
+        const sp = shoot(s, w, h, ax, ay);
+        list.push({ w, h, ax, ay, c: color.add(sp.img) });
+      }
+    }
     for (const file of spec.files) {
       if (!files[file]) { log.push(`pomijam ${name}: brak ${file}`); continue; }
       const root = (await load(files, file)).scene;

@@ -87,7 +87,7 @@ export class MapGen {
   }
 
   /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
-  base(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
+  base(x: number, y: number): { terrain: number; height: number; e: number; m: number; wood?: boolean } {
     const b = this.raw(x, y);
     if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
     return b;
@@ -123,7 +123,7 @@ export class MapGen {
       const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
       const b = this.raw(x, y), t = b.terrain;
       cls[j * n + i] = t === T.SHALLOW ? (b.m === 1 && this.riverFord(x, y) ? 0 : 1) : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
-      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP ? 1 : 0;
+      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP || t === T.ICE ? 1 : 0;
     }
     // przy pełnej rozdzielczości uwzględniamy też strome zbocza (jak World.canStep: najwyżej 1 poziom na kafelek)
     let hgt: Float32Array | null = null;
@@ -198,8 +198,27 @@ export class MapGen {
     return grid;
   }
 
-  /** Teren przed wyznaczeniem brodów. */
-  private raw(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
+  /**
+   * Mroźna północ: górny róg mapy (małe x + y) pod śniegiem, z postrzępioną granicą.
+   * Dodatnie wartości to śnieg; powyżej 1.4 zamarza też głęboka woda (pak lodowy).
+   */
+  cold(x: number, y: number): number {
+    const S = this.params.size, edge = this.params.type === 'lad' ? 0.42 : 0.56;
+    return (S * edge - (x + y)) / (S * 0.08) + this.dN.noise(x / 23 + 71, y / 23 - 29) * 0.7;
+  }
+
+  /** Teren przed wyznaczeniem brodów, z mroźną północą. */
+  private raw(x: number, y: number): { terrain: number; height: number; e: number; m: number; wood?: boolean } {
+    const b = this.warm(x, y), c = this.cold(x, y);
+    if (c <= 0) return b;
+    const t = b.terrain;
+    if (t === T.SHALLOW || (t === T.DEEP && c > 1.4)) return { ...b, terrain: T.ICE, m: 0 };
+    if (t === T.SAND || t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT) return { ...b, terrain: T.SNOWFIELD };
+    if (t === T.FOREST) return { ...b, terrain: T.SNOWFIELD, wood: true };
+    return b;
+  }
+
+  private warm(x: number, y: number): { terrain: number; height: number; e: number; m: number } {
     const e = this.elevation(x, y);
     const wl = this.wl;
     if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
@@ -230,7 +249,14 @@ export class MapGen {
     const t = b.terrain;
     if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
+    } else if (t === T.SNOWFIELD) {
+      // tajga: gęste świerki tam, gdzie był las, pojedyncze na śniegu, trochę kamienia i żelaza
+      const st = this.gN.noise(x / 9 + 300, y / 9 - 300), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (b.wood) { if (r < 0.72) obj = O.SPRUCE; }
+      else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
+      else if (r < 0.035) obj = O.SPRUCE;
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);

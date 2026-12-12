@@ -833,6 +833,8 @@ import { GameAudio } from './audio';
       if (res) kids.push(meta(`Surowiec: <b>${RES_NAMES[res.res]}</b> · ${left !== null ? `zostało <b>${left}</b> z ${res.amount}` : `w złożu <b>${res.amount}</b>`}`));
       const tip = res ? 'Zaznacz chłopów i kliknij PPM (na telefonie stuknij), by zbierali.'
         : t === T.FORD ? 'Bród: tędy da się przejść przez wodę, ale wolniej.'
+        : t === T.SNOWFIELD ? 'Mroźna północ: po śniegu chodzi się wolniej. Tu żyją renifery (polowanie daje dużo mięsa), wilki śnieżne, a w jamie śpi Eenhedver.'
+        : t === T.ICE ? 'Lód: zamarznięta woda, da się po nim przejść, ale wolno i nic tu nie zbudujesz.'
         : t === T.DEEP || t === T.SHALLOW ? 'Woda: jednostki tędy nie przejdą. Szukaj brodu (żwir prześwitujący przez wodę).'
         : TERRAIN[t].cost === 0 ? 'Skały: nie do przejścia.' : '';
       if (tip) kids.push(el('div', { className: 'hint', textContent: tip }));

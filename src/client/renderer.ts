@@ -6,7 +6,7 @@ import type { Weather } from '../sim/weather';
 import { MAX_LEVEL } from '../sim/mapgen';
 import { hash2 } from '../sim/rng';
 import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
-import { O, T } from '../sim/terrain';
+import { O, T, isTree } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
 import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites } from './sprites';
@@ -18,7 +18,9 @@ import type { PlacesView, SiteKind } from '../sim/places';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 /** Potwory rysowane większe od zwykłych jednostek. */
-const MONSTER_SCALE: Partial<Record<string, number>> = { smok: 2.4, golem: 1.45, skgiant: 1.45, bear: 1.2 };
+const MONSTER_SCALE: Partial<Record<string, number>> = { smok: 2.4, golem: 1.45, skgiant: 1.45, bear: 1.2, snowwolf: 1.1, golembl: 1.45, lisciec: 1.9, grambuar: 1.9, eenhedver: 2.9 };
+/** Wysokość sylwetki do wskazywania myszą (px przy zoomie 1). */
+const PICK_TOP: Partial<Record<string, number>> = { smok: 120, eenhedver: 150, lisciec: 140, grambuar: 140, golem: 70, golembl: 70, skgiant: 70 };
 
 export interface RenderState {
   readonly world: World;
@@ -157,8 +159,9 @@ export class Renderer {
     for (const u of units) {
       if (!this.seesUnit(u)) continue;
       const [sx, sy] = toScreen(u.x, u.y, u.z);
-      const big = UNITS[u.type].radius ?? 0.55, hw = 11 * big / 0.55 * (MONSTER_SCALE[u.type] ?? 1), top = u.type === 'smok' ? 120 : UNITS[u.type].mounted ? 46 : u.type === 'skgiant' || u.type === 'golem' ? 70 : 36;
-      if (wx > sx - hw && wx < sx + hw && wy > sy - top && wy < sy + 4 && u.x + u.y > bd) { best = u; bd = u.x + u.y; }
+      const big = UNITS[u.type].radius ?? 0.55, hw = 11 * big / 0.55 * (MONSTER_SCALE[u.type] ?? 1), top = PICK_TOP[u.type] ?? (UNITS[u.type].mounted ? 46 : 36);
+      const lift = u.air ? 40 : 0;
+      if (wx > sx - hw && wx < sx + hw && wy > sy - top - lift && wy < sy + 4 - lift * 0.5 && u.x + u.y > bd) { best = u; bd = u.x + u.y; }
     }
     return best;
   }
@@ -213,7 +216,7 @@ export class Renderer {
     const jx = rocky ? 0 : ((x * 7 + y * 13) % 7) - 3;
     const jy = rocky ? 0 : ((x * 11 + y * 5) % 5) - 2;
     const sx = (x - y) * HW + jx, sy = (x + y) * HH - w.height(x, y) * LH + HH + jy;
-    if (sway && (o === O.OAK || o === O.PINE)) {
+    if (sway && isTree(o)) {
       // korona lekko kołysze się na wietrze; każde drzewo we własnym rytmie
       const shear = Math.sin(time * 1.3 + x * 0.37 + y * 0.71) * 0.028 + Math.sin(time * 0.37 + x * 0.11) * 0.012;
       g.save();
@@ -240,6 +243,7 @@ export class Renderer {
       case T.FOREST: k = r < 0.12 ? 'fern' : r < 0.17 ? 'mushrooms' : r < 0.2 ? 'log' : null; break;
       case T.SAND: k = r < 0.3 && nearWater() ? 'reeds' : r < 0.04 ? 'pebbles' : null; break;
       case T.SHALLOW: k = r < 0.2 && nearLand() ? (r < 0.11 ? 'reeds' : 'lily') : null; break;
+      case T.SNOWFIELD: k = r < 0.03 ? 'pebbles' : r < 0.045 ? 'log' : null; break;
     }
     if (!k || w.walkCost(x, y) === 0 && t !== T.SHALLOW && t !== T.DEEP) return null;
     const r2 = hash2(x, y, 0xdec0 + w.gen.seedNum);
@@ -539,9 +543,9 @@ export class Renderer {
         // bohater nieco większy, przywołany wilk półprzezroczysty; potwory wyraźnie większe od ludzi
         const k2 = (u.lvl > 0 ? k * 1.12 : k) * (MONSTER_SCALE[u.type] ?? 1);
         if (u.life > 0) g.globalAlpha = 0.8;
-        // smok lata: cień na ziemi, sylwetka wysoko i lekko się kołysze
-        const fly = u.type === 'smok' ? 34 + Math.sin(time * 2.2 + u.id) * 5 : 0;
-        if (fly) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(sx, sy, 30, 13, 0, 0, Math.PI * 2); g.fill(); }
+        // smok w locie: cień na ziemi, sylwetka wysoko i lekko się kołysze
+        const fly = u.air ? 40 + Math.sin(time * 2.2 + u.id) * 6 : 0;
+        if (fly) { const sw = 12 * (MONSTER_SCALE[u.type] ?? 1); g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(sx, sy, sw, sw * 0.42, 0, 0, Math.PI * 2); g.fill(); }
         if (k2 !== 1 || fly) g.drawImage(sp.img, sx - sp.ax * k2, sy - fly - sp.ay * k2, sp.w * k2, sp.h * k2);
         else g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
         g.globalAlpha = 1;
@@ -561,7 +565,7 @@ export class Renderer {
           g.beginPath(); g.arc(sx + 7, sy - 22, 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
         }
         const max = u.maxHp || UNITS[u.type].hp;
-        const top = sy - Math.min(sp.ay * k, 40 * rr + 4);
+        const top = sy - fly - Math.min(sp.ay * k2, Math.max(40 * rr + 4, sp.ay * k2 * 0.9));
         if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max);
         if (u.lvl > 0) this.levelBadge(g, sx - 9 * Math.min(1.6, rr) - 6, top + 2, u.lvl);
         else if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);

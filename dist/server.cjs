@@ -3650,7 +3650,10 @@ var T = {
   FOREST: 7,
   ROCK: 8,
   SNOW: 9,
-  FORD: 10
+  FORD: 10,
+  /** Mroźna północ: śnieżna równina (przechodnia) i lód na jeziorach i rzekach. */
+  SNOWFIELD: 11,
+  ICE: 12
 };
 var TERRAIN = [
   { name: "G\u0142\u0119boka woda", cost: 0, priority: 0 },
@@ -3663,12 +3666,15 @@ var TERRAIN = [
   { name: "Runo le\u015Bne", cost: 1.3, priority: 7 },
   { name: "Ska\u0142y", cost: 0, priority: 8 },
   { name: "\u015Anieg", cost: 0, priority: 9 },
-  { name: "Br\xF3d", cost: 2.2, priority: 1 }
+  { name: "Br\xF3d", cost: 2.2, priority: 1 },
+  { name: "\u015Anie\u017Cna r\xF3wnina", cost: 1.25, priority: 7 },
+  { name: "L\xF3d", cost: 1.4, priority: 1 }
 ];
 function isWaterLevel(t) {
-  return t === T.DEEP || t === T.SHALLOW || t === T.FORD;
+  return t === T.DEEP || t === T.SHALLOW || t === T.FORD || t === T.ICE;
 }
-var O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6 };
+var O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6, SPRUCE: 7 };
+var isTree = (o) => o === O.OAK || o === O.PINE || o === O.SPRUCE;
 function objectBlocks(o) {
   return o !== O.NONE && o !== O.BUSH;
 }
@@ -3712,7 +3718,7 @@ var UNITS = {
   szejk: { name: "Szejk", hp: 420, atk: 15, armor: 3, range: 1, cooldown: 1.2, speed: 3, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: "W\xF3dz pustynnego plemienia" },
   mnich: { name: "Mnich", hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: { food: 50, gold: 60 }, time: 20, nation: true, civil: true, heals: 4, info: "Leczy rannych w pobli\u017Cu (\u015Bwi\u0105tynia po chrzcie)" },
   karawana: { name: "Karawana", hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: "W\xF3z kupiecki z bursztynem, sol\u0105 i srebrem" },
-  smok: { name: "Smok", hp: 3e3, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 1.5, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, info: "Legendarny smok: zieje ogniem i pali osady" },
+  smok: { name: "Smok", hp: 3e3, atk: 38, armor: 4, range: 3.5, cooldown: 2.4, speed: 2.2, sight: 9, cost: {}, time: 0, beast: true, ranged: true, splash: 1.6, radius: 1.3, siege: 2, flier: true, boss: true, info: "Legendarny smok: zieje ogniem i pali osady" },
   king: { name: "Kr\xF3l", hp: 400, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 2, sight: 9, cost: {}, time: 0, info: "Gdy zginie przy kr\xF3lob\xF3jstwie, przegrywasz" },
   skeleton: { name: "Szkielet", hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: "Ko\u015Bciany wojownik", hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -3724,7 +3730,13 @@ var UNITS = {
   sheep: { name: "Owca", hp: 50, atk: 0, armor: 0, range: 0, cooldown: 1, speed: 0.8, sight: 3, cost: { food: 50 }, time: 25, radius: 0.6, animal: { grow: 70, meat: 100, trickle: ["gold", 8] }, info: "Doros\u0142a daje we\u0142n\u0119 na sprzeda\u017C (+1 z\u0142ota co 8 s); ub\xF3j: 100 \u017Cywno\u015Bci" },
   wolf: { name: "Wilk", hp: 90, atk: 9, armor: 0, range: 0.95, cooldown: 0.9, speed: 3, sight: 6, cost: {}, time: 0, beast: true, radius: 0.6 },
   bear: { name: "Nied\u017Awied\u017A", hp: 280, atk: 18, armor: 2, range: 1, cooldown: 1.3, speed: 2.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.8 },
-  golem: { name: "Golem kamienny", hp: 1200, atk: 34, armor: 6, range: 1.2, cooldown: 1.8, speed: 1.3, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, siege: 2 }
+  golem: { name: "Golem kamienny", hp: 1200, atk: 34, armor: 6, range: 1.2, cooldown: 1.8, speed: 1.3, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, siege: 2, info: "Stra\u017Cnik ska\u0142 i g\xF3r: twardy jak granit, rozbija mury" },
+  snowwolf: { name: "Wilk \u015Bnie\u017Cny", hp: 140, atk: 13, armor: 1, range: 0.95, cooldown: 0.9, speed: 3.1, sight: 7, cost: {}, time: 0, beast: true, radius: 0.62, info: "Poluje watah\u0105 na mro\u017Anej p\xF3\u0142nocy; noc\u0105 schodzi na po\u0142udnie" },
+  renifer: { name: "Renifer", hp: 80, atk: 0, armor: 0, range: 0, cooldown: 1, speed: 1.3, sight: 5, cost: {}, time: 0, radius: 0.65, animal: { grow: 0, meat: 260 }, info: "Dzikie stado z p\xF3\u0142nocy: ch\u0142opi mog\u0105 na nie polowa\u0107 (260 \u017Cywno\u015Bci)" },
+  golembl: { name: "Golem b\u0142otny", hp: 950, atk: 24, armor: 3, range: 1.2, cooldown: 1.7, speed: 1.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, slowHit: 3, regen: 6, info: "Wy\u0142azi z bagnistych brzeg\xF3w: jego cios oblepia b\u0142otem i spowalnia, przy wodzie si\u0119 zrasta" },
+  lisciec: { name: "Li\u015Bciec", hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: "Ogromny ent, pan puszczy: w lesie si\u0119 leczy, a m\u015Bci si\u0119 na tych, kt\xF3rzy wycinaj\u0105 jego drzewa" },
+  grambuar: { name: "Grambuar", hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: "Ogromny maruder: w\u0142\xF3czy si\u0119 po krainie, \u0142upi spichlerze i karawany, a \u0142up nosi przy sobie" },
+  eenhedver: { name: "Eenhedver", hp: 7e3, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: "Czarny Smok z mro\u017Anej p\xF3\u0142nocy: \u015Bpi na skarbie w swojej jamie i co jaki\u015B czas wylatuje pali\u0107 osady" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
 var BUILDINGS = {
@@ -3845,9 +3857,15 @@ var ARTIFACTS = {
   } },
   medrcy: { name: "Kamie\u0144 M\u0119drc\xF3w", info: "badania i szkolenie o 25% szybsze", color: "#e08bff", apply: (m) => {
     m.work *= 1.25;
+  } },
+  serce: { name: "Serce Eenhedvera", info: "+3 do ataku i +1 pancerza dla wszystkich, +1 z\u0142ota na sekund\u0119", color: "#ff4a2a", legend: true, apply: (m) => {
+    m.meleeAtk += 3;
+    m.rangedAtk += 3;
+    m.armor += 1;
+    m.income.gold = (m.income.gold ?? 0) + 1;
   } }
 };
-var ARTIFACT_LIST = Object.keys(ARTIFACTS);
+var ARTIFACT_LIST = Object.keys(ARTIFACTS).filter((a) => !ARTIFACTS[a].legend);
 var RANKS = [
   { name: "Rekrut", kills: 0, mul: 1, armor: 0 },
   { name: "Weteran", kills: 2, mul: 1.12, armor: 0 },
@@ -3913,6 +3931,7 @@ var isAnimal = (t) => !!UNITS[t].animal;
 var OBJECT_RES = {
   [O.OAK]: { res: "wood", amount: 100 },
   [O.PINE]: { res: "wood", amount: 100 },
+  [O.SPRUCE]: { res: "wood", amount: 120 },
   [O.BUSH]: { res: "food", amount: 120 },
   [O.STONE]: { res: "stone", amount: 250 },
   [O.GOLD]: { res: "gold", amount: 250 },
@@ -5355,7 +5374,7 @@ var Director = class {
     if (this.s.dragon < 0) return;
     const d = g.unit(this.s.dragon);
     if (!d) return;
-    if (d.order.k !== "idle" || g.steps % (30 * 20)) return;
+    if (d.order.k !== "idle" || g.steps % (30 * 20) || g.wilds && !g.wilds.isResting(d.id)) return;
     let best = -1, bl = -1;
     for (let t = 0; t < g.players.length; t++) if (g.contender(t) && !g.defeated[t]) {
       const l = this.measure(g, t).lure;
@@ -5366,6 +5385,10 @@ var Director = class {
     }
     const home = best >= 0 ? g.homeOf(best) : null;
     if (!home) return;
+    if (g.wilds) {
+      g.wilds.raid(g, d, best);
+      return;
+    }
     d.hx = home[0];
     d.hy = home[1];
     g.command(d.team, { t: "amove", ids: [d.id], x: home[0], y: home[1] });
@@ -5830,7 +5853,7 @@ function packUnit(u) {
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal.grow ? 4 : 0;
   const c = UNIT_TYPE_LIST.indexOf(u.type) | u.team << 8 | Math.min(255, u.carryN) << 16 | (u.rank | mature | Math.min(15, u.lvl) << 3) << 24;
   const d = Math.min(65535, Math.round(u.maxHp));
-  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4;
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
 function encodeSnapshot(g, team, since, objKeys, view) {
@@ -6659,6 +6682,487 @@ var SkirmishAI = class {
   }
 };
 
+// src/sim/wilds.ts
+var NEST_NAMES = {
+  wilki: "Wilcza nora",
+  niedzwiedz: "Gawra",
+  golem: "Kamienne legowisko",
+  bloto: "Bagnisko",
+  lisciec: "Serce puszczy",
+  mroz: "Lodowa nora",
+  renifery: "Pastwisko renifer\xF3w",
+  jama: "Jama Eenhedvera"
+};
+var ROAMERS = ["wilki", "niedzwiedz", "mroz", "bloto"];
+var GRAM_FROM = 1200;
+var EEN_FROM = 1500;
+var Wilds = class {
+  s;
+  rng;
+  constructor(seed, players) {
+    this.rng = new Rng((seed ^ 2007094755) >>> 0);
+    this.s = { rng: 0, nests: [], flights: [], gram: { id: -1, next: GRAM_FROM, wx: 0, wy: 0, loot: 0, wait: 0 }, een: { id: -1, hit: -1 }, night: false, warned: Array(players).fill(-999) };
+  }
+  save() {
+    return JSON.parse(JSON.stringify({ ...this.s, rng: this.rng.state }));
+  }
+  load(st) {
+    this.s = st;
+    this.rng.state = st.rng >>> 0;
+  }
+  r() {
+    return this.rng.next();
+  }
+  // ---------- rozmieszczenie ----------
+  setup(g) {
+    const w = g.world, S = w.size, B = g.beastTeam;
+    if (B < 0) return;
+    for (const u of g.units) {
+      if (u.team !== B) continue;
+      const near2 = this.s.nests.find((n) => Math.hypot(n.x - u.hx, n.y - u.hy) < 4);
+      if (near2) {
+        near2.members.push(u.id);
+        continue;
+      }
+      const kind = u.type === "golem" ? "golem" : u.type === "bear" ? "niedzwiedz" : u.type === "wolf" ? "wilki" : "golem";
+      if (u.type === "golem" || u.type === "bear" || u.type === "wolf") this.s.nests.push({ id: g.newId(), kind, x: u.hx, y: u.hy, members: [u.id], next: 0 });
+    }
+    const per = (k) => Math.max(1, Math.round(S / 256 * (S / 256) * k));
+    const taken = () => [
+      ...g.spawns,
+      ...this.s.nests.map((n) => [n.x, n.y]),
+      ...(g.nations?.list ?? []).map((N) => [N.x, N.y]),
+      ...(g.places?.s.sites ?? []).map((s) => [s.x, s.y])
+    ];
+    const place = (kind, test, gap, cold, deep = 0.9) => {
+      for (let tries = 0; tries < 160; tries++) {
+        const x = 10 + Math.floor(this.r() * (S - 20)), y = 10 + Math.floor(this.r() * (S - 20));
+        const c = w.gen.cold(x, y);
+        if (cold ? c < (kind === "jama" ? deep : 0.2) : c > -0.3) continue;
+        const woods = kind === "lisciec";
+        if (!test(x, y) || !this.open(g, x, y, woods)) continue;
+        if (taken().some((t) => Math.hypot(t[0] - x, t[1] - y) < gap)) continue;
+        if (g.spawns.some((s) => Math.hypot(s[0] - x, s[1] - y) < (cold ? 30 : 40))) continue;
+        if (woods) {
+          if (!this.trail(g, x, y)) continue;
+          g.clearAround(x, y, 1);
+        }
+        if (g.spawns[0] && !g.reachableFrom([g.spawns[0][0] + 3, g.spawns[0][1] + 3], [x, y])) continue;
+        const n = { id: g.newId(), kind, x, y, members: [], next: 0 };
+        this.s.nests.push(n);
+        this.fill(g, n, true);
+        return n;
+      }
+      return null;
+    };
+    const trees = (x, y) => {
+      let k = 0;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (isTree(w.obj(x + dx, y + dy))) k++;
+      return k;
+    };
+    const near = (x, y, r, f) => {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (f(w.terrain(x + dx, y + dy))) return true;
+      return false;
+    };
+    for (let i = 0; i < per(0.9); i++) place("lisciec", (x, y) => trees(x, y) >= 30, 40, false);
+    for (let i = 0; i < per(0.9); i++) place("bloto", (x, y) => near(x, y, 3, (t) => t === T.SHALLOW), 30, false);
+    for (let i = 0; i < per(0.8); i++) place("golem", (x, y) => near(x, y, 4, (t) => t === T.ROCK), 30, false);
+    for (let i = 0; i < per(0.9); i++) place("wilki", () => true, 30, false);
+    for (let i = 0; i < per(1.2); i++) place("mroz", () => true, 22, true);
+    for (let i = 0; i < per(1.6); i++) place("renifery", () => true, 18, true);
+    const jama = place("jama", () => true, 20, true) ?? place("jama", () => true, 12, true, 0.3);
+    if (jama) g.clearAround(jama.x, jama.y, 2);
+  }
+  /** Puszcza: od polany prowadzi wąska ścieżka do najbliższego wolnego miejsca (wycinamy ją, jeśli trzeba). */
+  trail(g, x, y) {
+    const w = g.world;
+    let best = null;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const path = [];
+      for (let k = 2; k <= 12; k++) {
+        const tx = x + dx * k, ty = y + dy * k;
+        if (!w.inBounds(tx, ty) || isWaterLevel(w.terrain(tx, ty)) || w.terrain(tx, ty) === T.ROCK || w.terrain(tx, ty) === T.SNOW) break;
+        if (w.obj(tx, ty) === O.NONE && w.walkCost(tx, ty) > 0) {
+          if (!best || path.length < best.length) best = path.slice();
+          break;
+        }
+        path.push([tx, ty]);
+      }
+    }
+    if (!best) return false;
+    for (const [tx, ty] of best) if (isTree(w.obj(tx, ty))) w.setObj(tx, ty, O.NONE);
+    return true;
+  }
+  /** Wolny skrawek 3×3 bez drzew i wody. */
+  open(g, x, y, woods = false) {
+    const w = g.world;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const tx = x + dx, ty = y + dy;
+      if (!w.inBounds(tx, ty) || w.terrain(tx, ty) === T.ICE || w.terrain(tx, ty) === T.ROCK || w.terrain(tx, ty) === T.SNOW || isWaterLevel(w.terrain(tx, ty))) return false;
+      if (!woods && (w.walkCost(tx, ty) === 0 || w.obj(tx, ty) !== O.NONE)) return false;
+    }
+    return true;
+  }
+  /** Skład legowiska zależy od epoki najdalej rozwiniętego władcy. */
+  roster(g, kind) {
+    const lv = g.maxEpoch();
+    switch (kind) {
+      case "wilki":
+        return lv >= 2 ? [["wolf", 3 + lv], ["bear", 1]] : [["wolf", 3 + lv]];
+      case "niedzwiedz":
+        return [["bear", 2 + (lv >= 2 ? 1 : 0)], ["wolf", 1]];
+      case "golem":
+        return [["golem", lv >= 2 ? 2 : 1]];
+      case "bloto":
+        return [["golembl", lv >= 1 ? 2 : 1]];
+      case "lisciec":
+        return lv >= 3 ? [["lisciec", 1], ["treant", 2]] : [["lisciec", 1]];
+      case "mroz":
+        return [["snowwolf", 3 + lv]];
+      case "renifery":
+        return [["renifer", 5]];
+      case "jama":
+        return [["eenhedver", 1]];
+    }
+  }
+  /** Dopełnia legowisko (na starcie całe, potem po jednym stworze). */
+  fill(g, n, all) {
+    const want = this.roster(g, n.kind);
+    const have = /* @__PURE__ */ new Map();
+    for (const id of n.members) {
+      const u = g.unit(id);
+      if (u && u.hp > 0) have.set(u.type, (have.get(u.type) ?? 0) + 1);
+    }
+    for (const [type, k] of want) {
+      const miss = k - (have.get(type) ?? 0);
+      if (miss <= 0) continue;
+      const us = g.spawnUnits(g.beastTeam, n.x, n.y, [[type, all ? miss : 1]]);
+      for (const u of us) {
+        u.hx = n.x;
+        u.hy = n.y;
+        u.dir = Math.floor(this.r() * 8);
+        if (UNITS[type].animal) u.age = 999;
+        n.members.push(u.id);
+        if (type === "eenhedver") {
+          this.s.een.id = u.id;
+          this.s.flights.push({ id: u.id, lx: n.x, ly: n.y, state: "sleep", tx: 0, ty: 0, until: 0, target: -1, next: EEN_FROM + this.r() * 300 });
+        }
+      }
+      if (!all) return;
+    }
+  }
+  // ---------- co krok ----------
+  update(g, dt) {
+    for (const f of this.s.flights) this.flight(g, f, dt);
+    if (g.steps % 30) return;
+    this.s.nests.forEach((n) => {
+      n.members = n.members.filter((id) => {
+        const u = g.unit(id);
+        return u && u.hp > 0 && u.team === g.beastTeam;
+      });
+    });
+    this.regen(g);
+    if (g.steps % 60 === 0) this.respawn(g);
+    if (g.steps % 60 === 30) this.forestWrath(g);
+    this.nightWalk(g);
+    this.marauder(g);
+  }
+  /** Stwory leczą się w swoim żywiole. */
+  regen(g) {
+    const w = g.world;
+    for (const n of this.s.nests) for (const id of n.members) {
+      const u = g.unit(id), d = UNITS[u.type];
+      if (!d.regen || u.hp >= u.maxHp) continue;
+      const x = Math.floor(u.x), y = Math.floor(u.y);
+      let ok = Math.hypot(u.x - n.x, u.y - n.y) < 5;
+      if (u.type === "golembl") for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2 && !ok; dx++) {
+        const t = w.terrain(x + dx, y + dy);
+        ok = t === T.SHALLOW || t === T.FORD || t === T.ICE;
+      }
+      if (u.type === "lisciec") {
+        let k = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (isTree(w.obj(x + dx, y + dy))) k++;
+        ok = ok || k >= 4;
+      }
+      if (ok) u.hp = Math.min(u.maxHp, u.hp + d.regen);
+    }
+  }
+  /** Odradzanie: puste i niezajęte legowisko po kilku minutach wypełnia się na nowo. */
+  respawn(g) {
+    const t = g.time;
+    for (const n of this.s.nests) {
+      if (n.kind === "jama") continue;
+      const cap = this.roster(g, n.kind).reduce((s, [, k]) => s + k, 0);
+      if (n.members.length >= cap) {
+        n.next = 0;
+        continue;
+      }
+      if (g.buildings.some((b) => g.contender(b.team) && Math.hypot(b.x - n.x, b.y - n.y) < 14)) continue;
+      if (g.unitsNear(n.x, n.y, 10).some((u) => u.hp > 0 && g.contender(u.team) && !UNITS[u.type].animal)) continue;
+      if (!n.next) {
+        n.next = t + (n.members.length ? 240 + this.r() * 120 : 600 + this.r() * 300);
+        continue;
+      }
+      if (t < n.next) continue;
+      this.fill(g, n, false);
+      n.next = 0;
+      if (n.members.length === 1 && n.kind !== "renifery") for (const t2 of g.contenders()) {
+        if (g.buildings.some((b) => b.team === t2 && Math.hypot(b.x - n.x, b.y - n.y) < 45)) g.msg(t2, `W pobliskiej dziczy odrodzi\u0142o si\u0119 legowisko: ${NEST_NAMES[n.kind]}`, "info", [n.x, n.y]);
+      }
+    }
+  }
+  /** Liściec mści się na drwalach w swojej puszczy. */
+  forestWrath(g) {
+    for (const n of this.s.nests) {
+      if (n.kind !== "lisciec") continue;
+      const ent = n.members.map((id) => g.unit(id)).find((u) => u.type === "lisciec");
+      if (!ent || ent.order.k === "attack") continue;
+      const cutter = g.unitsNear(n.x, n.y, 10).find((u) => u.hp > 0 && g.contender(u.team) && UNITS[u.type].gatherer && u.order.k === "gather" && u.order.res === "wood" && Math.hypot(u.x - n.x, u.y - n.y) < 10);
+      if (!cutter) continue;
+      g.command(ent.team, { t: "attack", ids: [ent.id], unit: cutter.id });
+      if (g.time - (this.s.warned[cutter.team] ?? -999) > 90) {
+        this.s.warned[cutter.team] = g.time;
+        g.msg(cutter.team, "Li\u015Bciec budzi si\u0119 w gniewie: wycinasz jego puszcz\u0119!", "alert", [n.x, n.y]);
+      }
+    }
+  }
+  /** Nocą część stworów wychodzi z legowisk na żer, o świcie wraca. */
+  nightWalk(g) {
+    const night = daylight(g.time) < 0.3;
+    if (night === this.s.night) return;
+    this.s.night = night;
+    const calm = g.pace === "brak" || g.time < g.peaceUntil + 600;
+    for (const n of this.s.nests) {
+      if (!ROAMERS.includes(n.kind)) continue;
+      const us = n.members.map((id) => g.unit(id)).filter((u) => u.order.k !== "attack");
+      if (!us.length) continue;
+      if (!night) {
+        for (const u of us) {
+          u.hx = n.x;
+          u.hy = n.y;
+        }
+        g.command(g.beastTeam, { t: "move", ids: us.map((u) => u.id), x: n.x, y: n.y });
+        continue;
+      }
+      if (this.r() > 0.5) continue;
+      let tx = n.x, ty = n.y;
+      const town = calm ? null : g.buildings.filter((b) => g.contender(b.team) && Math.hypot(b.x - n.x, b.y - n.y) < 40).sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y))[0];
+      if (town && this.r() < 0.15) {
+        const d = Math.hypot(town.x - n.x, town.y - n.y), k = Math.max(0, (d - 9) / d);
+        tx = Math.round(n.x + (town.x - n.x) * k);
+        ty = Math.round(n.y + (town.y - n.y) * k);
+      } else {
+        const a = this.r() * Math.PI * 2, r = 12 + this.r() * 14;
+        tx = Math.round(n.x + Math.cos(a) * r);
+        ty = Math.round(n.y + Math.sin(a) * r);
+      }
+      const p = g.spotFor(tx, ty, 1);
+      if (!p || !g.reachableFrom([n.x, n.y], p)) continue;
+      for (const u of us) {
+        u.hx = p[0];
+        u.hy = p[1];
+      }
+      g.command(g.beastTeam, { t: "amove", ids: us.map((u) => u.id), x: p[0], y: p[1] });
+    }
+  }
+  // ---------- Grambuar ----------
+  marauder(g) {
+    const G = this.s.gram, B = g.beastTeam;
+    if (G.id < 0) {
+      if (g.time < Math.max(G.next, g.peaceUntil + 600) || g.pace === "brak") return;
+      const S = g.world.size;
+      const p = g.edgeSpot(this.r());
+      if (!p) {
+        G.next = g.time + 120;
+        return;
+      }
+      const [u2] = g.spawnUnits(B, p[0], p[1], [["grambuar", 1]]);
+      if (!u2) return;
+      G.id = u2.id;
+      G.loot = 0;
+      G.wx = p[0];
+      G.wy = p[1];
+      G.wait = 0;
+      u2.hx = p[0];
+      u2.hy = p[1];
+      g.story(-1, `Z ${S > 0 ? "g\xF3r na skraju krainy" : ""} zszed\u0142 Grambuar, ogromny maruder. \u0141upi spichlerze i karawany, a zrabowane z\u0142oto nosi przy sobie.`, -1, "alert", p);
+      return;
+    }
+    const u = g.unit(G.id);
+    if (!u || u.hp <= 0) return;
+    if (u.order.k !== "idle") return;
+    if (g.time < G.wait) return;
+    const r = this.r();
+    let target = null;
+    if (r < 0.55) {
+      const towns = g.buildings.filter((b2) => (g.contender(b2.team) || g.nations?.of(b2.team)) && Math.hypot(b2.x - u.x, b2.y - u.y) < 70);
+      const b = towns[Math.floor(this.r() * towns.length)];
+      if (b) target = [b.x, b.y];
+    }
+    if (!target) target = g.spotNear(u.x, u.y, 15, 35);
+    if (!target) return;
+    G.wx = target[0];
+    G.wy = target[1];
+    G.wait = g.time + 20 + this.r() * 25;
+    u.hx = target[0];
+    u.hy = target[1];
+    g.command(u.team, { t: "amove", ids: [u.id], x: target[0], y: target[1] });
+    const owner = g.buildings.find((b) => b.x === target[0] && b.y === target[1])?.team;
+    if (owner !== void 0 && g.contender(owner)) g.msg(owner, "Grambuar idzie na twoj\u0105 osad\u0119!", "alert", [Math.floor(u.x), Math.floor(u.y)]);
+  }
+  /** Grambuar uderzył w budynek: zabiera część zapasów. */
+  plunder(g, u, team) {
+    if (u.id !== this.s.gram.id || !g.contender(team)) return;
+    const P = g.players[team];
+    const gold = Math.min(P.res.gold, 25), food = Math.min(P.res.food, 25);
+    P.res.gold -= gold;
+    P.res.food -= food;
+    this.s.gram.loot += gold + Math.round(food / 2);
+    if (gold + food > 0 && g.steps % 90 < 3) g.msg(team, `Grambuar \u0142upi twoje zapasy (niesie ju\u017C ${this.s.gram.loot} z\u0142ota)`, "warn", [Math.floor(u.x), Math.floor(u.y)]);
+  }
+  // ---------- loty smoków ----------
+  /** Smok z wydarzenia (albo inny) wylatuje na osadę. */
+  raid(g, u, team) {
+    let f = this.s.flights.find((x) => x.id === u.id);
+    if (!f) {
+      f = { id: u.id, lx: Math.floor(u.x), ly: Math.floor(u.y), state: "sleep", tx: 0, ty: 0, until: 0, target: -1, next: 0 };
+      this.s.flights.push(f);
+    }
+    if (f.state !== "sleep") return;
+    this.launch(g, u, f, team);
+  }
+  isResting(id) {
+    const f = this.s.flights.find((x) => x.id === id);
+    return !f || f.state === "sleep";
+  }
+  launch(g, u, f, team) {
+    const home = g.homeOf(team);
+    if (!home) return;
+    f.state = "fly";
+    f.target = team;
+    f.tx = home[0] + 0.5;
+    f.ty = home[1] + 0.5;
+    u.air = 1;
+    u.path = [];
+    u.pathIndex = 0;
+    u.moving = true;
+    g.command(u.team, { t: "stop", ids: [u.id] });
+    const name = u.type === "eenhedver" ? "Eenhedver, Czarny Smok," : "Smok";
+    g.story(team, `${name} wzbi\u0142 si\u0119 w powietrze i leci na twoj\u0105 osad\u0119! W powietrzu si\u0119gn\u0105 go tylko strzelcy i czary.`, -1, "alert", [Math.floor(u.x), Math.floor(u.y)]);
+    for (const t of g.contenders()) if (t !== team) g.msg(t, `${name} leci na osad\u0119: ${g.names[team]}`, "info", [Math.floor(u.x), Math.floor(u.y)]);
+  }
+  flight(g, f, dt) {
+    const u = g.unit(f.id);
+    if (!u || u.hp <= 0) return;
+    const def = UNITS[u.type];
+    if (f.state === "sleep") {
+      u.air = 0;
+      if (u.type !== "eenhedver" || g.time < Math.max(f.next, EEN_FROM, g.peaceUntil + 600) || g.pace === "brak" || u.order.k === "attack") return;
+      if (u.hp < u.maxHp * 0.8) {
+        f.next = g.time + 30;
+        return;
+      }
+      const ts = g.contenders().filter((t) => !g.defeated[t] && g.homeOf(t));
+      if (!ts.length) {
+        f.next = g.time + 120;
+        return;
+      }
+      this.launch(g, u, f, ts[Math.floor(this.r() * ts.length)]);
+      return;
+    }
+    u.air = 1;
+    const speed = def.speed * (u.bSlow > 0 ? 0.6 : 1);
+    const go = (x, y) => {
+      const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
+      if (d < 0.05) return 0;
+      const step = Math.min(d, speed * dt);
+      u.x += dx / d * step;
+      u.y += dy / d * step;
+      u.moving = true;
+      u.dir = screenDirOf(dx, dy);
+      u.z += (g.world.surface(u.x, u.y) - u.z) * Math.min(1, dt * 4);
+      return d - step;
+    };
+    if (f.state === "fly") {
+      if (go(f.tx, f.ty) < 2.5) {
+        f.state = "burn";
+        f.until = g.time + 35;
+      }
+      return;
+    }
+    if (f.state === "burn") {
+      const a = g.time * 0.5 + f.id;
+      go(f.tx + Math.cos(a) * 4, f.ty + Math.sin(a) * 4);
+      if (u.cd <= 0) {
+        const tgt = g.flameTarget(u, 7);
+        if (tgt) {
+          g.breathe(u, tgt[0], tgt[1]);
+          u.cd = def.cooldown;
+          u.working = true;
+        }
+      }
+      if (g.time > f.until || u.hp < u.maxHp * 0.35) {
+        f.state = "home";
+        if (u.hp < u.maxHp * 0.35) g.story(-1, `${def.name} ranny ucieka do swojego legowiska!`, -1, "story", [Math.floor(u.x), Math.floor(u.y)]);
+      }
+      return;
+    }
+    if (go(f.lx + 0.5, f.ly + 0.5) < 0.3) {
+      f.state = "sleep";
+      u.air = 0;
+      u.moving = false;
+      u.hx = f.lx;
+      u.hy = f.ly;
+      f.next = g.time + 420 + this.r() * 240;
+    }
+  }
+  /** Ktoś zranił Eenhedvera. */
+  hit(u, attacker) {
+    if (u.id === this.s.een.id) this.s.een.hit = attacker;
+  }
+  unitDied(g, u, killer) {
+    if (u.id === this.s.gram.id) {
+      const G = this.s.gram, gold = G.loot + 300;
+      G.id = -1;
+      G.next = g.time + 900 + this.r() * 300;
+      g.loot.push({ id: g.newId(), kind: ITEM_LIST[Math.floor(this.r() * ITEM_LIST.length)], x: Math.floor(u.x), y: Math.floor(u.y) });
+      if (killer >= 0 && g.contender(killer)) {
+        g.players[killer].res.gold += gold;
+        g.deed(killer, "wojna", 6);
+        g.story(-1, `${g.names[killer]} powali\u0142 Grambuara! Zrabowane z\u0142oto wraca do zwyci\u0119zcy (+${gold} z\u0142ota), a przy cielsku le\u017Cy przedmiot.`, -1, "alert", [Math.floor(u.x), Math.floor(u.y)]);
+      } else g.story(-1, "Grambuar pad\u0142. Przy jego cielsku le\u017Cy przedmiot.", -1, "story", [Math.floor(u.x), Math.floor(u.y)]);
+    }
+    if (u.id === this.s.een.id) {
+      const by = this.s.een.hit >= 0 ? this.s.een.hit : killer;
+      this.s.een.id = -2;
+      const f = this.s.flights.find((x) => x.id === u.id);
+      const [lx, ly] = f ? [f.lx, f.ly] : [Math.floor(u.x), Math.floor(u.y)];
+      g.relics.push({ id: g.newId(), kind: "serce", x: lx, y: ly });
+      for (let i = 0; i < 2; i++) g.loot.push({ id: g.newId(), kind: ITEM_LIST[Math.floor(this.r() * ITEM_LIST.length)], x: Math.floor(u.x) + i, y: Math.floor(u.y) });
+      if (by >= 0 && g.contender(by)) {
+        g.players[by].res.gold += 1500;
+        g.deed(by, "wojna", 15);
+        if (g.nations) {
+          for (const N of g.nations.list) if (!N.gone) g.nations.change(g, N, by, 20, "pokona\u0142e\u015B Eenhedvera", true);
+        }
+        g.story(-1, `${g.names[by]} zg\u0142adzi\u0142 Eenhedvera, Czarnego Smoka! Skarb z jamy (+1500 z\u0142ota) i s\u0142awa na ca\u0142\u0105 krain\u0119. W jamie na p\xF3\u0142nocy czeka Serce Eenhedvera.`, -1, "alert", [lx, ly]);
+      } else g.story(-1, "Eenhedver pad\u0142. W jego jamie na p\xF3\u0142nocy czeka Serce Eenhedvera.", -1, "story", [lx, ly]);
+    }
+    this.s.flights = this.s.flights.filter((f) => f.id !== u.id);
+  }
+  /** Legowiska i bossowie dla minimapy i podpowiedzi. */
+  view(g) {
+    return {
+      nests: this.s.nests.filter((n) => n.members.length).map((n) => ({ kind: n.kind, x: n.x, y: n.y })),
+      bosses: [this.s.gram.id, this.s.een.id].map((id) => g.unit(id)).filter((u) => !!u && u.hp > 0).map((u) => ({ type: u.type, hp: u.hp / u.maxHp }))
+    };
+  }
+};
+function screenDirOf(dx, dy) {
+  const sx = dx - dy, sy = (dx + dy) / 2;
+  return (Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) % 8 + 8) % 8;
+}
+
 // src/sim/vision.ts
 var FOG_HIDDEN = 0;
 var FOG_EXPLORED = 1;
@@ -6962,7 +7466,7 @@ var MapGen = class {
       const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
       const b = this.raw(x, y), t = b.terrain;
       cls[j * n + i] = t === T.SHALLOW ? b.m === 1 && this.riverFord(x, y) ? 0 : 1 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
-      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP ? 1 : 0;
+      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP || t === T.ICE ? 1 : 0;
     }
     let hgt = null;
     if (s === 1) {
@@ -7043,8 +7547,25 @@ var MapGen = class {
     }
     return grid;
   }
-  /** Teren przed wyznaczeniem brodów. */
+  /**
+   * Mroźna północ: górny róg mapy (małe x + y) pod śniegiem, z postrzępioną granicą.
+   * Dodatnie wartości to śnieg; powyżej 1.4 zamarza też głęboka woda (pak lodowy).
+   */
+  cold(x, y) {
+    const S = this.params.size, edge = this.params.type === "lad" ? 0.42 : 0.56;
+    return (S * edge - (x + y)) / (S * 0.08) + this.dN.noise(x / 23 + 71, y / 23 - 29) * 0.7;
+  }
+  /** Teren przed wyznaczeniem brodów, z mroźną północą. */
   raw(x, y) {
+    const b = this.warm(x, y), c = this.cold(x, y);
+    if (c <= 0) return b;
+    const t = b.terrain;
+    if (t === T.SHALLOW || t === T.DEEP && c > 1.4) return { ...b, terrain: T.ICE, m: 0 };
+    if (t === T.SAND || t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT) return { ...b, terrain: T.SNOWFIELD };
+    if (t === T.FOREST) return { ...b, terrain: T.SNOWFIELD, wood: true };
+    return b;
+  }
+  warm(x, y) {
     const e = this.elevation(x, y);
     const wl = this.wl;
     if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
@@ -7074,7 +7595,14 @@ var MapGen = class {
     const t = b.terrain;
     if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW) {
+    } else if (t === T.SNOWFIELD) {
+      const st = this.gN.noise(x / 9 + 300, y / 9 - 300), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (b.wood) {
+        if (r < 0.72) obj = O.SPRUCE;
+      } else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
+      else if (r < 0.035) obj = O.SPRUCE;
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
@@ -7287,7 +7815,7 @@ function distRect(x, y, x0, y0, x1, y1) {
   const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
   return Math.hypot(dx, dy);
 }
-var LAND_BAD = /* @__PURE__ */ new Set([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW]);
+var LAND_BAD = /* @__PURE__ */ new Set([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW, T.ICE]);
 function wallLine(x0, y0, x1, y1) {
   let dx = x1 - x0, dy = y1 - y0;
   const ax = Math.abs(dx), ay = Math.abs(dy);
@@ -7358,6 +7886,8 @@ var Game = class {
   director = null;
   /** Ruiny, jaskinie, gaje, mapy skarbów, turnieje i wyprawy bohaterów. */
   places = null;
+  /** Dzicz: odradzające się legowiska, nocne wędrówki, Grambuar, Eenhedver. */
+  wilds = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -7451,6 +7981,7 @@ var Game = class {
     });
     if (withNations) this.nations = new Nations(seed);
     if (opts.mode !== "bitwa") this.places = new Places(seed, n);
+    if (opts.mode !== "bitwa" && this.beasts) this.wilds = new Wilds(seed, n);
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);
       this.names[raidTeam] = this.director.raidersName;
@@ -7467,6 +7998,7 @@ var Game = class {
       if (this.beasts) this.setupLairs();
       if (this.nations) this.nations.setup(this, n0);
       if (this.places) this.places.setup(this, this.beasts);
+      if (this.wilds) this.wilds.setup(this);
       this.active = this.players.map((_, t) => this.units.some((u) => u.team === t) || this.buildings.some((b) => b.team === t));
     }
     if (save && this.nations && save.nations) {
@@ -7475,6 +8007,7 @@ var Game = class {
     }
     if (save?.projectiles) this.projectiles = save.projectiles.map((p) => ({ ...p }));
     if (save && this.places && save.places) this.places.load(save.places);
+    if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
@@ -7595,6 +8128,7 @@ var Game = class {
         const b = gen2.base(x + dx, y + dy);
         if (b.height !== h0 || LAND_BAD.has(b.terrain) || b.terrain === T.SAND) return false;
         if (strict && b.terrain === T.FOREST) return false;
+        if (b.terrain === T.SNOWFIELD || b.terrain === T.ICE) return false;
       }
       return true;
     };
@@ -8023,7 +8557,7 @@ var Game = class {
         const gatherers = us.filter((u) => UNITS[u.type].gatherer);
         const others = us.filter((u) => !UNITS[u.type].gatherer);
         const an = c.animal !== void 0 ? this.unitById.get(c.animal) : void 0;
-        if (an && an.team === team && UNITS[an.type].animal) {
+        if (an && (an.team === team || an.team === this.beastTeam && an.team >= 0) && UNITS[an.type].animal) {
           if (an.age < UNITS[an.type].animal.grow) {
             this.msg(team, `${UNITS[an.type].name} jeszcze nie doros\u0142a`, "warn");
             break;
@@ -8558,6 +9092,41 @@ var Game = class {
       this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, "story", [r.x, r.y]);
     }
   }
+  /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
+  canHit(u, v) {
+    return !v.air || !!UNITS[u.type].ranged;
+  }
+  /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
+  maxEpoch() {
+    return Math.max(0, ...this.players.filter((_, t) => this.contender(t)).map((p) => epochOf(p)));
+  }
+  /** Cel dla ognia smoka: najbliższy wrogi budynek, a gdy go brak, jednostka. */
+  flameTarget(u, r) {
+    let best = null, bd = r;
+    for (const b of this.buildingsNear(u.x, u.y, r)) {
+      if (!this.isEnemy(b.team, u.team) || b.hp <= 0) continue;
+      const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
+      if (d < bd) {
+        bd = d;
+        best = [b.x + b.size / 2, b.y + b.size / 2];
+      }
+    }
+    if (best) return best;
+    for (const v of this.unitsNear(u.x, u.y, r)) {
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
+      const d = Math.hypot(v.x - u.x, v.y - u.y);
+      if (d < bd) {
+        bd = d;
+        best = [v.x, v.y];
+      }
+    }
+    return best;
+  }
+  /** Ognisty oddech smoka w punkt (obrażenia obszarowe, pali budynki). */
+  breathe(u, tx, ty) {
+    const d = UNITS[u.type], dist = Math.hypot(tx - u.x, ty - u.y);
+    this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z + 2.5, tx, ty, tz: this.world.surface(tx, ty), dmg: d.atk, t: 0, dur: 0.2 + dist / 9, team: u.team, from: u.id, kind: 1, splash: d.splash ?? 1.5 });
+  }
   /** Wolne, osiągalne miejsce w pierścieniu wokół punktu. */
   spotNear(x, y, r0, r1) {
     for (let tries = 0; tries < 40; tries++) {
@@ -8979,7 +9548,7 @@ var Game = class {
     const calm = (team) => peace && this.contender(team);
     let best = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
-      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team)) continue;
+      if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team) || !this.canHit(u, v)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
       if (d < bd) {
         bd = d;
@@ -9058,6 +9627,7 @@ var Game = class {
     this.updateIncome();
     updateDynasty(this);
     this.places?.update(this);
+    this.wilds?.update(this, dt);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -9147,6 +9717,7 @@ var Game = class {
     if (u.bAtk > 0) u.bAtk = Math.max(0, u.bAtk - dt);
     if (u.bSlow > 0) u.bSlow = Math.max(0, u.bSlow - dt);
     if (u.bHaste > 0) u.bHaste = Math.max(0, u.bHaste - dt);
+    if (u.air) return;
     if (u.lvl) {
       const regen = 1 + u.items.reduce((s, i) => s + (ITEMS[i].regen ?? 0), 0);
       u.mana = Math.min(this.maxManaOf(u), u.mana + dt * regen);
@@ -9166,7 +9737,7 @@ var Game = class {
           return;
         }
       }
-    } else if (def.beast && u.type !== "smok" && this.updateBeast(u)) return;
+    } else if (def.beast && this.updateBeast(u)) return;
     switch (o.k) {
       case "idle":
         u.moving = false;
@@ -9255,7 +9826,7 @@ var Game = class {
     const cx = Math.floor(x), cy = Math.floor(y);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const o = this.world.obj(cx + dx, cy + dy);
-      if (o === O.OAK || o === O.PINE) return true;
+      if (isTree(o)) return true;
     }
     return false;
   }
@@ -9270,14 +9841,16 @@ var Game = class {
         p.res[a.trickle[0]] += 1;
       }
     }
+    const wild = u.team === this.beastTeam;
+    if (wild && u.stock < (a.meat ?? 0) && u.order.k === "move") this.setOrder(u, IDLE);
     if (u.order.k === "move") {
       if (this.follow(u, dt)) this.setOrder(u, IDLE);
     } else {
       u.moving = false;
-      if (u.think <= 0) {
+      if (u.think <= 0 && !(wild && u.stock < a.meat)) {
         u.think = 3 + this.rnd() * 5;
         const pen = u.home >= 0 ? this.bldById.get(u.home) : void 0;
-        const [x0, y0, n] = pen ? [pen.x, pen.y, pen.size] : [u.hx - 1, u.hy - 1, 3];
+        const [x0, y0, n] = pen ? [pen.x, pen.y, pen.size] : wild ? [u.hx - 3, u.hy - 3, 7] : [u.hx - 1, u.hy - 1, 3];
         const tx = x0 + Math.floor(this.rnd() * n), ty = y0 + Math.floor(this.rnd() * n);
         if (this.world.walkCost(tx, ty) > 0) this.setOrder(u, { k: "move", x: tx, y: ty });
       }
@@ -9305,7 +9878,7 @@ var Game = class {
     const ai = this.players[u.team].ai;
     const t = o.unit !== void 0 ? this.unitById.get(o.unit) : void 0;
     const b = o.bld !== void 0 ? this.bldById.get(o.bld) : void 0;
-    if (o.unit !== void 0 && (!t || t.hp <= 0) || o.bld !== void 0 && (!b || b.hp <= 0)) {
+    if (o.unit !== void 0 && (!t || t.hp <= 0 || !this.canHit(u, t)) || o.bld !== void 0 && (!b || b.hp <= 0)) {
       const next = o.auto || o.resume?.k === "amove" ? this.findEnemy(u, def.sight, ai) : null;
       if (next) this.setOrder(u, { k: "attack", ...next, auto: o.auto, resume: o.resume });
       else this.setOrder(u, o.resume ?? IDLE);
@@ -9427,6 +10000,10 @@ var Game = class {
       this.alert(t.team, t.x, t.y);
       if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
       if (t.type === "smok") this.director?.hit(t, from.team);
+      if (t.type === "eenhedver") this.wilds?.hit(t, from.team);
+      t.by = from.team;
+      const sh = UNITS[from.type].slowHit;
+      if (sh && t.hp > 0) t.bSlow = Math.max(t.bSlow, sh);
     }
     if (from && was > 0 && t.hp <= 0) this.gainXp(from, t);
     if (!from || t.hp <= 0) return;
@@ -9436,6 +10013,7 @@ var Game = class {
   hitBuilding(b, dmg, from) {
     const floor = from && from.order.k === "attack" && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
+    if (from?.type === "grambuar") this.wilds?.plunder(this, from, b.team);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
@@ -9913,6 +10491,7 @@ var Game = class {
         for (let j = head[gy * size + gx & SEP_TABLE - 1]; j >= 0; j = next[j]) {
           if (j <= i) continue;
           const v = units[j];
+          if (u.air || v.air) continue;
           if (Math.floor(v.x) !== gx || Math.floor(v.y) !== gy) continue;
           if (u.moving && v.moving) continue;
           const R = ru + (UNITS[v.type].radius ?? 0.55) / 2;
@@ -10102,6 +10681,7 @@ var Game = class {
         this.dropLoot(u);
         this.nations?.unitDied(this, u);
         this.director?.unitDied(this, u);
+        this.wilds?.unitDied(this, u, u.by ?? -1);
         if (u.type === "king" && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, "kr\xF3l poleg\u0142 \u2013 koniec panowania");
@@ -10303,6 +10883,7 @@ var Game = class {
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : void 0,
       director: this.director ? this.director.save() : void 0,
       places: this.places ? this.places.save() : void 0,
+      wilds: this.wilds ? this.wilds.save() : void 0,
       projectiles: this.projectiles.map((p) => ({ ...p }))
     };
   }

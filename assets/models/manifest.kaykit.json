@@ -574,6 +574,95 @@
         48,
         70
       ]
+    },
+    "snowwolf": {
+      "proc": "snowwolf",
+      "height": 0.52,
+      "box": [
+        52,
+        46,
+        26,
+        36
+      ]
+    },
+    "renifer": {
+      "proc": "reindeer",
+      "height": 0.78,
+      "box": [
+        52,
+        58,
+        26,
+        46
+      ]
+    },
+    "golembl": {
+      "proc": "mudgolem",
+      "height": 1.2,
+      "box": [
+        60,
+        74,
+        30,
+        64
+      ]
+    },
+    "lisciec": {
+      "proc": "lisciec",
+      "height": 1.35,
+      "box": [
+        70,
+        92,
+        35,
+        82
+      ]
+    },
+    "eenhedver": {
+      "proc": "blackdragon",
+      "height": 1.2,
+      "box": [
+        104,
+        96,
+        52,
+        74
+      ]
+    },
+    "grambuar": {
+      "file": "Barbarian.glb",
+      "height": 1.5,
+      "squash": [
+        1.3,
+        1.0
+      ],
+      "team": null,
+      "box": [
+        72,
+        96,
+        36,
+        86
+      ],
+      "beard": "#6a3a1e",
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "1H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#b9c98e",
+        "Barbarian_ArmLeft": "#c6d69c",
+        "Barbarian_ArmRight": "#c6d69c",
+        "Barbarian_Head": "#c6d69c",
+        "Barbarian_LegLeft": "#9a8466",
+        "Barbarian_LegRight": "#9a8466",
+        "Barbarian_Cape": "#7a5a48",
+        "Barbarian_Hat": "#8a7a6a",
+        "2H_Axe": "#f0ece6"
+      },
+      "clips": {
+        "walk": "Walking_C",
+        "idle": "2H_Melee_Idle",
+        "action": "2H_Melee_Attack_Chop"
+      }
     }
   },
   "buildings": {
@@ -719,6 +808,10 @@
       ],
       "tint": "#b4a49a",
       "nuggets": "#c4683a"
+    },
+    "spruce": {
+      "files": [],
+      "proc": "spruce"
     }
   }
 }
