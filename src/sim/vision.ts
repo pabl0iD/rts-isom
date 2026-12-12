@@ -88,6 +88,18 @@ export class Vision {
     return this.stamp[i] === this.cur ? FOG_VISIBLE : this.explored[i] ? FOG_EXPLORED : FOG_HIDDEN;
   }
 
+  /** Odkrywa okrąg (mapa od mnichów albo beduinów). */
+  exploreDisc(cx: number, cy: number, r: number) {
+    const S = this.size;
+    for (let y = Math.max(0, cy - r); y <= Math.min(S - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(S - 1, cx + r); x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      this.explored[y * S + x] = 1;
+    }
+    const d = this.dirty;
+    d.x0 = Math.min(d.x0, cx - r); d.y0 = Math.min(d.y0, cy - r); d.x1 = Math.max(d.x1, cx + r); d.y1 = Math.max(d.y1, cy + r);
+    this.revision++;
+  }
+
   /** Odkrywa całą mapę (mgła wyłączona albo koniec gry). */
   revealAll() {
     this.explored.fill(1);

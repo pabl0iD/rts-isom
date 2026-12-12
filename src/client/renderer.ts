@@ -65,6 +65,8 @@ export class Renderer {
   game!: RenderState;
   showGrid = false;
   aim: Aim | null = null;
+  /** Cele zadań ludów (proporzec na mapie). */
+  questMarks: { x: number; y: number }[] = [];
   /** Ozdoby, kołysanie drzew, dym, kurz, iskry i cienie chmur. */
   effects = true;
   stats = { mode: '', entities: 0, cached: 0, terrainChunks: 0 };
@@ -434,6 +436,7 @@ export class Renderer {
       g.beginPath(); g.ellipse(sx, sy, 6 + 16 * r, 3 + 8 * r, 0, 0, Math.PI * 2); g.stroke();
     }
     if (ghost) this.drawGhost(g, ghost);
+    for (const q of this.questMarks) this.drawQuestMark(g, q.x, q.y, time);
     const sb = sel.building !== null ? this.game.building(sel.building) : undefined;
     if (sb && sb.rally) {
       const [rx, ry] = sb.rally;
@@ -562,6 +565,21 @@ export class Renderer {
     if (this.aim) this.drawAim(g, this.aim);
     this.drawNight(g, v);
     this.drawWeather(g, time);
+  }
+
+  /** Cel zadania: drzewce z proporcem i pulsujący krąg na ziemi. */
+  private drawQuestMark(g: CanvasRenderingContext2D, x: number, y: number, time: number) {
+    const [sx, sy] = toScreen(x + 0.5, y + 0.5, this.world.height(x, y));
+    const p = (time * 0.8) % 1;
+    g.strokeStyle = `rgba(255,214,90,${0.9 * (1 - p)})`; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(sx, sy, 10 + 26 * p, 5 + 13 * p, 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#4a3420'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy - 40); g.stroke();
+    const wave = Math.sin(time * 4) * 2;
+    g.fillStyle = '#ffd34a'; g.strokeStyle = '#7a5a12'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(sx, sy - 40); g.lineTo(sx + 18, sy - 35 + wave); g.lineTo(sx, sy - 28); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#5a3a08'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('!', sx + 6, sy - 34 + wave / 2);
   }
 
   /** Poziom bohatera: złota gwiazda z liczbą. */

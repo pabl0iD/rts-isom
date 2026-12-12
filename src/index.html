@@ -95,7 +95,19 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 /* ---------- komunikaty i czat ---------- */
 .msgs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:calc(100vw - 24px)}
 .msgs div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;background:rgba(20,13,7,.88);border:1px solid var(--brass2);border-radius:4px;padding:3px 12px;font-size:14px}
-.msgs .warn{color:#f3d28a}.msgs .alert{color:#ff9a80;border-color:#a0402c;cursor:pointer}
+.msgs .warn{color:#f3d28a}.msgs .story{color:#e8dcc0;border-color:#7a8a52;cursor:pointer}
+.nations{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:8px}
+.diplo .nations li{display:block;border:1px solid var(--brass2);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,.18)}
+.nations .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.nations .hd i{width:12px;height:12px;border-radius:3px;flex:none}
+.nations .st{margin-left:auto;font-size:13px;padding:1px 8px;border-radius:9px;border:1px solid currentColor}
+.repbar{position:relative;height:6px;background:#140d06;border:1px solid var(--brass2);border-radius:3px;margin:6px 0}.repbar b{position:absolute;top:0;bottom:0;background:#6fd04a}.repbar span{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--brass)}
+.nations small{color:var(--muted)}.nations .mem{margin:4px 0 0;padding-left:16px;font-size:13px;color:var(--muted)}
+.nations .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.nations .acts button{min-height:30px;font-size:13px;padding:2px 10px}
+.card .frame{max-width:560px}.card #cardFrom{color:var(--muted)}.card p{line-height:1.55}
+.card .opts{display:flex;flex-direction:column;gap:6px;margin:10px 0}.card .opts button{text-align:left;padding:8px 12px;min-height:44px}.card .opts small{display:block;color:var(--muted);font-size:12px}
+.quests,.chron{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px}
+.quests li{border:1px solid #7a8a52;border-radius:6px;padding:6px 10px}.quests li button{margin-left:8px;min-height:28px;font-size:13px}
+.chron{max-height:40vh;overflow:auto}.chron li{font-size:14px;line-height:1.45;border-bottom:1px solid rgba(201,160,74,.15);padding-bottom:4px}.chron li small{color:var(--muted)}.msgs .alert{color:#ff9a80;border-color:#a0402c;cursor:pointer}
 .chatlog{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:2;display:flex;flex-direction:column;gap:2px;max-width:min(460px,calc(100vw - 24px));pointer-events:none}
 .chatlog div{background:rgba(20,13,7,.78);border-radius:4px;padding:2px 8px;font-size:14px;overflow-wrap:anywhere}
 .chatlog b{font-weight:500}
@@ -148,6 +160,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .saves li span,.diplo li span{flex:1}
 .saves li small,.diplo li small{color:var(--muted)}
 .saves li button,.diplo li button{min-height:30px;padding:2px 10px;font-size:13px}
+.diplo .nations>li{display:block;background:rgba(0,0,0,.18);padding:8px 10px}.diplo .nations li span{flex:none}
+.diplo .nations ul.mem{display:block;margin:4px 0 0;padding-left:16px}.diplo .nations .mem li{display:list-item;background:none;border:0;padding:0;font-size:13px}
 .diplo li i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #120c06;flex:none}
 .diplo li .on{border-color:var(--ok);color:#c8ffb4}
 .continue{width:100%;margin-top:8px;white-space:normal;text-align:left;background:linear-gradient(180deg,#3d6b2a,#284a1a);border-color:#7ab35a;font-weight:500}
@@ -164,7 +178,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
-  <button class="tb hidden" id="diploBtn" type="button" title="Sojusze i trybuty">Dyplomacja</button>
+  <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
+  <button class="tb hidden" id="kronikaBtn" type="button" title="Historie ludów i zadania">Kronika</button>
   <button class="tb" id="sfxBtn" type="button" title="Efekty dźwiękowe">Dźwięk</button>
   <button class="tb" id="musicBtn" type="button" title="Muzyka">Muzyka</button>
   <button class="tb" id="helpBtn" type="button">Sterowanie</button>
@@ -200,6 +215,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <label id="optRegicide"><input type="checkbox" id="regicide" checked> Królobójstwo</label>
       <label id="optWaves">Fal: <input type="number" id="waves" min="3" max="30" value="12"></label>
       <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
+      <label id="optNations"><input type="checkbox" id="nations" checked> Ludy niezależne</label>
       <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
     </div>
     <div id="optDiff">
@@ -252,6 +268,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label id="lRegicideL"><input type="checkbox" id="lRegicide"> Królobójstwo</label>
         <label id="lWavesL">Fal: <input type="number" id="lWaves" min="3" max="30"></label>
         <label><input type="checkbox" id="lBeasts"> Bestie i artefakty</label>
+        <label><input type="checkbox" id="lNations"> Ludy niezależne</label>
         <label id="lBotsL">Komputer: <select id="lBots"><option value="0">brak</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
         <label id="lDiffL">Poziom: <select id="lDiff"></select></label>
       </div>
@@ -284,6 +301,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Technologie</dt><dd>zaznacz Kuźnię, Zamek, Koszary, Stajnię lub Zagrodę: badania są w siatce rozkazów</dd>
       <dt>Awanse</dt><dd>żołnierz za zabitych wrogów zostaje Weteranem, Elitą, a potem Bohaterem (złote belki nad paskiem zdrowia)</dd>
       <dt>Artefakty</dt><dd>świecące postumenty pilnują golemy, wilki i niedźwiedzie; pokonaj strażników i podejdź, by zdobyć premię dla całej armii</dd>
+      <dt>Ludy niezależne</dt><dd>na mapie żyją plemię słowiańskie, plemię z pustyni, klasztor i kupcy z karawanami; są neutralne, póki ich nie rozgniewasz. Ich historie pojawiają się jako karty decyzji i w Kronice; reputację i dary znajdziesz w Dyplomacji</dd>
       <dt>Bohater</dt><dd>jeden naraz, z Zamku; czary są w siatce rozkazów (czar na miejsce lub wroga: wybierz, potem wskaż cel); przedmioty kupisz na Targu albo zdobędziesz na bestiach, kliknięcie przedmiotu w siatce go upuszcza</dd>
       <dt>Targ</dt><dd>kup lub sprzedaj 100 surowca za złoto; każda transakcja przesuwa cenę</dd>
       <dt>Pogoda</dt><dd>deszcz, śnieg i mgła skracają wzrok i zasięg strzelców albo spowalniają marsz; deszcz pomaga farmom, śnieg im szkodzi</dd>
@@ -302,7 +320,12 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     <h2>Dyplomacja</h2>
     <p class="sub">Sojusz działa, gdy obie strony go chcą: sojusznicy nie walczą ze sobą, dzielą widok i przechodzą przez swoje bramy. Gdy zostaną sami sojusznicy, wygrywają razem.</p>
     <ul id="diploList"></ul>
-    <label>Trybut</label>
+    <div id="nationBox">
+      <label>Ludy niezależne</label>
+      <p class="sub">Pamiętają, jak je traktujesz. Dary, pomoc i wykonane zadania zjednują je; napaści i chciwość robią z nich wrogów, którzy najeżdżają osadę. Sojusznik dzieli z tobą widok i przysyła dary.</p>
+      <ul id="nationList" class="nations"></ul>
+    </div>
+    <label id="tribLabel">Trybut</label>
     <div class="row wrap">
       <select id="tribTo" aria-label="Dla kogo"></select>
       <select id="tribRes" aria-label="Surowiec"></select>
@@ -310,6 +333,26 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <button type="button" id="tribSend">Wyślij</button>
     </div>
     <button class="primary" id="diploClose" type="button">Zamknij</button>
+  </div>
+</div>
+
+<div class="modal hidden card" id="card">
+  <div class="frame">
+    <small id="cardFrom"></small>
+    <h2 id="cardTitle"></h2>
+    <p id="cardText"></p>
+    <div id="cardOpts" class="opts"></div>
+    <button type="button" id="cardLater">Później (decyzja czeka w Kronice)</button>
+  </div>
+</div>
+
+<div class="modal hidden kronika" id="kronika">
+  <div class="frame">
+    <h2>Kronika</h2>
+    <ul id="questList" class="quests"></ul>
+    <label>Dzieje krainy</label>
+    <ul id="chronList" class="chron"></ul>
+    <button class="primary" id="kronikaClose" type="button">Zamknij</button>
   </div>
 </div>
 

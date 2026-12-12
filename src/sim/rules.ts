@@ -35,6 +35,7 @@ export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', a
 export type UnitType =
   | 'peasant' | 'swordsman' | 'crossbowman' | 'horseman' | 'knight' | 'ninja' | 'sorcerer' | 'treant' | 'axeman' | 'king'
   | 'hwarrior' | 'hmage' | 'hhunter'
+  | 'woj' | 'kniaz' | 'beduin' | 'szejk' | 'mnich' | 'karawana'
   | 'skeleton' | 'skwarrior' | 'skrogue' | 'skmage' | 'skgiant'
   | 'cow' | 'pig' | 'sheep'
   | 'wolf' | 'bear' | 'golem';
@@ -73,6 +74,12 @@ export interface UnitDef {
   animal?: AnimalDef;
   /** Bestia strzegąca artefaktu (neutralna, wroga wszystkim). */
   beast?: boolean;
+  /** Jednostka ludu niezależnego (nie do wyszkolenia, ale może przejść na służbę gracza). */
+  nation?: boolean;
+  /** Cywil: nie atakuje (wóz kupiecki, mnich). */
+  civil?: boolean;
+  /** Leczy pobliskich sojuszników (hp/s). */
+  heals?: number;
   /** Bohater: poziomy, mana, czary i przedmioty (jeden naraz na gracza). */
   hero?: SpellId[];
   info?: string;
@@ -91,6 +98,12 @@ export const UNITS: Record<UnitType, UnitDef> = {
   hwarrior: { name: 'Wojownik', hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
   hmage: { name: 'Mag', hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
   hhunter: { name: 'Łowca', hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
+  woj: { name: 'Wój', hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: 'Słowiański wojownik z toporkiem i okrągłą tarczą' },
+  kniaz: { name: 'Kniaź', hp: 420, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: 'Wódz słowiańskiego plemienia' },
+  beduin: { name: 'Jeździec pustyni', hp: 120, atk: 9, armor: 1, range: 5, cooldown: 1.6, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: 'Konny łucznik z oazy, szybki i nieuchwytny' },
+  szejk: { name: 'Szejk', hp: 420, atk: 15, armor: 3, range: 1.0, cooldown: 1.2, speed: 3.0, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: 'Wódz pustynnego plemienia' },
+  mnich: { name: 'Mnich', hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: 'Leczy rannych w pobliżu' },
+  karawana: { name: 'Karawana', hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: 'Wóz kupiecki z bursztynem, solą i srebrem' },
   king: { name: 'Król', hp: 400, atk: 16, armor: 4, range: 1.0, cooldown: 1.2, speed: 2.0, sight: 9, cost: {}, time: 0, info: 'Gdy zginie przy królobójstwie, przegrywasz' },
   skeleton: { name: 'Szkielet', hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: 'Kościany wojownik', hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -109,7 +122,8 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 // ---------- budynki ----------
 
-export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate';
+export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate'
+  | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor';
 
 export interface BuildingDef {
   name: string;
@@ -129,6 +143,8 @@ export interface BuildingDef {
   wall?: boolean;
   /** Technologie badane w tym budynku. */
   research?: TechId[];
+  /** Budynek ludu niezależnego (gracz go nie stawia). */
+  nation?: boolean;
   info: string;
 }
 
@@ -141,6 +157,13 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   forge: { name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
   townhall: { name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności' },
+  dwor: { name: 'Dwór kniazia', size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba kniazia: zburzysz ją, a plemię złoży hołd' },
+  gontyna: { name: 'Gontyna', size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Świątynia z posągiem czterolicego boga' },
+  chata: { name: 'Chata', size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Kryta strzechą chata z bali' },
+  namiot: { name: 'Namiot', size: 2, hp: 220, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Namiot z wielbłądziej wełny' },
+  namiot_szejka: { name: 'Namiot szejka', size: 3, hp: 800, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba szejka: zburzysz ją, a plemię złoży hołd' },
+  studnia: { name: 'Studnia w oazie', size: 2, hp: 400, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce oazy' },
+  klasztor: { name: 'Klasztor', size: 3, hp: 1000, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Mnisi leczą tu rannych i spisują dzieje krainy' },
   market: { name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
   gate: { name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
@@ -275,7 +298,7 @@ export function bldMaxHp(kind: BuildingKind, faction: FactionId | undefined): nu
 /** Czy frakcja może szkolić jednostkę. */
 export function canTrain(type: UnitType, faction: FactionId | undefined): boolean {
   const d = UNITS[type], f = d.faction;
-  return !d.horde && !d.beast && type !== 'king' && (!f || f === faction);
+  return !d.horde && !d.beast && !d.nation && type !== 'king' && (!f || f === faction);
 }
 
 export const isMounted = (t: UnitType) => !!UNITS[t].mounted;

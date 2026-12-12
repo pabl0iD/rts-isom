@@ -34,7 +34,8 @@ for c in blue red green yellow; do
   $PY "$HEX"/buildings/$c/building_{castle,barracks,home_A,lumbermill,tavern,blacksmith,market}_$c.gltf
 done
 $PY "$HEX"/buildings/neutral/building_grain.gltf
-$PY "$HEX"/decoration/props/{barrel,sack,bucket_water}.gltf
+$PY "$HEX"/buildings/red/building_home_B_red.gltf "$HEX"/buildings/yellow/building_well_yellow.gltf "$HEX"/buildings/green/building_church_green.gltf
+$PY "$HEX"/decoration/props/{barrel,sack,bucket_water,tent,flag_yellow,crate_A_small}.gltf
 $PY "$HEX"/decoration/nature/{tree_single_A,tree_single_B,trees_A_small,trees_B_small,rock_single_A,rock_single_B,rock_single_C,rock_single_D,rock_single_E}.gltf
 cp "$ROOT/assets/models/manifest.kaykit.json" "$OUT/manifest.json"
 echo "gotowe: $(ls "$OUT" | wc -l) plików w $OUT"

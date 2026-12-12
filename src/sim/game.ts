@@ -12,6 +12,7 @@ import {
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
+import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { O, T, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { World } from './world';
@@ -147,7 +148,7 @@ export interface Projectile {
 
 export interface Corpse { x: number; y: number; z: number; type: UnitType; team: number; dir: number; t: number; }
 /** Komunikat dla drużyny (team = −1: dla wszystkich). Może wskazywać miejsce na mapie. */
-export interface GameMessage { text: string; t: number; kind: 'info' | 'warn' | 'alert'; team: number; x?: number; y?: number; }
+export interface GameMessage { text: string; t: number; kind: 'info' | 'warn' | 'alert' | 'story'; team: number; x?: number; y?: number; /** Lud, którego dotyczy wpis kroniki. */ n?: number; }
 
 /**
  * Tryby gry:
@@ -177,6 +178,8 @@ export interface GameOptions {
   waves?: number;
   /** Bestie strzegące artefaktów (domyślnie włączone). */
   beasts?: boolean;
+  /** Ludy niezależne: plemiona, klasztor, kupcy (domyślnie włączone poza Bitwą). */
+  nations?: boolean;
   /** Komputerowi przeciwnicy w Podboju i Bitwie (0–3) i ich poziom. */
   bots?: number;
   difficulty?: Difficulty;
@@ -206,7 +209,11 @@ export type Command =
   /** Targ: kupno albo sprzedaż 100 jednostek surowca za złoto. */
   | { t: 'trade'; bld: number; res: TradeRes; buy: boolean }
   | { t: 'buyitem'; bld: number; item: ItemId }
-  | { t: 'dropitem'; id: number; slot: number };
+  | { t: 'dropitem'; id: number; slot: number }
+  /** Karta decyzji w historii ludu: wybór opcji. */
+  | { t: 'choose'; nation: number; option: number }
+  /** Wypowiedzenie wojny ludowi niezależnemu. */
+  | { t: 'war'; nation: number };
 
 const IDLE: Order = { k: 'idle' };
 /** Ile węzłów A* wolno przejrzeć w jednym kroku symulacji; reszta tras czeka na następny krok. */
@@ -301,6 +308,9 @@ export class Game {
   /** Ceny na targu (złoto za 100 jednostek), wspólne dla wszystkich. */
   market: Record<TradeRes, number> = { ...BASE_PRICE };
   bots: SkirmishAI[] = [];
+  nations: Nations | null = null;
+  /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
+  private vanished = new Set<number>();
   /** Pogoda w tym kroku. */
   wfx: WeatherFx = { speed: 1, sight: 1, range: 1, food: 1 };
   private sightK = 1;
@@ -318,7 +328,7 @@ export class Game {
   private ai = { next: 210, wave: 0 };
   private rng: Rng;
   private rnd = () => this.rng.next();
-  private steps = 0;
+  steps = 0;
   private pathBudget = PATH_BUDGET;
   private ugrid = new Map<number, Unit[]>();
   private bgrid = new Map<number, Building[]>();
@@ -341,20 +351,24 @@ export class Game {
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
     if (match && humans + bots < 2) humans = 2;
     const aiTeam = opts.mode === 'obrona' || opts.mode === 'najazd' ? humans : -1;
-    const n = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
-    if (this.beasts) this.beastTeam = n - 1;
+    const withNations = opts.nations !== false && opts.mode !== 'bitwa';
+    const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
+    const n = n0 + (withNations ? NATION_LIST.length : 0);
+    if (this.beasts) this.beastTeam = n0 - 1;
+    const nationTeam = (i: number) => withNations && i >= n0;
     const isBot = (i: number) => i >= humans && i < humans + bots;
     const diff: Difficulty = opts.difficulty ?? 'sredni';
     const seed = this.world.gen.seedNum >>> 0;
     this.names = Array.from({ length: n }, (_, i) =>
-      i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+      nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
-      ally: i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
+      ally: nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
       ai: i >= humans, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: isBot(i) ? diff : null,
     }));
     this.players.forEach((p, t) => { if (p.bot) this.bots.push(new SkirmishAI(t, p.bot, seed)); });
+    if (withNations) this.nations = new Nations(seed);
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
     this.defeated = Array(n).fill(false);
@@ -366,8 +380,10 @@ export class Game {
       else if (opts.mode === 'najazd') this.setupHorde(humans, this.waves);
       else this.setupMatch(humans + bots);
       if (this.beasts) this.setupLairs();
+      if (this.nations) this.nations.setup(this, n0);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
+    if (save && this.nations && save.nations) this.nations.load(save.nations);
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -385,8 +401,39 @@ export class Game {
   get spawn(): [number, number] { return this.spawns[0]; }
 
   /** Sojusz działa, gdy obie strony go chcą. */
-  friends(a: number, b: number): boolean { return a === b || (!!this.allied[a]?.[b] && !!this.allied[b]?.[a]); }
-  isEnemy(a: number, b: number): boolean { return !this.friends(a, b); }
+  friends(a: number, b: number): boolean {
+    if (a === b) return true;
+    const N = this.nations && (this.nations.of(a) ?? this.nations.of(b));
+    if (N) { const other = N.team === a ? b : a; return !this.nations!.of(other) && this.nations!.friends(N, other); }
+    return !!this.allied[a]?.[b] && !!this.allied[b]?.[a];
+  }
+  isEnemy(a: number, b: number): boolean {
+    if (this.friends(a, b)) return false;
+    const N = this.nations && (this.nations.of(a) ?? this.nations.of(b));
+    if (N) {
+      // ludy są neutralne, póki reputacja nie spadnie do wrogości; z bestiami walczą zawsze
+      const other = N.team === a ? b : a;
+      if (other === this.beastTeam) return true;
+      if (this.nations!.of(other)) return false;
+      return this.nations!.hostile(N, other);
+    }
+    return true;
+  }
+  /** Czy drużyna a chce sojuszu z b (do wysyłki stanu sojuszy klientom). */
+  wantsAlly(a: number, b: number): boolean {
+    if (this.nations && (this.nations.of(a) || this.nations.of(b))) return this.friends(a, b);
+    return !!this.allied[a]?.[b];
+  }
+  /** Barwa drużyny w TEAM_COLORS: gracze po kolei, Horda, bestie, ludy niezależne. */
+  colorOf(team: number): number {
+    const N = this.nations?.of(team);
+    if (N) return NATIONS[N.kind].color;
+    if (team === this.beastTeam) return 5;
+    return this.mode === 'najazd' && this.players[team]?.ai ? 4 : team % 4;
+  }
+  /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
+  relationsChanged() { this.relRev++; }
+  relRev = 0;
   /** Maska drużyn, przez których bramy przejdą jednostki tej drużyny. */
   passMask(team: number): number { let m = 0; for (let t = 0; t < this.players.length; t++) if (this.friends(team, t)) m |= 1 << t; return m; }
   /** Zgodność wstecz: numer grupy startowej. */
@@ -754,7 +801,7 @@ export class Game {
         const tu = c.unit !== undefined ? this.unitById.get(c.unit) : undefined;
         const tb = c.bld !== undefined ? this.bldById.get(c.bld) : undefined;
         if ((tu && !this.isEnemy(tu.team, team)) || (tb && !this.isEnemy(tb.team, team)) || (!tu && !tb)) break;
-        for (const u of own(c.ids)) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
+        for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
         break;
       }
       case 'gather': {
@@ -883,10 +930,12 @@ export class Game {
       }
       case 'tribute': {
         const to = c.to, amount = Math.floor(Number(c.amount));
-        if (to === team || !this.players[to] || !this.contender(to) || this.defeated[to] || !RES_LIST.includes(c.res) || !(amount > 0)) break;
+        const N = this.nations?.of(to);
+        if (to === team || !this.players[to] || (!N && !this.contender(to)) || this.defeated[to] || !RES_LIST.includes(c.res) || !(amount > 0)) break;
         const P = this.players[team];
         const give = Math.min(amount, Math.floor(P.res[c.res]));
         if (give <= 0) { this.msg(team, `Za mało ${RES_GENITIVE[c.res]}`, 'warn'); break; }
+        if (N) { if (N.gone) break; P.res[c.res] -= give; this.nations!.gift(this, N, team, c.res, give); break; }
         P.res[c.res] -= give; this.players[to].res[c.res] += give;
         this.msg(to, `${this.names[team]} przysyła trybut: ${give} ${RES_GENITIVE[c.res]}`, 'info');
         this.msg(team, `Wysłano trybut: ${give} ${RES_GENITIVE[c.res]} dla ${this.names[to]}`);
@@ -939,6 +988,15 @@ export class Game {
         this.giveItem(h, c.item);
         break;
       }
+      case 'choose': {
+        if (this.nations && this.contender(team)) this.nations.choose(this, team, c.nation, c.option);
+        break;
+      }
+      case 'war': {
+        const N = this.nations?.of(c.nation);
+        if (N && !N.gone && this.contender(team) && !this.nations!.hostile(N, team)) this.nations!.declareWar(this, N, team);
+        break;
+      }
       case 'dropitem': {
         const u = this.unitById.get(c.id);
         if (!u || u.team !== team || !UNITS[u.type].hero || !u.items[c.slot]) break;
@@ -948,6 +1006,88 @@ export class Game {
         break;
       }
     }
+  }
+
+  // ---------- ludy niezależne: pomocnicy ----------
+
+  /** Wpis kroniki (opowieść) dla gracza (−1: dla wszystkich). */
+  story(team: number, text: string, nation: number, kind: GameMessage['kind'] = 'story', at?: [number, number]) {
+    this.messages.push({ text, t: this.time, kind: kind === 'info' ? 'story' : kind, team, x: at?.[0], y: at?.[1], n: nation });
+    if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
+  }
+  spawnUnits(team: number, x: number, y: number, list: [UnitType, number][]): Unit[] { const us = this.spawnGroup(team, x, y, list); this.recountPop(); return us; }
+  vanish(u: Unit) { this.vanished.add(u.id); u.hp = 0; }
+  transfer(u: Unit, team: number) {
+    u.team = team; u.hx = Math.floor(u.x); u.hy = Math.floor(u.y);
+    this.setOrder(u, IDLE);
+    this.recountPop();
+  }
+  homeOf(team: number): [number, number] | null {
+    const th = this.buildings.find(b => b.team === team && b.kind === 'townhall');
+    if (th) return [th.x + 1, th.y + th.size + 1];
+    const u = this.units.find(v => v.team === team);
+    return u ? [Math.floor(u.x), Math.floor(u.y)] : this.spawns[team] ?? null;
+  }
+  tryPay(team: number, c: Cost): boolean { if (!this.afford(team, c)) return false; this.pay(team, c); return true; }
+  grantTech(team: number, tech: TechId) {
+    const P = this.players[team];
+    if (P.techs.includes(tech)) return;
+    P.techs.push(tech); this.applyMods(team);
+  }
+  giveItemTo(team: number, item: ItemId) {
+    const h = this.heroOf(team);
+    if (h && h.items.length < HERO_SLOTS) { this.giveItem(h, item); return; }
+    const home = this.homeOf(team);
+    if (home) { this.loot.push({ id: this.nextId++, kind: item, x: home[0], y: home[1] }); this.msg(team, `${ITEMS[item].name} czeka przed zamkiem na bohatera`, 'info', home); }
+  }
+  /** Odsłania legowiska artefaktów (mapa z kroniki albo od beduinów). */
+  revealRelics(team: number) {
+    const v = this.visions[team];
+    for (const r of this.relics) {
+      if (v) v.exploreDisc(r.x, r.y, 6);
+      this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, 'story', [r.x, r.y]);
+    }
+  }
+  /** Wolne, osiągalne miejsce w pierścieniu wokół punktu. */
+  spotNear(x: number, y: number, r0: number, r1: number): [number, number] | null {
+    for (let tries = 0; tries < 40; tries++) {
+      const a = this.rnd() * Math.PI * 2, r = r0 + this.rnd() * (r1 - r0);
+      const px = Math.round(x + Math.cos(a) * r), py = Math.round(y + Math.sin(a) * r);
+      if (px < 4 || py < 4 || px >= this.world.size - 4 || py >= this.world.size - 4) continue;
+      const p = this.findSpawn(px, py, 4, 1);
+      if (p && this.reachable(x, y, p[0], p[1])) return p;
+    }
+    return null;
+  }
+  /** Miejsce przy skraju lądu, skąd przyjeżdżają karawany: od brzegu mapy w stronę środka do pierwszego lądu. */
+  edgeSpot(r: number): [number, number] | null {
+    const S = this.world.size, c = S / 2, a = r * Math.PI * 2;
+    const ex = c + Math.cos(a) * (S / 2 - 12), ey = c + Math.sin(a) * (S / 2 - 12);
+    for (let k = 0; k < 14; k++) {
+      const f = k / 14, x = Math.round(ex + (c - ex) * f), y = Math.round(ey + (c - ey) * f);
+      const p = this.findSpawn(x, y, 6, 1);
+      if (p && (!this.spawns[0] || this.reachable(this.spawns[0][0] + 3, this.spawns[0][1] + 3, p[0], p[1]))) return p;
+    }
+    return null;
+  }
+  /** Miejsce na osadę ludu: z dala od baz, legowisk i innych osad. */
+  findSettlement(taken: [number, number][]): [number, number] | null {
+    const w = this.world;
+    for (let tries = 0; tries < 400; tries++) {
+      const x = 16 + Math.floor(this.rnd() * (w.size - 32)), y = 16 + Math.floor(this.rnd() * (w.size - 32));
+      const p = this.findSpawn(x, y, 12, tries < 200 ? 5 : 4);
+      if (!p) continue;
+      const bases = [...this.spawns, ...(this.enemySpawn ? [this.enemySpawn] : []), ...this.horde.spawns];
+      const far = Math.max(28, Math.min(44, w.size * 0.15));
+      if (bases.some(b => Math.hypot(b[0] - p[0], b[1] - p[1]) < far)) continue;
+      if (this.relics.some(r => Math.hypot(r.x - p[0], r.y - p[1]) < 18) || taken.some(t => Math.hypot(t[0] - p[0], t[1] - p[1]) < 30)) continue;
+      if (this.spawns[0] && !this.reachable(this.spawns[0][0] + 3, this.spawns[0][1] + 3, p[0], p[1] + 4)) continue;
+      return p;
+    }
+    return null;
+  }
+  clearArea(x: number, y: number, n: number) {
+    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (this.world.inBounds(x + dx, y + dy)) this.world.setObj(x + dx, y + dy, O.NONE);
   }
 
   // ---------- bohaterowie ----------
@@ -1193,6 +1333,7 @@ export class Game {
 
   /** Najbliższy wróg w zasięgu. Mury i bramy atakuje sam z siebie tylko komputer (gdy coś go blokuje). */
   private findEnemy(u: Unit, r: number, walls = false): { unit?: number; bld?: number } | null {
+    if (UNITS[u.type].civil) return null;
     let best: Unit | null = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
       if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
@@ -1253,6 +1394,7 @@ export class Game {
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
+    this.nations?.update(this);
     this.updateHorde();
     this.updateRelics();
     this.updateLoot();
@@ -1387,6 +1529,16 @@ export class Game {
       if (u.items.includes('pierscien')) heal += 2;
       if (heal) u.hp = Math.min(u.maxHp, u.hp + heal);
     }
+    if (def.heals && this.steps % 30 === (u.id % 30)) {
+      // mnich: leczy rannych sojuszników i (u ludu niezależnego) wszystkich, którzy nie są wrogami
+      for (const v of this.unitsNear(u.x, u.y, 5)) {
+        if (v === u || v.hp <= 0 || v.hp >= v.maxHp || UNITS[v.type].animal || this.isEnemy(v.team, u.team)) continue;
+        const N = this.nations?.of(u.team);
+        if (N && !this.nations!.of(v.team) && (N.rep[v.team] ?? 0) < 0) continue;
+        if (Math.hypot(v.x - u.x, v.y - u.y) > 4.5) continue;
+        v.hp = Math.min(v.maxHp, v.hp + def.heals); u.working = true;
+      }
+    }
     const h = this.world.surface(u.x, u.y);
     u.z += (h - u.z) * Math.min(1, dt * 12);
   }
@@ -1502,11 +1654,13 @@ export class Game {
     if (!from || t.hp <= 0) return;
     // obrona: żołnierz zajęty czymś spokojnym odpowiada na atak
     const busy = t.order.k === 'attack' || t.order.k === 'move';
-    if (!UNITS[t.type].gatherer && !busy) this.setOrder(t, { k: 'attack', unit: from.id, auto: true, resume: t.order.k === 'amove' ? t.order : IDLE });
+    if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
+    if (!UNITS[t.type].gatherer && !UNITS[t.type].civil && !busy && this.isEnemy(from.team, t.team)) this.setOrder(t, { k: 'attack', unit: from.id, auto: true, resume: t.order.k === 'amove' ? t.order : IDLE });
   }
 
   private hitBuilding(b: Building, dmg: number, from: Unit | null) {
     b.hp -= dmg;
+    if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
 
@@ -1916,9 +2070,11 @@ export class Game {
     let changed = false;
     if (this.units.some(u => u.hp <= 0)) {
       for (const u of this.units) if (u.hp <= 0) {
-        this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.unitById.delete(u.id);
+        if (this.vanished.delete(u.id)) continue;
+        this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.dropLoot(u);
+        this.nations?.unitDied(this, u);
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, 'król poległ – koniec panowania');
@@ -1935,6 +2091,7 @@ export class Game {
     if (this.buildings.some(b => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
         this.removeBuilding(b);
+        this.nations?.buildingDestroyed(this, b);
         if (!this.defeated[b.team] && !BUILDINGS[b.kind].wall) this.msg(b.team, `Stracono: ${BUILDINGS[b.kind].name}`, 'alert', [b.x, b.y]);
       }
       this.buildings = this.buildings.filter(b => b.hp > 0);
@@ -2051,7 +2208,7 @@ export class Game {
     const w = this.world;
     return {
       v: SAVE_VERSION, params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics] })),
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
@@ -2063,6 +2220,7 @@ export class Game {
       explored: this.visions.map(v => (v ? v.exportExplored() : null)),
       messages: this.messages.slice(-20), lastAlert: [...this.lastAlert],
       loot: this.loot.map(l => ({ ...l })), market: { ...this.market }, bots: this.bots.map(b => b.save()),
+      nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : undefined,
     };
   }
 
@@ -2122,6 +2280,7 @@ export interface SaveData {
   loot?: Loot[];
   market?: Record<TradeRes, number>;
   bots?: BotState[];
+  nations?: { list: Nation[]; rng: number };
 }
 
 /** Wczytanie zapisu: ta sama mapa z seeda, potem stan z zapisu. */

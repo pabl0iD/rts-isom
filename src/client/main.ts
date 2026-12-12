@@ -1,7 +1,9 @@
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Game, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
+import { Command, Game, GameMessage, MODE_INFO, MODE_NAMES, Mode, SaveData, loadGame, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
+import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
+import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
@@ -37,6 +39,11 @@ import { GameAudio } from './audio';
   const loading = $('loading'), genStat = $('genStat');
   const resBar = $('res'), msgBox = $('msgs'), cmdBox = $('cmds'), selBox = $('sel'), tip = $('tip');
   const menu = $('menu'), lobbyBox = $('lobby'), helpBox = $('help'), endBox = $('end');
+  const cardBox = $('card'), kronikaBox = $('kronika');
+  /** Kronika: opowieści ludów; karty decyzji odłożone na później (lud:krok). */
+  const chron: GameMessage[] = [];
+  let seenMsgs = new WeakSet<GameMessage>();
+  const cardLater = new Set<string>();
 
   const ground = $<HTMLCanvasElement>('ground');
   let terrain: TerrainGL;
@@ -113,6 +120,8 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('regicide').checked = opts.regicide;
     $<HTMLInputElement>('waves').value = String(opts.waves);
     $<HTMLInputElement>('beasts').checked = opts.beasts;
+    $<HTMLInputElement>('nations').checked = opts.nations !== false;
+    $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
     void refreshSaves();
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
     $('tabLocal').classList.toggle('on', !netTab); $('tabNet').classList.toggle('on', netTab);
@@ -121,6 +130,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('fog').addEventListener('change', e => { opts.fog = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('regicide').addEventListener('change', e => { opts.regicide = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('nations').addEventListener('change', e => { opts.nations = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
@@ -144,7 +154,9 @@ import { GameAudio } from './audio';
     modal(endBox, false); modal(lobbyBox, false);
     cmdSig = ''; selSig = '';
     $('chatBtn').classList.toggle('hidden', !s.online);
-    $('diploBtn').classList.toggle('hidden', !s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa'));
+    $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
+    $('kronikaBtn').classList.toggle('hidden', !s.nations.length);
+    chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
   }
 
   function newGame(keepMenu = false) {
@@ -158,7 +170,7 @@ import { GameAudio } from './audio';
       net.close();
       const match = localMode === 'podboj' || localMode === 'bitwa';
       startSession(new LocalSession(new Game(p, {
-        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts,
+        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false,
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
@@ -223,6 +235,9 @@ import { GameAudio } from './audio';
     lf.checked = l.opts.fog; lr.checked = l.opts.regicide; lw.value = String(l.opts.waves); lb.checked = l.opts.beasts !== false;
     lf.disabled = lr.disabled = lw.disabled = lb.disabled = !host;
     lb.onchange = () => setup({ opts: { ...l.opts, beasts: lb.checked } });
+    const ln = $<HTMLInputElement>('lNations');
+    ln.checked = l.opts.nations !== false; ln.disabled = !host;
+    ln.onchange = () => setup({ opts: { ...l.opts, nations: ln.checked } });
     const lbots = $<HTMLSelectElement>('lBots'), ldiff = $<HTMLSelectElement>('lDiff');
     if (!ldiff.options.length) for (const d of DIFFICULTY_LIST) ldiff.add(new Option(DIFFICULTY_NAMES[d], d));
     lbots.value = String(l.opts.bots ?? 0); ldiff.value = l.opts.difficulty ?? 'sredni';
@@ -634,13 +649,22 @@ import { GameAudio } from './audio';
   }
 
   function updateMessages() {
-    const recent = game.messages.filter(m => game.time - m.t < 6).slice(-4);
+    for (const m of game.messages) if (m.kind === 'story' || (m.n !== undefined && m.n >= 0)) {
+      if (seenMsgs.has(m)) continue;
+      seenMsgs.add(m); chron.push(m);
+      if (chron.length > 200) chron.shift();
+    }
+    updateStories();
+    const recent = game.messages.filter(m => game.time - m.t < (m.kind === 'story' ? 9 : 6)).slice(-4);
     for (const m of recent) if (m.kind === 'alert' && m.x !== undefined && m.y !== undefined && (!lastAlert || lastAlert[0] !== m.x || lastAlert[1] !== m.y)) {
       lastAlert = [m.x, m.y]; minimap.ping = { x: m.x, y: m.y, t: performance.now() };
     }
     msgBox.replaceChildren(...recent.map(m => {
-      const d = el('div', { className: m.kind, textContent: m.text });
-      if (m.x !== undefined && m.y !== undefined) { d.title = 'Pokaż na mapie'; d.addEventListener('click', () => centerAt(m.x! + 0.5, m.y! + 0.5, game.world.height(m.x!, m.y!))); }
+      // długie opowieści: na pasku tylko tytuł, całość w karcie i w Kronice
+      const short = m.kind === 'story' && m.text.length > 90 ? `${m.text.slice(0, m.text.indexOf('. ') > 0 ? m.text.indexOf('. ') : 80)} (Kronika)` : m.text;
+      const d = el('div', { className: m.kind, textContent: short });
+      if (m.kind === 'story') { d.title = 'Otwórz Kronikę'; d.addEventListener('click', () => openKronika()); }
+      else if (m.x !== undefined && m.y !== undefined) { d.title = 'Pokaż na mapie'; d.addEventListener('click', () => centerAt(m.x! + 0.5, m.y! + 0.5, game.world.height(m.x!, m.y!))); }
       return d;
     }));
     renderChat();
@@ -749,13 +773,13 @@ import { GameAudio } from './audio';
     const ids = selUnits().map(u => u.id);
     if (!ids.length) return;
     audio.play('order', 0.6);
-    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => !game.friendly(u.team, game.me)));
+    const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.enemy(u.team, game.me)));
     if (eu) { send({ t: 'attack', ids, unit: eu.id }); return; }
     // własne dorosłe zwierzę: chłopi idą na ubój
     const an = renderer.pickUnit(wx, wy, game.units.filter(u => u.team === game.me && UNITS[u.type].animal));
     if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
     const b = renderer.pickBuilding(wx, wy);
-    if (b && !game.friendly(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
+    if (b && game.enemy(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
     if (b && !b.done && b.team === game.me) {
       send({ t: 'help', ids, bld: b.id });
       const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);
@@ -817,7 +841,7 @@ import { GameAudio } from './audio';
       const sp = SPELLS[mode.spell];
       if (sp.target === 'unit') {
         const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
-        const eu = renderer.pickUnit(wx, wy, game.units.filter(u => !game.friendly(u.team, game.me) && !UNITS[u.type].animal));
+        const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.enemy(u.team, game.me) && !UNITS[u.type].animal));
         if (eu) { send({ t: 'cast', id: mode.id, spell: mode.spell, unit: eu.id }); audio.play('order', 0.6); }
         else { game.messages.push({ text: `${sp.name}: wskaż wroga`, kind: 'warn', t: game.time, team: game.me }); return true; }
       } else if (hover) { send({ t: 'cast', id: mode.id, spell: mode.spell, x: hover[0], y: hover[1] }); audio.play('order', 0.6); }
@@ -1137,8 +1161,11 @@ import { GameAudio } from './audio';
   // ---------- dyplomacja ----------
   const diploBox = $('diplo');
   function renderDiplo() {
+    renderNations();
     const list = $('diploList'), to = $<HTMLSelectElement>('tribTo'), res = $<HTMLSelectElement>('tribRes');
     const others = game.names.map((n, t) => ({ n, t })).filter(({ t }) => t !== game.me && !game.isAi(t));
+    for (const id of ['tribLabel', 'tribTo']) $(id).parentElement && $(id).classList.toggle('hidden', !others.length);
+    $('tribSend').parentElement!.classList.toggle('hidden', !others.length);
     list.replaceChildren(...others.map(({ n, t }) => {
       const dot = el('i'); dot.style.background = TEAM_COLORS[game.color(t)];
       const mine = game.wantsAlly(game.me, t), theirs = game.wantsAlly(t, game.me);
@@ -1152,7 +1179,147 @@ import { GameAudio } from './audio';
     if (keep) to.value = keep;
     if (!res.options.length) for (const r of RES_LIST) res.add(new Option(RES_NAMES[r], r));
   }
-  $('diploBtn').addEventListener('click', () => { renderDiplo(); modal(diploBox, true); });
+  // ---------- ludy niezależne: dyplomacja, karta decyzji, kronika ----------
+  let cardKey = '';
+  const statusColor = (st: string) => st === 'wrogi' ? '#ff8a70' : st === 'nieufny' ? '#f3c27a' : st === 'neutralny' ? '#d8cdb0' : '#9fe07a';
+  let warArm = -1;
+
+  function renderNations() {
+    const list = $('nationList');
+    $('nationBox').classList.toggle('hidden', !game.nations.length);
+    list.replaceChildren(...game.nations.map(n => {
+      const def = NATIONS[n.kind];
+      const dot = el('i'); dot.style.background = TEAM_COLORS[def.color];
+      const st = n.gone ? 'zniknął' : repStatus(n.rep, n.lord === game.me);
+      const chip = el('span', { className: 'st', textContent: `${st} · ${n.rep > 0 ? '+' : ''}${n.rep}` }); chip.style.color = statusColor(st);
+      const bar = el('div', { className: 'repbar' }), fill = el('b');
+      const f = n.rep / 100; fill.style.left = `${50 + Math.min(0, f) * 50}%`; fill.style.width = `${Math.abs(f) * 50}%`; fill.style.background = n.rep < 0 ? '#d6402e' : '#6fd04a';
+      bar.append(fill, el('span'));
+      const notes: string[] = [];
+      if (n.lord === game.me) notes.push('płacą ci daninę');
+      if (n.trade) notes.push(`dostawy: ${n.trade} na minutę`);
+      if (n.kind === 'kupcy' && n.tariff >= 0) notes.push(['niskie cło', 'wysokie cło', 'zakaz wjazdu'][n.tariff]);
+      if (n.blessed) notes.push('błogosławieństwo klasztoru');
+      const kids: Node[] = [
+        el('div', { className: 'hd' }, dot, el('b', { textContent: n.name }), el('small', { textContent: `${def.people} · ${n.leader}` }), chip),
+        bar, el('small', { textContent: def.info + (notes.length ? ` · ${notes.join(' · ')}` : '') }),
+      ];
+      if (n.memory.length) kids.push(el('ul', { className: 'mem' }, ...n.memory.slice().reverse().map(m => el('li', { textContent: `${Math.floor(m.t / 60)}. min: ${m.text}${m.d ? ` (${m.d > 0 ? '+' : ''}${m.d})` : ''}` }))));
+      if (!n.gone) {
+        const acts = el('div', { className: 'acts' });
+        for (const [r, amt] of [['food', 100], ['wood', 100], ['gold', 100]] as [Res, number][]) {
+          const b = el('button', { type: 'button', textContent: `Dar: ${amt} ${RES_GENITIVE[r]}`, disabled: game.player.res[r] < amt });
+          b.addEventListener('click', () => { send({ t: 'tribute', to: n.team, res: r, amount: amt }); audio.play('order', 0.5); setTimeout(renderDiplo, 300); });
+          acts.append(b);
+        }
+        if (n.rep > REP_HOSTILE || n.lord === game.me) {
+          const w = el('button', { type: 'button', textContent: warArm === n.team ? 'Na pewno? Kliknij jeszcze raz' : 'Wypowiedz wojnę' });
+          w.addEventListener('click', () => {
+            if (warArm !== n.team) { warArm = n.team; renderDiplo(); return; }
+            warArm = -1; send({ t: 'war', nation: n.team }); setTimeout(renderDiplo, 300);
+          });
+          acts.append(w);
+        }
+        if (n.x >= 0) {
+          const show = el('button', { type: 'button', textContent: 'Pokaż na mapie' });
+          show.addEventListener('click', () => { modal(diploBox, false); centerAt(n.x + 0.5, n.y + 0.5, game.world.height(n.x, n.y)); });
+          acts.append(show);
+        }
+        kids.push(acts);
+      }
+      return el('li', {}, ...kids);
+    }));
+  }
+
+  const nationOf = (team: number) => game.nations.find(n => n.team === team);
+  const myName = () => game.names[game.me];
+
+  /** Karta decyzji: pokazuje się, gdy historia czeka na wybór gracza. */
+  function updateStories() {
+    const pending = game.quests.filter(q => q.phase === 'choice');
+    const keyOf = (q: { nation: number; step: string; phase: string }) => `${q.nation}:${q.step}:${q.phase}`;
+    const btn = $('kronikaBtn');
+    btn.textContent = pending.length ? `Kronika (${pending.length})` : 'Kronika';
+    btn.classList.toggle('active', pending.length > 0);
+    // znaczniki celów na mapie
+    renderer.questMarks = game.quests.filter(q => q.phase === 'goal' && q.spot).map(q => ({ x: q.spot![0], y: q.spot![1] }));
+    if (isOpen(cardBox)) {
+      if (!game.quests.some(q => keyOf(q) === cardKey)) modal(cardBox, false);
+      else renderCard(cardKey);
+      return;
+    }
+    if ([menu, lobbyBox, helpBox, endBox, diploBox, kronikaBox].some(isOpen)) return;
+    // nowa opowieść z celem albo decyzja: karta, póki gracz jej nie odłoży
+    const q = game.quests.find(x => !cardLater.has(keyOf(x)));
+    if (q) { cardKey = keyOf(q); cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5); }
+  }
+
+  let cardSig = '';
+  function renderCard(key: string) {
+    const q = game.quests.find(x => `${x.nation}:${x.step}:${x.phase}` === key);
+    const n = q && nationOf(q.nation);
+    if (!q || !n) return;
+    const st = STORIES[n.kind].steps[q.step];
+    const sig = `${key}|${q.mask}|${q.phase === 'goal' ? Math.floor(q.left / 10) : ''}|${RES_LIST.map(r => Math.floor(game.player.res[r] / 10)).join()}`;
+    if (sig === cardSig) return;
+    cardSig = sig;
+    $('cardFrom').textContent = `${n.name} · ${n.leader}`;
+    $('cardTitle').textContent = st.title;
+    $('cardLater').textContent = q.phase === 'goal' ? 'Rozumiem' : 'Później (decyzja czeka w Kronice)';
+    if (q.phase === 'goal') {
+      // opowieść z celem: tekst, zadanie, czas i przycisk do celu
+      $('cardText').textContent = fillText(st.text, n, myName());
+      const goal = el('p', {}, el('b', { textContent: 'Zadanie: ' }), fillText(st.goalText ?? '', n, myName()), q.left >= 0 ? ` (zostało ${Math.floor(q.left / 60)}:${String(q.left % 60).padStart(2, '0')})` : '');
+      const kids: Node[] = [goal];
+      if (q.spot) {
+        const b = el('button', { type: 'button', textContent: 'Pokaż cel na mapie' });
+        b.addEventListener('click', () => { cardLater.add(key); modal(cardBox, false); centerAt(q.spot![0] + 0.5, q.spot![1] + 0.5, game.world.height(q.spot![0], q.spot![1])); minimap.ping = { x: q.spot![0], y: q.spot![1], t: performance.now() }; });
+        kids.push(b);
+      }
+      $('cardOpts').replaceChildren(...kids);
+      return;
+    }
+    $('cardText').textContent = fillText(st.goal ? st.doneText ?? st.text : st.text, n, myName());
+    $('cardOpts').replaceChildren(...st.options.map((o, i) => {
+      const can = !!(q.mask & (1 << i)) && (!o.cost || affordable(o.cost));
+      const b = el('button', { type: 'button', disabled: !can }, o.label, el('small', { textContent: `${o.cost ? costText(o.cost) + ' · ' : ''}${o.info}${!(q.mask & (1 << i)) ? ' · niedostępne' : ''}` }));
+      b.addEventListener('click', () => { send({ t: 'choose', nation: q.nation, option: i }); audio.play('order', 0.6); modal(cardBox, false); cardSig = ''; });
+      return b;
+    }));
+  }
+  $('cardLater').addEventListener('click', () => { cardLater.add(cardKey); modal(cardBox, false); cardSig = ''; });
+
+  function openKronika() {
+    const ql = $('questList');
+    ql.replaceChildren(...game.quests.map(q => {
+      const n = nationOf(q.nation)!;
+      const st = STORIES[n.kind].steps[q.step];
+      const li = el('li', {}, el('b', { textContent: `${st.title} ` }), el('small', { textContent: `(${n.name})` }), el('br'),
+        q.phase === 'choice' ? 'Decyzja czeka.' : fillText(st.goalText ?? '', n, myName()) + (q.left >= 0 ? ` · zostało ${Math.floor(q.left / 60)}:${String(q.left % 60).padStart(2, '0')}` : ''));
+      if (q.phase === 'choice') {
+        const b = el('button', { type: 'button', textContent: 'Decyduj' });
+        b.addEventListener('click', () => { cardLater.delete(`${q.nation}:${q.step}:${q.phase}`); modal(kronikaBox, false); cardSig = ''; });
+        li.append(b);
+      } else if (q.spot) {
+        const b = el('button', { type: 'button', textContent: 'Pokaż cel' });
+        b.addEventListener('click', () => { modal(kronikaBox, false); centerAt(q.spot![0] + 0.5, q.spot![1] + 0.5, game.world.height(q.spot![0], q.spot![1])); minimap.ping = { x: q.spot![0], y: q.spot![1], t: performance.now() }; });
+        li.append(b);
+      }
+      return li;
+    }));
+    if (!game.quests.length) ql.replaceChildren(el('li', { textContent: 'Na razie żaden lud nie prosi cię o pomoc. Odkrywaj mapę: posłańcy przyjdą sami.' }));
+    $('chronList').replaceChildren(...chron.slice().reverse().map(m => {
+      const li = el('li', {}, el('small', { textContent: `${Math.floor(m.t / 60)}:${String(Math.floor(m.t % 60)).padStart(2, '0')} · ` }), m.text);
+      if (m.x !== undefined && m.y !== undefined) { li.style.cursor = 'pointer'; li.addEventListener('click', () => { modal(kronikaBox, false); centerAt(m.x! + 0.5, m.y! + 0.5, game.world.height(m.x!, m.y!)); }); }
+      return li;
+    }));
+    modal(kronikaBox, true);
+  }
+  $('kronikaBtn').addEventListener('click', () => openKronika());
+  $('kronikaClose').addEventListener('click', () => modal(kronikaBox, false));
+  kronikaBox.addEventListener('pointerdown', e => { if (e.target === kronikaBox) modal(kronikaBox, false); });
+
+  $('diploBtn').addEventListener('click', () => { warArm = -1; renderDiplo(); modal(diploBox, true); });
   $('diploClose').addEventListener('click', () => modal(diploBox, false));
   diploBox.addEventListener('pointerdown', e => { if (e.target === diploBox) modal(diploBox, false); });
   $('tribSend').addEventListener('click', () => {

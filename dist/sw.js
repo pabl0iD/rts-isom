@@ -1,5 +1,5 @@
-// Service worker gry Korona (wersja fd93086ad1): strona z pamięci, gdy nie ma sieci.
-const CACHE = 'korona-fd93086ad1';
+// Service worker gry Korona (wersja f49637a46b): strona z pamięci, gdy nie ma sieci.
+const CACHE = 'korona-f49637a46b';
 const FILES = ["./","./index.html","./manifest.webmanifest","./apple-touch-icon.png","./icon-192.png","./icon-512.png","./icon-maskable-192.png","./icon-maskable-512.png"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

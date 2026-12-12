@@ -4,13 +4,14 @@
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Projectile, Unit } from '../sim/game';
 import { Difficulty } from '../sim/skirmish';
+import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { MapParams } from '../sim/mapgen';
 import { ARTIFACT_LIST, ArtifactId, BUILDINGS, BUILDING_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni' };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
@@ -35,6 +36,8 @@ export interface StartMsg {
   /** Numer sojuszu każdej drużyny. */
   allies: number[];
   ai: boolean[];
+  /** Barwa każdej drużyny (indeks w TEAM_COLORS). */
+  colors?: number[];
   spawns: [number, number][];
   /** Zmiany obiektów mapy od początku gry: [x, y, obiekt]. */
   objs: [number, number, number][];
@@ -61,7 +64,7 @@ export interface SnapshotInfo {
   o: number[];
   res: number[];
   pop: [number, number];
-  m: [string, GameMessage['kind'], number, number][];
+  m: [string, GameMessage['kind'], number, number, number][];
   def: number[];
   /** Zwycięskie drużyny (null: gra trwa). */
   win: number[] | null;
@@ -80,6 +83,8 @@ export interface SnapshotInfo {
   lt: number[][];
   /** Nowe efekty czarów: [rodzaj, x ×100, y ×100, promień ×10, czas ×100]. */
   fx: number[][];
+  /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
+  na?: { nations: NationInfo[]; quests: QuestInfo[] };
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
   hr: [number, number, number, number, number[], number[]] | null;
 }
@@ -101,7 +106,8 @@ const UNIT_FIELDS = 14;
 /** Co serwer pamięta o kliencie: ostatnio wysłany stan każdej jednostki (do migawek różnicowych). */
 export class ClientView {
   sent = new Map<number, [number, number, number, number, number]>();
-  reset() { this.sent.clear(); }
+  na = '';
+  reset() { this.sent.clear(); this.na = ''; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -152,9 +158,9 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   const info: SnapshotInfo = {
     time: g.time, b, p, d, o,
     res: RES_LIST.map(r => Math.floor(P.res[r])), pop: [P.pop, P.popCap],
-    m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1]),
+    m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map(x => (x ? 1 : 0)), win: g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
-    al: g.allied.map(row => row.reduce((m, v, i) => (v ? m | (1 << i) : m), 0)),
+    al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),
     tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_LIST.indexOf(r)),
     rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
     mk: TRADE_RES.map(r => Math.round(g.market[r])),
@@ -162,6 +168,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     fx: g.effects.filter(e => e.t > since && (!vis || vis.visible(e.x, e.y))).map(e => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
     hr: null,
   };
+  if (g.nations) {
+    const nv = nationsView(g, team), key = JSON.stringify(nv);
+    if (key !== view.na) { view.na = key; info.na = nv; }
+  }
   const h = g.heroOf(team);
   if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10))];
   const json = new TextEncoder().encode(JSON.stringify(info));

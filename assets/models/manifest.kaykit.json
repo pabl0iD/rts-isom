@@ -427,6 +427,143 @@
         "idle": "1H_Ranged_Aiming",
         "action": "1H_Ranged_Shoot"
       }
+    },
+    "woj": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "hide": [
+        "2H_Axe",
+        "Mug",
+        "1H_Axe_Offhand"
+      ],
+      "tint": {
+        "Barbarian_Body": "#f3ead6",
+        "Barbarian_ArmLeft": "#f3ead6",
+        "Barbarian_ArmRight": "#f3ead6"
+      },
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      }
+    },
+    "kniaz": {
+      "file": "Barbarian.glb",
+      "height": 0.74,
+      "crown": true,
+      "beard": "#d9bf72",
+      "box": [
+        44,
+        56,
+        22,
+        50
+      ],
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "1H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#e8d9b8"
+      },
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Melee_Idle",
+        "action": "2H_Melee_Attack_Chop"
+      }
+    },
+    "beduin": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.6,
+      "mount": "horse",
+      "hide": [
+        "2H_Crossbow",
+        "Knife_Offhand",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#fff4dc",
+        "Rogue_Head_Hooded": "#fff4dc",
+        "Rogue_ArmLeft": "#fff4dc",
+        "Rogue_ArmRight": "#fff4dc"
+      },
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "1H_Ranged_Aiming",
+        "action": "1H_Ranged_Shoot"
+      }
+    },
+    "szejk": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.62,
+      "mount": "warhorse",
+      "crown": true,
+      "hide": [
+        "2H_Crossbow",
+        "1H_Crossbow",
+        "Knife_Offhand",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#fff4dc",
+        "Rogue_Head_Hooded": "#fff4dc",
+        "Rogue_ArmLeft": "#fff4dc",
+        "Rogue_ArmRight": "#fff4dc"
+      },
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "mnich": {
+      "file": "Mage.glb",
+      "height": 0.66,
+      "hide": [
+        "Mage_Hat",
+        "Spellbook",
+        "1H_Wand",
+        "2H_Staff"
+      ],
+      "tint": {
+        "Mage_Body": "#9a7652",
+        "Mage_ArmLeft": "#9a7652",
+        "Mage_ArmRight": "#9a7652",
+        "Mage_LegLeft": "#9a7652",
+        "Mage_LegRight": "#9a7652"
+      },
+      "teamMeshes": [
+        "Mage_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Spellcasting"
+      }
+    },
+    "karawana": {
+      "proc": "wagon",
+      "height": 0.62,
+      "box": [
+        72,
+        60,
+        36,
+        46
+      ]
     }
   },
   "buildings": {
@@ -505,6 +642,35 @@
         "building_market_yellow.glb"
       ],
       "fit": 0.9
+    },
+    "dwor": {
+      "proc": "dwor"
+    },
+    "gontyna": {
+      "proc": "gontyna"
+    },
+    "chata": {
+      "proc": "chata"
+    },
+    "namiot": {
+      "proc": "namiot"
+    },
+    "namiot_szejka": {
+      "proc": "oboz",
+      "props": [
+        "crate_A_small.glb",
+        "barrel.glb"
+      ]
+    },
+    "studnia": {
+      "file": "building_well_yellow.glb",
+      "fit": 0.8,
+      "team": null
+    },
+    "klasztor": {
+      "file": "building_church_green.glb",
+      "fit": 0.92,
+      "team": null
     }
   },
   "objects": {

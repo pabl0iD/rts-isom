@@ -2942,9 +2942,9 @@ var require_websocket = __commonJS({
         req = websocket._req = null;
         emitErrorAndClose(websocket, err);
       });
-      req.on("response", (res) => {
-        const location = res.headers.location;
-        const statusCode = res.statusCode;
+      req.on("response", (res2) => {
+        const location = res2.headers.location;
+        const statusCode = res2.statusCode;
         if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
           if (++websocket._redirects > opts.maxRedirects) {
             abortHandshake(websocket, req, "Maximum redirects exceeded");
@@ -2960,29 +2960,29 @@ var require_websocket = __commonJS({
             return;
           }
           initAsClient(websocket, addr, protocols, options);
-        } else if (!websocket.emit("unexpected-response", req, res)) {
+        } else if (!websocket.emit("unexpected-response", req, res2)) {
           abortHandshake(
             websocket,
             req,
-            `Unexpected server response: ${res.statusCode}`
+            `Unexpected server response: ${res2.statusCode}`
           );
         }
       });
-      req.on("upgrade", (res, socket, head) => {
-        websocket.emit("upgrade", res);
+      req.on("upgrade", (res2, socket, head) => {
+        websocket.emit("upgrade", res2);
         if (websocket.readyState !== WebSocket2.CONNECTING) return;
         req = websocket._req = null;
-        const upgrade = res.headers.upgrade;
+        const upgrade = res2.headers.upgrade;
         if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
         const digest = createHash("sha1").update(key + GUID).digest("base64");
-        if (res.headers["sec-websocket-accept"] !== digest) {
+        if (res2.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
         }
-        const serverProt = res.headers["sec-websocket-protocol"];
+        const serverProt = res2.headers["sec-websocket-protocol"];
         let protError;
         if (serverProt !== void 0) {
           if (!protocolSet.size) {
@@ -2998,7 +2998,7 @@ var require_websocket = __commonJS({
           return;
         }
         if (serverProt) websocket._protocol = serverProt;
-        const secWebSocketExtensions = res.headers["sec-websocket-extensions"];
+        const secWebSocketExtensions = res2.headers["sec-websocket-extensions"];
         if (secWebSocketExtensions !== void 0) {
           if (!perMessageDeflate) {
             const message = "Server sent a Sec-WebSocket-Extensions header but no extension was requested";
@@ -3315,13 +3315,13 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http2.createServer((req, res) => {
+          this._server = http2.createServer((req, res2) => {
             const body = http2.STATUS_CODES[426];
-            res.writeHead(426, {
+            res2.writeHead(426, {
               "Content-Length": body.length,
               "Content-Type": "text/plain"
             });
-            res.end(body);
+            res2.end(body);
           });
           this._server.listen(
             options.port,
@@ -3694,6 +3694,12 @@ var UNITS = {
   hwarrior: { name: "Wojownik", hp: 420, atk: 18, armor: 4, range: 1, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ["okrzyk", "wir", "szarza"], info: "Bohater walcz\u0105cy w pierwszym szeregu" },
   hmage: { name: "Mag", hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ["kula", "leczenie", "burza"], info: "Bohater w\u0142adaj\u0105cy ogniem, lodem i leczeniem" },
   hhunter: { name: "\u0141owca", hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ["salwa", "celny", "wilki"], info: "Bohater-\u0142ucznik, przywo\u0142uje wilki" },
+  woj: { name: "W\xF3j", hp: 110, atk: 10, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.9, sight: 7, cost: { food: 60 }, time: 0, nation: true, info: "S\u0142owia\u0144ski wojownik z toporkiem i okr\u0105g\u0142\u0105 tarcz\u0105" },
+  kniaz: { name: "Knia\u017A", hp: 420, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 1.9, sight: 8, cost: {}, time: 0, nation: true, radius: 0.6, info: "W\xF3dz s\u0142owia\u0144skiego plemienia" },
+  beduin: { name: "Je\u017Adziec pustyni", hp: 120, atk: 9, armor: 1, range: 5, cooldown: 1.6, speed: 3.2, sight: 8, cost: { food: 60, gold: 40 }, time: 0, nation: true, ranged: true, mounted: true, radius: 0.65, info: "Konny \u0142ucznik z oazy, szybki i nieuchwytny" },
+  szejk: { name: "Szejk", hp: 420, atk: 15, armor: 3, range: 1, cooldown: 1.2, speed: 3, sight: 8, cost: {}, time: 0, nation: true, mounted: true, radius: 0.7, info: "W\xF3dz pustynnego plemienia" },
+  mnich: { name: "Mnich", hp: 70, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.6, sight: 6, cost: {}, time: 0, nation: true, civil: true, heals: 4, info: "Leczy rannych w pobli\u017Cu" },
+  karawana: { name: "Karawana", hp: 320, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 1.35, sight: 5, cost: {}, time: 0, nation: true, civil: true, radius: 0.75, info: "W\xF3z kupiecki z bursztynem, sol\u0105 i srebrem" },
   king: { name: "Kr\xF3l", hp: 400, atk: 16, armor: 4, range: 1, cooldown: 1.2, speed: 2, sight: 9, cost: {}, time: 0, info: "Gdy zginie przy kr\xF3lob\xF3jstwie, przegrywasz" },
   skeleton: { name: "Szkielet", hp: 45, atk: 6, armor: 0, range: 0.95, cooldown: 1.2, speed: 2.1, sight: 7, cost: {}, time: 0, horde: true },
   skwarrior: { name: "Ko\u015Bciany wojownik", hp: 115, atk: 11, armor: 2, range: 0.95, cooldown: 1.2, speed: 1.8, sight: 7, cost: {}, time: 0, horde: true },
@@ -3717,6 +3723,13 @@ var BUILDINGS = {
   forge: { name: "Ku\u017Ania", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ["ostrza1", "ostrza2", "pancerz1", "pancerz2", "belty"], info: "Badania: lepsza bro\u0144 i zbroje" },
   pen: { name: "Zagroda", size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ["cow", "pig", "sheep"], research: ["hodowla"], info: "Hodowla kr\xF3w, \u015Bwi\u0144 i owiec (do 6 zwierz\u0105t); PPM ch\u0142opami na doros\u0142e zwierz\u0119: ub\xF3j" },
   townhall: { name: "Zamek", size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ["peasant", "hwarrior", "hmage", "hhunter"], research: ["narzedzia", "taczki", "murarstwo", "medycyna"], info: "Szkoli ch\u0142op\xF3w i bohater\xF3w, przyjmuje surowce, +20 ludno\u015Bci" },
+  dwor: { name: "Dw\xF3r kniazia", size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Siedziba kniazia: zburzysz j\u0105, a plemi\u0119 z\u0142o\u017Cy ho\u0142d" },
+  gontyna: { name: "Gontyna", size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: "\u015Awi\u0105tynia z pos\u0105giem czterolicego boga" },
+  chata: { name: "Chata", size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Kryta strzech\u0105 chata z bali" },
+  namiot: { name: "Namiot", size: 2, hp: 220, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Namiot z wielb\u0142\u0105dziej we\u0142ny" },
+  namiot_szejka: { name: "Namiot szejka", size: 3, hp: 800, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Siedziba szejka: zburzysz j\u0105, a plemi\u0119 z\u0142o\u017Cy ho\u0142d" },
+  studnia: { name: "Studnia w oazie", size: 2, hp: 400, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Serce oazy" },
+  klasztor: { name: "Klasztor", size: 3, hp: 1e3, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Mnisi lecz\u0105 tu rannych i spisuj\u0105 dzieje krainy" },
   market: { name: "Targ", size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: "Kupno i sprzeda\u017C surowc\xF3w za z\u0142oto (ceny rosn\u0105 z popytem) oraz przedmioty dla bohatera" },
   wall: { name: "Mur", size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: "Przeci\u0105gnij, \u017Ceby postawi\u0107 lini\u0119 muru" },
   gate: { name: "Brama", size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: "Przepuszcza tylko twoje i sojusznicze wojska; mo\u017Cna j\u0105 postawi\u0107 na murze" }
@@ -3857,7 +3870,7 @@ function bldMaxHp(kind, faction2) {
 }
 function canTrain(type, faction2) {
   const d = UNITS[type], f = d.faction;
-  return !d.horde && !d.beast && type !== "king" && (!f || f === faction2);
+  return !d.horde && !d.beast && !d.nation && type !== "king" && (!f || f === faction2);
 }
 var isAnimal = (t) => !!UNITS[t].animal;
 var OBJECT_RES = {
@@ -3882,14 +3895,940 @@ function costText(c, genitive = true) {
   return Object.keys(c).map((r) => `${c[r]} ${genitive ? RES_GENITIVE[r] : RES_NAMES[r]}`).join(", ");
 }
 
+// src/sim/rng.ts
+function hashString(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = h << 13 | h >>> 19;
+  }
+  h = Math.imul(h ^ h >>> 16, 2246822507);
+  h = Math.imul(h ^ h >>> 13, 3266489909);
+  return (h ^= h >>> 16) >>> 0;
+}
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = a + 1831565813 >>> 0;
+    let t = a;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var Rng = class {
+  constructor(state) {
+    this.state = state;
+    this.state >>>= 0;
+  }
+  next() {
+    this.state = this.state + 1831565813 >>> 0;
+    let t = this.state;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+};
+function hash2(x, y, seed) {
+  let h = (seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263)) >>> 0;
+  h = Math.imul(h ^ h >>> 13, 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+// src/sim/stories.ts
+function fillText(s, N, player) {
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  return s.replace(/\{Wodz\}/g, cap(N.leader)).replace(/\{wodz\}/g, N.leader).replace(/\{lud\}/g, N.name).replace(/\{gracz\}/g, player);
+}
+var rep = (c, d, why) => c.nations.change(c.g, c.N, c.team, d, why);
+var repAtLeast = (c, v, why) => rep(c, Math.max(0, v - c.N.rep[c.team]), why);
+var res = (c, r) => {
+  const P = c.g.players[c.team];
+  for (const [k, v] of Object.entries(r)) P.res[k] += v;
+};
+function join(c, type, n) {
+  const free = c.g.units.filter((u) => u.team === c.N.team && u.type === type && u.hp > 0 && !c.q.units.includes(u.id)).slice(0, n);
+  for (const u of free) c.g.transfer(u, c.team);
+  const home = c.g.homeOf(c.team);
+  if (free.length < n && home) c.g.spawnUnits(c.team, home[0], home[1], [[type, n - free.length]]);
+  c.g.story(c.team, `${n} \xD7 ${UNITS[type].name} ${n > 1 ? "do\u0142\u0105czaj\u0105" : "do\u0142\u0105cza"} do twoich wojsk`, c.N.team);
+}
+var army = (g, team) => g.units.filter((u) => u.team === team && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil).length;
+var slowianie = {
+  start: "wiec",
+  steps: {
+    wiec: {
+      title: "Wiec pod \u015Bwi\u0119tym d\u0119bem",
+      text: "Go\u0144cy przynosz\u0105 wie\u015B\u0107: {wodz} zwo\u0142a\u0142 wiec pod d\u0119bem Peruna. Starszyzna ({lud}) radzi, czy przybysze s\u0105 druhami, czy wrogami. Knia\u017A prosi, by tw\xF3j pose\u0142 stan\u0105\u0142 przed wiecem w jego grodzie.",
+      goal: "visit",
+      goalText: "Wy\u015Blij dowoln\u0105 jednostk\u0119 do grodu ({lud})",
+      limit: 600,
+      doneText: "Tw\xF3j pose\u0142 staje przed wiecem. Starcy milkn\u0105, a {wodz} czeka na twoje s\u0142owo.",
+      setup: (c) => {
+        c.q.spot = [c.N.x, c.N.y + 3];
+      },
+      fail: (c) => {
+        rep(c, -10, "nie przys\u0142a\u0142e\u015B pos\u0142a na wiec");
+        return null;
+      },
+      options: [
+        { label: "Z\u0142\xF3\u017C dary na o\u0142tarzu Peruna", info: "reputacja +20", cost: { food: 150, gold: 50 }, go: (c) => {
+          rep(c, 20, "z\u0142o\u017Cy\u0142e\u015B dary Perunowi");
+          return "olbrzym";
+        } },
+        {
+          label: "Za\u017C\u0105daj daniny w zamian za pok\xF3j",
+          info: "tylko z silnym wojskiem: +250 \u017Cywno\u015Bci, reputacja \u221230, gniew kniazia",
+          when: (c) => army(c.g, c.team) >= Math.max(6, army(c.g, c.N.team) * 1.5),
+          go: (c) => {
+            res(c, { food: 250 });
+            rep(c, -30, "za\u017C\u0105da\u0142e\u015B od nas daniny");
+            return "zemsta";
+          }
+        },
+        { label: "Zapewnij o pokoju, bez dar\xF3w", info: "reputacja +5", go: (c) => {
+          rep(c, 5, "tw\xF3j pose\u0142 m\xF3wi\u0142 o pokoju");
+          return "olbrzym";
+        } }
+      ]
+    },
+    olbrzym: {
+      title: "Olbrzym z kurhanu",
+      text: "W starym kurhanie zbudzi\u0142 si\u0119 kamienny olbrzym. Tratuje pola i porywa owce, a wojowie kniazia nie daj\u0105 mu rady. Kto go powali, temu {wodz} odda, czego za\u017C\u0105da.",
+      goal: "kill",
+      goalText: "Pokonaj olbrzyma z kurhanu i jego wilki",
+      limit: 900,
+      doneText: "Olbrzym rozsypa\u0142 si\u0119 w gruz. W grodzie p\u0142on\u0105 ogniska na twoj\u0105 cze\u015B\u0107.",
+      setup: (c) => {
+        const p = c.g.spotNear(c.N.x, c.N.y, 12, 20) ?? [c.N.x + 12, c.N.y];
+        c.q.spot = p;
+        const g = c.g.spawnUnits(c.g.beastTeam >= 0 ? c.g.beastTeam : c.N.team, p[0], p[1], [["golem", 1], ["wolf", 2]]);
+        for (const u of g) {
+          u.hx = p[0];
+          u.hy = p[1];
+          if (u.type === "golem") {
+            u.maxHp = Math.round(u.maxHp * 1.3);
+            u.hp = u.maxHp;
+          }
+        }
+        c.q.units = g.map((u) => u.id);
+      },
+      fail: (c) => {
+        rep(c, -5, "olbrzym wci\u0105\u017C pustoszy nasze pola");
+        return null;
+      },
+      options: [
+        { label: "Niech trzech woj\xF3w p\xF3jdzie ze mn\u0105", info: "3 \xD7 W\xF3j na twojej s\u0142u\u017Cbie, reputacja +15", go: (c) => {
+          join(c, "woj", 3);
+          rep(c, 15, "pokona\u0142e\u015B olbrzyma z kurhanu");
+          return "postrzyzyny";
+        } },
+        { label: "Wol\u0119 mi\xF3d, zbo\u017Ce i futra", info: "+200 \u017Cywno\u015Bci, +150 drewna, reputacja +15", go: (c) => {
+          res(c, { food: 200, wood: 150 });
+          rep(c, 15, "pokona\u0142e\u015B olbrzyma z kurhanu");
+          return "postrzyzyny";
+        } }
+      ]
+    },
+    postrzyzyny: {
+      title: "Postrzy\u017Cyny",
+      text: "Syn kniazia ko\u0144czy siedem wiosen. Na postrzy\u017Cynach go\u015B\u0107 ucina ch\u0142opcu pierwszy kosmyk w\u0142os\xF3w i zostaje jego opiekunem na ca\u0142e \u017Cycie. {Wodz} wybra\u0142 ciebie.",
+      options: [
+        { label: "Zosta\u0144 opiekunem ch\u0142opca: przymierze krwi", info: "sojusz (wsp\xF3lny widok, dary co minut\u0119)", cost: { gold: 100 }, go: (c) => {
+          repAtLeast(c, REP_ALLY + 20, "zosta\u0142e\u015B opiekunem syna kniazia");
+          return null;
+        } },
+        { label: "Przymierze handlowe: zbo\u017Ce za \u017Celazo", info: "sta\u0142a dostawa 40 \u017Cywno\u015Bci na minut\u0119, reputacja +20", cost: { iron: 100 }, go: (c) => {
+          c.N.trade[c.team] = 40;
+          rep(c, 20, "zawar\u0142e\u015B z nami przymierze handlowe");
+          return null;
+        } }
+      ]
+    },
+    zemsta: {
+      title: "Zemsta kniazia",
+      text: "{Wodz} nie zapomni upokorzenia. Na wiecu postanowiono: wojowie {lud} rusz\u0105 na twoj\u0105 osad\u0119. Mo\u017Cesz jeszcze zap\u0142aci\u0107 g\u0142\xF3wszczyzn\u0119 albo zda\u0107 si\u0119 na miecz.",
+      setup: (c) => {
+        if (c.N.rep[c.team] > REP_HOSTILE - 10) c.N.rep[c.team] = REP_HOSTILE - 10;
+        c.g.relationsChanged();
+      },
+      options: [
+        { label: "Zap\u0142a\u0107 g\u0142\xF3wszczyzn\u0119", info: "pok\xF3j: reputacja wraca do zera", cost: { gold: 300 }, go: (c) => {
+          rep(c, -c.N.rep[c.team], "zap\u0142aci\u0142e\u015B g\u0142\xF3wszczyzn\u0119");
+          return null;
+        } },
+        { label: "Niech rozstrzygnie miecz", info: "zburz dw\xF3r kniazia, a plemi\u0119 z\u0142o\u017Cy ci ho\u0142d", go: () => "hold" }
+      ]
+    },
+    hold: {
+      title: "Miecz rozstrzyga",
+      text: "Wojna z {lud} trwa. Gdy runie dw\xF3r kniazia, plemi\u0119 b\u0119dzie musia\u0142o z\u0142o\u017Cy\u0107 ci ho\u0142d.",
+      goal: "kill",
+      goalText: "Zburz dw\xF3r kniazia ({lud})",
+      limit: 1500,
+      setup: (c) => {
+        c.q.blds = [c.N.chief];
+        c.q.spot = [c.N.x, c.N.y];
+      },
+      fail: () => null,
+      doneText: "Dw\xF3r kniazia p\u0142onie. Starszyzna {lud} wychodzi z chlebem i sol\u0105.",
+      options: [
+        { label: "Przyjmij ho\u0142d", info: "plemi\u0119 p\u0142aci danin\u0119 co minut\u0119", go: () => null },
+        { label: "Ka\u017C odbudowa\u0107 dw\xF3r i zostaw ich w spokoju", info: "reputacja +20 u wszystkich lud\xF3w", go: (c) => {
+          for (const o of c.nations.list) if (!o.gone) c.nations.change(c.g, o, c.team, o === c.N ? 30 : 10, "okaza\u0142e\u015B \u0142ask\u0119 pokonanym");
+          return null;
+        } }
+      ]
+    }
+  }
+};
+var arabowie = {
+  start: "studnia",
+  steps: {
+    studnia: {
+      title: "Wyschni\u0119ta studnia",
+      text: "Do twojej osady przybywa je\u017Adziec na zdro\u017Conym koniu: \xABPok\xF3j z tob\u0105. Studnia w oazie {lud} wysycha, a wielb\u0142\u0105dy padaj\u0105 z pragnienia. {Wodz} prosi o pomoc. Hojno\u015B\u0107 nigdy nie zostaje zapomniana.\xBB",
+      options: [
+        { label: "Po\u015Blij cie\u015Bli i drewno na now\u0105 cembrowin\u0119", info: "reputacja +15", cost: { wood: 200 }, go: (c) => {
+          rep(c, 15, "pomog\u0142e\u015B pog\u0142\u0119bi\u0107 studni\u0119");
+          return "kadzidlo";
+        } },
+        { label: "Po\u015Blij zbo\u017Ce dla ludzi i zwierz\u0105t", info: "reputacja +15", cost: { food: 150 }, go: (c) => {
+          rep(c, 15, "nakarmi\u0142e\u015B nasze stada");
+          return "kadzidlo";
+        } },
+        { label: "Odm\xF3w", info: "reputacja \u221210", go: (c) => {
+          rep(c, -10, "odm\xF3wi\u0142e\u015B wody spragnionym");
+          return null;
+        } }
+      ]
+    },
+    kadzidlo: {
+      title: "Zaginiona karawana z kadzid\u0142em",
+      text: "Karawana {lud} z kadzid\u0142em i jedwabiem utkn\u0119\u0142a w dzikich ost\u0119pach, osaczona przez wilki. {Wodz} prosi: oczy\u015B\u0107 drog\u0119 i odprowad\u017A wozy do oazy.",
+      goal: "escort",
+      goalText: "Przego\u0144 wilki i odprowad\u017A karawan\u0119 do oazy ({lud})",
+      limit: 1e3,
+      doneText: "Wozy wtaczaj\u0105 si\u0119 do oazy. Kobiety wznosz\u0105 okrzyki rado\u015Bci.",
+      setup: (c) => {
+        const p = c.g.spotNear(c.N.x, c.N.y, 22, 34) ?? [c.N.x + 20, c.N.y + 10];
+        const [w] = c.g.spawnUnits(c.N.team, p[0], p[1], [["karawana", 1]]);
+        const wolves = c.g.spawnUnits(c.g.beastTeam >= 0 ? c.g.beastTeam : c.N.team, p[0] + 2, p[1] + 2, [["wolf", 3]]);
+        for (const u of wolves) {
+          u.hx = p[0];
+          u.hy = p[1];
+        }
+        c.q.units = w ? [w.id] : [];
+        c.q.spot = [c.N.x, c.N.y + 3];
+        c.g.story(c.team, "Karawana czeka, a\u017C wilki zostan\u0105 przegonione; potem sama ruszy do oazy.", c.N.team, "info", p);
+        c.q.guards = wolves.map((u) => u.id);
+      },
+      fail: (c) => {
+        rep(c, -10, "karawana z kadzid\u0142em przepad\u0142a");
+        return null;
+      },
+      options: [
+        { label: "Dw\xF3ch je\u017Ad\u017Ac\xF3w pustyni pojedzie ze mn\u0105", info: "2 \xD7 Je\u017Adziec pustyni, reputacja +15", go: (c) => {
+          join(c, "beduin", 2);
+          rep(c, 15, "ocali\u0142e\u015B nasz\u0105 karawan\u0119");
+          return "przysiega";
+        } },
+        { label: "Kadzid\u0142o i z\u0142oto", info: "+250 z\u0142ota, reputacja +10", go: (c) => {
+          res(c, { gold: 250 });
+          rep(c, 10, "ocali\u0142e\u015B nasz\u0105 karawan\u0119");
+          return "przysiega";
+        } },
+        { label: "Mapa pustyni: gdzie \u015Bpi\u0105 stra\u017Cnicy skarb\xF3w", info: "ods\u0142ania legowiska artefakt\xF3w, reputacja +10", go: (c) => {
+          c.g.revealRelics(c.team);
+          rep(c, 10, "ocali\u0142e\u015B nasz\u0105 karawan\u0119");
+          return "przysiega";
+        } }
+      ]
+    },
+    przysiega: {
+      title: "Chleb i s\xF3l",
+      text: "{Wodz} zaprasza ci\u0119 do swojego namiotu. Kto zje z nim chleb i s\xF3l, ten jest jego go\u015Bciem i bratem, a go\u015B\u0107 jest \u015Bwi\u0119ty.",
+      options: [
+        { label: "Przysi\u0119gnij braterstwo", info: "sojusz (wsp\xF3lny widok, z\u0142oto co minut\u0119)", go: (c) => {
+          repAtLeast(c, REP_ALLY + 20, "zjad\u0142e\u015B z nami chleb i s\xF3l");
+          return null;
+        } },
+        { label: "Otw\xF3rz szlak handlowy przez oaz\u0119", info: "40 z\u0142ota na minut\u0119, kupcy +20", go: (c) => {
+          c.N.trade[c.team] = 40;
+          rep(c, 15, "otworzy\u0142e\u015B z nami szlak handlowy");
+          const k = c.nations.list.find((n) => n.kind === "kupcy");
+          if (k) c.nations.change(c.g, k, c.team, 20, "otworzy\u0142e\u015B szlak przez oaz\u0119");
+          return null;
+        } }
+      ]
+    }
+  }
+};
+var klasztor = {
+  start: "skryptorium",
+  steps: {
+    skryptorium: {
+      title: "Skryptorium w ruinie",
+      text: "{Wodz} pisze: \xABBurza zerwa\u0142a dach naszego skryptorium. Ksi\u0119gi, w kt\xF3rych spisujemy dzieje tej krainy, mokn\u0105. Wesprzyj nas, a twoje imi\u0119 trafi do kroniki.\xBB",
+      options: [
+        { label: "Po\u015Blij drewno i kamie\u0144", info: "reputacja +15", cost: { wood: 150, stone: 60 }, go: (c) => {
+          rep(c, 15, "odbudowa\u0142e\u015B dach skryptorium");
+          return "pomor";
+        } },
+        { label: "Po\u015Blij z\u0142oto", info: "reputacja +15", cost: { gold: 100 }, go: (c) => {
+          rep(c, 15, "ufundowa\u0142e\u015B nowy dach skryptorium");
+          return "pomor";
+        } },
+        { label: "Odm\xF3w", info: "reputacja \u22125", go: (c) => {
+          rep(c, -5, "odm\xF3wi\u0142e\u015B pomocy mnichom");
+          return null;
+        } }
+      ]
+    },
+    pomor: {
+      title: "Pom\xF3r w dolinie",
+      text: "Mnisi znaj\u0105 lek na gor\u0105czk\u0119, ale ziele ro\u015Bnie tylko na dalekiej polanie, kt\xF3r\u0105 zaznaczyli na mapie. Wy\u015Blij kogo\u015B po ziele, zanim pom\xF3r dotrze do twoich ch\u0142op\xF3w.",
+      goal: "visit",
+      goalText: "Wy\u015Blij jednostk\u0119 po ziele na oznaczon\u0105 polan\u0119",
+      limit: 900,
+      doneText: "Tw\xF3j wys\u0142annik wraca z nar\u0119czem ziela.",
+      setup: (c) => {
+        c.q.spot = c.g.spotNear(c.N.x, c.N.y, 26, 44) ?? [c.N.x + 26, c.N.y];
+      },
+      fail: (c) => {
+        rep(c, -5, "ziele nie dotar\u0142o na czas");
+        return null;
+      },
+      options: [
+        { label: "Zatrzymaj zio\u0142a: twoi medycy si\u0119 ich naucz\u0105", info: "darmowa Medycyna, reputacja +5", go: (c) => {
+          c.g.grantTech(c.team, "medycyna");
+          rep(c, 5, "przynios\u0142e\u015B ziele z polany");
+          return "kronika";
+        } },
+        { label: "Oddaj zio\u0142a klasztorowi", info: "mnich zamieszka w twojej osadzie i b\u0119dzie leczy\u0142, reputacja +20", go: (c) => {
+          join(c, "mnich", 1);
+          rep(c, 20, "odda\u0142e\u015B nam ziele na lek");
+          return "kronika";
+        } }
+      ]
+    },
+    kronika: {
+      title: "Kronika krainy",
+      text: "{Wodz} otwiera przed tob\u0105 star\u0105 kronik\u0119. Zapisano w niej, gdzie przed wiekami ukryto relikwie i skarby tej ziemi, i co spotka\u0142o tych, kt\xF3rzy je zabrali.",
+      options: [
+        { label: "Ufunduj nowy relikwiarz", info: "b\u0142ogos\u0142awie\u0144stwo: rany twoich wojsk goj\u0105 si\u0119 same; reputacja +20", cost: { gold: 300 }, go: (c) => {
+          if (!c.N.blessed.includes(c.team)) c.N.blessed.push(c.team);
+          rep(c, 20, "ufundowa\u0142e\u015B relikwiarz");
+          return null;
+        } },
+        { label: "Przepisz kronik\u0119: poznaj kryj\xF3wki artefakt\xF3w", info: "ods\u0142ania legowiska artefakt\xF3w, reputacja +5", go: (c) => {
+          c.g.revealRelics(c.team);
+          rep(c, 5, "kronikarze pracowali dla ciebie");
+          return null;
+        } }
+      ]
+    }
+  }
+};
+var kupcy = {
+  start: "clo",
+  steps: {
+    clo: {
+      title: "C\u0142o od kupc\xF3w",
+      text: "{Wodz} k\u0142ania si\u0119 nisko: \xABWieziemy bursztyn znad morza, futra, s\xF3l i srebro z dalekiego Po\u0142udnia. Ile za\u017C\u0105dasz za przejazd przez twoje ziemie?\xBB",
+      options: [
+        { label: "Niskie c\u0142o: niech przyje\u017Cd\u017Caj\u0105 cz\u0119sto", info: "20 z\u0142ota i towary z ka\u017Cdej wizyty, reputacja +10", go: (c) => {
+          c.N.tariff[c.team] = 0;
+          rep(c, 10, "ustali\u0142e\u015B niskie c\u0142o");
+          return "eskorta";
+        } },
+        { label: "Wysokie c\u0142o", info: "70 z\u0142ota z ka\u017Cdej wizyty, reputacja \u221210 i spada z ka\u017Cd\u0105 wizyt\u0105", go: (c) => {
+          c.N.tariff[c.team] = 1;
+          rep(c, -10, "ustali\u0142e\u015B wysokie c\u0142o");
+          return "eskorta";
+        } },
+        { label: "Zakaz wjazdu", info: "karawany omin\u0105 twoj\u0105 osad\u0119, reputacja \u221220", go: (c) => {
+          c.N.tariff[c.team] = 2;
+          rep(c, -20, "zamkn\u0105\u0142e\u015B przed nami drogi");
+          return null;
+        } }
+      ]
+    },
+    eskorta: {
+      title: "Eskorta przez puszcz\u0119",
+      text: "Nast\u0119pna karawana {wodz} ma przejecha\u0107 przez puszcz\u0119, w kt\xF3rej grasuj\u0105 wilki. Kupiec prosi o eskort\u0119 a\u017C do celu i p\u0142aci srebrem.",
+      goal: "escort",
+      goalText: "Dopilnuj, by karawana dotar\u0142a do celu",
+      limit: 900,
+      doneText: "Karawana dociera ca\u0142a. Kupcy dziel\u0105 si\u0119 srebrem.",
+      setup: (c) => {
+        const home = c.g.homeOf(c.team);
+        const car = c.nations.sendCaravan(c.g, c.N, c.team, true, home ? [home[0] + 3, home[1] + 5] : void 0);
+        if (!car) return;
+        car.quest = true;
+        c.q.units = [car.unit];
+        const dest = car.route[0];
+        c.q.spot = dest;
+        const u = c.g.unit(car.unit);
+        if (u) {
+          const mx = Math.round((u.x + dest[0]) / 2), my = Math.round((u.y + dest[1]) / 2);
+          const wolves = c.g.spawnUnits(c.g.beastTeam >= 0 ? c.g.beastTeam : c.N.team, mx, my, [["wolf", 3]]);
+          for (const w of wolves) {
+            w.hx = mx;
+            w.hy = my;
+          }
+        }
+      },
+      fail: (c) => {
+        rep(c, -10, "karawana przepad\u0142a w puszczy");
+        return null;
+      },
+      options: [
+        { label: "Srebro", info: "+250 z\u0142ota, reputacja +10", go: (c) => {
+          res(c, { gold: 250 });
+          rep(c, 10, "eskortowa\u0142e\u015B nasz\u0105 karawan\u0119");
+          return "faktoria";
+        } },
+        { label: "Miecz z dalekiego Po\u0142udnia dla bohatera", info: "Miecz runiczny, reputacja +10", go: (c) => {
+          c.g.giveItemTo(c.team, "miecz");
+          rep(c, 10, "eskortowa\u0142e\u015B nasz\u0105 karawan\u0119");
+          return "faktoria";
+        } }
+      ]
+    },
+    faktoria: {
+      title: "Faktoria",
+      text: "Gildia chce za\u0142o\u017Cy\u0107 w twojej osadzie faktori\u0119: kantor, sk\u0142ad i stajni\u0119 dla koni. Zyskiem podzielimy si\u0119 uczciwie.",
+      options: [
+        { label: "Zgoda", info: "40 z\u0142ota na minut\u0119, reputacja +15", go: (c) => {
+          c.N.trade[c.team] = 40;
+          rep(c, 15, "pozwoli\u0142e\u015B za\u0142o\u017Cy\u0107 faktori\u0119");
+          return null;
+        } },
+        { label: "Nie potrzebuj\u0119 obcych kupc\xF3w w grodzie", info: "reputacja \u22125", go: (c) => {
+          rep(c, -5, "odm\xF3wi\u0142e\u015B nam faktorii");
+          return null;
+        } }
+      ]
+    }
+  }
+};
+var STORIES = { slowianie, arabowie, klasztor, kupcy };
+
+// src/sim/nations.ts
+var NATION_LIST = ["slowianie", "arabowie", "klasztor", "kupcy"];
+var NATIONS = {
+  slowianie: {
+    names: ["Wi\u015Blanie", "L\u0119dzianie", "\u015Al\u0119\u017Canie", "Dul\u0119bowie", "Bu\u017Canie", "Opolanie"],
+    leaders: ["knia\u017A M\u015Bciw\xF3j", "knia\u017A Siemomys\u0142", "knia\u017A Bolemir", "knia\u017A Dobromir", "knia\u017A Ziemowit", "knia\u017A Lestek"],
+    people: "plemi\u0119 s\u0142owia\u0144skie",
+    info: "Gr\xF3d z dworem kniazia i gontyn\u0105 Peruna. Dumni wojownicy, pami\u0119tliwi i hojni dla druh\xF3w.",
+    color: 6
+  },
+  arabowie: {
+    names: ["Banu Kamar", "Banu Nad\u017Cm", "Banu Rih", "Banu Sahra"],
+    leaders: ["szejk Ra\u0161id", "szejk Zajd", "szejk Tarik", "szejk Hamid"],
+    people: "plemi\u0119 z pustyni",
+    info: "Oaza z namiotami i studni\u0105. Je\u017Ad\u017Acy pustyni, kupcy kadzid\u0142a; go\u015Bcinno\u015B\u0107 jest u nich \u015Bwi\u0119tym prawem.",
+    color: 7
+  },
+  klasztor: {
+    names: ["Opactwo na \u0141ysej G\xF3rze", "Opactwo \u015Awi\u0119tego Krzy\u017Ca", "Klasztor nad Jeziorem"],
+    leaders: ["opat Bonifacy", "opat Gerward", "przeorysza Dobros\u0142awa"],
+    people: "mnisi",
+    info: "Lecz\u0105 rannych, spisuj\u0105 dzieje krainy i strzeg\u0105 starych ksi\u0105g. Nigdy nie chwytaj\u0105 za bro\u0144.",
+    color: 8
+  },
+  kupcy: {
+    names: ["Gildia Szlaku Bursztynowego"],
+    leaders: ["Ibrahim ibn Jakub", "kupiec Wolimir", "kupiec Hasan z Kordoby"],
+    people: "kupcy",
+    info: "Karawany z bursztynem, sol\u0105 i srebrem kr\u0105\u017C\u0105 mi\u0119dzy osadami. P\u0142ac\u0105 za spokojn\u0105 drog\u0119.",
+    color: 9
+  }
+};
+var REP_HOSTILE = -30;
+var REP_FRIEND = 30;
+var REP_ALLY = 60;
+function repStatus(rep2, lord) {
+  if (lord) return "ho\u0142downik";
+  return rep2 <= REP_HOSTILE ? "wrogi" : rep2 < 0 ? "nieufny" : rep2 < REP_FRIEND ? "neutralny" : rep2 < REP_ALLY ? "przyjazny" : "sojusznik";
+}
+var WARRIORS = {
+  slowianie: { type: "woj", cap: 7, every: 45 },
+  arabowie: { type: "beduin", cap: 6, every: 50 },
+  klasztor: { type: "mnich", cap: 4, every: 90 },
+  kupcy: null
+};
+var Nations = class {
+  list = [];
+  /** Drużyna → lud (dla szybkiego sprawdzania relacji). */
+  byTeam = /* @__PURE__ */ new Map();
+  /** Kto ostatnio ranił jednostkę lub budynek ludu (id → drużyna). */
+  blame = /* @__PURE__ */ new Map();
+  rng;
+  constructor(seed) {
+    this.rng = new Rng((seed ^ 2050855365) >>> 0);
+  }
+  /** Rozmieszcza ludy na mapie (osady z dala od baz graczy i od siebie). */
+  setup(g, firstTeam) {
+    const seed = g.world.gen.seedNum >>> 0;
+    const kinds = NATION_LIST;
+    kinds.forEach((kind, i) => {
+      const def = NATIONS[kind], team = firstTeam + i;
+      const N = {
+        kind,
+        team,
+        name: def.names[(seed + i * 7) % def.names.length],
+        leader: def.leaders[(seed >>> 3) % def.leaders.length],
+        x: -1,
+        y: -1,
+        rep: g.players.map(() => 0),
+        memory: [],
+        lord: -1,
+        chief: -1,
+        spawnAt: 60,
+        raidAt: g.players.map(() => 0),
+        giftAt: 0,
+        trade: g.players.map(() => 0),
+        tariff: g.players.map(() => -1),
+        quests: [],
+        done: [],
+        caravans: [],
+        caravanAt: 100 + i * 20,
+        blessed: [],
+        gone: false
+      };
+      g.names[team] = N.name;
+      this.list.push(N);
+      this.byTeam.set(team, N);
+    });
+    const taken = [];
+    for (const N of this.list) {
+      if (N.kind === "kupcy") continue;
+      const spot = g.findSettlement(taken);
+      if (!spot) {
+        N.gone = true;
+        continue;
+      }
+      taken.push(spot);
+      [N.x, N.y] = spot;
+      this.buildSettlement(g, N);
+    }
+  }
+  buildSettlement(g, N) {
+    const { x, y, team } = N;
+    g.clearArea(x - 6, y - 6, 13);
+    const put = (kind, dx, dy) => g.addBuilding(kind, team, x + dx, y + dy, true);
+    let chief;
+    if (N.kind === "slowianie") {
+      chief = put("dwor", -1, -1);
+      put("gontyna", 3, -4);
+      put("chata", -5, -3);
+      put("chata", -4, 3);
+      put("chata", 3, 3);
+      g.spawnUnits(team, x, y + 4, [["kniaz", 1], ["woj", 5]]);
+    } else if (N.kind === "arabowie") {
+      chief = put("namiot_szejka", -1, -1);
+      put("studnia", 3, -3);
+      put("namiot", -5, -2);
+      put("namiot", -3, 3);
+      put("namiot", 3, 2);
+      g.spawnUnits(team, x, y + 4, [["szejk", 1], ["beduin", 4]]);
+    } else {
+      chief = put("klasztor", -1, -1);
+      put("chata", 3, 2);
+      g.spawnUnits(team, x, y + 4, [["mnich", 4]]);
+    }
+    N.chief = chief.id;
+    for (const u of g.units) if (u.team === team) {
+      u.hx = x;
+      u.hy = y;
+    }
+  }
+  of(team) {
+    return this.byTeam.get(team);
+  }
+  /** Relacje: lud i gracz są przyjaciółmi przy reputacji sojuszu albo hołdzie. */
+  friends(N, team) {
+    return N.lord === team || (N.rep[team] ?? 0) >= REP_ALLY;
+  }
+  hostile(N, team) {
+    return N.lord !== team && (N.rep[team] ?? 0) <= REP_HOSTILE;
+  }
+  /** Zmiana reputacji z wpisem do pamięci ludu i do kroniki gracza. */
+  change(g, N, team, d, text, quiet = false) {
+    if (!g.players[team] || N.gone) return;
+    const before = N.rep[team];
+    N.rep[team] = Math.max(-100, Math.min(100, before + d));
+    N.memory.push({ t: g.time, team, text, d });
+    if (N.memory.length > 40) N.memory.splice(0, N.memory.length - 40);
+    if (!quiet && !g.players[team].ai) {
+      const s0 = repStatus(before, false), s1 = repStatus(N.rep[team], false);
+      g.story(team, `${N.name}: ${text} (${d > 0 ? "+" : ""}${d}${s0 !== s1 ? `, teraz: ${s1}` : ""})`, N.team);
+    }
+    g.relationsChanged();
+  }
+  /** Wypowiedzenie wojny ludowi przez gracza. */
+  declareWar(g, N, team) {
+    if (N.lord === team) N.lord = -1;
+    this.change(g, N, team, Math.min(-5, REP_HOSTILE - 15 - N.rep[team]), "wypowiedzia\u0142e\u015B nam wojn\u0119");
+  }
+  /** Dar dla ludu: 100 surowca to +5 reputacji (najwyżej +15 za raz). */
+  gift(g, N, team, res2, amount) {
+    const d = Math.max(1, Math.min(15, Math.round(amount / 20)));
+    this.change(g, N, team, d, `przyj\u0119li dar: ${amount} ${RES_GENITIVE[res2]}`);
+  }
+  // ---------- co sekundę ----------
+  update(g) {
+    if (g.steps % 30) return;
+    const t = g.time;
+    for (const N of this.list) {
+      if (N.gone) continue;
+      const chief = g.building(N.chief);
+      const mine = g.units.filter((u) => u.team === N.team && u.hp > 0);
+      if (g.steps % (30 * 90) === 0) N.rep.forEach((r, i) => {
+        if (r < 0) N.rep[i] = r + 1;
+      });
+      if (N.kind === "kupcy") {
+        this.updateCaravans(g, N);
+        this.updateQuests(g, N);
+        continue;
+      }
+      const W = WARRIORS[N.kind];
+      if (W && chief && t >= N.spawnAt && N.lord < 0) {
+        N.spawnAt = t + W.every;
+        if (mine.filter((u) => u.type === W.type).length < W.cap) {
+          for (const u of g.spawnUnits(N.team, N.x, N.y + 3, [[W.type, 1]])) {
+            u.hx = N.x;
+            u.hy = N.y;
+          }
+        }
+      }
+      this.guard(g, N, mine);
+      if (N.kind === "klasztor") this.updateMonks(g, N, mine);
+      else this.updateRaids(g, N, mine);
+      this.updateGifts(g, N);
+      this.updateQuests(g, N);
+    }
+    for (const N of this.list) for (const team of N.blessed) for (const u of g.units) if (u.team === team && u.hp < u.maxHp && !UNITS[u.type].animal) u.hp = Math.min(u.maxHp, u.hp + 1);
+    for (const N of this.list) this.triggerChains(g, N);
+  }
+  /** Wojownicy wracają do osady, gdy nie mają nic do roboty. */
+  guard(g, N, mine) {
+    const questUnits = new Set(N.quests.flatMap((q) => q.units));
+    for (const u of mine) {
+      if (u.order.k !== "idle" || questUnits.has(u.id) || UNITS[u.type].civil && u.type === "karawana") continue;
+      if (Math.hypot(u.x - N.x, u.y - N.y) > 9) g.command(N.team, { t: "move", ids: [u.id], x: N.x + (u.id % 5 - 2), y: N.y + 3 + (u.id >> 2) % 3 });
+    }
+  }
+  /** Mnisi chodzą po okolicy klasztoru; leczenie robi gra (zdolność `heals`). */
+  updateMonks(g, N, mine) {
+    for (const u of mine) {
+      if (u.order.k !== "idle" || this.rng.next() > 0.08) continue;
+      const a = this.rng.next() * Math.PI * 2, r = 2 + this.rng.next() * 5;
+      g.command(N.team, { t: "move", ids: [u.id], x: Math.round(N.x + Math.cos(a) * r), y: Math.round(N.y + Math.sin(a) * r) });
+    }
+  }
+  /** Wrogi lud wyprawia się na osadę gracza; zwiadowcy uprzedzają, skąd nadchodzi. */
+  updateRaids(g, N, mine) {
+    const warriors = mine.filter((u) => !UNITS[u.type].civil && u.type !== "kniaz" && u.type !== "szejk");
+    for (let team = 0; team < g.players.length; team++) {
+      if (!g.contender(team) || g.defeated[team] || !this.hostile(N, team) || g.time < N.raidAt[team]) continue;
+      if (warriors.filter((u) => u.order.k === "idle").length < 4) continue;
+      const target = g.buildings.filter((b) => b.team === team).sort((a, b) => Math.hypot(a.x - N.x, a.y - N.y) - Math.hypot(b.x - N.x, b.y - N.y))[0];
+      if (!target) continue;
+      N.raidAt[team] = g.time + 240;
+      const party = warriors.filter((u) => u.order.k === "idle").slice(0, Math.max(3, warriors.length - 2));
+      g.command(N.team, { t: "amove", ids: party.map((u) => u.id), x: target.x, y: target.y + target.size });
+      g.story(team, `Zwiadowcy donosz\u0105: ${party.length} wojownik\xF3w (${N.name}) nadci\u0105ga ${compass(target.x - N.x, target.y - N.y)}!`, N.team, "alert", [N.x, N.y]);
+    }
+  }
+  /** Przyjaciele i hołdownicy przysyłają dary i dostawy. */
+  updateGifts(g, N) {
+    if (g.steps % (30 * 60)) return;
+    for (let team = 0; team < g.players.length; team++) {
+      const P = g.players[team];
+      if (!P || !g.contender(team) || this.hostile(N, team)) continue;
+      const give = {};
+      if (N.lord === team) {
+        give.food = 40;
+        give.gold = 20;
+      }
+      if (N.trade[team]) {
+        const r = N.kind === "slowianie" ? "food" : "gold";
+        give[r] = (give[r] ?? 0) + N.trade[team];
+      }
+      if (N.rep[team] >= REP_ALLY && N.lord !== team && g.time >= N.giftAt) {
+        if (N.kind === "slowianie") {
+          give.food = (give.food ?? 0) + 60;
+          give.wood = (give.wood ?? 0) + 40;
+        } else if (N.kind === "arabowie") give.gold = (give.gold ?? 0) + 50;
+        else if (N.kind === "klasztor") give.food = (give.food ?? 0) + 40;
+      }
+      const keys = Object.keys(give);
+      if (!keys.length) continue;
+      for (const r of keys) P.res[r] += give[r];
+      if (!P.ai) g.story(team, `${N.name} przysy\u0142aj\u0105 ${keys.map((r) => `${give[r]} ${RES_GENITIVE[r]}`).join(", ")}`, N.team);
+    }
+  }
+  // ---------- kupcy ----------
+  updateCaravans(g, N) {
+    const t = g.time;
+    for (const c of N.caravans.slice()) {
+      const u = g.unit(c.unit);
+      if (!u || u.hp <= 0) {
+        N.caravans.splice(N.caravans.indexOf(c), 1);
+        continue;
+      }
+      const esc = c.escorts.map((id) => g.unit(id)).filter((e) => !!e && e.hp > 0);
+      for (const e of esc) if (e.order.k === "idle" && Math.hypot(e.x - u.x, e.y - u.y) > 2.5) g.command(N.team, { t: "move", ids: [e.id], x: Math.floor(u.x), y: Math.floor(u.y) });
+      const [tx, ty] = c.route[c.leg];
+      if (Math.hypot(u.x - tx - 0.5, u.y - ty - 0.5) < 3.5) {
+        this.arrive(g, N, c);
+        c.leg++;
+        if (c.leg >= c.route.length) {
+          for (const v of [u, ...esc]) g.vanish(v);
+          N.caravans.splice(N.caravans.indexOf(c), 1);
+          continue;
+        }
+        g.command(N.team, { t: "move", ids: [u.id], x: c.route[c.leg][0], y: c.route[c.leg][1] });
+      } else if (u.order.k === "idle") {
+        g.command(N.team, { t: "move", ids: [u.id], x: tx, y: ty });
+      }
+      if (t - c.since > 420 && !c.quest) {
+        for (const v of [u, ...esc]) g.vanish(v);
+        N.caravans.splice(N.caravans.indexOf(c), 1);
+      }
+    }
+    if (t < N.caravanAt || N.caravans.length >= 2) return;
+    N.caravanAt = t + 150 + this.rng.next() * 60;
+    this.sendCaravan(g, N, -1, false);
+  }
+  /** Wysyła karawanę: z brzegu mapy do osady gracza (wg reputacji i cła), potem do plemienia i znów na brzeg. */
+  sendCaravan(g, N, forTeam, quest, from) {
+    const stops = [];
+    const teams = forTeam >= 0 ? [forTeam] : g.players.map((_, i) => i).filter((i) => g.contender(i) && !g.defeated[i] && !this.hostile(N, i) && N.tariff[i] !== 2);
+    if (!teams.length && forTeam < 0) return null;
+    const pick = teams[Math.floor(this.rng.next() * teams.length)];
+    const town = g.buildings.find((b) => b.team === pick && b.kind === "market" && b.done) ?? g.buildings.find((b) => b.team === pick && b.kind === "townhall");
+    if (town) stops.push([town.x + 1, town.y + town.size + 1, pick]);
+    const villages = this.list.filter((v2) => (v2.kind === "slowianie" || v2.kind === "arabowie") && !v2.gone && g.building(v2.chief));
+    const v = villages[Math.floor(this.rng.next() * villages.length)];
+    if (v) stops.push([v.x, v.y + 4, -1]);
+    const start = from ?? g.edgeSpot(this.rng.next());
+    const end = g.edgeSpot(this.rng.next());
+    if (!start || !end || !stops.length) return null;
+    if (quest) stops.splice(0, stops.length - 1, ...stops.slice(-1));
+    const [wagon] = g.spawnUnits(N.team, start[0], start[1], [["karawana", 1]]);
+    if (!wagon) return null;
+    const escorts = g.spawnUnits(N.team, start[0], start[1], [["crossbowman", quest ? 1 : 2]]);
+    const c = { unit: wagon.id, escorts: escorts.map((e) => e.id), route: [...stops.map((s) => [s[0], s[1]]), end], leg: 0, visit: stops[0][2], since: g.time, quest };
+    N.caravans.push(c);
+    g.command(N.team, { t: "move", ids: [wagon.id], x: c.route[0][0], y: c.route[0][1] });
+    return c;
+  }
+  /** Karawana dotarła do przystanku: handel z osadą gracza. */
+  arrive(g, N, c) {
+    const [x, y] = c.route[c.leg];
+    const team = g.buildings.find((b) => g.contender(b.team) && Math.hypot(b.x + b.size / 2 - x, b.y + b.size / 2 - y) < 5)?.team;
+    if (team === void 0 || this.hostile(N, team)) return;
+    const P = g.players[team];
+    const tariff = N.tariff[team];
+    const toll = tariff === 0 ? 20 : tariff === 1 ? 70 : 35;
+    const goods = ["food", "wood", "stone", "iron"][Math.floor(this.rng.next() * 4)];
+    const amount = g.buildings.some((b) => b.team === team && b.kind === "market" && b.done) ? 120 : 60;
+    P.res.gold += toll;
+    P.res[goods] += amount;
+    if (!P.ai) g.story(team, `Karawana (${N.leader}) zawita\u0142a do osady: c\u0142o ${toll} z\u0142ota i ${amount} ${RES_GENITIVE[goods]} na wymian\u0119`, N.team);
+    if (tariff === 1) this.change(g, N, team, -2, "zap\u0142acili wysokie c\u0142o", true);
+    else this.change(g, N, team, tariff === 0 ? 3 : 1, "udany handel w twojej osadzie", true);
+    if (!P.ai && !N.quests.some((q) => q.team === team) && !N.done.includes(team)) this.startChain(g, N, team);
+  }
+  // ---------- historie ----------
+  triggerChains(g, N) {
+    if (N.gone || N.kind === "kupcy") return;
+    for (let team = 0; team < g.players.length; team++) {
+      const P = g.players[team];
+      if (!P || P.ai || !g.active[team] || g.defeated[team] || N.done.includes(team) || N.quests.some((q) => q.team === team) || this.hostile(N, team)) continue;
+      const idx = NATION_LIST.indexOf(N.kind);
+      const near = g.units.some((u) => u.team === team && Math.hypot(u.x - N.x, u.y - N.y) < 16);
+      if (near || g.time >= 240 + idx * 100) this.startChain(g, N, team);
+    }
+  }
+  startChain(g, N, team) {
+    this.enter(g, N, { team, step: STORIES[N.kind].start, phase: "choice", spot: null, units: [], blds: [], guards: [], until: 0, since: g.time });
+  }
+  ctx(g, N, q) {
+    return { g, N, team: q.team, q, nations: this };
+  }
+  /** Wejście w krok historii: przygotowanie, opowieść w kronice, cel albo karta decyzji. */
+  enter(g, N, q) {
+    const st = STORIES[N.kind].steps[q.step];
+    if (!N.quests.includes(q)) N.quests.push(q);
+    q.since = g.time;
+    q.units = [];
+    q.blds = [];
+    q.guards = [];
+    q.spot = null;
+    q.phase = st.goal ? "goal" : "choice";
+    q.until = st.limit ? g.time + st.limit : 0;
+    st.setup?.(this.ctx(g, N, q));
+    g.story(q.team, `${st.title}. ${fillText(st.text, N, g.names[q.team])}`, N.team, "info", q.spot ?? (N.x >= 0 ? [N.x, N.y] : void 0));
+  }
+  finish(N, q) {
+    N.quests.splice(N.quests.indexOf(q), 1);
+    if (!N.done.includes(q.team)) N.done.push(q.team);
+  }
+  updateQuests(g, N) {
+    for (const q of N.quests.slice()) {
+      const st = STORIES[N.kind].steps[q.step];
+      if (q.phase !== "goal") continue;
+      const c = this.ctx(g, N, q);
+      let ok = false, failed = false;
+      if (st.goal === "visit" && q.spot) ok = g.units.some((u) => u.team === q.team && u.hp > 0 && Math.hypot(u.x - q.spot[0] - 0.5, u.y - q.spot[1] - 0.5) < 3.5);
+      else if (st.goal === "kill") ok = q.units.every((id) => !g.unit(id)) && q.blds.every((id) => !g.building(id));
+      else if (st.goal === "escort") {
+        const w = g.unit(q.units[0]);
+        if (!w) failed = true;
+        else {
+          ok = !!q.spot && Math.hypot(w.x - q.spot[0] - 0.5, w.y - q.spot[1] - 0.5) < 4;
+          if (!ok && q.spot && w.order.k === "idle" && q.guards.every((id) => !g.unit(id)) && !N.caravans.some((c2) => c2.unit === w.id)) g.command(N.team, { t: "move", ids: [w.id], x: q.spot[0], y: q.spot[1] });
+        }
+      }
+      if (!ok && !failed && q.until && g.time > q.until) failed = true;
+      if (failed) {
+        const next = st.fail?.(c) ?? null;
+        if (next) {
+          q.step = next;
+          this.enter(g, N, q);
+        } else this.finish(N, q);
+        continue;
+      }
+      if (ok) {
+        st.done?.(c);
+        q.phase = "choice";
+        if (st.doneText) g.story(q.team, fillText(st.doneText, N, g.names[q.team]), N.team);
+      }
+    }
+  }
+  /** Gracz wybiera opcję na karcie decyzji. */
+  choose(g, team, nationTeam, option) {
+    const N = this.of(nationTeam);
+    const q = N?.quests.find((x) => x.team === team && x.phase === "choice");
+    if (!N || !q) return;
+    const st = STORIES[N.kind].steps[q.step];
+    const opt = st.options[option];
+    const c = this.ctx(g, N, q);
+    if (!opt || opt.when && !opt.when(c)) return;
+    if (opt.cost && !g.tryPay(team, opt.cost)) return;
+    const next = opt.go(c);
+    if (next) {
+      q.step = next;
+      this.enter(g, N, q);
+    } else this.finish(N, q);
+  }
+  /** Dostępność opcji dla interfejsu (bitmaska). */
+  optionMask(g, N, q) {
+    const st = STORIES[N.kind].steps[q.step], c = this.ctx(g, N, q);
+    return st.options.reduce((m, o, i) => !o.when || o.when(c) ? m | 1 << i : m, 0);
+  }
+  // ---------- zdarzenia z gry ----------
+  /** Ktoś zranił jednostkę lub budynek ludu. */
+  hit(id, attacker) {
+    this.blame.set(id, attacker);
+  }
+  /** Jednostka padła: kradzież karawany, zabity wódz, pokonane bestie przy osadzie. */
+  unitDied(g, u) {
+    const by = this.blame.get(u.id);
+    this.blame.delete(u.id);
+    const N = this.of(u.team);
+    if (N && by !== void 0 && g.contender(by)) {
+      if (u.type === "karawana") {
+        g.players[by].res.gold += 150;
+        g.players[by].res.food += 100;
+        this.change(g, N, by, -40, "obrabowa\u0142e\u015B karawan\u0119");
+        for (const o of this.list) if (o !== N && !o.gone) this.change(g, o, by, -10, "wie\u015B\u0107 o napa\u015Bci na kupc\xF3w niesie si\u0119 po krainie");
+      } else if (u.type === "mnich") {
+        for (const o of this.list) if (!o.gone) this.change(g, o, by, o === N ? -30 : -15, "zabi\u0142e\u015B bezbronnego mnicha");
+      } else if (u.type === "kniaz" || u.type === "szejk") this.change(g, N, by, -20, `poleg\u0142 nasz w\xF3dz, ${N.leader}`);
+    }
+    if (UNITS[u.type].beast && by !== void 0 && g.contender(by)) {
+      for (const o of this.list) if (!o.gone && o.x >= 0 && Math.hypot(u.x - o.x, u.y - o.y) < 16) this.change(g, o, by, 3, "ubi\u0142e\u015B besti\u0119 gro\u017C\u0105c\u0105 naszej osadzie");
+    }
+  }
+  /** Budynek ludu zburzony: siedziba plemienia oznacza hołd, klasztor świętokradztwo. */
+  buildingDestroyed(g, b) {
+    const by = this.blame.get(b.id);
+    this.blame.delete(b.id);
+    const N = this.of(b.team);
+    if (!N || b.id !== N.chief || by === void 0 || !g.contender(by)) return;
+    if (N.kind === "klasztor") {
+      N.gone = true;
+      for (const o of this.list) if (!o.gone) this.change(g, o, by, -40, `spali\u0142e\u015B ${N.name}: \u015Bwi\u0119tokradztwo!`);
+      g.story(-1, `${N.name} leg\u0142o w gruzach. Kroniki krainy sp\u0142on\u0119\u0142y razem z nim.`, N.team, "alert");
+      for (const u of g.units) if (u.team === N.team) g.vanish(u);
+      return;
+    }
+    N.lord = by;
+    N.rep[by] = Math.max(N.rep[by], REP_ALLY + 5);
+    N.memory.push({ t: g.time, team: by, text: "zburzy\u0142e\u015B siedzib\u0119 wodza i przyj\u0105\u0142e\u015B ho\u0142d", d: 0 });
+    for (const o of this.list) if (o !== N && !o.gone) this.change(g, o, by, -15, `${N.name} musieli z\u0142o\u017Cy\u0107 ci ho\u0142d`, true);
+    g.story(-1, `${N.name} sk\u0142adaj\u0105 ho\u0142d: ${g.names[by]} jest teraz ich panem. Co minut\u0119 b\u0119d\u0105 p\u0142aci\u0107 danin\u0119.`, N.team, "alert");
+    g.relationsChanged();
+  }
+  save() {
+    return { list: this.list, rng: this.rng.state };
+  }
+  load(d) {
+    this.list = d.list;
+    this.rng.state = d.rng >>> 0;
+    this.byTeam = new Map(this.list.map((N) => [N.team, N]));
+  }
+};
+function compass(dx, dy) {
+  const sx = dx - dy, sy = dx + dy;
+  const a = Math.atan2(sy, sx);
+  const dirs = ["ze wschodu", "z po\u0142udniowego wschodu", "z po\u0142udnia", "z po\u0142udniowego zachodu", "z zachodu", "z p\xF3\u0142nocnego zachodu", "z p\xF3\u0142nocy", "z p\xF3\u0142nocnego wschodu"];
+  const i = Math.round((a + Math.PI) / (Math.PI / 4)) % 8;
+  return dirs[i];
+}
+function nationsView(g, team) {
+  const NS = g.nations;
+  if (!NS) return { nations: [], quests: [] };
+  const nations = NS.list.map((N) => ({
+    team: N.team,
+    kind: N.kind,
+    name: N.name,
+    leader: N.leader,
+    x: N.x,
+    y: N.y,
+    rep: N.rep[team] ?? 0,
+    lord: N.lord,
+    gone: N.gone,
+    trade: N.trade[team] ?? 0,
+    tariff: N.tariff[team] ?? -1,
+    blessed: N.blessed.includes(team),
+    memory: N.memory.filter((m) => m.team === team).slice(-5).map((m) => ({ t: Math.round(m.t), text: m.text, d: m.d }))
+  }));
+  const quests = [];
+  for (const N of NS.list) for (const q of N.quests) if (q.team === team) {
+    quests.push({ nation: N.team, step: q.step, phase: q.phase, spot: q.spot, left: q.until ? Math.max(0, Math.round(q.until - g.time)) : -1, mask: NS.optionMask(g, N, q) });
+  }
+  return { nations, quests };
+}
+
 // src/net/protocol.ts
-var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni" };
+var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true };
 var r100 = (v) => Math.round(v * 100);
 var UNIT_BYTES = 19;
 var ClientView = class {
   sent = /* @__PURE__ */ new Map();
+  na = "";
   reset() {
     this.sent.clear();
+    this.na = "";
   }
 };
 function packUnit(u) {
@@ -3957,12 +4896,12 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     o,
     res: RES_LIST.map((r) => Math.floor(P.res[r])),
     pop: [P.pop, P.popCap],
-    m: g.messages.filter((x) => x.t > since && (x.team === team || x.team === -1)).map((x) => [x.text, x.kind, x.x ?? -1, x.y ?? -1]),
+    m: g.messages.filter((x) => x.t > since && (x.team === team || x.team === -1)).map((x) => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map((x) => x ? 1 : 0),
     win: g.winners,
     wave: g.nextWaveIn ?? -1,
     wv: g.waveInfo,
-    al: g.allied.map((row) => row.reduce((m, v, i) => v ? m | 1 << i : m, 0)),
+    al: g.players.map((_, a) => g.players.reduce((m, __, b2) => g.wantsAlly(a, b2) ? m | 1 << b2 : m, 0)),
     tech: P.techs.map((t) => TECH_LIST.indexOf(t)),
     rel: P.relics.map((r) => ARTIFACT_LIST.indexOf(r)),
     rl: g.relics.filter((r) => !vis || vis.isExplored(r.x, r.y)).map((r) => [r.id, ARTIFACT_LIST.indexOf(r.kind), r.x, r.y]),
@@ -3971,6 +4910,13 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     fx: g.effects.filter((e) => e.t > since && (!vis || vis.visible(e.x, e.y))).map((e) => [e.k, r100(e.x), r100(e.y), Math.round(e.r * 10), r100(e.t)]),
     hr: null
   };
+  if (g.nations) {
+    const nv = nationsView(g, team), key = JSON.stringify(nv);
+    if (key !== view.na) {
+      view.na = key;
+      info.na = nv;
+    }
+  }
   const h = g.heroOf(team);
   if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map((i) => ITEM_LIST.indexOf(i)), h.scd.map((x) => Math.ceil(x * 10))];
   const json = new TextEncoder().encode(JSON.stringify(info));
@@ -4133,8 +5079,8 @@ function findPath(world, sx, sy, tx, ty, maxNodes = 6e4, ally = 0) {
   return path;
 }
 function freeTilesAround(world, tx, ty, count, maxR = 12, ally = 0) {
-  const res = [];
-  for (let r = 0; r <= maxR && res.length < count; r++) {
+  const res2 = [];
+  for (let r = 0; r <= maxR && res2.length < count; r++) {
     const ring = [];
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -4145,10 +5091,10 @@ function freeTilesAround(world, tx, ty, count, maxR = 12, ally = 0) {
     }
     ring.sort((a, b) => a[2] - b[2]);
     for (const [x, y] of ring) {
-      if (res.length < count) res.push([x, y]);
+      if (res2.length < count) res2.push([x, y]);
     }
   }
-  return res;
+  return res2;
 }
 function reachableTilesAround(world, tx, ty, count, maxR = 12, ally = 0) {
   let sx = tx, sy = ty;
@@ -4175,47 +5121,6 @@ function reachableTilesAround(world, tx, ty, count, maxR = 12, ally = 0) {
     }
   }
   return out;
-}
-
-// src/sim/rng.ts
-function hashString(str) {
-  let h = 1779033703 ^ str.length;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-    h = h << 13 | h >>> 19;
-  }
-  h = Math.imul(h ^ h >>> 16, 2246822507);
-  h = Math.imul(h ^ h >>> 13, 3266489909);
-  return (h ^= h >>> 16) >>> 0;
-}
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = a + 1831565813 >>> 0;
-    let t = a;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-var Rng = class {
-  constructor(state) {
-    this.state = state;
-    this.state >>>= 0;
-  }
-  next() {
-    this.state = this.state + 1831565813 >>> 0;
-    let t = this.state;
-    t = Math.imul(t ^ t >>> 15, t | 1);
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  }
-};
-function hash2(x, y, seed) {
-  let h = (seed ^ Math.imul(x, 374761393) ^ Math.imul(y, 668265263)) >>> 0;
-  h = Math.imul(h ^ h >>> 13, 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
 }
 
 // src/sim/weather.ts
@@ -4286,13 +5191,13 @@ var SkirmishAI = class {
     const blds = g.buildings.filter((b) => b.team === me);
     const peasants = mine.filter((u) => UNITS[u.type].gatherer);
     const king = mine.find((u) => u.type === "king");
-    const army = mine.filter((u) => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== "king" && u.life <= 0);
+    const army2 = mine.filter((u) => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== "king" && u.life <= 0);
     const th = blds.find((b) => b.kind === "townhall" && b.done) ?? blds.find((b) => b.kind === "townhall");
-    const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army[0] ? [army[0].x, army[0].y] : g.spawns[me];
+    const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army2[0] ? [army2[0].x, army2[0].y] : g.spawns[me];
     const battle = g.mode === "bitwa";
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds);
-    this.military(g, home, blds, army, battle, saving);
-    const hero = army.find((u) => u.lvl > 0);
+    this.military(g, home, blds, army2, battle, saving);
+    const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
   }
   // ---------- gospodarka ----------
@@ -4409,7 +5314,7 @@ var SkirmishAI = class {
     return false;
   }
   /** Najbliższe złoże surowca (pierścieniami od punktu). */
-  findRes(g, res, cx, cy, R) {
+  findRes(g, res2, cx, cy, R) {
     const w = g.world, x0 = Math.floor(cx), y0 = Math.floor(cy);
     for (let r = 1; r <= R; r++) {
       let best = null, bd = Infinity;
@@ -4418,7 +5323,7 @@ var SkirmishAI = class {
         const x = x0 + dx, y = y0 + dy;
         if (!w.inBounds(x, y)) continue;
         const o = OBJECT_RES[w.obj(x, y)];
-        if (!o || o.res !== res || g.resourceLeft(x, y) <= 0) continue;
+        if (!o || o.res !== res2 || g.resourceLeft(x, y) <= 0) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) {
           bd = d;
@@ -4479,10 +5384,10 @@ var SkirmishAI = class {
     }
   }
   // ---------- wojsko ----------
-  military(g, home, blds, army, battle, saving) {
+  military(g, home, blds, army2, battle, saving) {
     const me = this.team, P = g.players[me], t = g.time;
     const reserve = { ...saving, food: (saving.food ?? 0) + 60 };
-    const capped = this.diff === "latwy" && army.length >= 10 + 4 * this.s.waves;
+    const capped = this.diff === "latwy" && army2.length >= 10 + 4 * this.s.waves;
     if (!battle && !capped) {
       const uniq = FACTION_UNIQUE[P.faction];
       for (const b of blds) {
@@ -4502,28 +5407,28 @@ var SkirmishAI = class {
         }
       }
     }
-    if (!army.length) {
+    if (!army2.length) {
       this.s.target = -1;
       return;
     }
     const threat = this.threat(g, blds);
     if (threat) {
-      const idleDefenders = army.filter((u) => u.order.k !== "attack");
+      const idleDefenders = army2.filter((u) => u.order.k !== "attack");
       if (idleDefenders.length) g.command(me, { t: "amove", ids: idleDefenders.map((u) => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
       return;
     }
     const waveSize = Math.min(45, this.p.wave + this.s.waves * this.p.waveGrow);
     const allIn = battle || t >= this.p.allIn;
     if (this.s.target >= 0) {
-      if (g.defeated[this.s.target] || !allIn && army.length < Math.max(3, Math.floor(waveSize * 0.3))) {
+      if (g.defeated[this.s.target] || !allIn && army2.length < Math.max(3, Math.floor(waveSize * 0.3))) {
         this.s.target = -1;
         this.s.waves++;
         this.s.attackAt = t + (this.diff === "latwy" ? 150 : 100);
         const [rx2, ry2] = this.rally(g, home);
-        g.command(me, { t: "move", ids: army.map((u) => u.id), x: rx2, y: ry2 });
+        g.command(me, { t: "move", ids: army2.map((u) => u.id), x: rx2, y: ry2 });
         return;
       }
-      const idle = army.filter((u) => u.order.k === "idle");
+      const idle = army2.filter((u) => u.order.k === "idle");
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
@@ -4532,16 +5437,16 @@ var SkirmishAI = class {
       }
       return;
     }
-    if (t >= this.s.attackAt && army.length >= waveSize || allIn && army.length >= (battle ? 1 : 4)) {
+    if (t >= this.s.attackAt && army2.length >= waveSize || allIn && army2.length >= (battle ? 1 : 4)) {
       const target = this.pickTarget(g, home);
       if (target < 0) return;
       this.s.target = target;
-      const tg = this.targetPoint(g, target, this.centroid(army));
-      if (tg) g.command(me, { t: "amove", ids: army.map((u) => u.id), x: tg[0], y: tg[1] });
+      const tg = this.targetPoint(g, target, this.centroid(army2));
+      if (tg) g.command(me, { t: "amove", ids: army2.map((u) => u.id), x: tg[0], y: tg[1] });
       return;
     }
     const [rx, ry] = this.rally(g, home);
-    const strays = army.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7);
+    const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7);
     if (strays.length) g.command(me, { t: "move", ids: strays.map((u) => u.id), x: rx, y: ry });
   }
   centroid(us) {
@@ -4727,6 +5632,20 @@ var Vision = class {
   }
   state(i) {
     return this.stamp[i] === this.cur ? FOG_VISIBLE : this.explored[i] ? FOG_EXPLORED : FOG_HIDDEN;
+  }
+  /** Odkrywa okrąg (mapa od mnichów albo beduinów). */
+  exploreDisc(cx, cy, r) {
+    const S = this.size;
+    for (let y = Math.max(0, cy - r); y <= Math.min(S - 1, cy + r); y++) for (let x = Math.max(0, cx - r); x <= Math.min(S - 1, cx + r); x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      this.explored[y * S + x] = 1;
+    }
+    const d = this.dirty;
+    d.x0 = Math.min(d.x0, cx - r);
+    d.y0 = Math.min(d.y0, cy - r);
+    d.x1 = Math.max(d.x1, cx + r);
+    d.y1 = Math.max(d.y1, cy + r);
+    this.revision++;
   }
   /** Odkrywa całą mapę (mgła wyłączona albo koniec gry). */
   revealAll() {
@@ -5200,6 +6119,9 @@ var Game = class {
   /** Ceny na targu (złoto za 100 jednostek), wspólne dla wszystkich. */
   market = { ...BASE_PRICE };
   bots = [];
+  nations = null;
+  /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
+  vanished = /* @__PURE__ */ new Set();
   /** Pogoda w tym kroku. */
   wfx = { speed: 1, sight: 1, range: 1, food: 1 };
   sightK = 1;
@@ -5239,18 +6161,21 @@ var Game = class {
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
     if (match && humans + bots < 2) humans = 2;
     const aiTeam = opts.mode === "obrona" || opts.mode === "najazd" ? humans : -1;
-    const n = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
-    if (this.beasts) this.beastTeam = n - 1;
+    const withNations = opts.nations !== false && opts.mode !== "bitwa";
+    const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
+    const n = n0 + (withNations ? NATION_LIST.length : 0);
+    if (this.beasts) this.beastTeam = n0 - 1;
+    const nationTeam = (i) => withNations && i >= n0;
     const isBot = (i) => i >= humans && i < humans + bots;
     const diff = opts.difficulty ?? "sredni";
     const seed = this.world.gen.seedNum >>> 0;
-    this.names = Array.from({ length: n }, (_, i) => i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+    this.names = Array.from({ length: n }, (_, i) => nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES },
       pop: 0,
       popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? "europa" : FACTION_LIST[i % 4]),
-      ally: i === this.beastTeam ? 99 : opts.mode === "najazd" ? i === aiTeam ? 1 : 0 : i,
+      ally: nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === "najazd" ? i === aiTeam ? 1 : 0 : i,
       ai: i >= humans,
       techs: [],
       relics: [],
@@ -5260,6 +6185,7 @@ var Game = class {
     this.players.forEach((p, t) => {
       if (p.bot) this.bots.push(new SkirmishAI(t, p.bot, seed));
     });
+    if (withNations) this.nations = new Nations(seed);
     this.allied = this.players.map((a) => this.players.map((b) => a.ally === b.ally));
     this.defeated = Array(n).fill(false);
     this.lastAlert = Array(n).fill(-99);
@@ -5270,8 +6196,10 @@ var Game = class {
       else if (opts.mode === "najazd") this.setupHorde(humans, this.waves);
       else this.setupMatch(humans + bots);
       if (this.beasts) this.setupLairs();
+      if (this.nations) this.nations.setup(this, n0);
       this.active = this.players.map((_, t) => this.units.some((u) => u.team === t) || this.buildings.some((b) => b.team === t));
     }
+    if (save && this.nations && save.nations) this.nations.load(save.nations);
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);
@@ -5289,11 +6217,42 @@ var Game = class {
   }
   /** Sojusz działa, gdy obie strony go chcą. */
   friends(a, b) {
-    return a === b || !!this.allied[a]?.[b] && !!this.allied[b]?.[a];
+    if (a === b) return true;
+    const N = this.nations && (this.nations.of(a) ?? this.nations.of(b));
+    if (N) {
+      const other = N.team === a ? b : a;
+      return !this.nations.of(other) && this.nations.friends(N, other);
+    }
+    return !!this.allied[a]?.[b] && !!this.allied[b]?.[a];
   }
   isEnemy(a, b) {
-    return !this.friends(a, b);
+    if (this.friends(a, b)) return false;
+    const N = this.nations && (this.nations.of(a) ?? this.nations.of(b));
+    if (N) {
+      const other = N.team === a ? b : a;
+      if (other === this.beastTeam) return true;
+      if (this.nations.of(other)) return false;
+      return this.nations.hostile(N, other);
+    }
+    return true;
   }
+  /** Czy drużyna a chce sojuszu z b (do wysyłki stanu sojuszy klientom). */
+  wantsAlly(a, b) {
+    if (this.nations && (this.nations.of(a) || this.nations.of(b))) return this.friends(a, b);
+    return !!this.allied[a]?.[b];
+  }
+  /** Barwa drużyny w TEAM_COLORS: gracze po kolei, Horda, bestie, ludy niezależne. */
+  colorOf(team) {
+    const N = this.nations?.of(team);
+    if (N) return NATIONS[N.kind].color;
+    if (team === this.beastTeam) return 5;
+    return this.mode === "najazd" && this.players[team]?.ai ? 4 : team % 4;
+  }
+  /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
+  relationsChanged() {
+    this.relRev++;
+  }
+  relRev = 0;
   /** Maska drużyn, przez których bramy przejdą jednostki tej drużyny. */
   passMask(team) {
     let m = 0;
@@ -5400,11 +6359,11 @@ var Game = class {
     return Math.hypot(ex - x1, ey - y1) <= 4;
   }
   /** Startowa osada albo armia drużyny. */
-  startKit(team, x, y, army) {
+  startKit(team, x, y, army2) {
     const uniq = FACTION_UNIQUE[this.players[team].faction];
-    const list = army ? [["swordsman", 10], ["crossbowman", 6], ["horseman", 4], [uniq, 3]] : [["peasant", 5], ["swordsman", 2], ["crossbowman", 1]];
+    const list = army2 ? [["swordsman", 10], ["crossbowman", 6], ["horseman", 4], [uniq, 3]] : [["peasant", 5], ["swordsman", 2], ["crossbowman", 1]];
     if (this.regicide) list.unshift(["king", 1]);
-    if (army) {
+    if (army2) {
       for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) this.world.setObj(x + dx, y + dy, O.NONE);
       const g = this.spawnGroup(team, x, y, list);
       if (this.regicide) this.kings[team] = g[0]?.id ?? null;
@@ -5720,7 +6679,7 @@ var Game = class {
         const tu = c.unit !== void 0 ? this.unitById.get(c.unit) : void 0;
         const tb = c.bld !== void 0 ? this.bldById.get(c.bld) : void 0;
         if (tu && !this.isEnemy(tu.team, team) || tb && !this.isEnemy(tb.team, team) || !tu && !tb) break;
-        for (const u of own(c.ids)) this.setOrder(u, { k: "attack", unit: c.unit, bld: c.bld, auto: false });
+        for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: "attack", unit: c.unit, bld: c.bld, auto: false });
         break;
       }
       case "gather": {
@@ -5885,11 +6844,18 @@ var Game = class {
       }
       case "tribute": {
         const to = c.to, amount = Math.floor(Number(c.amount));
-        if (to === team || !this.players[to] || !this.contender(to) || this.defeated[to] || !RES_LIST.includes(c.res) || !(amount > 0)) break;
+        const N = this.nations?.of(to);
+        if (to === team || !this.players[to] || !N && !this.contender(to) || this.defeated[to] || !RES_LIST.includes(c.res) || !(amount > 0)) break;
         const P = this.players[team];
         const give = Math.min(amount, Math.floor(P.res[c.res]));
         if (give <= 0) {
           this.msg(team, `Za ma\u0142o ${RES_GENITIVE[c.res]}`, "warn");
+          break;
+        }
+        if (N) {
+          if (N.gone) break;
+          P.res[c.res] -= give;
+          this.nations.gift(this, N, team, c.res, give);
           break;
         }
         P.res[c.res] -= give;
@@ -5971,6 +6937,15 @@ var Game = class {
         this.giveItem(h, c.item);
         break;
       }
+      case "choose": {
+        if (this.nations && this.contender(team)) this.nations.choose(this, team, c.nation, c.option);
+        break;
+      }
+      case "war": {
+        const N = this.nations?.of(c.nation);
+        if (N && !N.gone && this.contender(team) && !this.nations.hostile(N, team)) this.nations.declareWar(this, N, team);
+        break;
+      }
       case "dropitem": {
         const u = this.unitById.get(c.id);
         if (!u || u.team !== team || !UNITS[u.type].hero || !u.items[c.slot]) break;
@@ -5980,6 +6955,106 @@ var Game = class {
         break;
       }
     }
+  }
+  // ---------- ludy niezależne: pomocnicy ----------
+  /** Wpis kroniki (opowieść) dla gracza (−1: dla wszystkich). */
+  story(team, text, nation, kind = "story", at) {
+    this.messages.push({ text, t: this.time, kind: kind === "info" ? "story" : kind, team, x: at?.[0], y: at?.[1], n: nation });
+    if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
+  }
+  spawnUnits(team, x, y, list) {
+    const us = this.spawnGroup(team, x, y, list);
+    this.recountPop();
+    return us;
+  }
+  vanish(u) {
+    this.vanished.add(u.id);
+    u.hp = 0;
+  }
+  transfer(u, team) {
+    u.team = team;
+    u.hx = Math.floor(u.x);
+    u.hy = Math.floor(u.y);
+    this.setOrder(u, IDLE);
+    this.recountPop();
+  }
+  homeOf(team) {
+    const th = this.buildings.find((b) => b.team === team && b.kind === "townhall");
+    if (th) return [th.x + 1, th.y + th.size + 1];
+    const u = this.units.find((v) => v.team === team);
+    return u ? [Math.floor(u.x), Math.floor(u.y)] : this.spawns[team] ?? null;
+  }
+  tryPay(team, c) {
+    if (!this.afford(team, c)) return false;
+    this.pay(team, c);
+    return true;
+  }
+  grantTech(team, tech) {
+    const P = this.players[team];
+    if (P.techs.includes(tech)) return;
+    P.techs.push(tech);
+    this.applyMods(team);
+  }
+  giveItemTo(team, item) {
+    const h = this.heroOf(team);
+    if (h && h.items.length < HERO_SLOTS) {
+      this.giveItem(h, item);
+      return;
+    }
+    const home = this.homeOf(team);
+    if (home) {
+      this.loot.push({ id: this.nextId++, kind: item, x: home[0], y: home[1] });
+      this.msg(team, `${ITEMS[item].name} czeka przed zamkiem na bohatera`, "info", home);
+    }
+  }
+  /** Odsłania legowiska artefaktów (mapa z kroniki albo od beduinów). */
+  revealRelics(team) {
+    const v = this.visions[team];
+    for (const r of this.relics) {
+      if (v) v.exploreDisc(r.x, r.y, 6);
+      this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, "story", [r.x, r.y]);
+    }
+  }
+  /** Wolne, osiągalne miejsce w pierścieniu wokół punktu. */
+  spotNear(x, y, r0, r1) {
+    for (let tries = 0; tries < 40; tries++) {
+      const a = this.rnd() * Math.PI * 2, r = r0 + this.rnd() * (r1 - r0);
+      const px = Math.round(x + Math.cos(a) * r), py = Math.round(y + Math.sin(a) * r);
+      if (px < 4 || py < 4 || px >= this.world.size - 4 || py >= this.world.size - 4) continue;
+      const p = this.findSpawn(px, py, 4, 1);
+      if (p && this.reachable(x, y, p[0], p[1])) return p;
+    }
+    return null;
+  }
+  /** Miejsce przy skraju lądu, skąd przyjeżdżają karawany: od brzegu mapy w stronę środka do pierwszego lądu. */
+  edgeSpot(r) {
+    const S = this.world.size, c = S / 2, a = r * Math.PI * 2;
+    const ex = c + Math.cos(a) * (S / 2 - 12), ey = c + Math.sin(a) * (S / 2 - 12);
+    for (let k = 0; k < 14; k++) {
+      const f = k / 14, x = Math.round(ex + (c - ex) * f), y = Math.round(ey + (c - ey) * f);
+      const p = this.findSpawn(x, y, 6, 1);
+      if (p && (!this.spawns[0] || this.reachable(this.spawns[0][0] + 3, this.spawns[0][1] + 3, p[0], p[1]))) return p;
+    }
+    return null;
+  }
+  /** Miejsce na osadę ludu: z dala od baz, legowisk i innych osad. */
+  findSettlement(taken) {
+    const w = this.world;
+    for (let tries = 0; tries < 400; tries++) {
+      const x = 16 + Math.floor(this.rnd() * (w.size - 32)), y = 16 + Math.floor(this.rnd() * (w.size - 32));
+      const p = this.findSpawn(x, y, 12, tries < 200 ? 5 : 4);
+      if (!p) continue;
+      const bases = [...this.spawns, ...this.enemySpawn ? [this.enemySpawn] : [], ...this.horde.spawns];
+      const far = Math.max(28, Math.min(44, w.size * 0.15));
+      if (bases.some((b) => Math.hypot(b[0] - p[0], b[1] - p[1]) < far)) continue;
+      if (this.relics.some((r) => Math.hypot(r.x - p[0], r.y - p[1]) < 18) || taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 30)) continue;
+      if (this.spawns[0] && !this.reachable(this.spawns[0][0] + 3, this.spawns[0][1] + 3, p[0], p[1] + 4)) continue;
+      return p;
+    }
+    return null;
+  }
+  clearArea(x, y, n) {
+    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (this.world.inBounds(x + dx, y + dy)) this.world.setObj(x + dx, y + dy, O.NONE);
   }
   // ---------- bohaterowie ----------
   heroOf(team) {
@@ -6278,6 +7353,7 @@ var Game = class {
   // ---------- szukanie celów ----------
   /** Najbliższy wróg w zasięgu. Mury i bramy atakuje sam z siebie tylko komputer (gdy coś go blokuje). */
   findEnemy(u, r, walls = false) {
+    if (UNITS[u.type].civil) return null;
     let best = null, bd = r * r;
     for (const v of this.unitsNear(u.x, u.y, r)) {
       if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal) continue;
@@ -6301,14 +7377,14 @@ var Game = class {
     }
     return bb ? { bld: bb.id } : null;
   }
-  findResource(res, x, y, r) {
+  findResource(res2, x, y, r) {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best = null, bd = Infinity;
       for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
         const def = OBJECT_RES[w.obj(x + dx, y + dy)];
-        if (def && def.res === res) {
+        if (def && def.res === res2) {
           const d = dx * dx + dy * dy;
           if (d < bd) {
             bd = d;
@@ -6349,6 +7425,7 @@ var Game = class {
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
+    this.nations?.update(this);
     this.updateHorde();
     this.updateRelics();
     this.updateLoot();
@@ -6505,6 +7582,16 @@ var Game = class {
       if (u.items.includes("pierscien")) heal += 2;
       if (heal) u.hp = Math.min(u.maxHp, u.hp + heal);
     }
+    if (def.heals && this.steps % 30 === u.id % 30) {
+      for (const v of this.unitsNear(u.x, u.y, 5)) {
+        if (v === u || v.hp <= 0 || v.hp >= v.maxHp || UNITS[v.type].animal || this.isEnemy(v.team, u.team)) continue;
+        const N = this.nations?.of(u.team);
+        if (N && !this.nations.of(v.team) && (N.rep[v.team] ?? 0) < 0) continue;
+        if (Math.hypot(v.x - u.x, v.y - u.y) > 4.5) continue;
+        v.hp = Math.min(v.maxHp, v.hp + def.heals);
+        u.working = true;
+      }
+    }
     const h = this.world.surface(u.x, u.y);
     u.z += (h - u.z) * Math.min(1, dt * 12);
   }
@@ -6658,10 +7745,12 @@ var Game = class {
     if (from && was > 0 && t.hp <= 0) this.gainXp(from, t);
     if (!from || t.hp <= 0) return;
     const busy = t.order.k === "attack" || t.order.k === "move";
-    if (!UNITS[t.type].gatherer && !busy) this.setOrder(t, { k: "attack", unit: from.id, auto: true, resume: t.order.k === "amove" ? t.order : IDLE });
+    if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
+    if (!UNITS[t.type].gatherer && !UNITS[t.type].civil && !busy && this.isEnemy(from.team, t.team)) this.setOrder(t, { k: "attack", unit: from.id, auto: true, resume: t.order.k === "amove" ? t.order : IDLE });
   }
   hitBuilding(b, dmg, from) {
     b.hp -= dmg;
+    if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
   updateGather(u, o, dt) {
@@ -7169,9 +8258,11 @@ var Game = class {
     let changed = false;
     if (this.units.some((u) => u.hp <= 0)) {
       for (const u of this.units) if (u.hp <= 0) {
-        this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.unitById.delete(u.id);
+        if (this.vanished.delete(u.id)) continue;
+        this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.dropLoot(u);
+        this.nations?.unitDied(this, u);
         if (u.type === "king" && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, "kr\xF3l poleg\u0142 \u2013 koniec panowania");
@@ -7187,6 +8278,7 @@ var Game = class {
     if (this.buildings.some((b) => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
         this.removeBuilding(b);
+        this.nations?.buildingDestroyed(this, b);
         if (!this.defeated[b.team] && !BUILDINGS[b.kind].wall) this.msg(b.team, `Stracono: ${BUILDINGS[b.kind].name}`, "alert", [b.x, b.y]);
       }
       this.buildings = this.buildings.filter((b) => b.hp > 0);
@@ -7304,7 +8396,7 @@ var Game = class {
     return {
       v: SAVE_VERSION,
       params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations },
       time: this.time,
       steps: this.steps,
       nextId: this.nextId,
@@ -7329,7 +8421,8 @@ var Game = class {
       lastAlert: [...this.lastAlert],
       loot: this.loot.map((l) => ({ ...l })),
       market: { ...this.market },
-      bots: this.bots.map((b) => b.save())
+      bots: this.bots.map((b) => b.save()),
+      nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : void 0
     };
   }
   humanTeamsAll() {
@@ -7415,6 +8508,7 @@ function sanitizeOpts(o) {
     fog: o?.fog ?? DEFAULT_OPTIONS.fog,
     waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
+    nations: o?.nations ?? DEFAULT_OPTIONS.nations,
     bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
   };
@@ -7448,7 +8542,8 @@ function sendStart(room, i) {
     objs: g.objectChanges(),
     factions: g.players.map((p) => p.faction),
     allies: g.players.map((p) => p.ally),
-    ai: g.players.map((p) => p.ai)
+    ai: g.players.map((p) => p.ai),
+    colors: g.players.map((_, t) => g.colorOf(t))
   });
   room.players[i].view.reset();
   const since = room.since;
@@ -7466,6 +8561,7 @@ function startGame(room) {
     fog: room.opts.fog,
     waves: room.opts.waves,
     beasts: room.opts.beasts,
+    nations: room.opts.nations,
     bots: room.opts.bots,
     difficulty: room.opts.difficulty
   });
@@ -7629,14 +8725,14 @@ function handle(ws, m) {
     }
   }
 }
-var http = (0, import_node_http.createServer)((req, res) => {
+var http = (0, import_node_http.createServer)((req, res2) => {
   if (req.url === "/" || req.url?.startsWith("/?") || req.url === "/index.html") {
     try {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end((0, import_node_fs.readFileSync)(HTML_PATH));
+      res2.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res2.end((0, import_node_fs.readFileSync)(HTML_PATH));
     } catch {
-      res.writeHead(500);
-      res.end("Brak dist/index.html: uruchom npm run build");
+      res2.writeHead(500);
+      res2.end("Brak dist/index.html: uruchom npm run build");
     }
     return;
   }
@@ -7644,21 +8740,21 @@ var http = (0, import_node_http.createServer)((req, res) => {
   if (pwaFile) {
     try {
       const type = pwaFile.endsWith(".png") ? "image/png" : pwaFile.endsWith(".js") ? "text/javascript" : "application/manifest+json";
-      res.writeHead(200, { "content-type": type, "cache-control": pwaFile === "sw.js" ? "no-cache" : "max-age=86400" });
-      res.end((0, import_node_fs.readFileSync)((0, import_node_path.join)((0, import_node_path.dirname)(__filename), pwaFile)));
+      res2.writeHead(200, { "content-type": type, "cache-control": pwaFile === "sw.js" ? "no-cache" : "max-age=86400" });
+      res2.end((0, import_node_fs.readFileSync)((0, import_node_path.join)((0, import_node_path.dirname)(__filename), pwaFile)));
     } catch {
-      res.writeHead(404);
-      res.end();
+      res2.writeHead(404);
+      res2.end();
     }
     return;
   }
   if (req.url === "/health") {
-    res.writeHead(200);
-    res.end(`ok, pokoje: ${rooms.size}`);
+    res2.writeHead(200);
+    res2.end(`ok, pokoje: ${rooms.size}`);
     return;
   }
-  res.writeHead(404);
-  res.end();
+  res2.writeHead(404);
+  res2.end();
 });
 var wss = new import_websocket_server.default({ server: http, path: "/ws", maxPayload: 64 * 1024 });
 wss.on("connection", (ws) => {

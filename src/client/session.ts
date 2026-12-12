@@ -2,6 +2,7 @@
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
+import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
@@ -53,6 +54,11 @@ export interface Session {
   allyOf(team: number): number;
   isAi(team: number): boolean;
   color(team: number): number;
+  /** Wróg (do rozkazów): ludy niezależne są neutralne, póki reputacja nie spadnie do wrogości. */
+  enemy(a: number, b: number): boolean;
+  /** Ludy niezależne i moje zadania z ich historii. */
+  readonly nations: NationInfo[];
+  readonly quests: QuestInfo[];
   send(c: Command): void;
   update(dt: number): void;
 }
@@ -101,7 +107,13 @@ export class LocalSession implements Session {
   canPlace(kind: BuildingKind, x: number, y: number) { return this.game.canPlace(kind, x, y, this.me); }
   allyOf(team: number) { return this.game.allyOf(team); }
   isAi(team: number) { return !!this.game.players[team]?.ai; }
-  color(team: number) { return teamColor(this.game.mode, team, this.isAi(team), team === this.game.beastTeam); }
+  color(team: number) { return this.game.colorOf(team); }
+  enemy(a: number, b: number) { return this.game.isEnemy(a, b); }
+  private nv: { nations: NationInfo[]; quests: QuestInfo[] } = { nations: [], quests: [] };
+  private nvT = -1;
+  private view() { if (this.game.time - this.nvT >= 0.25 || this.nvT > this.game.time) { this.nvT = this.game.time; this.nv = nationsView(this.game, this.me); } return this.nv; }
+  get nations() { return this.view().nations; }
+  get quests() { return this.view().quests; }
   send(c: Command) { this.game.command(this.me, c); }
   update(dt: number) {
     this.acc += dt;
@@ -139,6 +151,9 @@ export class NetSession implements Session {
   effects: Effect[] = [];
   market: number[] = TRADE_RES.map(r => BASE_PRICE[r]);
   hero: HeroInfo | null = null;
+  nations: NationInfo[] = [];
+  quests: QuestInfo[] = [];
+  private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];
   private readonly allies: number[];
@@ -156,6 +171,7 @@ export class NetSession implements Session {
     this.factions = start.factions;
     this.allies = start.allies;
     this.ai = start.ai;
+    this.colors = start.colors;
     this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
@@ -211,7 +227,8 @@ export class NetSession implements Session {
     for (let i = 0; i < info.o.length; i += 3) this.world.setObj(info.o[i], info.o[i + 1], info.o[i + 2]);
     RES_LIST.forEach((r, i) => { this.player.res[r] = info.res[i]; });
     [this.player.pop, this.player.popCap] = info.pop;
-    for (const [text, kind, x, y] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined });
+    for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
+    if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
     if (this.messages.length > 80) this.messages.splice(0, this.messages.length - 50);
     this.defeated = info.def.map(x => x === 1);
     this.winners = info.win;
@@ -238,7 +255,16 @@ export class NetSession implements Session {
   friendly(a: number, b: number) { return a === b || (!!((this.al[a] >> b) & 1) && !!((this.al[b] >> a) & 1)); }
   wantsAlly(a: number, b: number) { return !!((this.al[a] >> b) & 1); }
   isAi(team: number) { return !!this.ai[team]; }
-  color(team: number) { return teamColor(this.mode, team, this.isAi(team), this.names[team] === 'Bestie'); }
+  color(team: number) { return this.colors?.[team] ?? teamColor(this.mode, team, this.isAi(team), this.names[team] === 'Bestie'); }
+  enemy(a: number, b: number) {
+    if (this.friendly(a, b)) return false;
+    const n = this.nations.find(x => x.team === a || x.team === b);
+    if (!n) return true;
+    const other = n.team === a ? b : a;
+    if (this.nations.some(x => x.team === other)) return false;
+    if (this.names[other] === 'Bestie') return true;
+    return other === this.me ? n.rep <= REP_HOSTILE && n.lord !== this.me : false;
+  }
   send(c: Command) { this.sendFn(c); }
 
   update(dt: number) {

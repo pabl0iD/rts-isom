@@ -32,7 +32,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Zagroda: płot narysowany kodem i rekwizyty z plików. */ proc?: 'pen'; props?: string[]; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot'; props?: string[]; }
 export interface ObjectSpec { files: string[]; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -46,7 +46,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3 };
+const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
@@ -275,7 +275,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[]; }
 
 /** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
@@ -295,8 +295,34 @@ function quadruped(o: { len: number; w: number; h: number; y: number; leg: numbe
   return { root, body, head, legs, arms: [], biped: false, teamNames: [] };
 }
 
+/** Wóz kupiecki: koń w dyszlu, skrzynia na kołach i plandeka (w barwach ludu). */
+function makeWagon(): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const h = makeHorse(false);
+  h.root.position.z = 0.55; body.add(h.root);
+  const wood = flat(0x7a5230), woodD = flat(0x4e3420), iron = flat(0x3a3a3e, 0.5, 0.5);
+  body.add(box(0.56, 0.08, 0.95, woodD, 0, 0.36, -0.42));
+  body.add(box(0.56, 0.22, 0.06, wood, 0, 0.5, 0.03), box(0.56, 0.22, 0.06, wood, 0, 0.5, -0.87));
+  body.add(box(0.06, 0.22, 0.95, wood, -0.27, 0.5, -0.42), box(0.06, 0.22, 0.95, wood, 0.27, 0.5, -0.42));
+  // plandeka: półwalec z płótna (czerwień zamieni się na barwę ludu)
+  const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.86, 12, 1, true, -Math.PI / 2, Math.PI), flat(0xff1a1a, 0.95));
+  (cloth.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  cloth.rotation.x = Math.PI / 2; cloth.rotation.z = Math.PI / 2; cloth.position.set(0, 0.6, -0.42); cloth.name = 'Canopy'; body.add(cloth);
+  // towary: worki i beczka z tyłu
+  body.add(box(0.16, 0.14, 0.16, flat(0xcdb27a, 1), -0.12, 0.48, -0.95), box(0.16, 0.14, 0.16, flat(0xb89a62, 1), 0.12, 0.48, -0.95));
+  for (const [x, z] of [[-0.31, -0.12], [0.31, -0.12], [-0.31, -0.75], [0.31, -0.75]]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12), woodD);
+    wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.17, z); body.add(wheel);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.07, 8), iron);
+    hub.rotation.z = Math.PI / 2; hub.position.set(x, 0.17, z); body.add(hub);
+  }
+  body.add(box(0.04, 0.04, 0.6, woodD, -0.14, 0.42, 0.3), box(0.04, 0.04, 0.6, woodD, 0.14, 0.42, 0.3));
+  return { root, body, head: new THREE.Group(), legs: h.legs, arms: [], biped: false, teamNames: [...h.teamNames, 'Canopy'] };
+}
+
 function makeCreature(kind: ProcKind): Creature {
   switch (kind) {
+    case 'wagon': return makeWagon();
     case 'cow': {
       const c = quadruped({ len: 0.56, w: 0.26, h: 0.26, y: 0.42, leg: 0.3, legW: 0.07, coat: 0xf4f1ea, dark: 0x2a2420, head: [0.16, 0.16, 0.2], neck: 0.04 });
       const black = flat(0x26221f), pink = flat(0xe9a3a0);
@@ -416,6 +442,81 @@ function poseCreature(c: Creature, t: number | null, act: number | null) {
     c.head.rotation.x = act === null ? 0 : 0.5 + Math.sin(act * Math.PI * 2) * 0.25;
     c.body.position.z = act === null ? 0 : Math.sin(act * Math.PI) * 0.04;
   }
+}
+
+/** Dwór kniazia 3×3: dom z bali, stroma strzecha, skrzyżowane rogi na szczytach, częstokół z tyłu. */
+function makeDwor(): THREE.Group {
+  const g = new THREE.Group(), log = flat(0x7a5232), logD = flat(0x5a3b22), straw = flat(0xc9a45a, 1), strawD = flat(0xa8853e, 1), stone = flat(0x8d877c);
+  g.add(box(2.5, 0.08, 1.9, stone, 1.5, 0.04, 1.55));
+  g.add(box(2.2, 0.55, 1.5, log, 1.5, 0.35, 1.55));
+  for (let i = 0; i < 5; i++) g.add(box(2.24, 0.025, 1.54, logD, 1.5, 0.13 + i * 0.11, 1.55));
+  g.add(box(0.36, 0.42, 0.04, flat(0x2e1d10), 1.5, 0.29, 2.31));
+  // strzecha: dwie połacie, kalenica wzdłuż osi X
+  for (const sd of [-1, 1]) {
+    const r = box(2.5, 0.08, 1.12, sd > 0 ? straw : strawD, 1.5, 0.92, 1.55 + sd * 0.4);
+    r.rotation.x = sd * 0.82; g.add(r);
+  }
+  // skrzyżowane rogi (kozły) na obu szczytach
+  for (const x of [0.28, 2.72]) for (const sd of [-1, 1]) {
+    const h = box(0.05, 0.42, 0.05, logD, x, 1.42, 1.55 + sd * 0.07); h.rotation.x = sd * 0.6; g.add(h);
+  }
+  // częstokół z zaostrzonymi palami
+  for (let i = 0; i < 11; i++) {
+    const x = 0.2 + i * 0.26;
+    g.add(box(0.1, 0.62, 0.1, logD, x, 0.31, 0.25));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 4), logD); tip.position.set(x, 0.69, 0.25); g.add(tip);
+  }
+  return g;
+}
+
+/** Chata 2×2: niski dom z bali pod stromą strzechą, z drewutnią. */
+function makeChata(): THREE.Group {
+  const g = new THREE.Group(), log = flat(0x80573a), logD = flat(0x5a3b22), straw = flat(0xcfae62, 1), strawD = flat(0xa98a44, 1);
+  g.add(box(1.3, 0.42, 1.0, log, 1.0, 0.21, 1.0));
+  for (let i = 0; i < 4; i++) g.add(box(1.33, 0.022, 1.03, logD, 1.0, 0.06 + i * 0.11, 1.0));
+  g.add(box(0.26, 0.32, 0.03, flat(0x2e1d10), 1.0, 0.16, 1.51));
+  for (const sd of [-1, 1]) { const r = box(1.5, 0.07, 0.8, sd > 0 ? straw : strawD, 1.0, 0.66, 1.0 + sd * 0.29); r.rotation.x = sd * 0.85; g.add(r); }
+  for (let i = 0; i < 3; i++) g.add(box(0.5, 0.08, 0.08, flat(0x9a7048), 1.6, 0.05 + i * 0.08, 1.55 + (i % 2) * 0.02));
+  return g;
+}
+
+/** Namiot beduinów: niski, szeroki, z tkaniny z koziej sierści na tyczkach, z dywanem przed wejściem. */
+function makeNamiot(big: boolean): THREE.Group {
+  const g = new THREE.Group(), n = big ? 3 : 2, c = n / 2;
+  const L = big ? 2.4 : 1.6, D = big ? 1.9 : 1.3, H = big ? 0.85 : 0.55;
+  const cloth = flat(big ? 0xe9dfc6 : 0x3d3029, 1), cloth2 = flat(big ? 0xd8ccb0 : 0x2e241f, 1), stripe = flat(0x1f9e94, 0.9), pole = flat(0x5a3b22), rug = flat(0xa3342a, 1);
+  const slope = Math.atan2(H, D / 2), len = Math.hypot(H, D / 2);
+  for (const sd of [-1, 1]) {
+    const r = box(L, 0.04, len, sd > 0 ? cloth : cloth2, c, H / 2 + 0.12, c + sd * D / 4); r.rotation.x = sd * slope; g.add(r);
+    if (big) { const st = box(L + 0.01, 0.045, 0.1, stripe, c, H / 2 + 0.12, c + sd * D / 4); st.rotation.x = sd * slope; g.add(st); }
+  }
+  // tylna ściana i tyczki
+  g.add(box(0.04, H, D * 0.9, cloth2, c - L / 2 + 0.02, H / 2 + 0.06, c));
+  for (const x of [c - L / 2 + 0.05, c, c + L / 2 - 0.05]) g.add(box(0.05, H + 0.2, 0.05, pole, x, (H + 0.2) / 2, c));
+  g.add(box(L * 0.55, 0.02, 0.5, rug, c + L * 0.1, 0.01, c + D / 2 + 0.25));
+  if (big) {
+    g.add(box(0.03, 0.9, 0.03, pole, c + L / 2 + 0.15, 0.45, c + D / 2));
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), flat(0x1f9e94, 0.9)); (f.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    f.position.set(c + L / 2 + 0.33, 0.8, c + D / 2); g.add(f);
+  }
+  return g;
+}
+
+/** Gontyna 2×2: kwadratowa świątynia z ostrym dachem i czterolicy posąg przed wejściem. */
+function makeGontyna(): THREE.Group {
+  const g = new THREE.Group(), wood = flat(0x6a4a2c), woodL = flat(0xb08a5a), roof = flat(0x4e3d2c, 1), stone = flat(0x8d877c);
+  g.add(box(1.2, 0.5, 1.2, wood, 0.85, 0.25, 0.85));
+  const r = new THREE.Mesh(new THREE.ConeGeometry(0.98, 0.95, 4), roof); r.rotation.y = Math.PI / 4; r.position.set(0.85, 0.97, 0.85); g.add(r);
+  g.add(box(0.3, 0.36, 0.04, flat(0x2a1a0e), 0.85, 0.18, 1.46));
+  // posąg czterolicego boga
+  g.add(box(0.16, 1.05, 0.16, woodL, 1.65, 0.52, 1.65));
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2, fx = Math.sin(a) * 0.085, fz = Math.cos(a) * 0.085;
+    g.add(box(k % 2 ? 0.02 : 0.1, 0.03, k % 2 ? 0.1 : 0.02, flat(0x2a1a0e), 1.65 + fx, 0.88, 1.65 + fz));
+  }
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.16, 4), roof); cap.position.set(1.65, 1.13, 1.65); g.add(cap);
+  for (const [x, z] of [[1.35, 1.85], [1.9, 1.35], [1.92, 1.9]]) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07), stone); st.position.set(x, 0.05, z); g.add(st); }
+  return g;
 }
 
 /** Zagroda 3×3: drewniany płot z furtką, stóg siana i koryto. */
@@ -626,6 +727,30 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
+    if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot') {
+      const n = BUILDING_SIZE[kind] ?? 3;
+      let g: THREE.Group;
+      if (spec.proc === 'dwor') g = makeDwor();
+      else if (spec.proc === 'gontyna') g = makeGontyna();
+      else if (spec.proc === 'chata') g = makeChata();
+      else if (spec.proc === 'namiot') g = makeNamiot(false);
+      else {
+        // obóz szejka: duży namiot, chorągiew i skrzynie z kadzidłem
+        g = makeNamiot(true);
+        const parts: [string, number, number, number, number][] = [['crate_A_small.glb', 0.22, 0.35, 2.7, 0.3], ['crate_A_small.glb', 0.2, 0.62, 2.85, 1.1], ['barrel.glb', 0.26, 2.75, 0.45, 0]];
+        for (const [f, h, x, z, yaw] of parts) {
+          if (!files[f]) continue;
+          const r = (await load(files, f)).scene; place(r, { height: h, maxRadius: 0.4 }); r.position.x += x; r.position.z += z; r.rotation.y = yaw; g.add(r);
+        }
+      }
+      const s = scene(4); s.add(g);
+      const bb = new THREE.Box3().setFromObject(g);
+      const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: null };
+      log.push(`budynek ${kind}: z kodu (${spec.proc})`);
+      continue;
+    }
     if (spec.proc === 'pen') {
       const g = makePen();
       // rekwizyty KayKit (beczka, worek, wiadro) w rogach zagrody

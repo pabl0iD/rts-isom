@@ -3,6 +3,8 @@
 import { Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
 import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, canTrain, daylight } from '../src/sim/rules';
 import { weatherAt, weatherFx } from '../src/sim/weather';
+import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
+import { STORIES } from '../src/sim/stories';
 import { MapType } from '../src/sim/mapgen';
 
 let failures = 0;
@@ -340,6 +342,59 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   check(weatherAt(30, 1).kind === 'pogodnie', 'na początku pogodnie');
   check(new Set(ws).size >= 3, `różna pogoda: ${[...new Set(ws)].join(', ')}`);
   check(weatherFx({ kind: 'snieg', k: 1, left: 50 }).speed < 1 && weatherFx({ kind: 'mgla', k: 1, left: 50 }).sight < 0.7, 'śnieg spowalnia, mgła skraca wzrok');
+}
+
+// ---------- ludy niezależne ----------
+for (const seed of ['gniezno-966', 'jantar-7', 'brod-55']) {
+  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy' });
+  const NS = g.nations!;
+  const placed = NS.list.filter(N => N.kind !== 'kupcy' && !N.gone);
+  check(placed.length >= 2, `${seed}: osady ludów ${placed.map(N => N.name).join(', ')}`);
+  check(placed.every(N => g.spawns.every(s => Math.hypot(s[0] - N.x, s[1] - N.y) >= 28)), `${seed}: osady z dala od baz`);
+  const sl = NS.list.find(N => N.kind === 'slowianie' && !N.gone);
+  if (seed !== 'gniezno-966' || !sl) continue;
+  const Pl = g.players[0];
+  Object.assign(Pl.res, { food: 5000, wood: 5000, gold: 5000, stone: 2000, iron: 2000 });
+  // neutralni: żołnierze się nie biją
+  const sw = g.units.find(u => u.team === 0 && u.type === 'swordsman')!;
+  check(!g.isEnemy(0, sl.team) && !g.friends(0, sl.team), 'lud jest na początku neutralny');
+  // dar podnosi reputację
+  g.command(0, { t: 'tribute', to: sl.team, res: 'food', amount: 200 });
+  check(sl.rep[0] === 10, `dar: reputacja ${sl.rep[0]}`);
+  // cała historia Słowian: poseł, olbrzym, postrzyżyny
+  let guard = 0;
+  while (!sl.done.includes(0) && guard++ < 30 * 60 * 12) {
+    g.step(1 / 30);
+    const q = sl.quests.find(x => x.team === 0);
+    if (!q) continue;
+    const st = STORIES.slowianie.steps[q.step];
+    if (q.phase === 'choice') g.command(0, { t: 'choose', nation: sl.team, option: 0 });
+    else if (st.goal === 'visit' && q.spot) { sw.x = q.spot[0] + 0.5; sw.y = q.spot[1] + 0.5; }
+    else if (st.goal === 'kill') for (const id of q.units) { const u = g.unit(id); if (u) u.hp = 0; }
+  }
+  check(sl.done.includes(0) && g.friends(0, sl.team), `historia Słowian zakończona sojuszem (reputacja ${sl.rep[0]})`);
+  check(g.units.filter(u => u.team === 0 && u.type === 'woj').length === 3, 'trzech wojów na służbie gracza');
+  // zapis z ludami odtwarza to samo
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  for (let i = 0; i < 30 * 30; i++) { g.step(1 / 30); copy.step(1 / 30); }
+  const sig = (x: Game) => x.units.map(u => `${u.id}:${u.x.toFixed(3)},${u.y.toFixed(3)},${u.hp}`).join('|') + JSON.stringify(x.nations!.list.map(N => N.rep));
+  check(sig(g) === sig(copy), 'zapis z ludami jest deterministyczny');
+  // wojna z plemieniem z pustyni: najazd i hołd po zburzeniu siedziby
+  const ar = NS.list.find(N => N.kind === 'arabowie' && !N.gone);
+  if (ar) {
+    g.command(0, { t: 'war', nation: ar.team });
+    check(ar.rep[0] <= REP_HOSTILE && g.isEnemy(0, ar.team), `wojna: reputacja ${ar.rep[0]}`);
+    let raid = false;
+    for (let i = 0; i < 30 * 30 && !raid; i++) { g.step(1 / 30); raid = g.messages.some(m => m.team === 0 && m.kind === 'alert' && m.text.includes('Zwiadowcy')); }
+    check(raid, 'wrogie plemię wyrusza na osadę, zwiadowcy ostrzegają');
+    const tent = g.building(ar.chief)!;
+    tent.hp = 1;
+    const k = g.createUnit('knight', 0, tent.x + 1, tent.y + tent.size + 1);
+    g.command(0, { t: 'attack', ids: [k.id], bld: tent.id });
+    for (let i = 0; i < 30 * 10 && g.building(ar.chief); i++) g.step(1 / 30);
+    check(ar.lord === 0 && g.friends(0, ar.team), 'po zburzeniu namiotu szejka plemię składa hołd');
+    check(sl.rep[0] < REP_ALLY + 30, 'inne ludy pamiętają podbój');
+  }
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

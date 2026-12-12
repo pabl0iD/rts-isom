@@ -4,7 +4,7 @@
 import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
 
@@ -15,7 +15,12 @@ async function inline(result) {
   if (existsSync('assets/sprites/sprites.json')) {
     const json = JSON.parse(await readFile('assets/sprites/sprites.json', 'utf8'));
     const images = {};
-    for (const name of json.sheets) images[name] = 'data:image/png;base64,' + (await readFile('assets/sprites/' + name)).toString('base64');
+    for (const name of json.sheets) {
+      // bezstratny WebP (npm run sprites:webp) jest o ok. 35% lżejszy od PNG; bierzemy go, gdy jest świeży
+      const png = 'assets/sprites/' + name, webp = png.replace(/\.png$/, '.webp');
+      const useWebp = existsSync(webp) && (!existsSync(png) || statSync(webp).mtimeMs >= statSync(png).mtimeMs - 120000);
+      images[name] = (useWebp ? 'data:image/webp;base64,' : 'data:image/png;base64,') + (await readFile(useWebp ? webp : png)).toString('base64');
+    }
     const tag = `<script>window.__SPRITES__=${JSON.stringify({ json, images })}</script>`;
     tpl = tpl.replace('<script>/*BUNDLE*/', () => tag + '\n<script>/*BUNDLE*/');
     console.log(`arkusze sprite'ów: ${json.sheets.length} (${(tag.length / 1024 / 1024).toFixed(1)} MB)`);

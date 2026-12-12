@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (krok 4 z 7, wersja 0.6)
+# Korona: izometryczny RTS (krok 4 z 7, wersja 0.7)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -11,21 +11,23 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
-W tej iteracji (0.6):
+W tej iteracji (0.7): **ludy niezależne.**
 
-- **Komputerowy przeciwnik w Podboju i Bitwie:** 1–3 rywali na poziomie Łatwym, Średnim albo Trudnym. Komputer gra
-  uczciwie, tymi samymi rozkazami co człowiek: zbiera, buduje, szkoli, bada, handluje, rzuca czary bohaterem
-  i atakuje falami; po kilkunastu minutach rusza wszystkim, co ma, więc mecz trwa ok. 15–20 minut.
-- **Krasnoludy:** piąta frakcja z Topornikiem (krępy krasnolud z dwuręcznym toporem, rąbie budynki) i szybszym o 25% wydobyciem.
-- **Targ:** kupno i sprzedaż surowców za złoto; ceny rosną z popytem, spadają z podażą i wracają powoli do normy.
-- **Bohaterowie:** Wojownik, Mag i Łowca, jeden naraz na gracza (z Zamku). Mają 10 poziomów, manę i po trzy czary
-  (okrzyk bojowy, wir ostrzy, szarża; kula ognia, leczenie, burza lodowa; salwa, celny strzał, zew watahy).
-  Noszą do 4 przedmiotów: z Targu albo z pokonanych bestii; po śmierci bohatera przedmioty zostają na ziemi.
-- **Pogoda:** deszcz, śnieg i mgła co dwie i pół minuty: krótszy wzrok i zasięg strzelców, wolniejszy marsz,
-  inne plony. Widać ją na ekranie, słychać deszcz i wiatr.
-- **Telefon:** przycisk „Wstecz” otwiera menu zamiast wychodzić z gry; grę można zainstalować jak aplikację
-  (pełny ekran, działa bez internetu).
+- **Cztery ludy na mapie**, które nie walczą o zwycięstwo, ale żyją własnym życiem i pamiętają, jak je traktujesz:
+  - plemię słowiańskie (np. Wiślanie, Lędzianie) z grodem: dwór kniazia, gontyna z posągiem czterolicego boga, chaty z bali, wojowie;
+  - plemię z pustyni (np. Banu Nadżm) z oazą: namioty, studnia, jeźdźcy pustyni i szejk;
+  - klasztor z mnichami, którzy leczą rannych i spisują dzieje krainy;
+  - kupcy (Ibrahim ibn Jakub i Gildia Szlaku Bursztynowego): karawany krążą między osadami, płacą cło i przywożą towary.
+- **Reputacja z pamięcią:** od −100 do +100; wrogi lud wyprawia się na twoją osadę (zwiadowcy mówią skąd), sojusznik dzieli
+  widok i przysyła dary. Dary, pomoc, ubite bestie i zadania zjednują; wojna, obrabowana karawana czy zabity mnich zostają
+  w pamięci wszystkich ludów. Zburzenie siedziby wodza oznacza hołd i daninę co minutę.
+- **Łańcuchy zadań z wyborami:** po trzy–cztery kroki na lud (wiec pod dębem Peruna, olbrzym z kurhanu, postrzyżyny; wyschnięta
+  studnia, zaginiona karawana z kadzidłem, chleb i sól; skryptorium, pomór w dolinie, kronika krainy; cło, eskorta przez
+  puszczę, faktoria). Cele: poseł, pokonanie potwora, eskorta, wyprawa po zioła; potem karta decyzji z 2–3 opcjami.
+- **Kronika** (przycisk na górze): zadania w toku z przyciskiem do celu i wszystkie opowieści; cele zadań stoją na mapie jako proporce.
+- Strona jest znów lekka (8,6 MB): arkusze grafiki w bezstratnym WebP (`npm run sprites:webp`).
 
+W wersji 0.6: komputerowy przeciwnik w Podboju (Łatwy, Średni, Trudny), Krasnoludy, targ, pogoda, bohaterowie z czarami i przedmiotami.
 W wersji 0.5: zapis gry, hodowla, 13 technologii, awanse, Królestwo Natury, bestie i artefakty, dyplomacja, cykl dobowy.
 
 ## Tryby gry

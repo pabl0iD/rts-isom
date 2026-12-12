@@ -7,10 +7,10 @@ import { ART } from './iso';
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
 /** Barwy drużyn: niebieski, czerwony, zielony, żółty; piąta (fiolet) należy do Hordy. */
-export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96', '#7a6048'];
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96', '#7a6048', '#e6dcc4', '#1f9e94', '#5a4636', '#e0812a'];
 export const HORDE_COLOR = 4;
 export const BEAST_COLOR = 5;
-const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10'];
+const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10', '#45305f', '#4d3c2c', '#8f8670', '#136660', '#382b20', '#8f501a'];
 
 function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRenderingContext2D) => void, outline = 0): Sprite {
   const c = document.createElement('canvas');
@@ -395,6 +395,7 @@ const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
   skeleton: 'peasant', skwarrior: 'swordsman', skrogue: 'crossbowman', skmage: 'crossbowman', skgiant: 'swordsman',
   treant: 'swordsman', cow: 'peasant', pig: 'peasant', sheep: 'peasant', wolf: 'peasant', bear: 'swordsman', golem: 'swordsman',
   axeman: 'swordsman', hwarrior: 'swordsman', hmage: 'crossbowman', hhunter: 'crossbowman',
+  woj: 'swordsman', kniaz: 'swordsman', beduin: 'crossbowman', szejk: 'swordsman', mnich: 'peasant', karawana: 'peasant',
 };
 
 export function buildUnitSprites(): UnitSprites {
@@ -420,7 +421,7 @@ type Pt = [number, number];
 
 interface HouseStyle {
   wallH: number; roofH: number;
-  wallL: string; wallR: string; lines: 'brick' | 'timber' | 'plank';
+  wallL: string; wallR: string; lines: 'brick' | 'timber' | 'plank' | 'none';
   roofL: string; roofR: string; roofBack: string; roofLines: string;
   door: number; windows: number; flag: boolean; overhang: number;
 }
@@ -597,6 +598,33 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     market: make2(t => house(3, t, {
       wallH: 20, roofH: 26, wallL: '#d9c38f', wallR: '#a8915f', lines: 'timber',
       roofL: '#c9483a', roofR: '#8e2f25', roofBack: '#76261e', roofLines: 'rgba(255,240,220,0.35)', door: 24, windows: 1, flag: true, overhang: 10,
+    })),
+    dwor: make2(t => house(3, t, {
+      wallH: 26, roofH: 40, wallL: '#8a6038', wallR: '#64452a', lines: 'plank',
+      roofL: '#c9a75a', roofR: '#94773a', roofBack: '#7a6230', roofLines: 'rgba(80,60,20,0.45)', door: 18, windows: 0, flag: true, overhang: 10,
+    })),
+    gontyna: make2(t => house(2, t, {
+      wallH: 22, roofH: 34, wallL: '#7a5634', wallR: '#5a3e24', lines: 'plank',
+      roofL: '#6f5a3a', roofR: '#4e3f28', roofBack: '#3f3320', roofLines: 'rgba(30,20,10,0.4)', door: 12, windows: 0, flag: false, overhang: 6,
+    })),
+    chata: make2(t => house(2, t, {
+      wallH: 18, roofH: 28, wallL: '#9a7246', wallR: '#73532f', lines: 'plank',
+      roofL: '#d6b665', roofR: '#a3843f', roofBack: '#8a6e32', roofLines: 'rgba(90,64,20,0.45)', door: 12, windows: 0, flag: false, overhang: 7,
+    })),
+    namiot: make2(t => house(2, t, {
+      wallH: 8, roofH: 30, wallL: '#e2d3b0', wallR: '#bcae8c', lines: 'none',
+      roofL: '#e9dcbb', roofR: '#c4b38e', roofBack: '#a99876', roofLines: 'rgba(120,90,50,0.35)', door: 10, windows: 0, flag: false, overhang: 2,
+    })),
+    namiot_szejka: make2(t => house(3, t, {
+      wallH: 10, roofH: 40, wallL: '#f0e2c0', wallR: '#c9b892', lines: 'none',
+      roofL: '#efe0bd', roofR: '#c7b48e', roofBack: '#ab9a78', roofLines: 'rgba(31,158,148,0.5)', door: 16, windows: 0, flag: true, overhang: 3,
+    })),
+    studnia: make2(t => house(2, t, {
+      wallH: 10, roofH: 14, wallL: '#c9b99a', wallR: '#a39376', lines: 'brick',
+      roofL: '#7a5634', roofR: '#5a3e24', roofBack: '#4a3220', roofLines: 'rgba(30,20,10,0.4)', door: 0, windows: 0, flag: false, overhang: 2,
+    })),
+    klasztor: make2(t => house(3, t, {
+      wallH: 40, roofH: 34, ...STONE, lines: 'brick', ...RED_ROOF, door: 16, windows: 2, flag: false, overhang: 6,
     })),
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),

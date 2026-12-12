@@ -64,6 +64,7 @@ function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
     fog: o?.fog ?? DEFAULT_OPTIONS.fog,
     waves: Math.max(3, Math.min(30, Math.round(Number(o?.waves) || DEFAULT_OPTIONS.waves))),
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
+    nations: o?.nations ?? DEFAULT_OPTIONS.nations,
     bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
   };
@@ -83,7 +84,7 @@ function sendStart(room: Room, i: number) {
   const g = room.game!;
   send(room.players[i].ws, {
     t: 'start', params: room.params, mode: room.mode, opts: room.opts, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
-    factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai),
+    factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai), colors: g.players.map((_, t) => g.colorOf(t)),
   });
   // pełna migawka od razu, żeby klient nie czekał
   room.players[i].view.reset();
@@ -95,7 +96,7 @@ function sendStart(room: Room, i: number) {
 function startGame(room: Room) {
   room.game = new Game(room.params, {
     mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, bots: room.opts.bots, difficulty: room.opts.difficulty,
+    regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, bots: room.opts.bots, difficulty: room.opts.difficulty,
   });
   room.game.world.dirty = [];
   room.since = room.game.time;
