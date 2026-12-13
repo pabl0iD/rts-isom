@@ -18,9 +18,12 @@ export class Coarse {
   private nbrs = new Map<number, number[]>();
   private cache = new Map<number, number[]>();
 
-  constructor(private readonly w: World) {
+  /** pass: maska przejścia (domyślnie ląd z bramami wszystkich; NAVAL: woda dla statków). */
+  constructor(private readonly w: World, private readonly pass = GATES) {
     this.n = Math.ceil(w.size / C);
-    w.onPass = (x, y) => this.touch(x, y);
+    // kilka siatek (ląd, woda) na jednym świecie: każda dopina się do wcześniejszej
+    const prev = w.onPass;
+    w.onPass = (x, y) => { prev?.(x, y); this.touch(x, y); };
   }
 
   /** Kafelek zmienił przejezdność: przeliczyć jego blok i powiązania z sąsiadami (leniwie, przy następnej trasie). */
@@ -49,7 +52,7 @@ export class Coarse {
     for (let i = 0; i < CC; i++) {
       if (lab[i]) continue;
       const x = x0 + (i % C), y = y0 + Math.floor(i / C);
-      if (!w.inBounds(x, y) || w.walkCost(x, y, GATES) <= 0) continue;
+      if (!w.inBounds(x, y) || w.walkCost(x, y, this.pass) <= 0) continue;
       // nadmiarowe płaty (zwykle pojedyncze kafelki wśród skał) pomijamy; łączenie ich dawałoby fałszywe przejścia
       const id = count < MAXP ? ++count : SKIP;
       let h = 0, t = 0; q[t++] = i; lab[i] = id;
@@ -59,8 +62,8 @@ export class Coarse {
           const nx = lx + dx, ny = ly + dy;
           if (nx < 0 || ny < 0 || nx >= C || ny >= C) continue;
           const k = ny * C + nx;
-          if (lab[k] || !w.canStep(x0 + lx, y0 + ly, x0 + nx, y0 + ny, GATES)) continue;
-          if (dx && dy && (w.walkCost(x0 + lx + dx, y0 + ly, GATES) <= 0 || w.walkCost(x0 + lx, y0 + ly + dy, GATES) <= 0)) continue;
+          if (lab[k] || !w.canStep(x0 + lx, y0 + ly, x0 + nx, y0 + ny, this.pass)) continue;
+          if (dx && dy && (w.walkCost(x0 + lx + dx, y0 + ly, this.pass) <= 0 || w.walkCost(x0 + lx, y0 + ly + dy, this.pass) <= 0)) continue;
           lab[k] = id; q[t++] = k;
         }
       }
@@ -107,8 +110,8 @@ export class Coarse {
         for (const [ex, ey] of steps) {
           const cx = ax + ex, cy = ay + ey;
           if (Math.floor(cx / C) !== nbx || Math.floor(cy / C) !== nby || !w.inBounds(cx, cy)) continue;
-          if (!w.canStep(ax, ay, cx, cy, GATES)) continue;
-          if (ex && ey && (w.walkCost(ax + ex, ay, GATES) <= 0 || w.walkCost(ax, ay + ey, GATES) <= 0)) continue;
+          if (!w.canStep(ax, ay, cx, cy, this.pass)) continue;
+          if (ex && ey && (w.walkCost(ax + ex, ay, this.pass) <= 0 || w.walkCost(ax, ay + ey, this.pass) <= 0)) continue;
           const u = this.node(cx, cy);
           if (u >= 0) set.add(u);
         }

@@ -128,7 +128,7 @@ const r100 = (v: number) => Math.round(v * 100);
  * stopień 1 (bity 0–1 stopień, 2 dorosłe zwierzę, 3–6 poziom bohatera), zdrowie maks. 2, efekty 1 (szał, spowolnienie, pęd, przywołany),
  * efekty 2: 1 (bit 0 kamień/ogłuszenie, 1 tarcza, 2–3 runa).
  */
-const UNIT_BYTES = 20;
+const UNIT_BYTES = 22;
 const UNIT_FIELDS = 14;
 
 /** Co serwer pamięta o kliencie: ostatnio wysłany stan każdej jednostki (do migawek różnicowych). */
@@ -150,7 +150,8 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const d = Math.min(0xffff, Math.round(u.maxHp));
   const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0)
     | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | ((u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10)
-    | ((u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13) | (u.fok ? 1 << 16 : 0);
+    | ((u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13) | (u.fok ? 1 << 16 : 0)
+    | ((u.mor === undefined ? 127 : Math.round(u.mor)) << 17) | (u.flee ? 1 << 24 : 0) | (u.insp ? 1 << 25 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
 
@@ -236,8 +237,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     dv.setUint8(o2 + 14, (c >> 16) & 0xff);
     dv.setUint8(o2 + 15, (c >>> 24) & 0xff);
     dv.setUint16(o2 + 16, d4 & 0xffff, true);
-    dv.setUint8(o2 + 18, e & 0xff);
-    dv.setUint8(o2 + 19, (e >> 8) & 0xff);
+    dv.setUint32(o2 + 18, e >>> 0, true);
     o2 += UNIT_BYTES;
   }
   dv.setUint16(o2, gone.length, true); o2 += 2;
@@ -263,7 +263,7 @@ export function decodeSnapshot(raw: ArrayBuffer | ArrayBufferView): Snapshot {
       dv.getUint32(o, true), dv.getUint8(o + 4), dv.getUint8(o + 5),
       dv.getUint16(o + 6, true) / 16, dv.getUint16(o + 8, true) / 16, dv.getUint8(o + 10) / 25,
       flags & 7, dv.getUint16(o + 12, true), (flags >> 3) & 3, (flags >> 5) - 1, dv.getUint8(o + 14),
-      dv.getUint8(o + 15), dv.getUint16(o + 16, true), dv.getUint8(o + 18) | (dv.getUint8(o + 19) << 8),
+      dv.getUint8(o + 15), dv.getUint16(o + 16, true), dv.getUint32(o + 18, true),
     );
   }
   const m = dv.getUint16(o, true); o += 2;
@@ -304,6 +304,7 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   u.bStun = e & 256 ? 1 : 0; u.bArm = e & 512 ? 1 : 0;
   const rn = (e >> 10) & 3; u.rune = rn ? RUNE_LIST[rn - 1] : undefined;
   const fm = (e >> 13) & 7; u.form = fm ? FORMS[fm - 1] : undefined; u.fok = ((e >> 16) & 1) === 1;
+  const mo = (e >> 17) & 127; u.mor = mo === 127 ? undefined : mo; u.flee = (e >> 24) & 1 ? 1e9 : undefined; u.insp = ((e >> 25) & 1) === 1;
   return u;
 }
 

@@ -644,6 +644,13 @@ export class Renderer {
         const max = u.maxHp || UNITS[u.type].hp;
         const top = sy - fly - Math.min(sp.ay * k2, Math.max(40 * rr + 4, sp.ay * k2 * 0.9));
         if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max, u.team === this.game.me ? null : this.relationColor(u.team));
+        // morale: biała flaga nad uciekającymi, złota iskra pod chorągwią
+        if (u.flee) {
+          g.strokeStyle = '#3a2a1a'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(sx + 9, top - 2); g.lineTo(sx + 9, top - 14); g.stroke();
+          g.fillStyle = '#f4f0e6'; g.beginPath(); g.moveTo(sx + 9, top - 14); g.lineTo(sx + 17 + Math.sin(time * 8) * 1.5, top - 12); g.lineTo(sx + 9, top - 9); g.fill();
+        } else if (u.mor !== undefined && u.mor < 50 && (isSel || u.team === this.game.me)) {
+          g.fillStyle = 'rgba(255,150,120,.9)'; g.font = 'bold 9px sans-serif'; g.fillText('!', sx + 10, top + 2);
+        }
         if (u.lvl > 0) this.levelBadge(g, sx - 9 * Math.min(1.6, rr) - 6, top + 2, u.lvl);
         else if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);
       }

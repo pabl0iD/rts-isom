@@ -3973,16 +3973,18 @@ var UNITS = {
   licz: { name: "Licz, w\u0142adca Nawii", hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: "Nieumar\u0142y czarnoksi\u0119\u017Cnik z nekropolii: ciska zaraz\u0105 i podnosi poleg\u0142ych jako szkielety" },
   // ---------- wersja 0.27: flota ----------
   lodz: { name: "\u0141\xF3d\u017A rybacka", hp: 110, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 2.4, sight: 7, cost: { wood: 60 }, time: 15, ship: true, fisher: true, civil: true, carry: 25, radius: 0.8, info: "\u0141owi ryby z \u0142awic (niewyczerpana \u017Cywno\u015B\u0107 blisko brzegu) i oddaje je w przystani" },
-  kog: { name: "Koga", epoch: 1, hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: "Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu" },
+  kog: { name: "Koga", hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: "Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu" },
   galera: { name: "Galera", epoch: 1, hp: 520, atk: 13, armor: 3, range: 6.5, cooldown: 1.8, speed: 2.7, sight: 9, cost: { wood: 160, gold: 60 }, time: 26, ship: true, ranged: true, proj: 2, radius: 1, info: "Okr\u0119t wojenny z \u0142ucznikami: walczy z innymi statkami i ostrzeliwuje brzeg" },
-  okret: { name: "Okr\u0119t z katapult\u0105", epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: "Ci\u0119\u017Cki okr\u0119t: z daleka burzy budowle na brzegu i rani skupiska wojska" }
+  okret: { name: "Okr\u0119t z katapult\u0105", epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: "Ci\u0119\u017Cki okr\u0119t: z daleka burzy budowle na brzegu i rani skupiska wojska" },
+  // ---------- wersja 0.29: morale ----------
+  chorazy: { name: "Chor\u0105\u017Cy", epoch: 1, hp: 95, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2, sight: 8, cost: { food: 60, gold: 50 }, time: 18, civil: true, banner: true, info: "Niesie chor\u0105giew: wojsko w promieniu 7 kafelk\xF3w traci morale o po\u0142ow\u0119 wolniej, szybciej si\u0119 zbiera i bije o 5% mocniej; sam nie walczy" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
 var BUILDINGS = {
   house: { name: "Dom", size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: "+10 do limitu ludno\u015Bci" },
   storehouse: { name: "Magazyn", size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: "Ch\u0142opi oddaj\u0105 tu surowce" },
   farm: { name: "Farma", size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: "Niewyczerpana \u017Cywno\u015B\u0107 dla jednego ch\u0142opa" },
-  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "spearman", "archer", "crossbowman", "ninja", "sorcerer", "treant", "axeman"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
+  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "spearman", "archer", "crossbowman", "ninja", "sorcerer", "treant", "axeman", "chorazy"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
   stable: { epoch: 1, name: "Stajnia", size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ["horseman", "horsearcher", "knight"], research: ["ciezkajazda", "podkowy"], info: "Szkoli jazd\u0119" },
   forge: { epoch: 1, name: "Ku\u017Ania", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ["ostrza1", "ostrza2", "pancerz1", "pancerz2", "belty"], info: "Badania: lepsza bro\u0144 i zbroje" },
   pen: { name: "Zagroda", size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ["cow", "pig", "sheep"], research: ["hodowla"], info: "Hodowla kr\xF3w, \u015Bwi\u0144 i owiec (do 6 zwierz\u0105t); PPM ch\u0142opami na doros\u0142e zwierz\u0119: ub\xF3j" },
@@ -6938,6 +6940,10 @@ var SkirmishAI = class {
     const th = blds.find((b) => b.kind === "townhall" && b.done) ?? blds.find((b) => b.kind === "townhall");
     const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants2[0] ? [peasants2[0].x, peasants2[0].y] : army2[0] ? [army2[0].x, army2[0].y] : g.spawns[me];
     const battle = g.mode === "bitwa";
+    if (this.s.needSea === void 0 && g.time > 60 && !battle) {
+      const foes = g.players.map((_, t) => t).filter((t) => t !== me && g.contender(t) && !g.friends(t, me) && g.spawns[t]);
+      this.s.needSea = foes.length > 0 && !foes.some((t) => g.landReach(home, [g.spawns[t][0] + 2, g.spawns[t][1] + 4]));
+    }
     const saving = battle ? {} : this.economy(g, home, th, peasants2, blds, army2.length);
     this.military(g, home, blds, army2, battle, saving);
     if (!battle) this.repairs(g, blds, peasants2);
@@ -6979,7 +6985,7 @@ var SkirmishAI = class {
     const queued = (k) => port.queue.filter((q) => q === k).length;
     if (port.queue.length < 2) {
       const kogs = mine.filter((u) => u.type === "kog").length + queued("kog");
-      const wantKogs = this.s.needSea && era >= 1 ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
+      const wantKogs = this.s.needSea ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
       if (kogs < wantKogs && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: "kog" });
       else if (boats.length + queued("lodz") < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: "lodz" });
       else if (galleys.length + queued("galera") < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: "train", bld: port.id, unit: "galera" });
@@ -7148,6 +7154,8 @@ var SkirmishAI = class {
       const barracks = count("barracks");
       const plan = [
         [barracks === 0 && (peasants2.length >= 7 || t > 150), "barracks"],
+        // wrogowie za wodą: przystań zaraz po koszarach (bez floty nie ma wojny)
+        [!!this.s.needSea && count("przystan") === 0 && barracks > 0, "przystan"],
         [count("storehouse") === 0 && peasants2.length >= 6 && (this.woodFar(g, home) || t > 240), "storehouse"],
         [era >= 1 && this.p.techs && count("forge") === 0 && barracks > 0, "forge"],
         [era >= 1 && this.p.stable && count("stable") === 0 && barracks > 0, "stable"],
@@ -7334,6 +7342,8 @@ var SkirmishAI = class {
           let pick2 = roll < 0.3 ? "swordsman" : roll < (foeHorse ? 0.5 : 0.4) ? "spearman" : roll < 0.58 ? "crossbowman" : roll < 0.76 ? "archer" : uniq;
           if (!BUILDINGS.barracks.trains.includes(pick2) || !g.epochOk(me, UNITS[pick2].epoch)) pick2 = "swordsman";
           if (!this.afford(g, UNITS[pick2].cost, reserve)) pick2 = this.afford(g, UNITS.crossbowman.cost, reserve) ? "crossbowman" : "swordsman";
+          const banners = army2.filter((u) => u.type === "chorazy").length + blds.reduce((s, x) => s + x.queue.filter((q) => q === "chorazy").length, 0);
+          if (this.diff !== "latwy" && g.epochOk(me, 1) && army2.length >= 8 && banners < (army2.length >= 30 ? 2 : 1) && this.afford(g, UNITS.chorazy.cost, reserve)) pick2 = "chorazy";
           if (this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
         } else if (b.kind === "swiatynia" && this.diff !== "latwy") {
           if (army2.filter((u) => u.type === "kaplan").length + b.queue.filter((q) => q === "kaplan").length < 2 && g.epochOk(me, 1) && this.afford(g, UNITS.kaplan.cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: "kaplan" });
@@ -7976,10 +7986,16 @@ var SKIP = 255;
 var GATES = 65535;
 var DIRS2 = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
 var Coarse = class {
-  constructor(w) {
+  /** pass: maska przejścia (domyślnie ląd z bramami wszystkich; NAVAL: woda dla statków). */
+  constructor(w, pass = GATES) {
     this.w = w;
+    this.pass = pass;
     this.n = Math.ceil(w.size / C);
-    w.onPass = (x, y) => this.touch(x, y);
+    const prev = w.onPass;
+    w.onPass = (x, y) => {
+      prev?.(x, y);
+      this.touch(x, y);
+    };
   }
   n;
   blocks = /* @__PURE__ */ new Map();
@@ -8010,7 +8026,7 @@ var Coarse = class {
     for (let i = 0; i < CC; i++) {
       if (lab[i]) continue;
       const x = x0 + i % C, y = y0 + Math.floor(i / C);
-      if (!w.inBounds(x, y) || w.walkCost(x, y, GATES) <= 0) continue;
+      if (!w.inBounds(x, y) || w.walkCost(x, y, this.pass) <= 0) continue;
       const id = count < MAXP ? ++count : SKIP;
       let h = 0, t = 0;
       q[t++] = i;
@@ -8021,8 +8037,8 @@ var Coarse = class {
           const nx = lx + dx, ny = ly + dy;
           if (nx < 0 || ny < 0 || nx >= C || ny >= C) continue;
           const k = ny * C + nx;
-          if (lab[k] || !w.canStep(x0 + lx, y0 + ly, x0 + nx, y0 + ny, GATES)) continue;
-          if (dx && dy && (w.walkCost(x0 + lx + dx, y0 + ly, GATES) <= 0 || w.walkCost(x0 + lx, y0 + ly + dy, GATES) <= 0)) continue;
+          if (lab[k] || !w.canStep(x0 + lx, y0 + ly, x0 + nx, y0 + ny, this.pass)) continue;
+          if (dx && dy && (w.walkCost(x0 + lx + dx, y0 + ly, this.pass) <= 0 || w.walkCost(x0 + lx, y0 + ly + dy, this.pass) <= 0)) continue;
           lab[k] = id;
           q[t++] = k;
         }
@@ -8075,8 +8091,8 @@ var Coarse = class {
         for (const [ex, ey] of steps) {
           const cx = ax + ex, cy = ay + ey;
           if (Math.floor(cx / C) !== nbx || Math.floor(cy / C) !== nby || !w.inBounds(cx, cy)) continue;
-          if (!w.canStep(ax, ay, cx, cy, GATES)) continue;
-          if (ex && ey && (w.walkCost(ax + ex, ay, GATES) <= 0 || w.walkCost(ax, ay + ey, GATES) <= 0)) continue;
+          if (!w.canStep(ax, ay, cx, cy, this.pass)) continue;
+          if (ex && ey && (w.walkCost(ax + ex, ay, this.pass) <= 0 || w.walkCost(ax, ay + ey, this.pass) <= 0)) continue;
           const u = this.node(cx, cy);
           if (u >= 0) set.add(u);
         }
@@ -9886,6 +9902,8 @@ var Game = class _Game {
   kings = [];
   /** Siatka bloków do dalekich marszów (tylko wielkie mapy). */
   coarse = null;
+  /** Zgrubna siatka wody (dalekie rejsy statków). */
+  seaCoarse = null;
   /** Trwa przygotowanie gry (rozstawienie): dostępność terenu z etykiet obszarów zamiast wyszukiwania drogi. */
   preparing = true;
   /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
@@ -10002,7 +10020,10 @@ var Game = class _Game {
     this.world.gen.dropCache();
     this.preparing = false;
     this.dropLabels();
-    if (this.world.size >= 256) this.coarse = new Coarse(this.world);
+    if (this.world.size >= 256) {
+      this.coarse = new Coarse(this.world);
+      this.seaCoarse = new Coarse(this.world, NAVAL);
+    }
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);
@@ -10590,7 +10611,7 @@ var Game = class _Game {
       return;
     }
     if (this.over || team < 0 || team >= this.players.length || this.defeated[team]) return;
-    const own = (ids) => ids.map((id) => this.unitById.get(id)).filter((u) => !!u && u.team === team);
+    const own = (ids) => ids.map((id) => this.unitById.get(id)).filter((u) => !!u && u.team === team && !(u.flee && u.flee > this.time));
     switch (c.t) {
       case "move":
       case "amove":
@@ -10623,7 +10644,7 @@ var Game = class _Game {
             continue;
           }
           for (const v of this.units) if (v.order.k === "board" && v.order.ship === u.id) this.setOrder(v, IDLE);
-          const [x, y] = this.landingSpot(u.team, c.x, c.y) ?? [c.x, c.y];
+          const [x, y] = this.landingSpot(u.team, c.x, c.y, u) ?? [c.x, c.y];
           this.setOrder(u, { k: "unload", x, y });
           this.pathTo(u, x, y);
         }
@@ -11845,11 +11866,12 @@ var Game = class _Game {
     const before = pathStats.expanded;
     const sx = Math.floor(u.x), sy = Math.floor(u.y);
     let gx = tx, gy = ty;
-    const far = !!this.coarse && !UNITS[u.type].ship && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
+    const C2 = UNITS[u.type].ship ? this.seaCoarse : this.coarse;
+    const far = !!C2 && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
     if (far) {
-      if (this.coarse.reach(sx, sy, tx, ty) === false) budget = 4e3;
+      if (C2.reach(sx, sy, tx, ty) === false) budget = 4e3;
       else {
-        const wp = this.coarse.waypoint(sx, sy, tx, ty);
+        const wp = C2.waypoint(sx, sy, tx, ty);
         if (wp) {
           gx = wp[0];
           gy = wp[1];
@@ -11984,7 +12006,7 @@ var Game = class _Game {
       u.think = 0.6;
       u.goal = -1;
       if (s.order.k === "idle" && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
-        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y));
+        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y), s);
         if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: "move", x: spot[0], y: spot[1] });
       }
       this.pathTo(u, Math.floor(s.x), Math.floor(s.y));
@@ -11992,10 +12014,18 @@ var Game = class _Game {
     this.follow(u, dt);
   }
   /** Miejsce lądowania: kafelek wody najbliżej (x, y), przy którym jest wolny ląd (do 2 kafelków). */
-  landingSpot(team, x, y) {
-    const w = this.world, pass = this.passMask(team);
+  landingSpot(team, x, y, ship) {
+    const w = this.world, pass = this.passMask(team), C2 = this.seaCoarse;
+    let tries = 0;
     for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) return [wx, wy];
+      let shore = false;
+      for (let dy = -2; dy <= 2 && !shore; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) {
+        shore = true;
+        break;
+      }
+      if (!shore) continue;
+      if (ship && C2 && tries++ < 30 && C2.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      return [wx, wy];
     }
     return null;
   }
@@ -12191,6 +12221,7 @@ var Game = class _Game {
     this.updateCapture(dt);
     if (this.steps % 45 === 7) this.travel();
     if (this.steps % 10 === 3) this.updateRanks();
+    if (this.steps % 15 === 8) this.updateMorale();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -12410,6 +12441,7 @@ var Game = class _Game {
         break;
       case "unload":
         if (this.follow(u, dt)) {
+          if (!this.arrived(u, o)) break;
           this.unload(u);
           this.setOrder(u, IDLE);
         }
@@ -12653,6 +12685,7 @@ var Game = class _Game {
     }
     if (side && tf !== "czworobok" && !td.boss) {
       const k = side === 2 ? REAR_MUL : FLANK_MUL;
+      this.shake(t, side === 2 ? 6 : 3);
       mul *= ranged ? 1 + (k - 1) / 2 : k;
       if (this.time - (t.fl ?? -9) > 1.2) {
         t.fl = this.time;
@@ -12670,6 +12703,66 @@ var Game = class _Game {
     if (tf === "kolumna") d += 2;
     return Math.max(1, Math.round(d));
   }
+  // ---------- morale ----------
+  /** Czy jednostka ma morale (wojsko z krwi i kości; nieumarli, bestie, machiny, statki, bohaterowie i król nie). */
+  hasMorale(u) {
+    const d = UNITS[u.type];
+    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== "king" && u.type !== "katapulta" && u.life <= 0;
+  }
+  /** Spadek morale (w zasięgu chorągwi o połowę mniejszy). */
+  shake(u, amt) {
+    if (!this.hasMorale(u) || u.flee) return;
+    u.mor = Math.max(0, (u.mor ?? 100) - amt * (u.insp ? 0.5 : 1));
+  }
+  lastRout = [];
+  /** Co pół sekundy: chorągwie, odzyskiwanie ducha, przewaga wroga i rozsypka (ucieczka na 6 s). */
+  updateMorale() {
+    const t = this.time;
+    for (const u of this.units) {
+      if (!this.hasMorale(u)) continue;
+      if (u.flee) {
+        if (t < u.flee) continue;
+        u.flee = void 0;
+        u.mor = 45;
+        this.setOrder(u, IDLE);
+      }
+      let foes = 0, mates = 0, insp = false, fx = 0, fy = 0;
+      for (const v of this.unitsNear(u.x, u.y, 7)) {
+        if (v === u || v.hp <= 0) continue;
+        const d2 = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
+        if (v.team === u.team) {
+          if (d2 <= 49 && (UNITS[v.type].banner || v.type === "king" || v.lvl > 0)) insp = true;
+          if (d2 <= 25 && !UNITS[v.type].civil) mates++;
+        } else if (d2 <= 36 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && !UNITS[v.type].civil) {
+          foes++;
+          fx += v.x;
+          fy += v.y;
+        }
+      }
+      if (!insp) {
+        for (const b of this.buildings) if (b.team === u.team && b.done && (BUILDINGS[b.kind].fort || b.kind === "townhall") && distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 6) {
+          insp = true;
+          break;
+        }
+      }
+      u.insp = insp;
+      const m = u.mor ?? 100;
+      if (!foes) {
+        if (m < 100) u.mor = Math.min(100, m + (insp ? 4 : 2));
+        continue;
+      }
+      if (foes > mates * 1.5 + 1) this.shake(u, 1.5);
+      if ((u.mor ?? 100) >= 30) continue;
+      const ex = fx / foes, ey = fy / foes, L = Math.hypot(u.x - ex, u.y - ey) || 1;
+      const [gx, gy] = freeTilesAround(this.world, Math.floor(u.x + (u.x - ex) / L * 9), Math.floor(u.y + (u.y - ey) / L * 9), 1, 4, this.passOf(u))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
+      this.setOrder(u, { k: "move", x: gx, y: gy });
+      u.flee = t + 6;
+      if (!this.players[u.team].ai && t - (this.lastRout[u.team] ?? -99) > 20) {
+        this.lastRout[u.team] = t;
+        this.msg(u.team, "Wojsko w rozsypce! \u017Bo\u0142nierze uciekaj\u0105 z pola walki. Chor\u0105\u017Cy, kr\xF3l, bohater albo umocnienie w pobli\u017Cu podtrzymuj\u0105 ducha.", "alert", [Math.floor(u.x), Math.floor(u.y)]);
+      }
+    }
+  }
   /** Kto trzyma szereg: żołnierz w szyku z co najmniej dwoma sąsiadami z tego samego szyku w promieniu 2,3 kafelka. */
   updateRanks() {
     for (const u of this.units) {
@@ -12683,9 +12776,14 @@ var Game = class _Game {
     }
   }
   hitUnit(t, dmg, from, splash = false) {
-    if (from && dmg > 0 && t !== from) dmg = this.tactical(t, dmg, from, splash);
+    if (from && dmg > 0 && t !== from) {
+      dmg = this.tactical(t, dmg, from, splash);
+      if (from.mor !== void 0 && from.mor < 50) dmg *= 0.85;
+      else if (from.insp && (from.mor ?? 100) > 90 && this.hasMorale(from)) dmg *= 1.05;
+    }
     const was = t.hp;
     t.hp -= dmg;
+    if (t.hp > 0 && dmg > 0) this.shake(t, dmg / Math.max(1, t.maxHp) * 42 * (from && UNITS[from.type].range > 2 ? 0.6 : 1) * (UNITS[t.type].mounted ? 0.7 : 1));
     if (from) {
       this.alert(t.team, t.x, t.y);
       if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
@@ -13388,6 +13486,9 @@ var Game = class _Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        if (this.hasMorale(u)) {
+          for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.team === u.team && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 20) this.shake(v, 7);
+        }
         if (u.cargo?.length) {
           if (!this.players[u.team].ai) this.msg(u.team, `Zaton\u0119\u0142a ${UNITS[u.type].name.toLowerCase()}: na dno posz\u0142o ${u.cargo.length} jednostek`, "alert", [Math.floor(u.x), Math.floor(u.y)]);
           u.cargo = [];
@@ -13718,7 +13819,7 @@ function chunks(text) {
   return out.length ? out : [""];
 }
 var r100 = (v) => Math.round(v * 100);
-var UNIT_BYTES = 20;
+var UNIT_BYTES = 22;
 var ClientView = class {
   sent = /* @__PURE__ */ new Map();
   na = "";
@@ -13740,7 +13841,7 @@ function packUnit(u) {
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal.grow ? 4 : 0;
   const c = UNIT_TYPE_LIST.indexOf(u.type) | u.team << 8 | Math.min(255, u.cargo ? u.cargo.length : u.carryN) << 16 | (u.rank | mature | Math.min(15, u.lvl) << 3) << 24;
   const d = Math.min(65535, Math.round(u.maxHp));
-  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0) | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | (u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10 | (u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13 | (u.fok ? 1 << 16 : 0);
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0) | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | (u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10 | (u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13 | (u.fok ? 1 << 16 : 0) | (u.mor === void 0 ? 127 : Math.round(u.mor)) << 17 | (u.flee ? 1 << 24 : 0) | (u.insp ? 1 << 25 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
 function encodeSnapshot(g, team, since, objKeys, view) {
@@ -13866,8 +13967,7 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     dv.setUint8(o2 + 14, c >> 16 & 255);
     dv.setUint8(o2 + 15, c >>> 24 & 255);
     dv.setUint16(o2 + 16, d4 & 65535, true);
-    dv.setUint8(o2 + 18, e & 255);
-    dv.setUint8(o2 + 19, e >> 8 & 255);
+    dv.setUint32(o2 + 18, e >>> 0, true);
     o2 += UNIT_BYTES;
   }
   dv.setUint16(o2, gone.length, true);

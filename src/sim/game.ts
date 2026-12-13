@@ -107,6 +107,8 @@ export interface Unit {
   form?: Formation; fok?: boolean;
   /** Nieumarły z pochodu Nawii (nie wraca do krypty). */
   raid?: boolean;
+  /** Morale 0–100 (brak: pełne), ucieczka do chwili (s) i czy w zasięgu chorągwi (liczone co pół sekundy). */
+  mor?: number; flee?: number; insp?: boolean;
   /** Transportowiec: jednostki na pokładzie (poza mapą, wracają przy wysadzeniu). */
   cargo?: Unit[];
   /** Kiedy ostatnio pokazano cios z flanki (żeby nie migało przy każdym ciosie). */
@@ -520,6 +522,8 @@ export class Game {
 
   /** Siatka bloków do dalekich marszów (tylko wielkie mapy). */
   private coarse: Coarse | null = null;
+  /** Zgrubna siatka wody (dalekie rejsy statków). */
+  private seaCoarse: Coarse | null = null;
   /** Trwa przygotowanie gry (rozstawienie): dostępność terenu z etykiet obszarów zamiast wyszukiwania drogi. */
   private preparing = true;
   /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
@@ -616,7 +620,7 @@ export class Game {
     this.world.gen.dropCache();
     this.preparing = false; this.dropLabels();
     // wielkie mapy: zgrubna siatka bloków dla dalekich marszów (liczona raz, przy przygotowaniu gry)
-    if (this.world.size >= 256) this.coarse = new Coarse(this.world);
+    if (this.world.size >= 256) { this.coarse = new Coarse(this.world); this.seaCoarse = new Coarse(this.world, NAVAL); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -1140,7 +1144,8 @@ export class Game {
       return;
     }
     if (this.over || team < 0 || team >= this.players.length || this.defeated[team]) return;
-    const own = (ids: number[]) => ids.map(id => this.unitById.get(id)).filter((u): u is Unit => !!u && u.team === team);
+    // uciekający w rozsypce nie słuchają rozkazów
+    const own = (ids: number[]) => ids.map(id => this.unitById.get(id)).filter((u): u is Unit => !!u && u.team === team && !(u.flee && u.flee > this.time));
     switch (c.t) {
       case 'move': case 'amove': this.groupMove(own(c.ids), c.x, c.y, c.t, c.form); break;
       case 'stop': for (const u of own(c.ids)) this.setOrder(u, IDLE); break;
@@ -1166,7 +1171,7 @@ export class Game {
           if (c.x < 0) { this.unload(u); continue; }
           // ci, co jeszcze idą na pokład, zostają na brzegu
           for (const v of this.units) if (v.order.k === 'board' && v.order.ship === u.id) this.setOrder(v, IDLE);
-          const [x, y] = this.landingSpot(u.team, c.x, c.y) ?? [c.x, c.y];
+          const [x, y] = this.landingSpot(u.team, c.x, c.y, u) ?? [c.x, c.y];
           this.setOrder(u, { k: 'unload', x, y });
           this.pathTo(u, x, y);
         }
@@ -2101,12 +2106,13 @@ export class Game {
     const sx = Math.floor(u.x), sy = Math.floor(u.y);
     let gx = tx, gy = ty;
     // daleki marsz na wielkiej mapie: najpierw do punktu na trasie po blokach (dookoła jezior i gór), potem dalej
-    const far = !!this.coarse && !UNITS[u.type].ship && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
+    const C = UNITS[u.type].ship ? this.seaCoarse : this.coarse;
+    const far = !!C && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
     if (far) {
       // cel na innym lądzie: nie przeszukujemy pół mapy, idziemy nad brzeg najbliżej celu (krótkie A*)
-      if (this.coarse!.reach(sx, sy, tx, ty) === false) budget = 4000;
+      if (C!.reach(sx, sy, tx, ty) === false) budget = 4000;
       else {
-        const wp = this.coarse!.waypoint(sx, sy, tx, ty);
+        const wp = C!.waypoint(sx, sy, tx, ty);
         if (wp) { gx = wp[0]; gy = wp[1]; }
       }
     } else budget = Math.min(budget, 4000 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
@@ -2208,7 +2214,7 @@ export class Game {
       u.think = 0.6; u.goal = -1;
       // statek stoi daleko od brzegu: podpływa do najbliższego lądu, gdzie czeka oddział
       if (s.order.k === 'idle' && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
-        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y));
+        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y), s);
         if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: 'move', x: spot[0], y: spot[1] });
       }
       this.pathTo(u, Math.floor(s.x), Math.floor(s.y));
@@ -2217,10 +2223,16 @@ export class Game {
   }
 
   /** Miejsce lądowania: kafelek wody najbliżej (x, y), przy którym jest wolny ląd (do 2 kafelków). */
-  private landingSpot(team: number, x: number, y: number): [number, number] | null {
-    const w = this.world, pass = this.passMask(team);
+  private landingSpot(team: number, x: number, y: number, ship?: Unit): [number, number] | null {
+    const w = this.world, pass = this.passMask(team), C = this.seaCoarse;
+    let tries = 0;
     for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) return [wx, wy];
+      let shore = false;
+      for (let dy = -2; dy <= 2 && !shore; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) { shore = true; break; }
+      if (!shore) continue;
+      // zatoczka odcięta od morza statku (ławice, mielizny): szukamy dalej
+      if (ship && C && tries++ < 30 && C.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      return [wx, wy];
     }
     return null;
   }
@@ -2381,6 +2393,7 @@ export class Game {
     this.updateCapture(dt);
     if (this.steps % 45 === 7) this.travel();
     if (this.steps % 10 === 3) this.updateRanks();
+    if (this.steps % 15 === 8) this.updateMorale();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -2566,7 +2579,11 @@ export class Game {
       case 'board': this.updateBoard(u, o, dt); break;
       case 'garrison': this.updateGarrison(u, o, dt); break;
       case 'unload':
-        if (this.follow(u, dt)) { this.unload(u); this.setOrder(u, IDLE); }
+        if (this.follow(u, dt)) {
+          // koniec odcinka dalekiego rejsu (punkt trasy po siatce morskiej): płynie dalej, wysadza dopiero u celu
+          if (!this.arrived(u, o)) break;
+          this.unload(u); this.setOrder(u, IDLE);
+        }
         break;
       case 'build': this.updateBuild(u, o, dt); break;
       case 'cast': this.updateCast(u, o, dt); break;
@@ -2761,6 +2778,7 @@ export class Game {
     }
     if (side && tf !== 'czworobok' && !td.boss) {
       const k = side === 2 ? REAR_MUL : FLANK_MUL;
+      this.shake(t, side === 2 ? 6 : 3);
       mul *= ranged ? 1 + (k - 1) / 2 : k;
       if (this.time - (t.fl ?? -9) > 1.2) { t.fl = this.time; this.fx(EFFECT.flanka, t.x, t.y, side); }
     }
@@ -2776,6 +2794,55 @@ export class Game {
     return Math.max(1, Math.round(d));
   }
 
+  // ---------- morale ----------
+
+  /** Czy jednostka ma morale (wojsko z krwi i kości; nieumarli, bestie, machiny, statki, bohaterowie i król nie). */
+  hasMorale(u: Unit): boolean {
+    const d = UNITS[u.type];
+    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== 'king' && u.type !== 'katapulta' && u.life <= 0;
+  }
+  /** Spadek morale (w zasięgu chorągwi o połowę mniejszy). */
+  shake(u: Unit, amt: number) {
+    if (!this.hasMorale(u) || u.flee) return;
+    u.mor = Math.max(0, (u.mor ?? 100) - amt * (u.insp ? 0.5 : 1));
+  }
+  private lastRout: number[] = [];
+  /** Co pół sekundy: chorągwie, odzyskiwanie ducha, przewaga wroga i rozsypka (ucieczka na 6 s). */
+  private updateMorale() {
+    const t = this.time;
+    for (const u of this.units) {
+      if (!this.hasMorale(u)) continue;
+      if (u.flee) {
+        if (t < u.flee) continue;
+        u.flee = undefined; u.mor = 45; this.setOrder(u, IDLE);
+      }
+      let foes = 0, mates = 0, insp = false, fx = 0, fy = 0;
+      for (const v of this.unitsNear(u.x, u.y, 7)) {
+        if (v === u || v.hp <= 0) continue;
+        const d2 = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
+        if (v.team === u.team) {
+          if (d2 <= 49 && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) insp = true;
+          if (d2 <= 25 && !UNITS[v.type].civil) mates++;
+        } else if (d2 <= 36 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && !UNITS[v.type].civil) { foes++; fx += v.x; fy += v.y; }
+      }
+      if (!insp) for (const b of this.buildings) if (b.team === u.team && b.done && (BUILDINGS[b.kind].fort || b.kind === 'townhall') && distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 6) { insp = true; break; }
+      u.insp = insp;
+      const m = u.mor ?? 100;
+      if (!foes) { if (m < 100) u.mor = Math.min(100, m + (insp ? 4 : 2)); continue; }
+      if (foes > mates * 1.5 + 1) this.shake(u, 1.5);
+      if ((u.mor ?? 100) >= 30) continue;
+      // rozsypka: ucieka od wroga na kilka sekund, nie słucha rozkazów
+      const ex = fx / foes, ey = fy / foes, L = Math.hypot(u.x - ex, u.y - ey) || 1;
+      const [gx, gy] = freeTilesAround(this.world, Math.floor(u.x + ((u.x - ex) / L) * 9), Math.floor(u.y + ((u.y - ey) / L) * 9), 1, 4, this.passOf(u))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
+      this.setOrder(u, { k: 'move', x: gx, y: gy });
+      u.flee = t + 6;
+      if (!this.players[u.team].ai && t - (this.lastRout[u.team] ?? -99) > 20) {
+        this.lastRout[u.team] = t;
+        this.msg(u.team, 'Wojsko w rozsypce! Żołnierze uciekają z pola walki. Chorąży, król, bohater albo umocnienie w pobliżu podtrzymują ducha.', 'alert', [Math.floor(u.x), Math.floor(u.y)]);
+      }
+    }
+  }
+
   /** Kto trzyma szereg: żołnierz w szyku z co najmniej dwoma sąsiadami z tego samego szyku w promieniu 2,3 kafelka. */
   private updateRanks() {
     for (const u of this.units) {
@@ -2787,9 +2854,16 @@ export class Game {
   }
 
   private hitUnit(t: Unit, dmg: number, from: Unit | null, splash = false) {
-    if (from && dmg > 0 && t !== from) dmg = this.tactical(t, dmg, from, splash);
+    if (from && dmg > 0 && t !== from) {
+      dmg = this.tactical(t, dmg, from, splash);
+      // morale: zniechęceni biją słabiej, natchnieni chorągwią mocniej
+      if (from.mor !== undefined && from.mor < 50) dmg *= 0.85;
+      else if (from.insp && (from.mor ?? 100) > 90 && this.hasMorale(from)) dmg *= 1.05;
+    }
     const was = t.hp;
     t.hp -= dmg;
+    // morale: rany bolą bardziej wręcz niż od strzał; jazda w szarży trzyma się lepiej
+    if (t.hp > 0 && dmg > 0) this.shake(t, (dmg / Math.max(1, t.maxHp)) * 42 * (from && UNITS[from.type].range > 2 ? 0.6 : 1) * (UNITS[t.type].mounted ? 0.7 : 1));
     if (from) {
       this.alert(t.team, t.x, t.y);
       // kto zadał cios (także ostatni): rabunek karawany, pogromca smoka
@@ -3363,6 +3437,7 @@ export class Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        if (this.hasMorale(u)) for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.team === u.team && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 20) this.shake(v, 7);
         if (u.cargo?.length) { if (!this.players[u.team].ai) this.msg(u.team, `Zatonęła ${UNITS[u.type].name.toLowerCase()}: na dno poszło ${u.cargo.length} jednostek`, 'alert', [Math.floor(u.x), Math.floor(u.y)]); u.cargo = []; }
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;

@@ -507,7 +507,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
   let wet = 0;
   for (let i = 0; i < 30 * 360; i++) {
     g.step(1 / 30);
-    if (i % 30 === 0) for (const u of g.units) if (TERRAIN[g.world.terrain(Math.floor(u.x), Math.floor(u.y))].cost === 0 && u.type !== 'smok') wet++;
+    if (i % 30 === 0) for (const u of g.units) if (TERRAIN[g.world.terrain(Math.floor(u.x), Math.floor(u.y))].cost === 0 && u.type !== 'smok' && !UNITS[u.type].ship) wet++;
   }
   check(wet === 0, `żadna jednostka nie wchodzi do wody (${wet} przypadków)`);
 }
@@ -1443,13 +1443,53 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const h = new Game({ seed: 'wiec-1', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'trudny', pace: 'umiarkowane', nawia: false });
   const b1 = h.bots[0].team;
   check(!h.landReach([h.spawns[b1][0] + 2, h.spawns[b1][1] + 4], [h.spawns[0][0] + 2, h.spawns[0][1] + 5]), 'komputer 1 na innym lądzie niż gracz');
-  let landed = false;
+  let landed = false, sailed = -1;
+  const bs = (h.bots[0] as unknown as { s: { sea?: { phase: string } } }).s;
   for (let i = 0; i < 30 * 60 * 16 && !landed && !h.over; i++) {
     h.step(1 / 30);
+    if (sailed < 0 && bs.sea?.phase === 'sail') sailed = h.time;
     if (i % 300 === 0) landed = h.units.some(u => u.team === b1 && !UNITS[u.type].ship && Math.hypot(u.x - h.spawns[0][0], u.y - h.spawns[0][1]) < 30);
   }
-  check(landed || h.units.some(u => u.team === b1 && u.type === 'kog'), `komputer zza wody: desant (${landed ? 'wylądował' : 'kogi gotowe'}, ${Math.round(h.time / 60)} min)`);
+  check(sailed > 0, `komputer zza wody: desant (rejs od ${Math.round(sailed / 60)} min, ${landed ? 'wylądował' : 'jeszcze nie wylądował'} do ${Math.round(h.time / 60)} min)`);
   console.log(`0.28: ${Date.now() - t0} ms (baszta ${res.join('→')}, piraci ${pir.length}, desant ${landed} po ${Math.round(h.time / 60)} min)`);
+}
+// ---------- 0.29: morale i chorągwie ----------
+{
+  const t0 = Date.now();
+  const battle = (banner: boolean) => {
+    const { g, cx, cy } = arena();
+    for (const P of g.players.slice(0, 2)) { P.faction = 'europa'; P.techs = ['epoka1']; }
+    const me = Array.from({ length: 8 }, (_, i) => g.createUnit('swordsman', 0, cx - 6 + (i % 2), cy - 3 + Math.floor(i / 2) * 0.9));
+    if (banner) g.createUnit('chorazy', 0, cx - 8, cy);
+    const foes = Array.from({ length: 16 }, (_, i) => g.createUnit('swordsman', 1, cx + 8 + (i % 4), cy - 3 + Math.floor(i / 4) * 1.5));
+    g.step(1 / 30);
+    g.command(1, { t: 'amove', ids: foes.map(u => u.id), x: cx - 6, y: cy });
+    let firstRout = -1, routed = 0, minMor = 100, obeyed = true;
+    for (let i = 0; i < 30 * 50; i++) {
+      g.step(1 / 30);
+      for (const u of me) if (u.hp > 0) minMor = Math.min(minMor, u.mor ?? 100);
+      const f = me.filter(u => u.hp > 0 && u.flee);
+      if (f.length && firstRout < 0) {
+        firstRout = g.time;
+        const o = f[0].order;
+        g.command(0, { t: 'move', ids: [f[0].id], x: cx + 5, y: cy });
+        obeyed = f[0].order === o;
+      }
+      routed = Math.max(routed, f.length);
+    }
+    return { firstRout, routed, minMor, obeyed, insp: me.some(u => u.insp) };
+  };
+  const a = battle(false), b = battle(true);
+  check(a.firstRout > 0 && a.routed >= 1, `przegrywające wojsko pierzcha (${a.routed}, ${a.firstRout.toFixed(1)} s, morale min ${a.minMor.toFixed(0)})`);
+  check(a.obeyed, 'uciekający nie słuchają rozkazów');
+  check(b.insp && (b.firstRout < 0 || b.firstRout > a.firstRout), `chorągiew opóźnia rozsypkę (${b.firstRout.toFixed(1)} vs ${a.firstRout.toFixed(1)})`);
+  // morale wraca po walce; nieumarli i chłopi go nie mają
+  const { g, cx, cy } = arena();
+  const s = g.createUnit('swordsman', 0, cx, cy); s.mor = 40;
+  for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
+  check((s.mor ?? 100) >= 90, `morale wraca w spokoju (${s.mor})`);
+  check(!g.hasMorale(g.createUnit('peasant', 0, cx, cy)) && !g.hasMorale(g.createUnit('licz', 1, cx, cy)) && !g.hasMorale(g.createUnit('chorazy', 0, cx, cy)), 'chłopi, nieumarli i chorąży bez morale');
+  console.log(`morale: ${Date.now() - t0} ms (rozsypka ${a.firstRout.toFixed(1)} s / z chorągwią ${b.firstRout.toFixed(1)} s, uciekło ${a.routed}/${b.routed})`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

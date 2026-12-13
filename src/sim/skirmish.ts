@@ -105,6 +105,11 @@ export class SkirmishAI {
     const th = blds.find(b => b.kind === 'townhall' && b.done) ?? blds.find(b => b.kind === 'townhall');
     const home: [number, number] = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army[0] ? [army[0].x, army[0].y] : g.spawns[me];
     const battle = g.mode === 'bitwa';
+    // raz na początku: czy do któregoś rywala da się dojść lądem (jeśli nie, flota od razu w planie)
+    if (this.s.needSea === undefined && g.time > 60 && !battle) {
+      const foes = g.players.map((_, t) => t).filter(t => t !== me && g.contender(t) && !g.friends(t, me) && g.spawns[t]);
+      this.s.needSea = foes.length > 0 && !foes.some(t => g.landReach(home, [g.spawns[t][0] + 2, g.spawns[t][1] + 4]));
+    }
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army.length);
     this.military(g, home, blds, army, battle, saving);
     if (!battle) this.repairs(g, blds, peasants);
@@ -150,7 +155,7 @@ export class SkirmishAI {
     const queued = (k: string) => port.queue.filter(q => q === k).length;
     if (port.queue.length < 2) {
       const kogs = mine.filter(u => u.type === 'kog').length + queued('kog');
-      const wantKogs = this.s.needSea && era >= 1 ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
+      const wantKogs = this.s.needSea ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
       if (kogs < wantKogs && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'kog' });
       else if (boats.length + queued('lodz') < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'lodz' });
       else if (galleys.length + queued('galera') < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: 'train', bld: port.id, unit: 'galera' });
@@ -336,6 +341,8 @@ export class SkirmishAI {
       const barracks = count('barracks');
       const plan: [boolean, BuildingKind][] = [
         [barracks === 0 && (peasants.length >= 7 || t > 150), 'barracks'],
+        // wrogowie za wodą: przystań zaraz po koszarach (bez floty nie ma wojny)
+        [!!this.s.needSea && count('przystan') === 0 && barracks > 0, 'przystan'],
         [count('storehouse') === 0 && peasants.length >= 6 && (this.woodFar(g, home) || t > 240), 'storehouse'],
         [era >= 1 && this.p.techs && count('forge') === 0 && barracks > 0, 'forge'],
         [era >= 1 && this.p.stable && count('stable') === 0 && barracks > 0, 'stable'],
@@ -539,6 +546,9 @@ export class SkirmishAI {
           let pick: UnitType = roll < 0.3 ? 'swordsman' : roll < (foeHorse ? 0.5 : 0.4) ? 'spearman' : roll < 0.58 ? 'crossbowman' : roll < 0.76 ? 'archer' : uniq;
           if (!BUILDINGS.barracks.trains!.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = 'swordsman';
           if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
+          // chorąży przy wojsku (średni i trudny): jeden, przy dużej armii dwóch
+          const banners = army.filter(u => u.type === 'chorazy').length + blds.reduce((s, x) => s + x.queue.filter(q => q === 'chorazy').length, 0);
+          if (this.diff !== 'latwy' && g.epochOk(me, 1) && army.length >= 8 && banners < (army.length >= 30 ? 2 : 1) && this.afford(g, UNITS.chorazy.cost, reserve)) pick = 'chorazy';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'swiatynia' && this.diff !== 'latwy') {
           // dwóch kapłanów leczy wojsko przy osadzie

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.28)
+# Korona: izometryczny RTS (wersja 0.29)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,14 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.29: **morale i chorągwie, szybsza flota.** Żołnierze mają ducha walki: traci się go od ran, śmierci
+towarzyszy obok, ciosów w bok i tył oraz walki z przeważającym wrogiem. Zniechęceni (poniżej 50%) biją o 15% słabiej,
+a poniżej 22% wojsko idzie w rozsypkę: biała flaga, kilka sekund ucieczki bez słuchania rozkazów, potem zbiera się
+z 45%. Chorąży (koszary, od Grodu), król, bohaterowie, ratusz i umocnienia w pobliżu o połowę zmniejszają straty ducha
+i szybciej go odbudowują; natchnieni bije o 5% mocniej. Nieumarli, hordy, bestie, machiny i statki morale nie mają.
+Statki wyznaczają drogę po siatce morskiej (dalekie rejsy na mapach ultra), koga jest od pierwszej epoki, a komputer
+odcięty morzem buduje przystań zaraz po koszarach i szybciej rusza z desantem. Poprawka sieci: stan szyku dochodzi do klientów.
 
 W wersji 0.28: **umocnienia, piraci, blokady i desanty.** Baszta, warownia (od Grodu) i forteca (od Księstwa)
 same ostrzeliwują wrogów (forteca co trzecią salwę rzuca też głaz); załoga (4/8/12 żołnierzy: PPM wojskiem na umocnienie)

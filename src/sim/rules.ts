@@ -44,7 +44,8 @@ export type UnitType =
   | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta'
   | 'pielgrzym'
   | 'licz' | 'waz'
-  | 'lodz' | 'kog' | 'galera' | 'okret';
+  | 'lodz' | 'kog' | 'galera' | 'okret'
+  | 'chorazy';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -102,6 +103,8 @@ export interface UnitDef {
   capacity?: number;
   /** Ile niesie naraz (zamiast zwykłego CARRY). */
   carry?: number;
+  /** Chorąży: podtrzymuje morale wojska wokół siebie. */
+  banner?: boolean;
   /** Cios spowalnia trafionego (s). */
   slowHit?: number;
   /** Samoleczenie (zdrowie na sekundę) w swoim żywiole: las, woda, legowisko. */
@@ -171,9 +174,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
   licz: { name: 'Licz, władca Nawii', hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: 'Nieumarły czarnoksiężnik z nekropolii: ciska zarazą i podnosi poległych jako szkielety' },
   // ---------- wersja 0.27: flota ----------
   lodz: { name: 'Łódź rybacka', hp: 110, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 2.4, sight: 7, cost: { wood: 60 }, time: 15, ship: true, fisher: true, civil: true, carry: 25, radius: 0.8, info: 'Łowi ryby z ławic (niewyczerpana żywność blisko brzegu) i oddaje je w przystani' },
-  kog: { name: 'Koga', epoch: 1, hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: 'Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu' },
+  kog: { name: 'Koga', hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: 'Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu' },
   galera: { name: 'Galera', epoch: 1, hp: 520, atk: 13, armor: 3, range: 6.5, cooldown: 1.8, speed: 2.7, sight: 9, cost: { wood: 160, gold: 60 }, time: 26, ship: true, ranged: true, proj: 2, radius: 1, info: 'Okręt wojenny z łucznikami: walczy z innymi statkami i ostrzeliwuje brzeg' },
   okret: { name: 'Okręt z katapultą', epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2.0, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: 'Ciężki okręt: z daleka burzy budowle na brzegu i rani skupiska wojska' },
+  // ---------- wersja 0.29: morale ----------
+  chorazy: { name: 'Chorąży', epoch: 1, hp: 95, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.0, sight: 8, cost: { food: 60, gold: 50 }, time: 18, civil: true, banner: true, info: 'Niesie chorągiew: wojsko w promieniu 7 kafelków traci morale o połowę wolniej, szybciej się zbiera i bije o 5% mocniej; sam nie walczy' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -218,7 +223,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Dom', size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: '+10 do limitu ludności' },
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
-  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
+  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'chorazy'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
   stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },

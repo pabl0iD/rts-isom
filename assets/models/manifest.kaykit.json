@@ -1873,6 +1873,33 @@
         62,
         92
       ]
+    },
+    "chorazy": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape",
+        "Banner"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword"
+      ],
+      "props": [
+        {
+          "kind": "banner",
+          "bone": "chest"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Idle"
+      }
     }
   },
   "buildings": {

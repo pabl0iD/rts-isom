@@ -337,7 +337,7 @@ function makeHat(kind: HatKind, color?: string): THREE.Group {
   return g;
 }
 
-type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear';
+type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear' | 'banner';
 /** Broń w skali modelu (H: wysokość postaci w jednostkach pliku); rękojeść w (0, 0, 0), ostrze w stronę +Y. */
 function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
   const g = new THREE.Group(), k = H / 2.6;
@@ -361,6 +361,16 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
       const seg = box(0.08 * k * (kind === 'scimitar' ? 1 + i * 0.12 : 0.85), (n / 6) * k, 0.02 * k, steel, (kind === 'scimitar' ? 0.012 * i * i : 0.004 * i * i) * k, (0.3 + (i + 0.5) * n / 6) * k, 0);
       seg.rotation.z = -(kind === 'scimitar' ? 0.06 : 0.025) * i; g.add(seg);
     }
+  } else if (kind === 'banner') {
+    // chorągiew na plecach (jak u husarza): drzewce za karkiem, płat w barwach drużyny (maska), złoty grot
+    const back = new THREE.Group(); back.position.set(0, 0, -0.32 * k); g.add(back);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * k, 0.035 * k, 2.1 * k, 6), wood); pole.position.y = 0.72 * k; back.add(pole);
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.02 * k, 0.6 * k, 0.72 * k, 1, 3, 5), flat(0xff1a1a, 0.95));
+    cloth.position.set(-0.26 * k, 1.38 * k, -0.26 * k); cloth.rotation.y = -Math.PI / 4; cloth.name = 'Banner';
+    const pos = cloth.geometry.attributes.position as THREE.BufferAttribute;
+    for (let q = 0; q < pos.count; q++) { const z = pos.getZ(q); pos.setX(q, pos.getX(q) + Math.sin(z * 8 / k) * 0.05 * k); }
+    cloth.geometry.computeVertexNormals(); back.add(cloth);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06 * k, 0.22 * k, 4), gold); tip.position.y = 1.85 * k; back.add(tip);
   } else if (kind === 'hammer') {
     cyl(0.04, 1.1, wood, 0.35);
     g.add(box(0.42 * k, 0.24 * k, 0.24 * k, flat(0x8a8e94, 0.35, 0.7), 0, 0.95 * k, 0));
@@ -1151,10 +1161,12 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       bone.add((await load(files, a.file)).scene);
     }
     // broń narysowana kodem (włócznia, łuk, szabla, katana, młot) w skali postaci z pliku
-    if (spec.props?.length) {
+    // chorągiew na plecach dokładamy po dopasowaniu skali, żeby nie zmniejszała postaci
+    const addProps = (late: boolean) => {
       root.updateMatrixWorld(true);
       const H = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y || 2.6;
-      for (const pr of spec.props) {
+      for (const pr of spec.props ?? []) {
+        if ((pr.kind === 'banner') !== late) continue;
         const bone = root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(pr.bone ?? 'handslot.r'));
         if (!bone) { log.push(`${type}: brak kości ${pr.bone}`); continue; }
         const prop = makeProp(pr.kind, H, pr.color);
@@ -1162,7 +1174,8 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         const sc = bone.getWorldScale(new THREE.Vector3()); prop.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z);
         bone.add(prop);
       }
-    }
+    };
+    addProps(false);
     const teamNames = new Set(spec.teamMeshes ?? []);
     const holder = new THREE.Group();
     const rig = new THREE.Group(); rig.add(root); holder.add(rig);
@@ -1191,6 +1204,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
     } else {
       place(root, { yaw: spec.yaw, height: spec.height ?? 0.7, maxRadius: 0.6 });
     }
+    addProps(true);
     if (spec.squash) { rig.scale.set(spec.squash[0], spec.squash[1], spec.squash[0]); rig.updateMatrixWorld(true); }
     if (spec.beard) {
       pose(idle ?? walk, 0);

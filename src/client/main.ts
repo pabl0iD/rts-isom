@@ -1392,14 +1392,17 @@ import { GameAudio } from './audio';
           + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
           + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '')
-          + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity}</b>` : '');
+          + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity}</b>` : '')
+          + (u.flee ? ' · <b style="color:#ff9a84">w rozsypce!</b>' : u.mor !== undefined && u.mor < 100 ? ` · morale <b>${Math.round(u.mor)}%</b>${u.insp ? ' (chorągiew)' : ''}` : u.insp ? ' · pod chorągwią' : '');
       }
     } else if (us.length > 1 && metaLine) {
       const hp = us.reduce((s, u) => s + u.hp, 0), max = us.reduce((s, u) => s + (u.maxHp || UNITS[u.type].hp), 0);
       // szyk: ilu trzyma szereg (premie działają tylko wtedy)
       const inForm = us.filter(u => u.form), held = inForm.filter(u => u.fok).length;
       const f = inForm.length ? inForm[0].form! : null;
-      metaLine.innerHTML = `Łączne zdrowie <b>${Math.round(hp / max * 100)}%</b>` + (f ? ` · ${FORM_INFO[f].name}: szereg trzyma <b>${held}/${inForm.length}</b>` : '');
+      const mo = us.filter(u => u.mor !== undefined), routed = us.filter(u => u.flee).length;
+      const morale = mo.length ? Math.round(mo.reduce((s, u) => s + (u.mor ?? 100), 0) / mo.length) : 100;
+      metaLine.innerHTML = `Łączne zdrowie <b>${Math.round(hp / max * 100)}%</b>` + (mo.length ? ` · morale <b>${morale}%</b>` : '') + (routed ? ` · <b style="color:#ff9a84">w rozsypce: ${routed}</b>` : '') + (f ? ` · ${FORM_INFO[f].name}: szereg trzyma <b>${held}/${inForm.length}</b>` : '');
     }
   }
 
