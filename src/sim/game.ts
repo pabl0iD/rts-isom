@@ -551,7 +551,7 @@ export class Game {
   /** Siatka bloków do dalekich marszów (tylko wielkie mapy). */
   private coarse: Coarse | null = null;
   /** Zgrubna siatka wody (dalekie rejsy statków). */
-  private seaCoarse: Coarse | null = null;
+  seaCoarse: Coarse | null = null;
   /** Trwa przygotowanie gry (rozstawienie): dostępność terenu z etykiet obszarów zamiast wyszukiwania drogi. */
   private preparing = true;
   /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
@@ -1239,7 +1239,9 @@ export class Game {
           if (c.x < 0) { this.unload(u); continue; }
           // ci, co jeszcze idą na pokład, zostają na brzegu
           for (const v of this.units) if (v.order.k === 'board' && v.order.ship === u.id) this.setOrder(v, IDLE);
-          const [x, y] = this.landingSpot(u.team, c.x, c.y, u) ?? [c.x, c.y];
+          const spot = this.landingSpot(u.team, c.x, c.y, u);
+          if (!spot) { if (!this.players[team].ai) this.msg(team, `${UNITS[u.type].name}: nie dopłynie do brzegu w tym miejscu (inne morze albo jezioro)`, 'warn', [c.x, c.y]); continue; }
+          const [x, y] = spot;
           this.setOrder(u, { k: 'unload', x, y });
           this.pathTo(u, x, y);
         }
@@ -2487,12 +2489,15 @@ export class Game {
   private landingSpot(team: number, x: number, y: number, ship?: Unit): [number, number] | null {
     const w = this.world, pass = this.passMask(team), C = this.seaCoarse;
     let tries = 0;
-    for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
+    // brzeg najbliżej celu, do którego statek dopłynie (jeziora i odcięte zatoczki pomijamy); szukamy do 60 kafelków
+    for (const [wx, wy] of freeTilesAround(w, x, y, 6000, 60, NAVAL)) {
       let shore = false;
       for (let dy = -2; dy <= 2 && !shore; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) { shore = true; break; }
       if (!shore) continue;
-      // zatoczka odcięta od morza statku (ławice, mielizny): szukamy dalej
-      if (ship && C && tries++ < 30 && C.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      if (ship && C) {
+        if (tries++ > 300) return null;
+        if (C.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      }
       return [wx, wy];
     }
     return null;
@@ -2508,6 +2513,8 @@ export class Game {
       const u = cargo.shift()!, [x, y] = spots[n++];
       u.x = x + 0.5; u.y = y + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y;
       u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1;
+      // wikingowie: wojsko prosto z łodzi wpada w szał (+30% ataku przez 12 s)
+      if (FACTION_MUL[this.players[s.team]?.faction]?.raid) u.bAtk = Math.max(u.bAtk, 12);
       this.units.push(u); this.unitById.set(u.id, u);
     }
     if (n) this.recountPop();
@@ -3071,7 +3078,7 @@ export class Game {
   /** Czy jednostka ma morale (wojsko z krwi i kości; nieumarli, bestie, machiny, statki, bohaterowie i król nie). */
   hasMorale(u: Unit): boolean {
     const d = UNITS[u.type];
-    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== 'king' && u.type !== 'katapulta' && u.life <= 0;
+    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== 'king' && u.type !== 'katapulta' && u.type !== 'berserker' && u.life <= 0;
   }
   /** Spadek morale (w zasięgu chorągwi o połowę mniejszy). */
   shake(u: Unit, amt: number) {
@@ -3149,6 +3156,8 @@ export class Game {
   private hitUnit(t: Unit, dmg: number, from: Unit | null, splash = false) {
     if (from && dmg > 0 && t !== from) {
       dmg = this.tactical(t, dmg, from, splash);
+      // berserker: im bardziej ranny, tym mocniej bije (do +50%)
+      if (from.type === 'berserker') dmg *= 1 + 0.5 * Math.max(0, 1 - from.hp / Math.max(1, from.maxHp));
       // morale: zniechęceni biją słabiej, natchnieni chorągwią mocniej
       if (from.mor !== undefined && from.mor < 50) dmg *= 0.85;
       else if (from.insp && (from.mor ?? 100) > 90 && this.hasMorale(from)) dmg *= 1.05;
@@ -3372,6 +3381,7 @@ export class Game {
     if (u.bHaste > 0) s *= 2.2;
     if (u.fok) s *= u.form === 'linia' ? 0.9 : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
+    if (d.ship) s *= FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1;
     // zimowy śnieg: marsz wolniejszy poza traktami (statki i latające bez zmian)
     if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;

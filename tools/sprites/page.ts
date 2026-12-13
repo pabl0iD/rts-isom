@@ -283,7 +283,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake' | 'boat' | 'cog' | 'galley' | 'warship';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake' | 'boat' | 'cog' | 'galley' | 'warship' | 'longship';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[];
   /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void;
   /** Wąż: cała poza (pełzanie i ukąszenie) z własnej funkcji. */ slither?: (t: number | null, a: number | null) => void; }
@@ -515,13 +515,13 @@ function makeWagon(): Creature {
  * łódź rybacka z rybakiem i siecią, koga z kasztelami, galera z wiosłami i tarczami, okręt z katapultą.
  * Kołysanie na fali w marszu; wiosła galery wiosłują.
  */
-function makeShip(kind: 'boat' | 'cog' | 'galley' | 'warship'): Creature {
+function makeShip(kind: 'boat' | 'cog' | 'galley' | 'warship' | 'longship'): Creature {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const wood = flat(0x8a5c34), woodD = flat(0x5a3a20), woodL = flat(0xa8784a), rope = flat(0xcdb27a, 1), team = flat(0xff1a1a, 0.95);
   const cloth = (m: THREE.Mesh) => { (m.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; return m; };
-  const L = kind === 'boat' ? 0.9 : kind === 'galley' ? 1.9 : kind === 'cog' ? 1.6 : 2.0;
-  const W = kind === 'boat' ? 0.34 : kind === 'galley' ? 0.46 : kind === 'cog' ? 0.62 : 0.66;
-  const H = kind === 'boat' ? 0.16 : kind === 'galley' ? 0.2 : 0.3;
+  const L = kind === 'boat' ? 0.9 : kind === 'galley' ? 1.9 : kind === 'cog' ? 1.6 : kind === 'longship' ? 1.9 : 2.0;
+  const W = kind === 'boat' ? 0.34 : kind === 'galley' ? 0.46 : kind === 'cog' ? 0.62 : kind === 'longship' ? 0.44 : 0.66;
+  const H = kind === 'boat' ? 0.16 : kind === 'galley' || kind === 'longship' ? 0.2 : 0.3;
   // kadłub: deski warstwami, każda węższa ku dołowi; dziób i rufa ze zwężających się klinów
   for (let i = 0; i < 3; i++) {
     const k = 1 - i * 0.18;
@@ -557,6 +557,26 @@ function makeShip(kind: 'boat' | 'cog' | 'galley' | 'warship'): Creature {
     body.add(box(W * 0.95, 0.18, 0.36, woodL, 0, H + 0.09, -L * 0.3), box(W * 0.9, 0.14, 0.26, woodL, 0, H + 0.07, L * 0.32));
     for (const z of [-L * 0.3, L * 0.32]) for (const sd of [-1, 1]) body.add(box(0.03, 0.06, 0.3, woodD, sd * W * 0.48, H + 0.2, z));
     body.add(box(0.12, 0.1, 0.12, flat(0x8a6a40), 0.1, H + 0.05, 0.05), box(0.1, 0.12, 0.1, flat(0x7a5530), -0.1, H + 0.06, -0.08)); // ładunek
+  } else if (kind === 'longship') {
+    // drakkar: pasiasty żagiel, smocza głowa na dziobie, zwinięty ogon na rufie, tarcze i wiosła wzdłuż burt
+    body.add(box(0.04, 0.8, 0.04, woodD, 0, H + 0.4, 0.02));
+    body.add(box(0.6, 0.025, 0.025, woodD, 0, H + 0.76, 0.02));
+    for (let i = 0; i < 5; i++) body.add(cloth(box(0.56, 0.1, 0.02, i % 2 ? team : flat(0xeee4c8, 0.95), 0, H + 0.7 - i * 0.1, 0.05, i % 2 ? 'Sail' : undefined)));
+    const neck = new THREE.Group(); neck.position.set(0, H + 0.05, L * 0.5); body.add(neck);
+    for (let i = 0; i < 5; i++) { const seg = box(0.06 - i * 0.004, 0.07, 0.08, woodD, 0, i * 0.07, i * 0.02 - i * i * 0.006); neck.add(seg); }
+    neck.add(box(0.08, 0.07, 0.14, woodD, 0, 0.36, 0.0), box(0.03, 0.05, 0.03, flat(0xd8a838, 0.4, 0.6), 0, 0.38, 0.07));
+    const tail = new THREE.Group(); tail.position.set(0, H + 0.05, -L * 0.5); body.add(tail);
+    for (let i = 0; i < 4; i++) tail.add(box(0.05, 0.07, 0.07, woodD, 0, i * 0.07, -i * 0.02 + i * i * 0.008));
+    for (let i = 0; i < 7; i++) for (const sd of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 10), i % 2 ? team : flat(0xd8b860));
+      sh.rotation.z = Math.PI / 2; sh.position.set(sd * W * 0.55, H + 0.05, -0.6 + i * 0.2); if (i % 2) sh.name = 'Sail';
+      body.add(sh);
+    }
+    for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) {
+      const o = new THREE.Group(); o.position.set(sd * W * 0.5, H * 0.7, -0.45 + i * 0.22);
+      const blade = box(0.4, 0.02, 0.035, woodL, sd * 0.2, -0.05, 0); blade.rotation.z = sd * 0.35; o.add(blade);
+      body.add(o); oars.push(o);
+    }
   } else if (kind === 'galley') {
     mast(0.05, 0.75, 0.44, 0.36, true);
     body.add(box(W * 0.9, 0.12, 0.3, woodL, 0, H + 0.06, -L * 0.34));
@@ -665,7 +685,7 @@ function makeCreature(kind: ProcKind): Creature {
     case 'ram': return makeRam();
     case 'catapult': return makeCatapult();
     case 'mudsnake': return makeMudSnake();
-    case 'boat': case 'cog': case 'galley': case 'warship': return makeShip(kind);
+    case 'boat': case 'cog': case 'galley': case 'warship': case 'longship': return makeShip(kind);
     case 'snowwolf': {
       // wilk śnieżny: większy, biało-srebrny, z niebieskimi oczami
       const c = quadruped({ len: 0.56, w: 0.19, h: 0.21, y: 0.38, leg: 0.28, legW: 0.06, coat: 0xe9edf2, dark: 0x9aa6b4, head: [0.15, 0.15, 0.22], neck: 0.07 });

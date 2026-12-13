@@ -7,7 +7,7 @@ import { Cost, UNITS, UnitType } from '../src/sim/rules';
 /** Wartość surowców: złoto i żelazo są rzadsze. */
 const W: Record<string, number> = { food: 1, wood: 1, stone: 1, gold: 1.5, iron: 1.3 };
 export const value = (c: Cost) => Object.entries(c).reduce((s, [r, v]) => s + (v ?? 0) * (W[r] ?? 1), 0);
-export const FIGHTERS: UnitType[] = ['swordsman', 'spearman', 'archer', 'crossbowman', 'horseman', 'horsearcher', 'knight', 'ninja', 'sorcerer', 'treant', 'axeman', 'czarodziej', 'katapulta'];
+export const FIGHTERS: UnitType[] = ['swordsman', 'spearman', 'archer', 'crossbowman', 'horseman', 'horsearcher', 'knight', 'ninja', 'sorcerer', 'treant', 'axeman', 'berserker', 'czarodziej', 'katapulta'];
 const BUDGET = 1500;
 
 /** Wspólna arena: płaska łąka, dwóch ludzi bez komputera, bez bestii i wydarzeń. */

@@ -32,7 +32,7 @@ const POINT_CAPTURE = 20, POINT_R = 3.5;
 
 // ---------- kampania ----------
 
-export type GoalKind = 'build' | 'army' | 'res' | 'hold' | 'find' | 'kill' | 'win';
+export type GoalKind = 'build' | 'army' | 'res' | 'hold' | 'find' | 'kill' | 'win' | 'unit';
 export interface Goal { text: string; kind: GoalKind; what?: string; n?: number; }
 export interface Mission {
   title: string; intro: string; outro: string;
@@ -41,6 +41,8 @@ export interface Mission {
   /** Imiona przeciwników (drużyny 1, 2…). */
   rivals: string[];
   goals: Goal[];
+  /** Samouczek: osobna lista w menu, bez bestii, ludów i wydarzeń (spokojna nauka). */
+  tutorial?: boolean;
 }
 export const CAMPAIGN: Mission[] = [
   {
@@ -73,6 +75,52 @@ export const CAMPAIGN: Mission[] = [
     goals: [
       { text: 'Odnajdź jamę Eenhedvera na mroźnej północy', kind: 'find' },
       { text: 'Zgładź Eenhedvera', kind: 'kill', what: 'eenhedver' },
+    ],
+  },
+  // ---------- samouczek: cztery krótkie lekcje (dopisane na końcu, numery scenariuszy kampanii się nie zmieniają) ----------
+  {
+    title: 'Osada', tutorial: true,
+    intro: 'Pierwsza lekcja: osada. Chłopi zbierają surowce i stawiają budynki. Zaznacz chłopa (kliknij go albo obrysuj kilku myszą), wybierz budynek na dolnym pasku i kliknij miejsce na mapie. Prawy przycisk myszy na drzewo, krzak albo skałę wysyła chłopów do pracy. Nikt cię tu nie napadnie.',
+    outro: 'Osada stoi na mocnych nogach: masz dom, farmę, drewno i nowych chłopów. Czas pomyśleć o obronie.',
+    seed: 'nauka-osada', size: 128, type: 'kontynent', bots: 0, difficulty: 'latwy', rivals: [],
+    goals: [
+      { text: 'Zbuduj dom: zaznacz chłopa, przycisk „Dom”, kliknij wolne miejsce', kind: 'build', what: 'house', n: 1 },
+      { text: 'Zbuduj farmę: niewyczerpana żywność dla jednego chłopa', kind: 'build', what: 'farm', n: 1 },
+      { text: 'Zgromadź 300 drewna: PPM chłopami na las', kind: 'res', what: 'wood', n: 300 },
+      { text: 'Wyszkol nowych chłopów w zamku, aż będzie ich 8 (zaznacz zamek, przycisk „Chłop”)', kind: 'unit', what: 'peasant', n: 8 },
+    ],
+  },
+  {
+    title: 'Wojsko', tutorial: true,
+    intro: 'Druga lekcja: wojsko. Koszary szkolą piechotę i strzelców; zaznacz koszary, kliknij jednostkę na pasku, a PPM na mapie wyznaczysz punkt zbiórki. Baszta sama strzela do wrogów, a wojsko w środku (PPM wojskiem na basztę) dokłada strzały. Panel „Dowództwo” (klawisz K) pokazuje całe wojsko.',
+    outro: 'Masz drużynę i basztę. Następna lekcja: prawdziwa walka.',
+    seed: 'nauka-wojsko', size: 128, type: 'kontynent', bots: 0, difficulty: 'latwy', rivals: [],
+    goals: [
+      { text: 'Zbuduj koszary', kind: 'build', what: 'barracks', n: 1 },
+      { text: 'Wyszkol 2 łuczników: strzelają z daleka', kind: 'unit', what: 'archer', n: 2 },
+      { text: 'Wyszkol drużynę: 6 żołnierzy', kind: 'army', n: 6 },
+      { text: 'Postaw basztę przy osadzie', kind: 'build', what: 'baszta', n: 1 },
+    ],
+  },
+  {
+    title: 'Walka', tutorial: true,
+    intro: 'Trzecia lekcja: walka. Za lasem siedzi rozbójnik Wilczur. Zaznacz wojsko i kliknij PPM na wroga, żeby go zaatakować; klawisz A i klik na mapie to marsz z walką po drodze. Szyk zwarty (przycisk szyku) chroni od przodu, cios z boku i z tyłu boli bardziej, a wojsko bez ducha ucieka: chorąży podtrzymuje morale.',
+    outro: 'Wilczur pokonany. Zostało ostatnie: morze.',
+    seed: 'nauka-walka', size: 128, type: 'kontynent', bots: 1, difficulty: 'latwy', rivals: ['Rozbójnik Wilczur'],
+    goals: [
+      { text: 'Zbierz drużynę: 8 żołnierzy', kind: 'army', n: 8 },
+      { text: 'Pokonaj Wilczura: zburz jego budynki i rozbij wojsko', kind: 'win' },
+    ],
+  },
+  {
+    title: 'Flota', tutorial: true,
+    intro: 'Czwarta lekcja: flota. Twoja wyspa jest mała, a jarl Halvard mieszka za wodą. Postaw przystań na brzegu, zbuduj kogę, zaznacz oddział i kliknij PPM na kogę (wsiądą), potem zaznacz kogę i kliknij PPM na brzeg wroga: popłynie i wysadzi wojsko.',
+    outro: 'Halvard pokonany, a ty znasz już wszystkie podstawy. Spróbuj kampanii albo Podboju z komputerem.',
+    seed: 'nauka-flota', size: 192, type: 'wyspy', bots: 1, difficulty: 'latwy', rivals: ['Jarl Halvard'],
+    goals: [
+      { text: 'Postaw przystań na brzegu (co najmniej trzy kafelki wody)', kind: 'build', what: 'przystan', n: 1 },
+      { text: 'Zbuduj kogę w przystani', kind: 'unit', what: 'kog', n: 1 },
+      { text: 'Przepłyń z wojskiem i pokonaj Halvarda', kind: 'win' },
     ],
   },
 ];
@@ -119,6 +167,8 @@ export class Missions {
   }
 
   setup(g: Game) {
+    // samouczek: bez złóż i łowów (lekcja ma być prosta)
+    if (this.mission?.tutorial) return;
     // złoża: jedno na gracza i jedno więcej, między osadami
     const n = Math.min(6, g.players.filter((_, t) => g.contender(t)).length + 1 + (this.mission ? 1 : 0));
     const taken: [number, number][] = [...g.relics.map(r => [r.x, r.y] as [number, number]), ...(g.places?.s.sites ?? []).map(s => [s.x, s.y] as [number, number])];
@@ -143,8 +193,7 @@ export class Missions {
 
   update(g: Game) {
     if (g.steps % 30 !== 7) return;
-    this.updatePoints(g);
-    this.updateHunts(g);
+    if (!this.mission?.tutorial) { this.updatePoints(g); this.updateHunts(g); }
     this.updateCampaign(g);
   }
 
@@ -266,6 +315,7 @@ export class Missions {
         return g.units.some(u => u.team === me && u.hp > 0 && Math.hypot(u.x - j.x, u.y - j.y) < 12);
       }
       case 'kill': return !g.units.some(u => u.type === goal.what && u.hp > 0);
+      case 'unit': return g.units.filter(u => u.team === me && u.type === goal.what && u.hp > 0).length >= (goal.n ?? 1);
     }
   }
 }

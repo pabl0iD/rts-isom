@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.35)
+# Korona: izometryczny RTS (wersja 0.37)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,22 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.37: **samouczek.** W menu „Samouczek i kampania” są cztery krótkie lekcje: osada (dom, farma, drewno,
+chłopi), wojsko (koszary, łucznicy, drużyna, baszta), walka (rozbójnik Wilczur: atak, marsz z walką, szyki, morale)
+i flota (przystań, koga, załadunek i desant na wyspę jarla Halvarda). Każda zaczyna się kartą z instrukcją, cele
+z podpowiedziami są w panelu misji, a lekcje nie mają bestii, ludów, wydarzeń ani złóż. Postęp samouczka jest osobny
+od kampanii; przy pierwszym uruchomieniu menu podpowiada, by zacząć od niego.
+
+W wersji 0.36: **Wikingowie.** Szósta frakcja ludzi z północy: rogate hełmy, okrągłe tarcze i topory w strojach
+całego wojska. Jednostka wyjątkowa to **berserker** (koszary, od Księstwa): im bardziej ranny, tym mocniej bije
+(do +50%) i nie zna strachu. W przystani budują **drakkary**: długie łodzie ze smoczą głową, szybsze od kog (wszystkie
+statki wikingów pływają o 20% szybciej), zabierają 8 jednostek, a załoga miota toporki. Wojsko wysadzone z łodzi
+wikingów wpada w szał: +30% ataku przez 12 sekund. Komputer grający wikingami buduje drakkary zamiast kog.
+Przy okazji drzewiec dostał trochę zdrowia i siły (balans po dojściu berserkera). Poprawki komputera: desant
+sprawdza drogę od żołnierza, a nie od środka rozproszonej grupy (ten bywał w jeziorze), przystań na desant stawia nad
+wodą, która prowadzi do wroga, a rywala nieosiągalnego ani lądem, ani morzem odkłada na później zamiast stać z wojskiem.
+Koga nie wysadza już wojska u siebie, gdy do wskazanego brzegu nie da się dopłynąć.
 
 W wersji 0.35: **pory roku.** Wiosna, lato, jesień i zima, każda trwa dobę gry (rok to 32 minuty, pierwsza zima
 po 24 minutach); pora roku i czas do następnej są na górnym pasku. Zimą ziemię pokrywa śnieg (marsz poza traktami

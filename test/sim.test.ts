@@ -1,7 +1,7 @@
 // Test symulacji bez przeglądarki: ekonomia, budowa, produkcja i walka na kilku seedach.
 // Uruchom: npm test
 import { FACE, Formation, Game, HUMAN, ReplayData, loadGame, replayGame, wallLine } from '../src/sim/game';
-import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, UnitType, canTrain, daylight } from '../src/sim/rules';
+import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_LIST, FACTION_MUL, ITEMS, TECHS, UNITS, UnitType, canTrain, daylight } from '../src/sim/rules';
 import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
@@ -1444,9 +1444,10 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
   check(port.stalled && g.messages.some(m => m.team === 0 && m.text.startsWith('Przystań zablokowana')), 'zablokowana przystań nie wodują statków');
   // desant: komputer z innego lądu buduje kogi i przypływa
-  const h = new Game({ seed: 'wiec-1', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'trudny', pace: 'umiarkowane', nawia: false });
+  // (wyspy: wróg za wodą, do której przystań komputera ma dostęp; komputer odcięty górami nie udaje desantu)
+  const h = new Game({ seed: 'desant-1', size: 256, type: 'wyspy' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'trudny', pace: 'umiarkowane', nawia: false, nations: false });
   const b1 = h.bots[0].team;
-  check(!h.landReach([h.spawns[b1][0] + 2, h.spawns[b1][1] + 4], [h.spawns[0][0] + 2, h.spawns[0][1] + 5]), 'komputer 1 na innym lądzie niż gracz');
+  check(!h.landReach([h.spawns[b1][0] + 2, h.spawns[b1][1] + 4], [h.spawns[0][0] + 2, h.spawns[0][1] + 5]), 'komputer na innym lądzie niż gracz');
   let landed = false, sailed = -1;
   const bs = (h.bots[0] as unknown as { s: { sea?: { phase: string } } }).s;
   for (let i = 0; i < 30 * 60 * 16 && !landed && !h.over; i++) {
@@ -1454,7 +1455,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
     if (sailed < 0 && bs.sea?.phase === 'sail') sailed = h.time;
     if (i % 300 === 0) landed = h.units.some(u => u.team === b1 && !UNITS[u.type].ship && Math.hypot(u.x - h.spawns[0][0], u.y - h.spawns[0][1]) < 30);
   }
-  check(sailed > 0, `komputer zza wody: desant (rejs od ${Math.round(sailed / 60)} min, ${landed ? 'wylądował' : 'jeszcze nie wylądował'} do ${Math.round(h.time / 60)} min)`);
+  check(sailed > 0 && landed, `komputer zza wody: desant (rejs od ${Math.round(sailed / 60)} min, ${landed ? 'wylądował' : 'jeszcze nie wylądował'} do ${Math.round(h.time / 60)} min)`);
   console.log(`0.28: ${Date.now() - t0} ms (baszta ${res.join('→')}, piraci ${pir.length}, desant ${landed} po ${Math.round(h.time / 60)} min)`);
 }
 // ---------- 0.29: morale i chorągwie ----------
@@ -1709,6 +1710,49 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
   check(copy.world.frozen, 'wczytana gra zimą ma lód');
   console.log(`pory roku: ${Date.now() - t0} ms`);
+}
+// ---------- 0.36: Wikingowie ----------
+{
+  const t0 = Date.now();
+  check(FACTION_LIST.includes('wikingowie') && canTrain('berserker', 'wikingowie') && !canTrain('berserker', 'europa') && canTrain('drakkar', 'wikingowie') && !canTrain('drakkar', 'azja'), 'Wikingowie: berserker i drakkar tylko dla nich');
+  const { g, cx, cy } = arena();
+  g.players[0].faction = 'wikingowie';
+  const d = g.createUnit('drakkar', 0, cx, cy), k = g.createUnit('kog', 1, cx, cy + 2);
+  check(g.speedOf(d) > g.speedOf(k) * 1.4, `drakkar szybszy od kogi (${g.speedOf(d).toFixed(2)} wobec ${g.speedOf(k).toFixed(2)})`);
+  // berserker: ranny bije mocniej
+  const hit = (hpFrac: number) => {
+    const { g: h, cx: x, cy: y } = arena();
+    h.players[0].faction = 'wikingowie'; h.players[0].techs.push('epoka1', 'epoka2');
+    const b = h.createUnit('berserker', 0, x, y), dummy = h.createUnit('swordsman', 1, x + 0.9, y);
+    b.hp = b.maxHp * hpFrac; dummy.hp = dummy.maxHp = 5000;
+    h.step(1 / 30); h.command(0, { t: 'attack', ids: [b.id], unit: dummy.id });
+    for (let i = 0; i < 30 * 10; i++) { h.step(1 / 30); b.hp = b.maxHp * hpFrac; }
+    return 5000 - dummy.hp;
+  };
+  const full = hit(1), low = hit(0.2);
+  check(low > full * 1.25 && !g.hasMorale(g.createUnit('berserker', 0, cx, cy)), `berserker: ranny bije mocniej (${Math.round(low)} wobec ${Math.round(full)}), nie zna strachu`);
+  console.log(`wikingowie: ${Date.now() - t0} ms`);
+}
+// ---------- 0.37: samouczek ----------
+{
+  const t0 = Date.now();
+  const tut = CAMPAIGN.map((m, i) => (m.tutorial ? i : -1)).filter(i => i >= 0);
+  check(tut.length === 4 && CAMPAIGN.slice(0, 3).every(m => !m.tutorial), 'samouczek: cztery lekcje dopisane po kampanii');
+  // lekcja 1: dom, farma, drewno, 8 chłopów
+  const g = new Game({ seed: CAMPAIGN[tut[0]].seed, size: CAMPAIGN[tut[0]].size, type: CAMPAIGN[tut[0]].type }, { mode: 'podboj', players: 1, bots: 0, beasts: false, nations: false, events: false, campaign: tut[0] });
+  check(!g.missions!.s.points.length && !g.seasons && g.contenders().length === 1, 'lekcja: bez złóż, pór roku i rywali');
+  const [sx, sy] = g.spawns[0];
+  const put = (kind: 'house' | 'farm') => { for (let r = 4; r < 20; r++) for (let a = 0; a < 24; a++) { const x = Math.round(sx + Math.cos(a / 24 * 6.283) * r), y = Math.round(sy + Math.sin(a / 24 * 6.283) * r); if (g.canPlace(kind, x, y, 0)) return g.addBuilding(kind, 0, x, y, true); } return null; };
+  put('house'); put('farm');
+  g.players[0].res.wood = 400;
+  for (let i = 0; i < 4; i++) g.createUnit('peasant', 0, sx + 2, sy + 4);
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(g.missions!.s.goal >= 4 && !!g.winners?.includes(0), `lekcja 1 zaliczona (cel ${g.missions!.s.goal}/4)`);
+  // lekcja 4 (flota): wróg za wodą, osiągalny statkiem
+  const m4 = CAMPAIGN[tut[3]];
+  const h = new Game({ seed: m4.seed, size: m4.size, type: m4.type }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false, nations: false, events: false, campaign: tut[3] });
+  check(!h.landReach(h.spawns[0], h.spawns[1]) && h.names[1] === 'Jarl Halvard', 'lekcja 4: Halvard za wodą');
+  console.log(`samouczek: ${Date.now() - t0} ms`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

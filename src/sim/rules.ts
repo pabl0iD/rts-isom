@@ -9,8 +9,8 @@ export type Cost = Partial<Record<Res, number>>;
 
 // ---------- frakcje ----------
 
-export type FactionId = 'europa' | 'azja' | 'arabia' | 'natura' | 'krasnoludy';
-export const FACTION_LIST: FactionId[] = ['europa', 'azja', 'arabia', 'natura', 'krasnoludy'];
+export type FactionId = 'europa' | 'azja' | 'arabia' | 'natura' | 'krasnoludy' | 'wikingowie';
+export const FACTION_LIST: FactionId[] = ['europa', 'azja', 'arabia', 'natura', 'krasnoludy', 'wikingowie'];
 export interface FactionDef { name: string; adj: string; bonus: string; }
 export const FACTIONS: Record<FactionId, FactionDef> = {
   europa: { name: 'Europejczycy', adj: 'europejska', bonus: 'Rycerze; budynki o 25% wytrzymalsze' },
@@ -18,17 +18,19 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   arabia: { name: 'Arabowie', adj: 'arabska', bonus: 'Czarownicy; szkolenie o 20% szybsze' },
   natura: { name: 'Królestwo Natury', adj: 'leśna', bonus: 'Drzewce; jednostki leczą się przy drzewach, drewno o 25% szybciej' },
   krasnoludy: { name: 'Krasnoludy', adj: 'krasnoludzka', bonus: 'Topornicy; kamień, złoto i żelazo wydobywają o 25% szybciej' },
+  wikingowie: { name: 'Wikingowie', adj: 'wikińska', bonus: 'Berserkerzy i drakkary; statki o 20% szybsze, wojsko po desancie wpada w szał' },
 };
 /** Bonusy frakcji jako liczby (żeby symulacja nie sprawdzała nazw). */
-export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; mine: number; forestHeal: boolean }> = {
+export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; mine: number; forestHeal: boolean; ship?: number; raid?: boolean }> = {
   europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false },
   azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, mine: 1, forestHeal: false },
   arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, mine: 1, forestHeal: false },
   natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, mine: 1, forestHeal: true },
   krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false },
+  wikingowie: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false, ship: 1.2, raid: true },
 };
 /** Jednostka wyjątkowa każdej frakcji. */
-export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', azja: 'ninja', arabia: 'sorcerer', natura: 'treant', krasnoludy: 'axeman' };
+export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', azja: 'ninja', arabia: 'sorcerer', natura: 'treant', krasnoludy: 'axeman', wikingowie: 'berserker' };
 
 // ---------- jednostki ----------
 
@@ -45,7 +47,8 @@ export type UnitType =
   | 'pielgrzym'
   | 'licz' | 'waz'
   | 'lodz' | 'kog' | 'galera' | 'okret'
-  | 'chorazy';
+  | 'chorazy'
+  | 'berserker' | 'drakkar';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -130,7 +133,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   knight: { name: 'Rycerz', epoch: 2, hp: 210, atk: 14, armor: 4, range: 1.0, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 75, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: 'europa', info: 'Ciężka jazda Europejczyków' },
   ninja: { name: 'Ninja', epoch: 2, hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3.0, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: 'azja', info: 'Szybki zabójca Azjatów' },
   sorcerer: { name: 'Czarownik', epoch: 2, hp: 50, atk: 13, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 75 }, time: 20, ranged: true, splash: 1.3, faction: 'arabia', info: 'Czar rani wszystkich w pobliżu celu' },
-  treant: { name: 'Drzewiec', epoch: 2, hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
+  treant: { name: 'Drzewiec', epoch: 2, hp: 560, atk: 21, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
   axeman: { name: 'Topornik', epoch: 2, hp: 150, atk: 11, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
   hwarrior: { name: 'Wojownik', epoch: 1, hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
   hmage: { name: 'Mag', epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
@@ -179,6 +182,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   okret: { name: 'Okręt z katapultą', epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2.0, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: 'Ciężki okręt: z daleka burzy budowle na brzegu i rani skupiska wojska' },
   // ---------- wersja 0.29: morale ----------
   chorazy: { name: 'Chorąży', epoch: 1, hp: 95, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.0, sight: 8, cost: { food: 60, gold: 50 }, time: 18, civil: true, banner: true, info: 'Niesie chorągiew: wojsko w promieniu 7 kafelków traci morale o połowę wolniej, szybciej się zbiera i bije o 5% mocniej; sam nie walczy' },
+  // ---------- wersja 0.36: Wikingowie ----------
+  berserker: { name: 'Berserker', epoch: 2, hp: 140, atk: 12, armor: 1, range: 0.95, cooldown: 1.0, speed: 2.1, sight: 6, cost: { food: 70, gold: 30, iron: 30 }, time: 18, faction: 'wikingowie', radius: 0.6, info: 'Wojownik w niedźwiedziej skórze: im bardziej ranny, tym mocniej bije (do +50%), nie zna strachu' },
+  drakkar: { name: 'Drakkar', hp: 320, atk: 5, armor: 1, range: 5, cooldown: 2, speed: 3.0, sight: 8, cost: { wood: 130, gold: 20 }, time: 20, ship: true, capacity: 8, faction: 'wikingowie', radius: 1, info: 'Długa łódź wikingów: zabiera 8 jednostek, szybka, załoga miota toporki; wojsko po desancie wpada w szał' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -223,7 +229,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Dom', size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: '+10 do limitu ludności' },
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
-  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'chorazy'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
+  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'berserker', 'chorazy'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
   stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty', 'plonace'], info: 'Badania: lepsza broń i zbroje, płonące strzały' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
@@ -243,7 +249,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
   nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
   krypta: { name: 'Krypta', size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Grobowiec, z którego co jakiś czas wychodzą szkielety. Zburzona daje łup' },
-  przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'galera', 'okret'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi i okręty; tu łodzie oddają ryby' },
+  przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'drakkar', 'galera', 'okret'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi (Wikingowie także drakkary) i okręty; tu łodzie oddają ryby' },
   // ---------- wersja 0.28: umocnienia ----------
   baszta: { name: 'Baszta', size: 2, hp: 1000, armor: 6, cost: { wood: 80, stone: 160 }, buildTime: 35, pop: 0, fort: { atk: 11, range: 7.5, cd: 1.8, shots: 1 }, crew: 4, info: 'Kamienna wieża strzelnicza: sama ostrzeliwuje wrogów; załoga (do 4) dokłada strzały i jest bezpieczna w środku' },
   warownia: { epoch: 1, name: 'Warownia', size: 3, hp: 2400, armor: 7, cost: { wood: 160, stone: 380, gold: 60 }, buildTime: 55, pop: 5, fort: { atk: 11, range: 8.5, cd: 2, shots: 2 }, crew: 8, info: 'Umocniony gród z blankami: dwie strzały na salwę, załoga do 8, +5 ludności' },

@@ -138,7 +138,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .quest ul{list-style:none;margin:3px 0 4px;padding:0}.quest li{padding:1px 0}.quest li.done{color:#9be28a}.quest li.now{color:#ffe9a0}.quest li.todo{color:var(--muted)}
 .quest li[data-x]{cursor:pointer}.quest li[data-x]:hover{text-decoration:underline}.quest .bar2{display:inline-block;width:46px;height:6px;background:#2a1d10;border:1px solid #6a5030;vertical-align:middle;margin-left:4px}.quest .bar2 i{display:block;height:100%;background:var(--brass)}
 .quest.fold ul{display:none}
-.cards.camp{grid-template-columns:repeat(3,1fr)}.cards.camp button.won{border-color:#7a8a52}
+.cards.camp{grid-template-columns:repeat(4,1fr)}.cards.camp h4{grid-column:1/-1;margin:8px 0 0;font-size:14px;color:var(--gold,#e8c86a)}.cards.camp button.won{border-color:#7a8a52}
 .camp .frame{max-width:520px}.camp ol{margin:6px 0 10px;padding-left:22px}.camp #campText{line-height:1.5}
 @media (max-width:760px){.cards.camp{grid-template-columns:1fr}.quest{top:auto;bottom:calc(var(--bar) + var(--safe-b) + 60px);font-size:12px}}
 .popbox h3{margin:0 0 4px;font-size:16px}.popbox h4{margin:8px 0 2px;font-size:14px}.popbox ul{margin:0;padding-left:18px}.popbox p{margin:2px 0}.popbox .warn{color:#ff9a84}
@@ -205,7 +205,7 @@ body.watching .cmds{visibility:hidden}
 .cards button small{font-size:12px;color:var(--muted);line-height:1.25}
 .cards button.on{background:#3b2a16;border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
 .cards.chips button{min-height:38px;padding:6px 8px;justify-content:center;align-items:center;text-align:center}.cards.chips button small{display:none}
-.cards.chips.five{grid-template-columns:repeat(5,minmax(0,1fr))}.cards.chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cards.chips.five{grid-template-columns:repeat(3,minmax(0,1fr))}.cards.chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cards.chips button b{font-size:13px}
 #menu .info{margin:3px 0 6px;font-size:13px;color:var(--muted);min-height:1.2em}
 #menu h2 .ver{font-family:Inter,system-ui,sans-serif;font-size:12px;opacity:.55;font-weight:400}
@@ -358,7 +358,7 @@ body.watching .cmds{visibility:hidden}
     <nav class="menunav">
       <button type="button" data-go="opts">Ustawienia</button>
       <button type="button" data-go="map">Mapa</button>
-      <button type="button" data-go="camp" id="campNav">Kampania</button>
+      <button type="button" data-go="camp" id="campNav">Samouczek i kampania</button>
       <button type="button" data-go="saves">Zapisy</button>
       <button type="button" id="menuHelp">Sterowanie</button>
       <button type="button" class="hidden" id="installBtn">Zainstaluj</button>
@@ -491,6 +491,8 @@ body.watching .cmds{visibility:hidden}
       <dt>Umocnienia</dt><dd><b>Baszta</b>, <b>warownia</b> (od Grodu) i <b>forteca</b> (od Księstwa) same strzelają do wrogów w zasięgu (1, 2 i 3 strzały na salwę; forteca co trzecią salwę rzuca głaz). Zaznacz wojsko i kliknij PPM na własne umocnienie, a wejdzie do załogi (4, 8 albo 12 miejsc): każdy strzelec dokłada strzałę, każdych dwóch wojowników też, a ranni leczą się w środku. Przycisk „Załoga” wypuszcza wszystkich; przy zburzeniu wychodzą sami. Forteca szkoli też wojsko</dd>
       <dt>Piraci i blokady</dt><dd>gdy masz przystań, zamiast części najazdów mogą przypłynąć piraci: galery pod czarną banderą polują na twoje łodzie i przystań. Odpędź ich galerami albo strzelcami i basztami z brzegu; zatopieni zostawiają złoto. Wrogi okręt wojenny w pobliżu przystani ją blokuje: nie wodujesz statków, a łodzie nie oddadzą ryb, dopóki go nie przegonisz</dd>
       <dt>Po zwycięstwie</dt><dd>po wygranym Podboju możesz wybrać „Graj dalej”: rywali już nie ma, ale świat żyje dalej. Zwiedzaj krainy, oczyść Nawię, poluj na bestie, Grambuara i czarnego smoka, rozbudowuj królestwo i wyprawiaj turnieje. Zapis działa jak zwykle</dd>
+      <dt>Samouczek</dt><dd>Menu → „Samouczek i kampania”: cztery krótkie lekcje (osada, wojsko, walka, flota) z instrukcją na początku i celami z podpowiedziami w panelu misji</dd>
+      <dt>Wikingowie</dt><dd>szósta frakcja. Berserker (koszary, od Księstwa) bije tym mocniej, im bardziej jest ranny, i nie zna strachu. Drakkar (przystań) zabiera 8 jednostek, jest szybszy od kogi, a jego załoga miota toporki; wszystkie statki wikingów pływają o 20% szybciej. Wojsko wysadzone z łodzi wikingów wpada w szał (+30% ataku przez 12 s)</dd>
       <dt>Pory roku</dt><dd>wiosna, lato, jesień i zima trwają po dobie gry (pora i czas do następnej są na górnym pasku). Zimą śnieg spowalnia marsz poza traktami, a płycizny i brody zamarzają: wojsko (także wroga) przechodzi po lodzie, statki stoją. Gra ostrzega przed zimą i przed odwilżą; kto przy odwilży stoi na lodzie, wychodzi na brzeg. Można je wyłączyć w ustawieniach</dd>
       <dt>Wielka Wojna</dt><dd>opcja Podboju na mapach od 512×512, na kilka wieczorów. Kraina należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1); chorągiewki właścicieli są na minimapie, a stan krain w panelu misji. Sojusz, który utrzyma 60% krain przez 5 minut, zdobywa koronę. „Zakończ wieczór” (Menu → Zapisy) zapisuje raport w kronice i grę (w grze sieciowej u wszystkich, z pauzą). Następnym razem gospodarz wczytuje zapis w poczekalni, każdy dołącza pod swoim imieniem; nieobecnych prowadzi namiestnik</dd>
       <dt>Powtórki</dt><dd>„Pobierz powtórkę” (Menu → Zapisy albo ekran końca gry) zapisuje całą partię w małym pliku .korona: gra pamięta tylko rozkazy graczy, a resztę liczy od nowa. „Wczytaj z pliku” odtwarza powtórkę: na pasku u góry pauza, tempo 1–8×, czyimi oczami patrzysz i czy z mgłą wojny</dd>

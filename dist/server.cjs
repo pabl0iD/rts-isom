@@ -3905,22 +3905,24 @@ function objectBlocks(o) {
 var RES_LIST = ["food", "wood", "stone", "gold", "iron"];
 var RES_NAMES = { food: "\u017Bywno\u015B\u0107", wood: "Drewno", stone: "Kamie\u0144", gold: "Z\u0142oto", iron: "\u017Belazo" };
 var RES_GENITIVE = { food: "\u017Cywno\u015Bci", wood: "drewna", stone: "kamienia", gold: "z\u0142ota", iron: "\u017Celaza" };
-var FACTION_LIST = ["europa", "azja", "arabia", "natura", "krasnoludy"];
+var FACTION_LIST = ["europa", "azja", "arabia", "natura", "krasnoludy", "wikingowie"];
 var FACTIONS = {
   europa: { name: "Europejczycy", adj: "europejska", bonus: "Rycerze; budynki o 25% wytrzymalsze" },
   azja: { name: "Azjaci", adj: "azjatycka", bonus: "Ninja; ch\u0142opi zbieraj\u0105 o 20% szybciej" },
   arabia: { name: "Arabowie", adj: "arabska", bonus: "Czarownicy; szkolenie o 20% szybsze" },
   natura: { name: "Kr\xF3lestwo Natury", adj: "le\u015Bna", bonus: "Drzewce; jednostki lecz\u0105 si\u0119 przy drzewach, drewno o 25% szybciej" },
-  krasnoludy: { name: "Krasnoludy", adj: "krasnoludzka", bonus: "Topornicy; kamie\u0144, z\u0142oto i \u017Celazo wydobywaj\u0105 o 25% szybciej" }
+  krasnoludy: { name: "Krasnoludy", adj: "krasnoludzka", bonus: "Topornicy; kamie\u0144, z\u0142oto i \u017Celazo wydobywaj\u0105 o 25% szybciej" },
+  wikingowie: { name: "Wikingowie", adj: "wiki\u0144ska", bonus: "Berserkerzy i drakkary; statki o 20% szybsze, wojsko po desancie wpada w sza\u0142" }
 };
 var FACTION_MUL = {
   europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false },
   azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, mine: 1, forestHeal: false },
   arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, mine: 1, forestHeal: false },
   natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, mine: 1, forestHeal: true },
-  krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false }
+  krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false },
+  wikingowie: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false, ship: 1.2, raid: true }
 };
-var FACTION_UNIQUE = { europa: "knight", azja: "ninja", arabia: "sorcerer", natura: "treant", krasnoludy: "axeman" };
+var FACTION_UNIQUE = { europa: "knight", azja: "ninja", arabia: "sorcerer", natura: "treant", krasnoludy: "axeman", wikingowie: "berserker" };
 var UNITS = {
   peasant: { name: "Ch\u0142op", hp: 40, atk: 3, armor: 0, range: 0.95, cooldown: 1.3, speed: 2.2, sight: 5, cost: { food: 50 }, time: 10, gatherer: true, info: "Zbiera surowce i buduje" },
   swordsman: { name: "Miecznik", hp: 90, atk: 9, armor: 2, range: 0.95, cooldown: 1.25, speed: 1.9, sight: 6, cost: { food: 65, iron: 30 }, time: 14, info: "Solidna piechota" },
@@ -3929,7 +3931,7 @@ var UNITS = {
   knight: { name: "Rycerz", epoch: 2, hp: 210, atk: 14, armor: 4, range: 1, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 75, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: "europa", info: "Ci\u0119\u017Cka jazda Europejczyk\xF3w" },
   ninja: { name: "Ninja", epoch: 2, hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: "azja", info: "Szybki zab\xF3jca Azjat\xF3w" },
   sorcerer: { name: "Czarownik", epoch: 2, hp: 50, atk: 13, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 75 }, time: 20, ranged: true, splash: 1.3, faction: "arabia", info: "Czar rani wszystkich w pobli\u017Cu celu" },
-  treant: { name: "Drzewiec", epoch: 2, hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: "natura", radius: 0.85, siege: 2.5, info: "\u017Bywe drzewo Kr\xF3lestwa Natury: wolny, pot\u0119\u017Cny, kruszy budynki" },
+  treant: { name: "Drzewiec", epoch: 2, hp: 560, atk: 21, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: "natura", radius: 0.85, siege: 2.5, info: "\u017Bywe drzewo Kr\xF3lestwa Natury: wolny, pot\u0119\u017Cny, kruszy budynki" },
   axeman: { name: "Topornik", epoch: 2, hp: 150, atk: 11, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: "krasnoludy", radius: 0.6, siege: 1.5, info: "Kr\u0119py krasnolud z dwur\u0119cznym toporem: twardy i r\u0105bie budynki" },
   hwarrior: { name: "Wojownik", epoch: 1, hp: 420, atk: 18, armor: 4, range: 1, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ["okrzyk", "wir", "szarza"], info: "Bohater walcz\u0105cy w pierwszym szeregu" },
   hmage: { name: "Mag", epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ["kula", "leczenie", "burza"], info: "Bohater w\u0142adaj\u0105cy ogniem, lodem i leczeniem" },
@@ -3977,14 +3979,17 @@ var UNITS = {
   galera: { name: "Galera", epoch: 1, hp: 520, atk: 13, armor: 3, range: 6.5, cooldown: 1.8, speed: 2.7, sight: 9, cost: { wood: 160, gold: 60 }, time: 26, ship: true, ranged: true, proj: 2, radius: 1, info: "Okr\u0119t wojenny z \u0142ucznikami: walczy z innymi statkami i ostrzeliwuje brzeg" },
   okret: { name: "Okr\u0119t z katapult\u0105", epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: "Ci\u0119\u017Cki okr\u0119t: z daleka burzy budowle na brzegu i rani skupiska wojska" },
   // ---------- wersja 0.29: morale ----------
-  chorazy: { name: "Chor\u0105\u017Cy", epoch: 1, hp: 95, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2, sight: 8, cost: { food: 60, gold: 50 }, time: 18, civil: true, banner: true, info: "Niesie chor\u0105giew: wojsko w promieniu 7 kafelk\xF3w traci morale o po\u0142ow\u0119 wolniej, szybciej si\u0119 zbiera i bije o 5% mocniej; sam nie walczy" }
+  chorazy: { name: "Chor\u0105\u017Cy", epoch: 1, hp: 95, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2, sight: 8, cost: { food: 60, gold: 50 }, time: 18, civil: true, banner: true, info: "Niesie chor\u0105giew: wojsko w promieniu 7 kafelk\xF3w traci morale o po\u0142ow\u0119 wolniej, szybciej si\u0119 zbiera i bije o 5% mocniej; sam nie walczy" },
+  // ---------- wersja 0.36: Wikingowie ----------
+  berserker: { name: "Berserker", epoch: 2, hp: 140, atk: 12, armor: 1, range: 0.95, cooldown: 1, speed: 2.1, sight: 6, cost: { food: 70, gold: 30, iron: 30 }, time: 18, faction: "wikingowie", radius: 0.6, info: "Wojownik w nied\u017Awiedziej sk\xF3rze: im bardziej ranny, tym mocniej bije (do +50%), nie zna strachu" },
+  drakkar: { name: "Drakkar", hp: 320, atk: 5, armor: 1, range: 5, cooldown: 2, speed: 3, sight: 8, cost: { wood: 130, gold: 20 }, time: 20, ship: true, capacity: 8, faction: "wikingowie", radius: 1, info: "D\u0142uga \u0142\xF3d\u017A wiking\xF3w: zabiera 8 jednostek, szybka, za\u0142oga miota toporki; wojsko po desancie wpada w sza\u0142" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
 var BUILDINGS = {
   house: { name: "Dom", size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: "+10 do limitu ludno\u015Bci" },
   storehouse: { name: "Magazyn", size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: "Ch\u0142opi oddaj\u0105 tu surowce" },
   farm: { name: "Farma", size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: "Niewyczerpana \u017Cywno\u015B\u0107 dla jednego ch\u0142opa" },
-  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "spearman", "archer", "crossbowman", "ninja", "sorcerer", "treant", "axeman", "chorazy"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
+  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "spearman", "archer", "crossbowman", "ninja", "sorcerer", "treant", "axeman", "berserker", "chorazy"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
   stable: { epoch: 1, name: "Stajnia", size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ["horseman", "horsearcher", "knight"], research: ["ciezkajazda", "podkowy"], info: "Szkoli jazd\u0119" },
   forge: { epoch: 1, name: "Ku\u017Ania", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ["ostrza1", "ostrza2", "pancerz1", "pancerz2", "belty", "plonace"], info: "Badania: lepsza bro\u0144 i zbroje, p\u0142on\u0105ce strza\u0142y" },
   pen: { name: "Zagroda", size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ["cow", "pig", "sheep"], research: ["hodowla"], info: "Hodowla kr\xF3w, \u015Bwi\u0144 i owiec (do 6 zwierz\u0105t); PPM ch\u0142opami na doros\u0142e zwierz\u0119: ub\xF3j" },
@@ -4004,7 +4009,7 @@ var BUILDINGS = {
   warsztat: { epoch: 2, name: "Warsztat obl\u0119\u017Cniczy", size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ["taran", "katapulta"], info: "Buduje tarany (epoka Ksi\u0119stwo) i katapulty (epoka Kr\xF3lestwo)" },
   nekropolia: { name: "Nekropolia", size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Serce Nawii: p\xF3ki stoi, umarli wstaj\u0105, a pochody szkielet\xF3w wychodz\u0105 na osady. Zburz j\u0105, a kraina zostanie oczyszczona" },
   krypta: { name: "Krypta", size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Grobowiec, z kt\xF3rego co jaki\u015B czas wychodz\u0105 szkielety. Zburzona daje \u0142up" },
-  przystan: { name: "Przysta\u0144", size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ["lodz", "kog", "galera", "okret"], info: "Stawiana na brzegu: buduje \u0142odzie rybackie, kogi i okr\u0119ty; tu \u0142odzie oddaj\u0105 ryby" },
+  przystan: { name: "Przysta\u0144", size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ["lodz", "kog", "drakkar", "galera", "okret"], info: "Stawiana na brzegu: buduje \u0142odzie rybackie, kogi (Wikingowie tak\u017Ce drakkary) i okr\u0119ty; tu \u0142odzie oddaj\u0105 ryby" },
   // ---------- wersja 0.28: umocnienia ----------
   baszta: { name: "Baszta", size: 2, hp: 1e3, armor: 6, cost: { wood: 80, stone: 160 }, buildTime: 35, pop: 0, fort: { atk: 11, range: 7.5, cd: 1.8, shots: 1 }, crew: 4, info: "Kamienna wie\u017Ca strzelnicza: sama ostrzeliwuje wrog\xF3w; za\u0142oga (do 4) dok\u0142ada strza\u0142y i jest bezpieczna w \u015Brodku" },
   warownia: { epoch: 1, name: "Warownia", size: 3, hp: 2400, armor: 7, cost: { wood: 160, stone: 380, gold: 60 }, buildTime: 55, pop: 5, fort: { atk: 11, range: 8.5, cd: 2, shots: 2 }, crew: 8, info: "Umocniony gr\xF3d z blankami: dwie strza\u0142y na salw\u0119, za\u0142oga do 8, +5 ludno\u015Bci" },
@@ -5488,6 +5493,946 @@ function marketTarget(g, r) {
   return BASE_PRICE[r] * Math.max(0.7, Math.min(1.5, k));
 }
 
+// src/sim/noise.ts
+var F2 = 0.5 * (Math.sqrt(3) - 1);
+var G2 = (3 - Math.sqrt(3)) / 6;
+var GRAD = [1, 1, -1, 1, 1, -1, -1, -1, 1, 0, -1, 0, 0, 1, 0, -1];
+var Simplex = class {
+  perm = new Uint8Array(512);
+  constructor(seed) {
+    const rnd = mulberry32(seed);
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const t = p[i];
+      p[i] = p[j];
+      p[j] = t;
+    }
+    for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+  }
+  /** Wartość w przybliżeniu z zakresu [-1, 1]. */
+  noise(xin, yin) {
+    const perm = this.perm;
+    const s = (xin + yin) * F2;
+    const i = Math.floor(xin + s), j = Math.floor(yin + s);
+    const t = (i + j) * G2;
+    const x0 = xin - (i - t), y0 = yin - (j - t);
+    const i1 = x0 > y0 ? 1 : 0, j1 = x0 > y0 ? 0 : 1;
+    const x1 = x0 - i1 + G2, y1 = y0 - j1 + G2;
+    const x2 = x0 - 1 + 2 * G2, y2 = y0 - 1 + 2 * G2;
+    const ii = i & 255, jj = j & 255;
+    let n = 0;
+    let t0 = 0.5 - x0 * x0 - y0 * y0;
+    if (t0 > 0) {
+      const g = (perm[ii + perm[jj]] & 7) * 2;
+      t0 *= t0;
+      n += t0 * t0 * (GRAD[g] * x0 + GRAD[g + 1] * y0);
+    }
+    let t1 = 0.5 - x1 * x1 - y1 * y1;
+    if (t1 > 0) {
+      const g = (perm[ii + i1 + perm[jj + j1]] & 7) * 2;
+      t1 *= t1;
+      n += t1 * t1 * (GRAD[g] * x1 + GRAD[g + 1] * y1);
+    }
+    let t2 = 0.5 - x2 * x2 - y2 * y2;
+    if (t2 > 0) {
+      const g = (perm[ii + 1 + perm[jj + 1]] & 7) * 2;
+      t2 *= t2;
+      n += t2 * t2 * (GRAD[g] * x2 + GRAD[g + 1] * y2);
+    }
+    return 70 * n;
+  }
+  /** Suma oktaw (fractal Brownian motion), wynik ~[-1, 1]. */
+  fbm(x, y, octaves, lacunarity = 2, gain = 0.5) {
+    let amp = 1, freq = 1, sum = 0, norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      sum += amp * this.noise(x * freq + o * 17.3, y * freq - o * 9.1);
+      norm += amp;
+      amp *= gain;
+      freq *= lacunarity;
+    }
+    return sum / norm;
+  }
+};
+
+// src/sim/regions.ts
+var REALM_FROM = 512;
+var REGION_NAMES = [
+  "Kujawy",
+  "Mazowsze",
+  "Podlasie",
+  "Pomorze",
+  "Wo\u0142y\u0144",
+  "Podole",
+  "\u015Al\u0105sk",
+  "\u0141u\u017Cyce",
+  "Kaszuby",
+  "Warmia",
+  "Spisz",
+  "Orawa",
+  "Polesie",
+  "Pokucie",
+  "\u017Bmud\u017A",
+  "Pa\u0142uki",
+  "Kociewie",
+  "Krajna",
+  "Ponidzie",
+  "Roztocze",
+  "Podhale",
+  "\u017Bu\u0142awy",
+  "Kurpie",
+  "Nadsanie",
+  "Zawi\u015Ble",
+  "Pog\xF3rze",
+  "Bieszczady",
+  "Mazury",
+  "Powi\u015Ble",
+  "S\u0105decczyzna",
+  "Lubelszczyzna",
+  "Che\u0142mszczyzna",
+  "Ziemia Dobrzy\u0144ska",
+  "Ziemia \u0141\u0119czycka",
+  "Ziemia Sieradzka",
+  "Ziemia Czerska",
+  "Ziemia Wielu\u0144ska",
+  "Ziemia Be\u0142ska",
+  "Ziemia Lubuska",
+  "Ziemia K\u0142odzka",
+  "Ru\u015B Czerwona",
+  "Siedmiogr\xF3d"
+];
+var SEA_NAMES = ["Morze Wareskie", "Morze Sarmackie", "Morze Swebskie", "Zatoka Wendyjska", "G\u0142\u0119bia Bursztynowa", "Cie\u015Bnina Du\u0144ska", "Morze Bia\u0142e", "Zatoka Kuro\u0144ska", "Morze Norma\u0144skie", "Zalew Pucki", "G\u0142\u0119bia Gotlandzka", "Morze Pruskie"];
+var REGION_KIND = {
+  mroz: "mro\u017Ana rubie\u017C",
+  puszcza: "puszcza",
+  step: "step",
+  wyzyna: "wy\u017Cyna",
+  pojezierze: "pojezierze",
+  rownina: "r\xF3wnina",
+  wybrzeze: "wybrze\u017Ce",
+  morze: "morze",
+  nawia: "kraina nieumar\u0142ych"
+};
+var kindLabel = (r, onLand = true) => r.kind === "morze" && onLand ? "wyspa" : REGION_KIND[r.kind];
+var Realm = class {
+  constructor(size, seed, nawia, sample) {
+    this.size = size;
+    const s = Math.max(2, Math.ceil(size / 340)), n = Math.ceil(size / s);
+    this.s = s;
+    this.n = n;
+    const N = n * n;
+    this.grid = new Uint8Array(N);
+    this.bits = new Uint8Array(Math.ceil(size * size / 8));
+    const rng = new Rng((seed ^ 6185226) >>> 0);
+    const cls = new Uint8Array(N), lvl = new Uint8Array(N), ter = new Uint8Array(N), cld = new Uint8Array(N);
+    let snow = 0;
+    const stats = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
+      const b = sample(x, y), t = b.terrain, k = j * n + i;
+      cls[k] = t === T.SHALLOW || t === T.FORD || t === T.ICE ? 2 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 3 : t === T.FOREST || t === T.SNOWFIELD ? 1 : 0;
+      lvl[k] = b.height;
+      ter[k] = t;
+      cld[k] = b.cold > 0 ? 1 : 0;
+      if (b.cold > 0) snow = 1;
+    }
+    const per = size >= 2048 ? 6 : size >= 1024 ? 4 : 3, cell = size / per;
+    const names = [...REGION_NAMES];
+    for (let i = names.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [names[i], names[j]] = [names[j], names[i]];
+    }
+    for (let gy = 0; gy < per; gy++) for (let gx = 0; gx < per; gx++) {
+      let px = -1, py = -1;
+      for (let t = 0; t < 40; t++) {
+        const x = Math.floor((gx + 0.2 + rng.next() * 0.6) * cell), y = Math.floor((gy + 0.2 + rng.next() * 0.6) * cell);
+        const k = Math.floor(y / s) * n + Math.floor(x / s);
+        if (cls[k] <= 1 && lvl[k] <= 3) {
+          px = x;
+          py = y;
+          if (cls[k] === 0) break;
+        }
+      }
+      const id = this.regions.length;
+      const land = px >= 0;
+      if (!land) {
+        px = Math.floor((gx + 0.5) * cell);
+        py = Math.floor((gy + 0.5) * cell);
+      }
+      this.regions.push({ id, name: names[id % names.length], kind: "rownina", x: px, y: py, land });
+      stats.push([0, 0, 0, 0, 0, 0, 0]);
+    }
+    const R = this.regions;
+    const landAt = R.map(() => [-1, Infinity]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * s + s / 2, y = j * s + s / 2;
+      const wob = Math.sin(x * 0.021 + y * 0.013 + seed) * cell * 0.08, wob2 = Math.cos(y * 0.019 - x * 0.011 + seed) * cell * 0.08;
+      let best = 0, bd = Infinity;
+      for (const r of R) {
+        const d = (r.x - x - wob) ** 2 + (r.y - y - wob2) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = r.id;
+        }
+      }
+      const k = j * n + i;
+      this.grid[k] = best;
+      if (cls[k] <= 1 && lvl[k] <= 3) {
+        const d = (R[best].x - x) ** 2 + (R[best].y - y) ** 2;
+        if (d < landAt[best][1]) {
+          landAt[best][0] = k;
+          landAt[best][1] = d;
+        }
+      }
+      const st = stats[best], t = ter[k];
+      if (t === T.DEEP) {
+        st[6]++;
+        continue;
+      }
+      if (t === T.SHALLOW || t === T.FORD || t === T.ICE) {
+        st[1]++;
+        continue;
+      }
+      st[0]++;
+      if (t === T.FOREST) st[2]++;
+      if (t === T.DRY || t === T.DIRT || t === T.SAND) st[3]++;
+      if (lvl[k] >= 3 || t === T.ROCK || t === T.SNOW) st[4]++;
+      if (snow && cld[k]) st[5]++;
+    }
+    let sea = 0;
+    for (const r of R) {
+      const st = stats[r.id], all = st[0] + st[1] + st[6], L = Math.max(1, st[0]);
+      const [, lakes, wood, dry, high, cold, deep] = st;
+      if (st[0] < all * 0.03 || landAt[r.id][0] < 0) {
+        r.land = false;
+        r.kind = "morze";
+        r.name = SEA_NAMES[sea++ % SEA_NAMES.length];
+        continue;
+      }
+      if (!r.land) {
+        const k = landAt[r.id][0];
+        r.x = k % n * s + (s >> 1);
+        r.y = Math.floor(k / n) * s + (s >> 1);
+        r.land = true;
+      }
+      r.kind = cold / L > 0.45 ? "mroz" : high / L > 0.3 ? "wyzyna" : lakes / all > 0.1 ? "pojezierze" : deep / all > 0.35 ? "wybrzeze" : wood / L > 0.3 ? "puszcza" : dry / L > 0.3 ? "step" : "rownina";
+    }
+    if (nawia) {
+      const c = size / 2;
+      const cand = R.filter((r) => r.land && r.kind !== "mroz").sort((a, b) => Math.hypot(a.x - c, a.y - c) - Math.hypot(b.x - c, b.y - c))[0];
+      if (cand) {
+        cand.kind = "nawia";
+        cand.name = "Nawia";
+      }
+    }
+    this.buildRoads(cls, lvl, rng);
+  }
+  regions = [];
+  /** Siatka krain (komórka `s` kafelków). */
+  grid;
+  s;
+  n;
+  /** Trakty jako łamane w kafelkach (do minimapy). */
+  roads = [];
+  bits;
+  /** Kraina kafelka. */
+  regionAt(x, y) {
+    const n = this.n, i = Math.max(0, Math.min(n - 1, Math.floor(x / this.s))), j = Math.max(0, Math.min(n - 1, Math.floor(y / this.s)));
+    return this.regions[this.grid[j * n + i]];
+  }
+  /** Czy kafelek leży na trakcie. */
+  road(x, y) {
+    const k = y * this.size + x;
+    return (this.bits[k >> 3] & 1 << (k & 7)) !== 0;
+  }
+  buildRoads(cls, lvl, rng) {
+    const n = this.n, s = this.s, N = n * n, R = this.regions.filter((r) => r.land);
+    const adj = /* @__PURE__ */ new Set();
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = this.grid[j * n + i];
+      if (i + 1 < n) {
+        const b = this.grid[j * n + i + 1];
+        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
+      }
+      if (j + 1 < n) {
+        const b = this.grid[(j + 1) * n + i];
+        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
+      }
+    }
+    const land = new Set(R.map((r) => r.id));
+    const edges = [...adj].map((k) => [Math.floor(k / 256), k % 256]).filter(([a, b]) => land.has(a) && land.has(b)).map(([a, b]) => ({ a, b, d: Math.hypot(this.regions[a].x - this.regions[b].x, this.regions[a].y - this.regions[b].y) })).sort((p, q) => p.d - q.d);
+    const up = this.regions.map((_, i) => i);
+    const find = (x) => up[x] === x ? x : up[x] = find(up[x]);
+    const chosen = [];
+    for (const e of edges) {
+      const ra = find(e.a), rb = find(e.b);
+      if (ra !== rb) {
+        up[ra] = rb;
+        chosen.push(e);
+      } else if (rng.next() < 0.3) chosen.push(e);
+    }
+    const onRoad = new Uint8Array(N);
+    const g = new Float32Array(N), from = new Int32Array(N), mark = new Uint32Array(N);
+    let gen2 = 0;
+    for (const e of chosen) {
+      const A = this.regions[e.a], B = this.regions[e.b];
+      const sk = Math.floor(A.y / s) * n + Math.floor(A.x / s), tk = Math.floor(B.y / s) * n + Math.floor(B.x / s);
+      gen2 += 2;
+      const OPEN = gen2, CLOSED = gen2 + 1;
+      const tx = tk % n, ty = Math.floor(tk / n);
+      const heap = [], f = [];
+      const push = (i, v) => {
+        heap.push(i);
+        f.push(v);
+        let k = heap.length - 1;
+        while (k > 0) {
+          const p = k - 1 >> 1;
+          if (f[p] <= f[k]) break;
+          [heap[p], heap[k]] = [heap[k], heap[p]];
+          [f[p], f[k]] = [f[k], f[p]];
+          k = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0];
+        const li = heap.pop(), lf = f.pop();
+        if (heap.length) {
+          heap[0] = li;
+          f[0] = lf;
+          let k = 0;
+          for (; ; ) {
+            const a = 2 * k + 1, b = a + 1;
+            let m = k;
+            if (a < heap.length && f[a] < f[m]) m = a;
+            if (b < heap.length && f[b] < f[m]) m = b;
+            if (m === k) break;
+            [heap[m], heap[k]] = [heap[k], heap[m]];
+            [f[m], f[k]] = [f[k], f[m]];
+            k = m;
+          }
+        }
+        return top;
+      };
+      g[sk] = 0;
+      from[sk] = -1;
+      mark[sk] = OPEN;
+      push(sk, 0);
+      let found = false, expanded = 0;
+      while (heap.length && expanded < 12e4) {
+        const c = pop();
+        if (mark[c] === CLOSED) continue;
+        mark[c] = CLOSED;
+        expanded++;
+        if (c === tk) {
+          found = true;
+          break;
+        }
+        const cx = c % n, cy = (c - cx) / n;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const q = y * n + x, cq = cls[q];
+          if (cq === 3 || mark[q] === CLOSED) continue;
+          if (dx && dy && (cls[cy * n + x] === 3 || cls[y * n + cx] === 3)) continue;
+          const dh = Math.abs(lvl[q] - lvl[c]);
+          if (dh > s) continue;
+          const base = onRoad[q] ? 0.35 : cq === 0 ? 1 : cq === 1 ? 1.5 : 7;
+          const ng = g[c] + (dx && dy ? 1.414 : 1) * (base + dh * 0.8);
+          if (mark[q] === OPEN && g[q] <= ng) continue;
+          g[q] = ng;
+          from[q] = c;
+          mark[q] = OPEN;
+          const hx = Math.abs(tx - x), hy = Math.abs(ty - y);
+          push(q, ng + (Math.max(hx, hy) + 0.414 * Math.min(hx, hy)) * 0.4);
+        }
+      }
+      if (!found) continue;
+      const cells = [];
+      for (let k = tk; k >= 0; k = from[k]) cells.push(k);
+      cells.reverse();
+      const line = [];
+      for (const k of cells) {
+        onRoad[k] = 1;
+        line.push(k % n * s + (s >> 1), Math.floor(k / n) * s + (s >> 1));
+      }
+      this.roads.push(line);
+      for (let i = 0; i + 3 < line.length; i += 2) this.paint(line[i], line[i + 1], line[i + 2], line[i + 3]);
+    }
+  }
+  /** Odcinek traktu szeroki na dwa kafelki. */
+  paint(x0, y0, x1, y1) {
+    const S = this.size, steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let t = 0; t <= steps; t++) {
+      const x = Math.round(x0 + (x1 - x0) * t / steps), y = Math.round(y0 + (y1 - y0) * t / steps);
+      for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+        const px = x + dx, py = y + dy;
+        if (px < 0 || py < 0 || px >= S || py >= S) continue;
+        const k = py * S + px;
+        this.bits[k >> 3] |= 1 << (k & 7);
+      }
+    }
+  }
+};
+
+// src/sim/mapgen.ts
+var MAP_SIZES = [
+  { label: "Ma\u0142a (128\xD7128)", size: 128 },
+  { label: "\u015Arednia (256\xD7256)", size: 256 },
+  { label: "Du\u017Ca (512\xD7512)", size: 512 },
+  { label: "Ogromna (1024\xD71024)", size: 1024 },
+  { label: "Ultra (2048\xD72048)", size: 2048 }
+];
+var MAP_TYPES = [
+  { label: "Kontynent", type: "kontynent" },
+  { label: "Wyspy", type: "wyspy" },
+  { label: "L\u0105d z jeziorami", type: "lad" }
+];
+var SEA = 0.42;
+var LEVEL = 0.075;
+var MAX_LEVEL = 9;
+var smooth = (a, b, x) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+var NEIGH4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+var MapGen = class {
+  constructor(params) {
+    this.params = params;
+    this.seedNum = hashString(params.seed + "|" + params.type);
+    const s = this.seedNum;
+    this.hN = new Simplex(s);
+    this.mN = new Simplex(s + 1);
+    this.rN = new Simplex(s + 2);
+    this.fN = new Simplex(s + 3);
+    this.dN = new Simplex(s + 4);
+    this.gN = new Simplex(s + 5);
+    this.kN = new Simplex(s + 6);
+    const base = params.type === "wyspy" ? 70 : 120;
+    this.wl = base * Math.sqrt(Math.max(params.size, 128) / 256);
+  }
+  seedNum;
+  hN;
+  mN;
+  rN;
+  fN;
+  dN;
+  gN;
+  kN;
+  wl;
+  /** Wysokość terenu 0..1 (przed klasyfikacją). */
+  elevation(x, y) {
+    const { size, type } = this.params;
+    const wl = this.wl;
+    let e = this.hN.fbm(x / wl, y / wl, 5) * 0.5 + 0.5;
+    const ridge = 1 - Math.abs(this.kN.fbm(x / (wl * 0.6), y / (wl * 0.6), 3));
+    e += Math.max(0, e - 0.5) * ridge * ridge * 0.9;
+    const nx = x / size - 0.5, ny = y / size - 0.5;
+    const d = Math.min(1, Math.max(Math.abs(nx), Math.abs(ny)) * 2 * 0.6 + Math.hypot(nx, ny) * 2 * 0.4);
+    if (type === "kontynent") e = e + 0.08 - Math.pow(d, 3.2) * 0.75;
+    else if (type === "wyspy") e = e + 0.02 - Math.pow(d, 2.5) * 0.45;
+    else e = e * 0.8 + 0.17;
+    return e;
+  }
+  /**
+   * Wysokość narożnika (x, y) w poziomach, liczba zmiennoprzecinkowa: teren opada łagodnie zamiast schodkami.
+   * Miękkie tarasy dają płaskie wierzchowiny (miejsce na budowę) połączone łagodnymi zboczami.
+   */
+  cornerLevel(x, y) {
+    const L = (this.elevation(x, y) - SEA - 0.025) / LEVEL;
+    if (L <= 0) return 0;
+    if (L >= 4) return Math.min(MAX_LEVEL, 4 + (L - 4) * 2);
+    const f = Math.floor(L);
+    return f + smooth(0.2, 0.8, L - f);
+  }
+  /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
+  base(x, y) {
+    const key = y * 65536 + x;
+    const hit = this.baseCache?.get(key);
+    if (hit) return hit;
+    let b = this.raw(x, y);
+    if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    const R = this.params.size >= REALM_FROM ? this.realm : null;
+    if (R && R.road(x, y)) {
+      const t = b.terrain;
+      if (t === T.SHALLOW || t === T.ICE) b = { ...b, terrain: T.FORD };
+      else if (t !== T.DEEP && t !== T.ROCK && t !== T.SNOW && t !== T.FORD) b = { ...b, terrain: T.ROAD, wood: false };
+    }
+    if (this.params.nawia && this.inNawia(x, y)) {
+      const t = b.terrain;
+      if (t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT || t === T.FOREST || t === T.SNOWFIELD || t === T.SAND)
+        b = { ...b, terrain: T.ASH, wood: t === T.FOREST || !!b.wood };
+      const rot = this.kN.noise(x / 8 + 311, y / 8 - 97) + this.dN.noise(x / 3 - 7, y / 3 + 5) * 0.15;
+      if (rot > 0.52 && b.height <= 3 && (b.terrain === T.ASH || b.terrain === T.SHALLOW || b.terrain === T.FORD)) b = { ...b, terrain: T.ROT, wood: false };
+    }
+    if (this.baseCache) {
+      if (this.baseCache.size > 2e5) this.baseCache.clear();
+      this.baseCache.set(key, b);
+    }
+    return b;
+  }
+  realmData = null;
+  /** Krainy i trakty (mapy od 512): liczone raz, przy pierwszym użyciu. */
+  get realm() {
+    if (!this.realmData) {
+      this.realmData = new Realm(this.params.size, this.seedNum, !!this.params.nawia, (x, y) => {
+        const b = this.raw(x, y);
+        const t = b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y)) ? T.FORD : b.terrain;
+        return { terrain: t, height: b.height, cold: this.cold(x, y) };
+      });
+    }
+    return this.realmData;
+  }
+  nawiaData;
+  /** Nawia: na mapach od 512 kraina najbliżej środka, na mniejszych okrąg wokół lądu w środku mapy. */
+  get nawia() {
+    if (this.nawiaData !== void 0) return this.nawiaData;
+    if (!this.params.nawia) return this.nawiaData = null;
+    const S = this.params.size;
+    if (S >= REALM_FROM) {
+      const R = this.realm, reg = R.regions.find((r) => r.kind === "nawia");
+      if (reg) return this.nawiaData = { x: reg.x, y: reg.y, r: Math.round(S / (S >= 2048 ? 6 : S >= 1024 ? 4 : 3) * 0.45), region: reg.id };
+    }
+    const c = S / 2, dry = (t) => t !== T.DEEP && t !== T.SHALLOW && t !== T.ROCK && t !== T.SNOW && t !== T.ICE;
+    let fallback = null;
+    for (let d = 0; d < S / 4; d += 2) for (let k = 0; k < Math.max(1, d * 2); k++) {
+      const a = k / Math.max(1, d * 2) * Math.PI * 2, x = Math.round(c + Math.cos(a) * d), y = Math.round(c + Math.sin(a) * d);
+      const b = this.raw(x, y);
+      if (!dry(b.terrain) || b.height > 3) continue;
+      fallback ??= [x, y];
+      let flat = true;
+      for (let dy = -3; dy <= 3 && flat; dy++) for (let dx = -3; dx <= 3 && flat; dx++) {
+        const q = this.raw(x + dx, y + dy);
+        flat = dry(q.terrain) && q.height === b.height;
+      }
+      if (flat) return this.nawiaData = { x, y, r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 };
+    }
+    return this.nawiaData = fallback ? { x: fallback[0], y: fallback[1], r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 } : null;
+  }
+  /** Czy kafelek leży w Nawii (pad: dodatkowy margines w kafelkach, tylko dla okręgu i do odsuwania osad). */
+  inNawia(x, y, pad = 0) {
+    const N = this.nawia;
+    if (!N) return false;
+    if (N.region >= 0) {
+      const R = this.realm;
+      if (!pad) return R.regionAt(x, y).id === N.region;
+      for (const [dx, dy] of [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]]) if (R.regionAt(x + dx, y + dy).id === N.region) return true;
+      return false;
+    }
+    return Math.hypot(x - N.x, y - N.y) + this.dN.noise(x / 9 + 17, y / 9 - 41) * 3 < N.r + pad;
+  }
+  /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
+  baseCache = /* @__PURE__ */ new Map();
+  /** Koniec przygotowań: zwalnia pamięć podręczną kafelków. */
+  dropCache() {
+    this.baseCache = null;
+  }
+  /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
+  riverFord(x, y) {
+    return this.dN.noise(x / 7 + 913, y / 7 - 371) > 0.5;
+  }
+  fordGrid = null;
+  fordStep = 1;
+  fordN = 1;
+  fordAt(x, y) {
+    const g = this.fords(), n = this.fordN, s = this.fordStep;
+    return g[Math.min(n - 1, Math.floor(y / s)) * n + Math.min(n - 1, Math.floor(x / s))] === 1;
+  }
+  /**
+   * Siatka brodów gwarantujących, że każdy większy kawałek lądu da się osiągnąć pieszo: od największego lądu
+   * szukamy najtańszych przejść przez płycizny (0-1 BFS) do pozostałych lądów i zamieniamy je w brody.
+   * Liczone raz na mapę, na siatce najwyżej 512×512 (na większych mapach komórka ma kilka kafelków).
+   */
+  fords() {
+    if (this.fordGrid) return this.fordGrid;
+    const size = this.params.size, s = Math.max(1, Math.ceil(size / 512)), n = Math.ceil(size / s);
+    this.fordStep = s;
+    this.fordN = n;
+    const N = n * n, grid = new Uint8Array(N);
+    this.fordGrid = grid;
+    const cls = new Uint8Array(N), wet = new Uint8Array(N);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
+      const b = this.raw(x, y), t = b.terrain;
+      cls[j * n + i] = t === T.SHALLOW ? b.m === 1 && this.riverFord(x, y) ? 0 : 1 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
+      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP || t === T.ICE ? 1 : 0;
+    }
+    let hgt = null;
+    if (s === 1) {
+      const W = n + 1, cor = new Float32Array(W * W);
+      const wetAt = (x, y) => x < 0 || y < 0 || x >= n || y >= n || wet[y * n + x] === 1;
+      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
+        cor[y * W + x] = wetAt(x - 1, y - 1) || wetAt(x, y - 1) || wetAt(x - 1, y) || wetAt(x, y) ? 0 : this.cornerLevel(x, y);
+      }
+      hgt = new Float32Array(N);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) hgt[y * n + x] = (cor[y * W + x] + cor[y * W + x + 1] + cor[(y + 1) * W + x] + cor[(y + 1) * W + x + 1]) / 4;
+    }
+    const step = (a, b) => !hgt || Math.abs(hgt[a] - hgt[b]) <= 1;
+    const comp = new Int32Array(N).fill(-1), sizes = [], stack = [];
+    for (let k = 0; k < N; k++) {
+      if (cls[k] !== 0 || comp[k] >= 0) continue;
+      const id = sizes.length;
+      let cnt = 0;
+      comp[k] = id;
+      stack.push(k);
+      while (stack.length) {
+        const c = stack.pop();
+        cnt++;
+        const cx = c % n, cy = (c - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const q = y * n + x;
+          if (cls[q] === 0 && comp[q] < 0 && step(c, q)) {
+            comp[q] = id;
+            stack.push(q);
+          }
+        }
+      }
+      sizes.push(cnt);
+    }
+    if (sizes.length < 2) return grid;
+    let main = 0;
+    for (let c = 1; c < sizes.length; c++) if (sizes[c] > sizes[main]) main = c;
+    const dist = new Int32Array(N).fill(2147483647), parent = new Int32Array(N).fill(-1);
+    const dq = new Int32Array(N * 2 + 2);
+    let head = N + 1, tail = N + 1;
+    for (let k = 0; k < N; k++) if (comp[k] === main) {
+      dist[k] = 0;
+      dq[tail++] = k;
+    }
+    while (head < tail) {
+      const c = dq[head++], cx = c % n, cy = (c - cx) / n;
+      for (const [dx, dy] of NEIGH4) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const q = y * n + x, w = cls[q];
+        if (w === 2 || !step(c, q)) continue;
+        const d = dist[c] + w;
+        if (d >= dist[q]) continue;
+        dist[q] = d;
+        parent[q] = c;
+        if (w === 0) dq[--head] = q;
+        else dq[tail++] = q;
+      }
+    }
+    const minCells = Math.max(4, Math.round(80 / (s * s)));
+    const best = new Int32Array(sizes.length).fill(-1);
+    for (let k = 0; k < N; k++) {
+      const c = comp[k];
+      if (c < 0 || c === main || sizes[c] < minCells || dist[k] === 2147483647) continue;
+      if (best[c] < 0 || dist[k] < dist[best[c]]) best[c] = k;
+    }
+    for (let c = 0; c < sizes.length; c++) {
+      for (let k = best[c]; k >= 0 && dist[k] > 0; k = parent[k]) {
+        if (cls[k] !== 1) continue;
+        grid[k] = 1;
+        const cx = k % n, cy = (k - cx) / n;
+        for (const [dx, dy] of NEIGH4) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && y >= 0 && x < n && y < n && cls[y * n + x] === 1) grid[y * n + x] = 1;
+        }
+      }
+    }
+    return grid;
+  }
+  /**
+   * Mroźna północ: górny róg mapy (małe x + y) pod śniegiem, z postrzępioną granicą.
+   * Dodatnie wartości to śnieg; powyżej 1.4 zamarza też głęboka woda (pak lodowy).
+   */
+  cold(x, y) {
+    const S = this.params.size, edge = this.params.type === "lad" ? 0.42 : 0.56;
+    return (S * edge - (x + y)) / (S * 0.08) + this.dN.noise(x / 23 + 71, y / 23 - 29) * 0.7;
+  }
+  /** Teren przed wyznaczeniem brodów, z mroźną północą. */
+  raw(x, y) {
+    const b = this.warm(x, y), c = this.cold(x, y);
+    if (c <= 0) return b;
+    const t = b.terrain;
+    if (t === T.SHALLOW || t === T.DEEP && c > 1.4) return { ...b, terrain: T.ICE, m: 0 };
+    if (t === T.SAND || t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT) return { ...b, terrain: T.SNOWFIELD };
+    if (t === T.FOREST) return { ...b, terrain: T.SNOWFIELD, wood: true };
+    return b;
+  }
+  warm(x, y) {
+    const e = this.elevation(x, y);
+    const wl = this.wl;
+    if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
+    if (e < SEA) return { terrain: T.SHALLOW, height: 0, e, m: 0 };
+    const rv = Math.abs(this.rN.fbm(x / (wl * 1.4), y / (wl * 1.4), 3));
+    const rw = 0.012 + 6e-3 * (this.dN.noise(x / 40, y / 40) + 1);
+    if (rv < rw && e < SEA + 0.2) return { terrain: T.SHALLOW, height: 0, e, m: 1 };
+    if (e < SEA + 0.025 || rv < rw * 1.7 && e < SEA + 0.2) return { terrain: T.SAND, height: 0, e, m: 0.5 };
+    const level = Math.floor((e - SEA - 0.025) / LEVEL);
+    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: 5, e, m: 0.5 };
+    if (level >= 4) return { terrain: T.ROCK, height: 4, e, m: 0.5 };
+    const m = this.mN.fbm(x / (wl * 0.7), y / (wl * 0.7), 3) * 0.5 + 0.5 - level * 0.04;
+    let terrain = T.GRASS;
+    if (m < 0.36) terrain = this.dN.noise(x / 18, y / 18) > 0.35 ? T.DIRT : T.DRY;
+    else if (m > 0.6) terrain = T.MEADOW;
+    else if (this.dN.noise(x / 14, y / 14) > 0.62) terrain = T.DIRT;
+    const f = this.fN.fbm(x / 34, y / 34, 3) + (m - 0.5) * 1.1;
+    if (f > 0.22 && terrain !== T.DIRT) terrain = T.FOREST;
+    return { terrain, height: level, e, m };
+  }
+  /** Pełny kafelek z obiektami i wyglądem. */
+  tile(x, y) {
+    const b = this.base(x, y);
+    const s = this.seedNum;
+    const r = hash2(x, y, s);
+    let obj = O.NONE;
+    const t = b.terrain;
+    if (t === T.DEEP || t === T.SHALLOW) {
+      const f = this.gN.noise(x / 13 + 900, y / 13 - 400);
+      if (f > 0.62 && b.m !== 1 && b.e < SEA - 0.03 && r < 0.3) obj = O.FISH;
+    } else if (t === T.FOREST) {
+      if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
+    } else if (t === T.SNOWFIELD) {
+      const st = this.gN.noise(x / 9 + 300, y / 9 - 300), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (b.wood) {
+        if (r < 0.72) obj = O.SPRUCE;
+      } else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
+      else if (r < 0.035) obj = O.SPRUCE;
+    } else if (t === T.ASH) {
+      const g = this.gN.noise(x / 11, y / 11), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (b.wood) {
+        if (r < 0.42) obj = O.DEAD;
+      } else if (g > 0.72 && r < 0.6 && b.height >= 1) obj = O.GOLD;
+      else if (ir > 0.75 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (r < 0.03) obj = O.DEAD;
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE && t !== T.ROAD) {
+      const g = this.gN.noise(x / 11, y / 11);
+      const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
+      const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (g > 0.83 && r < 0.55 && b.height >= 1) obj = O.GOLD;
+      else if (ir > 0.82 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
+      else if (t === T.MEADOW && r < 0.03) obj = O.BUSH;
+      else if ((t === T.GRASS || t === T.MEADOW) && r < 0.022) obj = O.OAK;
+      else if (t === T.DRY && r < 6e-3) obj = O.PINE;
+    }
+    const shade = Math.max(0, Math.min(3, Math.floor((this.dN.noise(x / 9 + 50, y / 9 + 50) + 1) * 2)));
+    const variant = Math.floor(hash2(x, y, s + 3) * 4);
+    return { terrain: t, height: b.height, obj, look: variant | shade << 2 };
+  }
+};
+
+// src/sim/world.ts
+var CHUNK = 32;
+var NAVAL = 1 << 30;
+var AVOID = 1 << 29;
+var CHUNK_AREA = CHUNK * CHUNK;
+var CW = CHUNK + 1;
+var World = class {
+  constructor(params) {
+    this.params = params;
+    this.size = params.size;
+    this.chunksPerSide = Math.ceil(params.size / CHUNK);
+    this.gen = new MapGen(params);
+    this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
+  }
+  size;
+  /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
+  onPass = null;
+  chunksPerSide;
+  gen;
+  chunks;
+  made = 0;
+  generatedTiles = 0;
+  /** Wszystkie zmiany obiektów od początku gry i te od ostatniej migawki (dla sieci). */
+  changed = /* @__PURE__ */ new Map();
+  dirty = [];
+  get chunkCount() {
+    return this.made;
+  }
+  inBounds(x, y) {
+    return x >= 0 && y >= 0 && x < this.size && y < this.size;
+  }
+  chunk(cx, cy) {
+    const key = cy * this.chunksPerSide + cx;
+    let c = this.chunks[key];
+    if (!c) {
+      c = this.generateChunk(cx, cy);
+      this.chunks[key] = c;
+      this.made++;
+    }
+    return c;
+  }
+  hasChunk(cx, cy) {
+    return !!this.chunks[cy * this.chunksPerSide + cx];
+  }
+  /** Gotowy chunk policzony gdzie indziej (wątek generujący): ten sam wynik co generateChunk. */
+  adopt(key, d) {
+    if (this.chunks[key]) return;
+    this.chunks[key] = { terrain: d.terrain, corners: d.corners, obj: d.obj, look: d.look, h: d.h, block: new Uint8Array(CHUNK_AREA), revision: 0 };
+    this.made++;
+    this.generatedTiles += CHUNK_AREA;
+  }
+  /** Klucze chunków jeszcze nie wygenerowanych. */
+  missing() {
+    const out = [];
+    for (let k = 0; k < this.chunks.length; k++) if (!this.chunks[k]) out.push(k);
+    return out;
+  }
+  /** Wygenerowanie chunka o kluczu (dla wątku generującego). */
+  make(key) {
+    return this.chunk(key % this.chunksPerSide, Math.floor(key / this.chunksPerSide));
+  }
+  generateChunk(cx, cy) {
+    const c = {
+      terrain: new Uint8Array(CHUNK_AREA),
+      corners: new Float32Array(CW * CW),
+      obj: new Uint8Array(CHUNK_AREA),
+      look: new Uint8Array(CHUNK_AREA),
+      block: new Uint8Array(CHUNK_AREA),
+      h: new Float32Array(CHUNK_AREA),
+      revision: 0
+    };
+    const x0 = cx * CHUNK, y0 = cy * CHUNK;
+    for (let ly = 0; ly < CHUNK; ly++) {
+      for (let lx = 0; lx < CHUNK; lx++) {
+        const x = x0 + lx, y = y0 + ly;
+        if (x >= this.size || y >= this.size) continue;
+        const t = this.gen.tile(x, y);
+        const i = ly * CHUNK + lx;
+        c.terrain[i] = t.terrain;
+        c.obj[i] = t.obj;
+        c.look[i] = t.look;
+      }
+    }
+    const water = (x, y) => {
+      if (!this.inBounds(x, y)) return true;
+      const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
+      return isWaterLevel(t);
+    };
+    for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
+      const x = x0 + i, y = y0 + j;
+      const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
+      c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
+    }
+    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
+      const k = j * CW + i;
+      c.h[j * CHUNK + i] = (c.corners[k] + c.corners[k + 1] + c.corners[k + CW] + c.corners[k + CW + 1]) / 4;
+    }
+    this.generatedTiles += CHUNK_AREA;
+    return c;
+  }
+  /** Wysokość narożnika kafelków (x, y ∈ 0..size). */
+  corner(x, y) {
+    x = Math.max(0, Math.min(this.size, x));
+    y = Math.max(0, Math.min(this.size, y));
+    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK));
+    return this.chunk(cx, cy).corners[(y - cy * CHUNK) * CW + (x - cx * CHUNK)];
+  }
+  /** Wysokość powierzchni w dowolnym punkcie (kafelki jako współrzędne zmiennoprzecinkowe). */
+  surface(fx, fy) {
+    const x = Math.max(0, Math.min(this.size - 1e-6, fx)), y = Math.max(0, Math.min(this.size - 1e-6, fy));
+    const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy;
+    const a = this.corner(ix, iy), b = this.corner(ix + 1, iy), c = this.corner(ix, iy + 1), d = this.corner(ix + 1, iy + 1);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+  /** Średnia wysokość podstawy n×n i jej nierówność (różnica skrajnych narożników). */
+  footprint(x, y, n) {
+    let sum = 0, lo = Infinity, hi = -Infinity;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const h = this.corner(x + i, y + j);
+      sum += h;
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    return { h: sum / ((n + 1) * (n + 1)), uneven: hi - lo };
+  }
+  at(x, y) {
+    const c = this.chunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+    return [c, y % CHUNK * CHUNK + x % CHUNK];
+  }
+  terrain(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    return c.terrain[i];
+  }
+  /** Wysokość kafelka: średnia z jego czterech narożników. */
+  height(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    return c.h[i];
+  }
+  obj(x, y) {
+    if (!this.inBounds(x, y)) return O.NONE;
+    const [c, i] = this.at(x, y);
+    return c.obj[i];
+  }
+  look(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    return c.look[i];
+  }
+  setObj(x, y, o) {
+    if (!this.inBounds(x, y)) return;
+    const [c, i] = this.at(x, y);
+    if (c.obj[i] !== o) {
+      c.obj[i] = o;
+      c.revision++;
+      this.onPass?.(x, y);
+      const k = y * this.size + x;
+      this.changed.set(k, o);
+      this.dirty.push(k);
+    }
+  }
+  /** true/false: budynek albo wolne; liczba: brama drużyny o tym numerze. */
+  setBlock(x, y, v) {
+    if (!this.inBounds(x, y)) return;
+    const [c, i] = this.at(x, y);
+    c.block[i] = v === true ? 1 : v === false ? 0 : 2 + v;
+    c.revision++;
+    this.onPass?.(x, y);
+  }
+  blockAt(x, y) {
+    if (!this.inBounds(x, y)) return 1;
+    const [c, i] = this.at(x, y);
+    return c.block[i];
+  }
+  /**
+   * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
+   * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
+   */
+  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
+  frozen = false;
+  /** Koszt przejścia przez teren z uwzględnieniem lodu. */
+  tcost(t) {
+    return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost;
+  }
+  walkCost(x, y, pass = 0) {
+    if (pass & NAVAL) return this.sailCost(x, y);
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    const b = c.block[i];
+    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
+    const t = c.terrain[i];
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
+  }
+  /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
+  sailCost(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    const t = c.terrain[i];
+    if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD || c.block[i] || objectBlocks(c.obj[i])) return 0;
+    if (this.frozen && t !== T.DEEP) return 0;
+    return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
+  }
+  /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
+  canStep(x0, y0, x1, y1, pass = 0) {
+    if (pass & NAVAL) return this.sailCost(x1, y1) > 0;
+    if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
+    const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
+    const b = c.block[i];
+    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
+    return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
+  }
+};
+
 // src/sim/wilds.ts
 var NEST_NAMES = {
   wilki: "Wilcza nora",
@@ -6334,6 +7279,76 @@ var CAMPAIGN = [
       { text: "Odnajd\u017A jam\u0119 Eenhedvera na mro\u017Anej p\xF3\u0142nocy", kind: "find" },
       { text: "Zg\u0142ad\u017A Eenhedvera", kind: "kill", what: "eenhedver" }
     ]
+  },
+  // ---------- samouczek: cztery krótkie lekcje (dopisane na końcu, numery scenariuszy kampanii się nie zmieniają) ----------
+  {
+    title: "Osada",
+    tutorial: true,
+    intro: "Pierwsza lekcja: osada. Ch\u0142opi zbieraj\u0105 surowce i stawiaj\u0105 budynki. Zaznacz ch\u0142opa (kliknij go albo obrysuj kilku mysz\u0105), wybierz budynek na dolnym pasku i kliknij miejsce na mapie. Prawy przycisk myszy na drzewo, krzak albo ska\u0142\u0119 wysy\u0142a ch\u0142op\xF3w do pracy. Nikt ci\u0119 tu nie napadnie.",
+    outro: "Osada stoi na mocnych nogach: masz dom, farm\u0119, drewno i nowych ch\u0142op\xF3w. Czas pomy\u015Ble\u0107 o obronie.",
+    seed: "nauka-osada",
+    size: 128,
+    type: "kontynent",
+    bots: 0,
+    difficulty: "latwy",
+    rivals: [],
+    goals: [
+      { text: "Zbuduj dom: zaznacz ch\u0142opa, przycisk \u201EDom\u201D, kliknij wolne miejsce", kind: "build", what: "house", n: 1 },
+      { text: "Zbuduj farm\u0119: niewyczerpana \u017Cywno\u015B\u0107 dla jednego ch\u0142opa", kind: "build", what: "farm", n: 1 },
+      { text: "Zgromad\u017A 300 drewna: PPM ch\u0142opami na las", kind: "res", what: "wood", n: 300 },
+      { text: "Wyszkol nowych ch\u0142op\xF3w w zamku, a\u017C b\u0119dzie ich 8 (zaznacz zamek, przycisk \u201ECh\u0142op\u201D)", kind: "unit", what: "peasant", n: 8 }
+    ]
+  },
+  {
+    title: "Wojsko",
+    tutorial: true,
+    intro: "Druga lekcja: wojsko. Koszary szkol\u0105 piechot\u0119 i strzelc\xF3w; zaznacz koszary, kliknij jednostk\u0119 na pasku, a PPM na mapie wyznaczysz punkt zbi\xF3rki. Baszta sama strzela do wrog\xF3w, a wojsko w \u015Brodku (PPM wojskiem na baszt\u0119) dok\u0142ada strza\u0142y. Panel \u201EDow\xF3dztwo\u201D (klawisz K) pokazuje ca\u0142e wojsko.",
+    outro: "Masz dru\u017Cyn\u0119 i baszt\u0119. Nast\u0119pna lekcja: prawdziwa walka.",
+    seed: "nauka-wojsko",
+    size: 128,
+    type: "kontynent",
+    bots: 0,
+    difficulty: "latwy",
+    rivals: [],
+    goals: [
+      { text: "Zbuduj koszary", kind: "build", what: "barracks", n: 1 },
+      { text: "Wyszkol 2 \u0142ucznik\xF3w: strzelaj\u0105 z daleka", kind: "unit", what: "archer", n: 2 },
+      { text: "Wyszkol dru\u017Cyn\u0119: 6 \u017Co\u0142nierzy", kind: "army", n: 6 },
+      { text: "Postaw baszt\u0119 przy osadzie", kind: "build", what: "baszta", n: 1 }
+    ]
+  },
+  {
+    title: "Walka",
+    tutorial: true,
+    intro: "Trzecia lekcja: walka. Za lasem siedzi rozb\xF3jnik Wilczur. Zaznacz wojsko i kliknij PPM na wroga, \u017Ceby go zaatakowa\u0107; klawisz A i klik na mapie to marsz z walk\u0105 po drodze. Szyk zwarty (przycisk szyku) chroni od przodu, cios z boku i z ty\u0142u boli bardziej, a wojsko bez ducha ucieka: chor\u0105\u017Cy podtrzymuje morale.",
+    outro: "Wilczur pokonany. Zosta\u0142o ostatnie: morze.",
+    seed: "nauka-walka",
+    size: 128,
+    type: "kontynent",
+    bots: 1,
+    difficulty: "latwy",
+    rivals: ["Rozb\xF3jnik Wilczur"],
+    goals: [
+      { text: "Zbierz dru\u017Cyn\u0119: 8 \u017Co\u0142nierzy", kind: "army", n: 8 },
+      { text: "Pokonaj Wilczura: zburz jego budynki i rozbij wojsko", kind: "win" }
+    ]
+  },
+  {
+    title: "Flota",
+    tutorial: true,
+    intro: "Czwarta lekcja: flota. Twoja wyspa jest ma\u0142a, a jarl Halvard mieszka za wod\u0105. Postaw przysta\u0144 na brzegu, zbuduj kog\u0119, zaznacz oddzia\u0142 i kliknij PPM na kog\u0119 (wsi\u0105d\u0105), potem zaznacz kog\u0119 i kliknij PPM na brzeg wroga: pop\u0142ynie i wysadzi wojsko.",
+    outro: "Halvard pokonany, a ty znasz ju\u017C wszystkie podstawy. Spr\xF3buj kampanii albo Podboju z komputerem.",
+    seed: "nauka-flota",
+    size: 192,
+    type: "wyspy",
+    bots: 1,
+    difficulty: "latwy",
+    rivals: ["Jarl Halvard"],
+    goals: [
+      { text: "Postaw przysta\u0144 na brzegu (co najmniej trzy kafelki wody)", kind: "build", what: "przystan", n: 1 },
+      { text: "Zbuduj kog\u0119 w przystani", kind: "unit", what: "kog", n: 1 },
+      { text: "Przep\u0142y\u0144 z wojskiem i pokonaj Halvarda", kind: "win" }
+    ]
   }
 ];
 var HOLD_TIME = 180;
@@ -6376,6 +7391,7 @@ var Missions = class {
     return null;
   }
   setup(g) {
+    if (this.mission?.tutorial) return;
     const n = Math.min(6, g.players.filter((_, t) => g.contender(t)).length + 1 + (this.mission ? 1 : 0));
     const taken = [...g.relics.map((r) => [r.x, r.y]), ...(g.places?.s.sites ?? []).map((s) => [s.x, s.y])];
     const kinds = ["gold", "iron", "stone"];
@@ -6399,8 +7415,10 @@ var Missions = class {
   }
   update(g) {
     if (g.steps % 30 !== 7) return;
-    this.updatePoints(g);
-    this.updateHunts(g);
+    if (!this.mission?.tutorial) {
+      this.updatePoints(g);
+      this.updateHunts(g);
+    }
     this.updateCampaign(g);
   }
   // ---------- złoża ----------
@@ -6550,6 +7568,8 @@ var Missions = class {
       }
       case "kill":
         return !g.units.some((u) => u.type === goal.what && u.hp > 0);
+      case "unit":
+        return g.units.filter((u) => u.team === me && u.type === goal.what && u.hp > 0).length >= (goal.n ?? 1);
     }
   }
 };
@@ -7100,16 +8120,17 @@ var SkirmishAI = class {
     const wantBoats = this.diff === "latwy" ? 2 : 4, wantGalleys = era2 < 1 ? 0 : this.diff === "latwy" ? 1 : this.diff === "sredni" ? 2 : 3;
     const queued = (k) => port.queue.filter((q) => q === k).length;
     if (port.queue.length < 2) {
-      const kogs = mine.filter((u) => u.type === "kog").length + queued("kog");
+      const tr = P.faction === "wikingowie" ? "drakkar" : "kog";
+      const kogs = mine.filter((u) => UNITS[u.type].capacity).length + queued("kog") + queued("drakkar");
       const wantKogs = this.s.needSea ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
       const traders = this.diff !== "latwy" && !this.s.needSea && g.time > 480 && this.tradeTargets(g).length ? this.diff === "trudny" ? 2 : 1 : 0;
-      if (kogs < Math.max(wantKogs, traders) && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: "kog" });
+      if (kogs < Math.max(wantKogs, traders) && this.afford(g, UNITS[tr].cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: tr });
       else if (boats.length + queued("lodz") < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: "lodz" });
       else if (galleys.length + queued("galera") < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: "train", bld: port.id, unit: "galera" });
     }
     if (!this.s.needSea && this.diff !== "latwy") {
       for (const k of mine) {
-        if (k.type !== "kog" || k.order.k !== "idle" || k.cargo?.length) continue;
+        if (!UNITS[k.type].capacity || k.order.k !== "idle" || k.cargo?.length) continue;
         const t = this.tradeTargets(g).filter((b) => !this.badPorts.has(b.id)).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
         if (!t) break;
         g.command(me, { t: "seatrade", ids: [k.id], bld: t.id });
@@ -7379,10 +8400,28 @@ var SkirmishAI = class {
         if (!g.canPlace(kind, x, y, this.team)) continue;
         if (g.buildings.some((b) => x - pad < b.x + b.size && b.x < x + n + pad && y - pad < b.y + b.size && b.y < y + n + pad)) continue;
         if (kind !== "farm" && kind !== "storehouse" && kind !== "przystan" && this.touchesResource(g, x, y, n)) continue;
+        if (kind === "przystan" && this.s.needSea && !this.portReaches(g, x, y)) continue;
         return [x, y];
       }
     }
     return null;
+  }
+  /** Rywale nieosiągalni (do kiedy ich pomijamy). */
+  noReach = /* @__PURE__ */ new Map();
+  /** Woda wroga: kafelek morza najbliżej najbliższej wrogiej bazy (liczony raz). */
+  seaGoal;
+  portReaches(g, x, y) {
+    const C2 = g.seaCoarse;
+    if (!C2) return true;
+    if (this.seaGoal === void 0) {
+      const me = this.team, home = g.spawns[me];
+      const foes = g.contenders().filter((t) => t !== me && g.isEnemy(t, me) && g.spawns[t]).sort((a, b) => Math.hypot(g.spawns[a][0] - home[0], g.spawns[a][1] - home[1]) - Math.hypot(g.spawns[b][0] - home[0], g.spawns[b][1] - home[1]));
+      const f = foes[0] !== void 0 ? g.spawns[foes[0]] : null;
+      this.seaGoal = f ? freeTilesAround(g.world, f[0], f[1], 800, 60, NAVAL).filter((_, i) => i % 120 === 0) : [];
+    }
+    if (!this.seaGoal.length) return true;
+    const wt = freeTilesAround(g.world, x + 1, y + 1, 1, 3, NAVAL)[0];
+    return !!wt && this.seaGoal.some(([gx, gy]) => C2.reach(wt[0], wt[1], gx, gy) !== false);
   }
   touchesResource(g, x, y, n) {
     const w = g.world;
@@ -7588,6 +8627,7 @@ var SkirmishAI = class {
     let best = -1, bd = Infinity;
     for (let t = 0; t < g.players.length; t++) {
       if (t === this.team || g.defeated[t] || !g.contender(t) || !g.active[t] || g.friends(t, this.team)) continue;
+      if ((this.noReach.get(t) ?? -1) > g.time) continue;
       const base = g.buildings.find((b) => b.team === t) ?? g.units.find((u) => u.team === t);
       if (!base) continue;
       let d = Math.hypot(base.x - home[0], base.y - home[1]);
@@ -7654,6 +8694,13 @@ var SkirmishAI = class {
         }
         for (const u of ashore) if (u.order.k === "board") g.command(me, { t: "stop", ids: [u.id] });
         g.command(me, { t: "unload", ids: ships.map((s) => s.id), x: S.tx, y: S.ty });
+        if (!ships.some((s) => s.order.k === "unload")) {
+          g.command(me, { t: "unload", ids: ships.map((s) => s.id), x: -1, y: -1 });
+          if (this.s.target >= 0) this.noReach.set(this.s.target, g.time + 300);
+          this.s.sea = void 0;
+          this.s.target = -1;
+          return false;
+        }
         S.phase = "sail";
         S.until = g.time + 400;
       }
@@ -7668,10 +8715,12 @@ var SkirmishAI = class {
   }
   launch(g, go, target) {
     const me = this.team;
-    const from = this.centroid(go);
+    const [mx, my] = this.centroid(go);
+    const mid = go.reduce((b, u) => (u.x - mx) ** 2 + (u.y - my) ** 2 < (b.x - mx) ** 2 + (b.y - my) ** 2 ? u : b, go[0]);
+    const from = [Math.floor(mid.x), Math.floor(mid.y)];
     if (!g.landReach(from, target)) {
       this.s.needSea = true;
-      const ships = g.units.filter((u) => u.team === me && u.type === "kog" && u.hp > 0 && u.order.k === "idle" && !u.cargo?.length);
+      const ships = g.units.filter((u) => u.team === me && UNITS[u.type].capacity && u.hp > 0 && u.order.k === "idle" && !u.cargo?.length);
       if (!ships.length) {
         this.s.target = -1;
         this.s.attackAt = g.time + 60;
@@ -8360,326 +9409,6 @@ var Coarse = class {
   }
 };
 
-// src/sim/regions.ts
-var REALM_FROM = 512;
-var REGION_NAMES = [
-  "Kujawy",
-  "Mazowsze",
-  "Podlasie",
-  "Pomorze",
-  "Wo\u0142y\u0144",
-  "Podole",
-  "\u015Al\u0105sk",
-  "\u0141u\u017Cyce",
-  "Kaszuby",
-  "Warmia",
-  "Spisz",
-  "Orawa",
-  "Polesie",
-  "Pokucie",
-  "\u017Bmud\u017A",
-  "Pa\u0142uki",
-  "Kociewie",
-  "Krajna",
-  "Ponidzie",
-  "Roztocze",
-  "Podhale",
-  "\u017Bu\u0142awy",
-  "Kurpie",
-  "Nadsanie",
-  "Zawi\u015Ble",
-  "Pog\xF3rze",
-  "Bieszczady",
-  "Mazury",
-  "Powi\u015Ble",
-  "S\u0105decczyzna",
-  "Lubelszczyzna",
-  "Che\u0142mszczyzna",
-  "Ziemia Dobrzy\u0144ska",
-  "Ziemia \u0141\u0119czycka",
-  "Ziemia Sieradzka",
-  "Ziemia Czerska",
-  "Ziemia Wielu\u0144ska",
-  "Ziemia Be\u0142ska",
-  "Ziemia Lubuska",
-  "Ziemia K\u0142odzka",
-  "Ru\u015B Czerwona",
-  "Siedmiogr\xF3d"
-];
-var SEA_NAMES = ["Morze Wareskie", "Morze Sarmackie", "Morze Swebskie", "Zatoka Wendyjska", "G\u0142\u0119bia Bursztynowa", "Cie\u015Bnina Du\u0144ska", "Morze Bia\u0142e", "Zatoka Kuro\u0144ska", "Morze Norma\u0144skie", "Zalew Pucki", "G\u0142\u0119bia Gotlandzka", "Morze Pruskie"];
-var REGION_KIND = {
-  mroz: "mro\u017Ana rubie\u017C",
-  puszcza: "puszcza",
-  step: "step",
-  wyzyna: "wy\u017Cyna",
-  pojezierze: "pojezierze",
-  rownina: "r\xF3wnina",
-  wybrzeze: "wybrze\u017Ce",
-  morze: "morze",
-  nawia: "kraina nieumar\u0142ych"
-};
-var kindLabel = (r, onLand = true) => r.kind === "morze" && onLand ? "wyspa" : REGION_KIND[r.kind];
-var Realm = class {
-  constructor(size, seed, nawia, sample) {
-    this.size = size;
-    const s = Math.max(2, Math.ceil(size / 340)), n = Math.ceil(size / s);
-    this.s = s;
-    this.n = n;
-    const N = n * n;
-    this.grid = new Uint8Array(N);
-    this.bits = new Uint8Array(Math.ceil(size * size / 8));
-    const rng = new Rng((seed ^ 6185226) >>> 0);
-    const cls = new Uint8Array(N), lvl = new Uint8Array(N), ter = new Uint8Array(N), cld = new Uint8Array(N);
-    let snow = 0;
-    const stats = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
-      const b = sample(x, y), t = b.terrain, k = j * n + i;
-      cls[k] = t === T.SHALLOW || t === T.FORD || t === T.ICE ? 2 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 3 : t === T.FOREST || t === T.SNOWFIELD ? 1 : 0;
-      lvl[k] = b.height;
-      ter[k] = t;
-      cld[k] = b.cold > 0 ? 1 : 0;
-      if (b.cold > 0) snow = 1;
-    }
-    const per = size >= 2048 ? 6 : size >= 1024 ? 4 : 3, cell = size / per;
-    const names = [...REGION_NAMES];
-    for (let i = names.length - 1; i > 0; i--) {
-      const j = Math.floor(rng.next() * (i + 1));
-      [names[i], names[j]] = [names[j], names[i]];
-    }
-    for (let gy = 0; gy < per; gy++) for (let gx = 0; gx < per; gx++) {
-      let px = -1, py = -1;
-      for (let t = 0; t < 40; t++) {
-        const x = Math.floor((gx + 0.2 + rng.next() * 0.6) * cell), y = Math.floor((gy + 0.2 + rng.next() * 0.6) * cell);
-        const k = Math.floor(y / s) * n + Math.floor(x / s);
-        if (cls[k] <= 1 && lvl[k] <= 3) {
-          px = x;
-          py = y;
-          if (cls[k] === 0) break;
-        }
-      }
-      const id = this.regions.length;
-      const land = px >= 0;
-      if (!land) {
-        px = Math.floor((gx + 0.5) * cell);
-        py = Math.floor((gy + 0.5) * cell);
-      }
-      this.regions.push({ id, name: names[id % names.length], kind: "rownina", x: px, y: py, land });
-      stats.push([0, 0, 0, 0, 0, 0, 0]);
-    }
-    const R = this.regions;
-    const landAt = R.map(() => [-1, Infinity]);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = i * s + s / 2, y = j * s + s / 2;
-      const wob = Math.sin(x * 0.021 + y * 0.013 + seed) * cell * 0.08, wob2 = Math.cos(y * 0.019 - x * 0.011 + seed) * cell * 0.08;
-      let best = 0, bd = Infinity;
-      for (const r of R) {
-        const d = (r.x - x - wob) ** 2 + (r.y - y - wob2) ** 2;
-        if (d < bd) {
-          bd = d;
-          best = r.id;
-        }
-      }
-      const k = j * n + i;
-      this.grid[k] = best;
-      if (cls[k] <= 1 && lvl[k] <= 3) {
-        const d = (R[best].x - x) ** 2 + (R[best].y - y) ** 2;
-        if (d < landAt[best][1]) {
-          landAt[best][0] = k;
-          landAt[best][1] = d;
-        }
-      }
-      const st = stats[best], t = ter[k];
-      if (t === T.DEEP) {
-        st[6]++;
-        continue;
-      }
-      if (t === T.SHALLOW || t === T.FORD || t === T.ICE) {
-        st[1]++;
-        continue;
-      }
-      st[0]++;
-      if (t === T.FOREST) st[2]++;
-      if (t === T.DRY || t === T.DIRT || t === T.SAND) st[3]++;
-      if (lvl[k] >= 3 || t === T.ROCK || t === T.SNOW) st[4]++;
-      if (snow && cld[k]) st[5]++;
-    }
-    let sea = 0;
-    for (const r of R) {
-      const st = stats[r.id], all = st[0] + st[1] + st[6], L = Math.max(1, st[0]);
-      const [, lakes, wood, dry, high, cold, deep] = st;
-      if (st[0] < all * 0.03 || landAt[r.id][0] < 0) {
-        r.land = false;
-        r.kind = "morze";
-        r.name = SEA_NAMES[sea++ % SEA_NAMES.length];
-        continue;
-      }
-      if (!r.land) {
-        const k = landAt[r.id][0];
-        r.x = k % n * s + (s >> 1);
-        r.y = Math.floor(k / n) * s + (s >> 1);
-        r.land = true;
-      }
-      r.kind = cold / L > 0.45 ? "mroz" : high / L > 0.3 ? "wyzyna" : lakes / all > 0.1 ? "pojezierze" : deep / all > 0.35 ? "wybrzeze" : wood / L > 0.3 ? "puszcza" : dry / L > 0.3 ? "step" : "rownina";
-    }
-    if (nawia) {
-      const c = size / 2;
-      const cand = R.filter((r) => r.land && r.kind !== "mroz").sort((a, b) => Math.hypot(a.x - c, a.y - c) - Math.hypot(b.x - c, b.y - c))[0];
-      if (cand) {
-        cand.kind = "nawia";
-        cand.name = "Nawia";
-      }
-    }
-    this.buildRoads(cls, lvl, rng);
-  }
-  regions = [];
-  /** Siatka krain (komórka `s` kafelków). */
-  grid;
-  s;
-  n;
-  /** Trakty jako łamane w kafelkach (do minimapy). */
-  roads = [];
-  bits;
-  /** Kraina kafelka. */
-  regionAt(x, y) {
-    const n = this.n, i = Math.max(0, Math.min(n - 1, Math.floor(x / this.s))), j = Math.max(0, Math.min(n - 1, Math.floor(y / this.s)));
-    return this.regions[this.grid[j * n + i]];
-  }
-  /** Czy kafelek leży na trakcie. */
-  road(x, y) {
-    const k = y * this.size + x;
-    return (this.bits[k >> 3] & 1 << (k & 7)) !== 0;
-  }
-  buildRoads(cls, lvl, rng) {
-    const n = this.n, s = this.s, N = n * n, R = this.regions.filter((r) => r.land);
-    const adj = /* @__PURE__ */ new Set();
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const a = this.grid[j * n + i];
-      if (i + 1 < n) {
-        const b = this.grid[j * n + i + 1];
-        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
-      }
-      if (j + 1 < n) {
-        const b = this.grid[(j + 1) * n + i];
-        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
-      }
-    }
-    const land = new Set(R.map((r) => r.id));
-    const edges = [...adj].map((k) => [Math.floor(k / 256), k % 256]).filter(([a, b]) => land.has(a) && land.has(b)).map(([a, b]) => ({ a, b, d: Math.hypot(this.regions[a].x - this.regions[b].x, this.regions[a].y - this.regions[b].y) })).sort((p, q) => p.d - q.d);
-    const up = this.regions.map((_, i) => i);
-    const find = (x) => up[x] === x ? x : up[x] = find(up[x]);
-    const chosen = [];
-    for (const e of edges) {
-      const ra = find(e.a), rb = find(e.b);
-      if (ra !== rb) {
-        up[ra] = rb;
-        chosen.push(e);
-      } else if (rng.next() < 0.3) chosen.push(e);
-    }
-    const onRoad = new Uint8Array(N);
-    const g = new Float32Array(N), from = new Int32Array(N), mark = new Uint32Array(N);
-    let gen2 = 0;
-    for (const e of chosen) {
-      const A = this.regions[e.a], B = this.regions[e.b];
-      const sk = Math.floor(A.y / s) * n + Math.floor(A.x / s), tk = Math.floor(B.y / s) * n + Math.floor(B.x / s);
-      gen2 += 2;
-      const OPEN = gen2, CLOSED = gen2 + 1;
-      const tx = tk % n, ty = Math.floor(tk / n);
-      const heap = [], f = [];
-      const push = (i, v) => {
-        heap.push(i);
-        f.push(v);
-        let k = heap.length - 1;
-        while (k > 0) {
-          const p = k - 1 >> 1;
-          if (f[p] <= f[k]) break;
-          [heap[p], heap[k]] = [heap[k], heap[p]];
-          [f[p], f[k]] = [f[k], f[p]];
-          k = p;
-        }
-      };
-      const pop = () => {
-        const top = heap[0];
-        const li = heap.pop(), lf = f.pop();
-        if (heap.length) {
-          heap[0] = li;
-          f[0] = lf;
-          let k = 0;
-          for (; ; ) {
-            const a = 2 * k + 1, b = a + 1;
-            let m = k;
-            if (a < heap.length && f[a] < f[m]) m = a;
-            if (b < heap.length && f[b] < f[m]) m = b;
-            if (m === k) break;
-            [heap[m], heap[k]] = [heap[k], heap[m]];
-            [f[m], f[k]] = [f[k], f[m]];
-            k = m;
-          }
-        }
-        return top;
-      };
-      g[sk] = 0;
-      from[sk] = -1;
-      mark[sk] = OPEN;
-      push(sk, 0);
-      let found = false, expanded = 0;
-      while (heap.length && expanded < 12e4) {
-        const c = pop();
-        if (mark[c] === CLOSED) continue;
-        mark[c] = CLOSED;
-        expanded++;
-        if (c === tk) {
-          found = true;
-          break;
-        }
-        const cx = c % n, cy = (c - cx) / n;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          const x = cx + dx, y = cy + dy;
-          if (x < 0 || y < 0 || x >= n || y >= n) continue;
-          const q = y * n + x, cq = cls[q];
-          if (cq === 3 || mark[q] === CLOSED) continue;
-          if (dx && dy && (cls[cy * n + x] === 3 || cls[y * n + cx] === 3)) continue;
-          const dh = Math.abs(lvl[q] - lvl[c]);
-          if (dh > s) continue;
-          const base = onRoad[q] ? 0.35 : cq === 0 ? 1 : cq === 1 ? 1.5 : 7;
-          const ng = g[c] + (dx && dy ? 1.414 : 1) * (base + dh * 0.8);
-          if (mark[q] === OPEN && g[q] <= ng) continue;
-          g[q] = ng;
-          from[q] = c;
-          mark[q] = OPEN;
-          const hx = Math.abs(tx - x), hy = Math.abs(ty - y);
-          push(q, ng + (Math.max(hx, hy) + 0.414 * Math.min(hx, hy)) * 0.4);
-        }
-      }
-      if (!found) continue;
-      const cells = [];
-      for (let k = tk; k >= 0; k = from[k]) cells.push(k);
-      cells.reverse();
-      const line = [];
-      for (const k of cells) {
-        onRoad[k] = 1;
-        line.push(k % n * s + (s >> 1), Math.floor(k / n) * s + (s >> 1));
-      }
-      this.roads.push(line);
-      for (let i = 0; i + 3 < line.length; i += 2) this.paint(line[i], line[i + 1], line[i + 2], line[i + 3]);
-    }
-  }
-  /** Odcinek traktu szeroki na dwa kafelki. */
-  paint(x0, y0, x1, y1) {
-    const S = this.size, steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-    for (let t = 0; t <= steps; t++) {
-      const x = Math.round(x0 + (x1 - x0) * t / steps), y = Math.round(y0 + (y1 - y0) * t / steps);
-      for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
-        const px = x + dx, py = y + dy;
-        if (px < 0 || py < 0 || px >= S || py >= S) continue;
-        const k = py * S + px;
-        this.bits[k >> 3] |= 1 << (k & 7);
-      }
-    }
-  }
-};
-
 // src/sim/undead.ts
 var RAID_FROM = 900;
 var CAP = 110;
@@ -9277,626 +10006,6 @@ var Vision = class {
     const d = this.dirty;
     this.dirty = { x0: Infinity, y0: Infinity, x1: -1, y1: -1 };
     return d.x1 < 0 ? null : d;
-  }
-};
-
-// src/sim/noise.ts
-var F2 = 0.5 * (Math.sqrt(3) - 1);
-var G2 = (3 - Math.sqrt(3)) / 6;
-var GRAD = [1, 1, -1, 1, 1, -1, -1, -1, 1, 0, -1, 0, 0, 1, 0, -1];
-var Simplex = class {
-  perm = new Uint8Array(512);
-  constructor(seed) {
-    const rnd = mulberry32(seed);
-    const p = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) p[i] = i;
-    for (let i = 255; i > 0; i--) {
-      const j = Math.floor(rnd() * (i + 1));
-      const t = p[i];
-      p[i] = p[j];
-      p[j] = t;
-    }
-    for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
-  }
-  /** Wartość w przybliżeniu z zakresu [-1, 1]. */
-  noise(xin, yin) {
-    const perm = this.perm;
-    const s = (xin + yin) * F2;
-    const i = Math.floor(xin + s), j = Math.floor(yin + s);
-    const t = (i + j) * G2;
-    const x0 = xin - (i - t), y0 = yin - (j - t);
-    const i1 = x0 > y0 ? 1 : 0, j1 = x0 > y0 ? 0 : 1;
-    const x1 = x0 - i1 + G2, y1 = y0 - j1 + G2;
-    const x2 = x0 - 1 + 2 * G2, y2 = y0 - 1 + 2 * G2;
-    const ii = i & 255, jj = j & 255;
-    let n = 0;
-    let t0 = 0.5 - x0 * x0 - y0 * y0;
-    if (t0 > 0) {
-      const g = (perm[ii + perm[jj]] & 7) * 2;
-      t0 *= t0;
-      n += t0 * t0 * (GRAD[g] * x0 + GRAD[g + 1] * y0);
-    }
-    let t1 = 0.5 - x1 * x1 - y1 * y1;
-    if (t1 > 0) {
-      const g = (perm[ii + i1 + perm[jj + j1]] & 7) * 2;
-      t1 *= t1;
-      n += t1 * t1 * (GRAD[g] * x1 + GRAD[g + 1] * y1);
-    }
-    let t2 = 0.5 - x2 * x2 - y2 * y2;
-    if (t2 > 0) {
-      const g = (perm[ii + 1 + perm[jj + 1]] & 7) * 2;
-      t2 *= t2;
-      n += t2 * t2 * (GRAD[g] * x2 + GRAD[g + 1] * y2);
-    }
-    return 70 * n;
-  }
-  /** Suma oktaw (fractal Brownian motion), wynik ~[-1, 1]. */
-  fbm(x, y, octaves, lacunarity = 2, gain = 0.5) {
-    let amp = 1, freq = 1, sum = 0, norm = 0;
-    for (let o = 0; o < octaves; o++) {
-      sum += amp * this.noise(x * freq + o * 17.3, y * freq - o * 9.1);
-      norm += amp;
-      amp *= gain;
-      freq *= lacunarity;
-    }
-    return sum / norm;
-  }
-};
-
-// src/sim/mapgen.ts
-var MAP_SIZES = [
-  { label: "Ma\u0142a (128\xD7128)", size: 128 },
-  { label: "\u015Arednia (256\xD7256)", size: 256 },
-  { label: "Du\u017Ca (512\xD7512)", size: 512 },
-  { label: "Ogromna (1024\xD71024)", size: 1024 },
-  { label: "Ultra (2048\xD72048)", size: 2048 }
-];
-var MAP_TYPES = [
-  { label: "Kontynent", type: "kontynent" },
-  { label: "Wyspy", type: "wyspy" },
-  { label: "L\u0105d z jeziorami", type: "lad" }
-];
-var SEA = 0.42;
-var LEVEL = 0.075;
-var MAX_LEVEL = 9;
-var smooth = (a, b, x) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-var NEIGH4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-var MapGen = class {
-  constructor(params) {
-    this.params = params;
-    this.seedNum = hashString(params.seed + "|" + params.type);
-    const s = this.seedNum;
-    this.hN = new Simplex(s);
-    this.mN = new Simplex(s + 1);
-    this.rN = new Simplex(s + 2);
-    this.fN = new Simplex(s + 3);
-    this.dN = new Simplex(s + 4);
-    this.gN = new Simplex(s + 5);
-    this.kN = new Simplex(s + 6);
-    const base = params.type === "wyspy" ? 70 : 120;
-    this.wl = base * Math.sqrt(Math.max(params.size, 128) / 256);
-  }
-  seedNum;
-  hN;
-  mN;
-  rN;
-  fN;
-  dN;
-  gN;
-  kN;
-  wl;
-  /** Wysokość terenu 0..1 (przed klasyfikacją). */
-  elevation(x, y) {
-    const { size, type } = this.params;
-    const wl = this.wl;
-    let e = this.hN.fbm(x / wl, y / wl, 5) * 0.5 + 0.5;
-    const ridge = 1 - Math.abs(this.kN.fbm(x / (wl * 0.6), y / (wl * 0.6), 3));
-    e += Math.max(0, e - 0.5) * ridge * ridge * 0.9;
-    const nx = x / size - 0.5, ny = y / size - 0.5;
-    const d = Math.min(1, Math.max(Math.abs(nx), Math.abs(ny)) * 2 * 0.6 + Math.hypot(nx, ny) * 2 * 0.4);
-    if (type === "kontynent") e = e + 0.08 - Math.pow(d, 3.2) * 0.75;
-    else if (type === "wyspy") e = e + 0.02 - Math.pow(d, 2.5) * 0.45;
-    else e = e * 0.8 + 0.17;
-    return e;
-  }
-  /**
-   * Wysokość narożnika (x, y) w poziomach, liczba zmiennoprzecinkowa: teren opada łagodnie zamiast schodkami.
-   * Miękkie tarasy dają płaskie wierzchowiny (miejsce na budowę) połączone łagodnymi zboczami.
-   */
-  cornerLevel(x, y) {
-    const L = (this.elevation(x, y) - SEA - 0.025) / LEVEL;
-    if (L <= 0) return 0;
-    if (L >= 4) return Math.min(MAX_LEVEL, 4 + (L - 4) * 2);
-    const f = Math.floor(L);
-    return f + smooth(0.2, 0.8, L - f);
-  }
-  /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
-  base(x, y) {
-    const key = y * 65536 + x;
-    const hit = this.baseCache?.get(key);
-    if (hit) return hit;
-    let b = this.raw(x, y);
-    if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
-    const R = this.params.size >= REALM_FROM ? this.realm : null;
-    if (R && R.road(x, y)) {
-      const t = b.terrain;
-      if (t === T.SHALLOW || t === T.ICE) b = { ...b, terrain: T.FORD };
-      else if (t !== T.DEEP && t !== T.ROCK && t !== T.SNOW && t !== T.FORD) b = { ...b, terrain: T.ROAD, wood: false };
-    }
-    if (this.params.nawia && this.inNawia(x, y)) {
-      const t = b.terrain;
-      if (t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT || t === T.FOREST || t === T.SNOWFIELD || t === T.SAND)
-        b = { ...b, terrain: T.ASH, wood: t === T.FOREST || !!b.wood };
-      const rot = this.kN.noise(x / 8 + 311, y / 8 - 97) + this.dN.noise(x / 3 - 7, y / 3 + 5) * 0.15;
-      if (rot > 0.52 && b.height <= 3 && (b.terrain === T.ASH || b.terrain === T.SHALLOW || b.terrain === T.FORD)) b = { ...b, terrain: T.ROT, wood: false };
-    }
-    if (this.baseCache) {
-      if (this.baseCache.size > 2e5) this.baseCache.clear();
-      this.baseCache.set(key, b);
-    }
-    return b;
-  }
-  realmData = null;
-  /** Krainy i trakty (mapy od 512): liczone raz, przy pierwszym użyciu. */
-  get realm() {
-    if (!this.realmData) {
-      this.realmData = new Realm(this.params.size, this.seedNum, !!this.params.nawia, (x, y) => {
-        const b = this.raw(x, y);
-        const t = b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y)) ? T.FORD : b.terrain;
-        return { terrain: t, height: b.height, cold: this.cold(x, y) };
-      });
-    }
-    return this.realmData;
-  }
-  nawiaData;
-  /** Nawia: na mapach od 512 kraina najbliżej środka, na mniejszych okrąg wokół lądu w środku mapy. */
-  get nawia() {
-    if (this.nawiaData !== void 0) return this.nawiaData;
-    if (!this.params.nawia) return this.nawiaData = null;
-    const S = this.params.size;
-    if (S >= REALM_FROM) {
-      const R = this.realm, reg = R.regions.find((r) => r.kind === "nawia");
-      if (reg) return this.nawiaData = { x: reg.x, y: reg.y, r: Math.round(S / (S >= 2048 ? 6 : S >= 1024 ? 4 : 3) * 0.45), region: reg.id };
-    }
-    const c = S / 2, dry = (t) => t !== T.DEEP && t !== T.SHALLOW && t !== T.ROCK && t !== T.SNOW && t !== T.ICE;
-    let fallback = null;
-    for (let d = 0; d < S / 4; d += 2) for (let k = 0; k < Math.max(1, d * 2); k++) {
-      const a = k / Math.max(1, d * 2) * Math.PI * 2, x = Math.round(c + Math.cos(a) * d), y = Math.round(c + Math.sin(a) * d);
-      const b = this.raw(x, y);
-      if (!dry(b.terrain) || b.height > 3) continue;
-      fallback ??= [x, y];
-      let flat = true;
-      for (let dy = -3; dy <= 3 && flat; dy++) for (let dx = -3; dx <= 3 && flat; dx++) {
-        const q = this.raw(x + dx, y + dy);
-        flat = dry(q.terrain) && q.height === b.height;
-      }
-      if (flat) return this.nawiaData = { x, y, r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 };
-    }
-    return this.nawiaData = fallback ? { x: fallback[0], y: fallback[1], r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 } : null;
-  }
-  /** Czy kafelek leży w Nawii (pad: dodatkowy margines w kafelkach, tylko dla okręgu i do odsuwania osad). */
-  inNawia(x, y, pad = 0) {
-    const N = this.nawia;
-    if (!N) return false;
-    if (N.region >= 0) {
-      const R = this.realm;
-      if (!pad) return R.regionAt(x, y).id === N.region;
-      for (const [dx, dy] of [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]]) if (R.regionAt(x + dx, y + dy).id === N.region) return true;
-      return false;
-    }
-    return Math.hypot(x - N.x, y - N.y) + this.dN.noise(x / 9 + 17, y / 9 - 41) * 3 < N.r + pad;
-  }
-  /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
-  baseCache = /* @__PURE__ */ new Map();
-  /** Koniec przygotowań: zwalnia pamięć podręczną kafelków. */
-  dropCache() {
-    this.baseCache = null;
-  }
-  /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
-  riverFord(x, y) {
-    return this.dN.noise(x / 7 + 913, y / 7 - 371) > 0.5;
-  }
-  fordGrid = null;
-  fordStep = 1;
-  fordN = 1;
-  fordAt(x, y) {
-    const g = this.fords(), n = this.fordN, s = this.fordStep;
-    return g[Math.min(n - 1, Math.floor(y / s)) * n + Math.min(n - 1, Math.floor(x / s))] === 1;
-  }
-  /**
-   * Siatka brodów gwarantujących, że każdy większy kawałek lądu da się osiągnąć pieszo: od największego lądu
-   * szukamy najtańszych przejść przez płycizny (0-1 BFS) do pozostałych lądów i zamieniamy je w brody.
-   * Liczone raz na mapę, na siatce najwyżej 512×512 (na większych mapach komórka ma kilka kafelków).
-   */
-  fords() {
-    if (this.fordGrid) return this.fordGrid;
-    const size = this.params.size, s = Math.max(1, Math.ceil(size / 512)), n = Math.ceil(size / s);
-    this.fordStep = s;
-    this.fordN = n;
-    const N = n * n, grid = new Uint8Array(N);
-    this.fordGrid = grid;
-    const cls = new Uint8Array(N), wet = new Uint8Array(N);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
-      const b = this.raw(x, y), t = b.terrain;
-      cls[j * n + i] = t === T.SHALLOW ? b.m === 1 && this.riverFord(x, y) ? 0 : 1 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 2 : 0;
-      wet[j * n + i] = t === T.SHALLOW || t === T.DEEP || t === T.ICE ? 1 : 0;
-    }
-    let hgt = null;
-    if (s === 1) {
-      const W = n + 1, cor = new Float32Array(W * W);
-      const wetAt = (x, y) => x < 0 || y < 0 || x >= n || y >= n || wet[y * n + x] === 1;
-      for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
-        cor[y * W + x] = wetAt(x - 1, y - 1) || wetAt(x, y - 1) || wetAt(x - 1, y) || wetAt(x, y) ? 0 : this.cornerLevel(x, y);
-      }
-      hgt = new Float32Array(N);
-      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) hgt[y * n + x] = (cor[y * W + x] + cor[y * W + x + 1] + cor[(y + 1) * W + x] + cor[(y + 1) * W + x + 1]) / 4;
-    }
-    const step = (a, b) => !hgt || Math.abs(hgt[a] - hgt[b]) <= 1;
-    const comp = new Int32Array(N).fill(-1), sizes = [], stack = [];
-    for (let k = 0; k < N; k++) {
-      if (cls[k] !== 0 || comp[k] >= 0) continue;
-      const id = sizes.length;
-      let cnt = 0;
-      comp[k] = id;
-      stack.push(k);
-      while (stack.length) {
-        const c = stack.pop();
-        cnt++;
-        const cx = c % n, cy = (c - cx) / n;
-        for (const [dx, dy] of NEIGH4) {
-          const x = cx + dx, y = cy + dy;
-          if (x < 0 || y < 0 || x >= n || y >= n) continue;
-          const q = y * n + x;
-          if (cls[q] === 0 && comp[q] < 0 && step(c, q)) {
-            comp[q] = id;
-            stack.push(q);
-          }
-        }
-      }
-      sizes.push(cnt);
-    }
-    if (sizes.length < 2) return grid;
-    let main = 0;
-    for (let c = 1; c < sizes.length; c++) if (sizes[c] > sizes[main]) main = c;
-    const dist = new Int32Array(N).fill(2147483647), parent = new Int32Array(N).fill(-1);
-    const dq = new Int32Array(N * 2 + 2);
-    let head = N + 1, tail = N + 1;
-    for (let k = 0; k < N; k++) if (comp[k] === main) {
-      dist[k] = 0;
-      dq[tail++] = k;
-    }
-    while (head < tail) {
-      const c = dq[head++], cx = c % n, cy = (c - cx) / n;
-      for (const [dx, dy] of NEIGH4) {
-        const x = cx + dx, y = cy + dy;
-        if (x < 0 || y < 0 || x >= n || y >= n) continue;
-        const q = y * n + x, w = cls[q];
-        if (w === 2 || !step(c, q)) continue;
-        const d = dist[c] + w;
-        if (d >= dist[q]) continue;
-        dist[q] = d;
-        parent[q] = c;
-        if (w === 0) dq[--head] = q;
-        else dq[tail++] = q;
-      }
-    }
-    const minCells = Math.max(4, Math.round(80 / (s * s)));
-    const best = new Int32Array(sizes.length).fill(-1);
-    for (let k = 0; k < N; k++) {
-      const c = comp[k];
-      if (c < 0 || c === main || sizes[c] < minCells || dist[k] === 2147483647) continue;
-      if (best[c] < 0 || dist[k] < dist[best[c]]) best[c] = k;
-    }
-    for (let c = 0; c < sizes.length; c++) {
-      for (let k = best[c]; k >= 0 && dist[k] > 0; k = parent[k]) {
-        if (cls[k] !== 1) continue;
-        grid[k] = 1;
-        const cx = k % n, cy = (k - cx) / n;
-        for (const [dx, dy] of NEIGH4) {
-          const x = cx + dx, y = cy + dy;
-          if (x >= 0 && y >= 0 && x < n && y < n && cls[y * n + x] === 1) grid[y * n + x] = 1;
-        }
-      }
-    }
-    return grid;
-  }
-  /**
-   * Mroźna północ: górny róg mapy (małe x + y) pod śniegiem, z postrzępioną granicą.
-   * Dodatnie wartości to śnieg; powyżej 1.4 zamarza też głęboka woda (pak lodowy).
-   */
-  cold(x, y) {
-    const S = this.params.size, edge = this.params.type === "lad" ? 0.42 : 0.56;
-    return (S * edge - (x + y)) / (S * 0.08) + this.dN.noise(x / 23 + 71, y / 23 - 29) * 0.7;
-  }
-  /** Teren przed wyznaczeniem brodów, z mroźną północą. */
-  raw(x, y) {
-    const b = this.warm(x, y), c = this.cold(x, y);
-    if (c <= 0) return b;
-    const t = b.terrain;
-    if (t === T.SHALLOW || t === T.DEEP && c > 1.4) return { ...b, terrain: T.ICE, m: 0 };
-    if (t === T.SAND || t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT) return { ...b, terrain: T.SNOWFIELD };
-    if (t === T.FOREST) return { ...b, terrain: T.SNOWFIELD, wood: true };
-    return b;
-  }
-  warm(x, y) {
-    const e = this.elevation(x, y);
-    const wl = this.wl;
-    if (e < SEA - 0.07) return { terrain: T.DEEP, height: 0, e, m: 0 };
-    if (e < SEA) return { terrain: T.SHALLOW, height: 0, e, m: 0 };
-    const rv = Math.abs(this.rN.fbm(x / (wl * 1.4), y / (wl * 1.4), 3));
-    const rw = 0.012 + 6e-3 * (this.dN.noise(x / 40, y / 40) + 1);
-    if (rv < rw && e < SEA + 0.2) return { terrain: T.SHALLOW, height: 0, e, m: 1 };
-    if (e < SEA + 0.025 || rv < rw * 1.7 && e < SEA + 0.2) return { terrain: T.SAND, height: 0, e, m: 0.5 };
-    const level = Math.floor((e - SEA - 0.025) / LEVEL);
-    if (level >= 5) return { terrain: e > SEA + 0.5 ? T.SNOW : T.ROCK, height: 5, e, m: 0.5 };
-    if (level >= 4) return { terrain: T.ROCK, height: 4, e, m: 0.5 };
-    const m = this.mN.fbm(x / (wl * 0.7), y / (wl * 0.7), 3) * 0.5 + 0.5 - level * 0.04;
-    let terrain = T.GRASS;
-    if (m < 0.36) terrain = this.dN.noise(x / 18, y / 18) > 0.35 ? T.DIRT : T.DRY;
-    else if (m > 0.6) terrain = T.MEADOW;
-    else if (this.dN.noise(x / 14, y / 14) > 0.62) terrain = T.DIRT;
-    const f = this.fN.fbm(x / 34, y / 34, 3) + (m - 0.5) * 1.1;
-    if (f > 0.22 && terrain !== T.DIRT) terrain = T.FOREST;
-    return { terrain, height: level, e, m };
-  }
-  /** Pełny kafelek z obiektami i wyglądem. */
-  tile(x, y) {
-    const b = this.base(x, y);
-    const s = this.seedNum;
-    const r = hash2(x, y, s);
-    let obj = O.NONE;
-    const t = b.terrain;
-    if (t === T.DEEP || t === T.SHALLOW) {
-      const f = this.gN.noise(x / 13 + 900, y / 13 - 400);
-      if (f > 0.62 && b.m !== 1 && b.e < SEA - 0.03 && r < 0.3) obj = O.FISH;
-    } else if (t === T.FOREST) {
-      if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
-    } else if (t === T.SNOWFIELD) {
-      const st = this.gN.noise(x / 9 + 300, y / 9 - 300), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
-      if (b.wood) {
-        if (r < 0.72) obj = O.SPRUCE;
-      } else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
-      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
-      else if (r < 0.035) obj = O.SPRUCE;
-    } else if (t === T.ASH) {
-      const g = this.gN.noise(x / 11, y / 11), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
-      if (b.wood) {
-        if (r < 0.42) obj = O.DEAD;
-      } else if (g > 0.72 && r < 0.6 && b.height >= 1) obj = O.GOLD;
-      else if (ir > 0.75 && r < 0.55 && b.height >= 1) obj = O.IRON;
-      else if (r < 0.03) obj = O.DEAD;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE && t !== T.ROAD) {
-      const g = this.gN.noise(x / 11, y / 11);
-      const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
-      const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
-      if (g > 0.83 && r < 0.55 && b.height >= 1) obj = O.GOLD;
-      else if (ir > 0.82 && r < 0.55 && b.height >= 1) obj = O.IRON;
-      else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
-      else if (t === T.MEADOW && r < 0.03) obj = O.BUSH;
-      else if ((t === T.GRASS || t === T.MEADOW) && r < 0.022) obj = O.OAK;
-      else if (t === T.DRY && r < 6e-3) obj = O.PINE;
-    }
-    const shade = Math.max(0, Math.min(3, Math.floor((this.dN.noise(x / 9 + 50, y / 9 + 50) + 1) * 2)));
-    const variant = Math.floor(hash2(x, y, s + 3) * 4);
-    return { terrain: t, height: b.height, obj, look: variant | shade << 2 };
-  }
-};
-
-// src/sim/world.ts
-var CHUNK = 32;
-var NAVAL = 1 << 30;
-var AVOID = 1 << 29;
-var CHUNK_AREA = CHUNK * CHUNK;
-var CW = CHUNK + 1;
-var World = class {
-  constructor(params) {
-    this.params = params;
-    this.size = params.size;
-    this.chunksPerSide = Math.ceil(params.size / CHUNK);
-    this.gen = new MapGen(params);
-    this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
-  }
-  size;
-  /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
-  onPass = null;
-  chunksPerSide;
-  gen;
-  chunks;
-  made = 0;
-  generatedTiles = 0;
-  /** Wszystkie zmiany obiektów od początku gry i te od ostatniej migawki (dla sieci). */
-  changed = /* @__PURE__ */ new Map();
-  dirty = [];
-  get chunkCount() {
-    return this.made;
-  }
-  inBounds(x, y) {
-    return x >= 0 && y >= 0 && x < this.size && y < this.size;
-  }
-  chunk(cx, cy) {
-    const key = cy * this.chunksPerSide + cx;
-    let c = this.chunks[key];
-    if (!c) {
-      c = this.generateChunk(cx, cy);
-      this.chunks[key] = c;
-      this.made++;
-    }
-    return c;
-  }
-  hasChunk(cx, cy) {
-    return !!this.chunks[cy * this.chunksPerSide + cx];
-  }
-  /** Gotowy chunk policzony gdzie indziej (wątek generujący): ten sam wynik co generateChunk. */
-  adopt(key, d) {
-    if (this.chunks[key]) return;
-    this.chunks[key] = { terrain: d.terrain, corners: d.corners, obj: d.obj, look: d.look, h: d.h, block: new Uint8Array(CHUNK_AREA), revision: 0 };
-    this.made++;
-    this.generatedTiles += CHUNK_AREA;
-  }
-  /** Klucze chunków jeszcze nie wygenerowanych. */
-  missing() {
-    const out = [];
-    for (let k = 0; k < this.chunks.length; k++) if (!this.chunks[k]) out.push(k);
-    return out;
-  }
-  /** Wygenerowanie chunka o kluczu (dla wątku generującego). */
-  make(key) {
-    return this.chunk(key % this.chunksPerSide, Math.floor(key / this.chunksPerSide));
-  }
-  generateChunk(cx, cy) {
-    const c = {
-      terrain: new Uint8Array(CHUNK_AREA),
-      corners: new Float32Array(CW * CW),
-      obj: new Uint8Array(CHUNK_AREA),
-      look: new Uint8Array(CHUNK_AREA),
-      block: new Uint8Array(CHUNK_AREA),
-      h: new Float32Array(CHUNK_AREA),
-      revision: 0
-    };
-    const x0 = cx * CHUNK, y0 = cy * CHUNK;
-    for (let ly = 0; ly < CHUNK; ly++) {
-      for (let lx = 0; lx < CHUNK; lx++) {
-        const x = x0 + lx, y = y0 + ly;
-        if (x >= this.size || y >= this.size) continue;
-        const t = this.gen.tile(x, y);
-        const i = ly * CHUNK + lx;
-        c.terrain[i] = t.terrain;
-        c.obj[i] = t.obj;
-        c.look[i] = t.look;
-      }
-    }
-    const water = (x, y) => {
-      if (!this.inBounds(x, y)) return true;
-      const t = x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK ? c.terrain[(y - y0) * CHUNK + (x - x0)] : this.gen.base(x, y).terrain;
-      return isWaterLevel(t);
-    };
-    for (let j = 0; j < CW; j++) for (let i = 0; i < CW; i++) {
-      const x = x0 + i, y = y0 + j;
-      const wet = water(x - 1, y - 1) || water(x, y - 1) || water(x - 1, y) || water(x, y);
-      c.corners[j * CW + i] = wet ? 0 : this.gen.cornerLevel(x, y);
-    }
-    for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
-      const k = j * CW + i;
-      c.h[j * CHUNK + i] = (c.corners[k] + c.corners[k + 1] + c.corners[k + CW] + c.corners[k + CW + 1]) / 4;
-    }
-    this.generatedTiles += CHUNK_AREA;
-    return c;
-  }
-  /** Wysokość narożnika kafelków (x, y ∈ 0..size). */
-  corner(x, y) {
-    x = Math.max(0, Math.min(this.size, x));
-    y = Math.max(0, Math.min(this.size, y));
-    const cx = Math.min(this.chunksPerSide - 1, Math.floor(x / CHUNK)), cy = Math.min(this.chunksPerSide - 1, Math.floor(y / CHUNK));
-    return this.chunk(cx, cy).corners[(y - cy * CHUNK) * CW + (x - cx * CHUNK)];
-  }
-  /** Wysokość powierzchni w dowolnym punkcie (kafelki jako współrzędne zmiennoprzecinkowe). */
-  surface(fx, fy) {
-    const x = Math.max(0, Math.min(this.size - 1e-6, fx)), y = Math.max(0, Math.min(this.size - 1e-6, fy));
-    const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy;
-    const a = this.corner(ix, iy), b = this.corner(ix + 1, iy), c = this.corner(ix, iy + 1), d = this.corner(ix + 1, iy + 1);
-    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-  }
-  /** Średnia wysokość podstawy n×n i jej nierówność (różnica skrajnych narożników). */
-  footprint(x, y, n) {
-    let sum = 0, lo = Infinity, hi = -Infinity;
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-      const h = this.corner(x + i, y + j);
-      sum += h;
-      lo = Math.min(lo, h);
-      hi = Math.max(hi, h);
-    }
-    return { h: sum / ((n + 1) * (n + 1)), uneven: hi - lo };
-  }
-  at(x, y) {
-    const c = this.chunk(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-    return [c, y % CHUNK * CHUNK + x % CHUNK];
-  }
-  terrain(x, y) {
-    if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    return c.terrain[i];
-  }
-  /** Wysokość kafelka: średnia z jego czterech narożników. */
-  height(x, y) {
-    if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    return c.h[i];
-  }
-  obj(x, y) {
-    if (!this.inBounds(x, y)) return O.NONE;
-    const [c, i] = this.at(x, y);
-    return c.obj[i];
-  }
-  look(x, y) {
-    if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    return c.look[i];
-  }
-  setObj(x, y, o) {
-    if (!this.inBounds(x, y)) return;
-    const [c, i] = this.at(x, y);
-    if (c.obj[i] !== o) {
-      c.obj[i] = o;
-      c.revision++;
-      this.onPass?.(x, y);
-      const k = y * this.size + x;
-      this.changed.set(k, o);
-      this.dirty.push(k);
-    }
-  }
-  /** true/false: budynek albo wolne; liczba: brama drużyny o tym numerze. */
-  setBlock(x, y, v) {
-    if (!this.inBounds(x, y)) return;
-    const [c, i] = this.at(x, y);
-    c.block[i] = v === true ? 1 : v === false ? 0 : 2 + v;
-    c.revision++;
-    this.onPass?.(x, y);
-  }
-  blockAt(x, y) {
-    if (!this.inBounds(x, y)) return 1;
-    const [c, i] = this.at(x, y);
-    return c.block[i];
-  }
-  /**
-   * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
-   * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
-   */
-  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
-  frozen = false;
-  /** Koszt przejścia przez teren z uwzględnieniem lodu. */
-  tcost(t) {
-    return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost;
-  }
-  walkCost(x, y, pass = 0) {
-    if (pass & NAVAL) return this.sailCost(x, y);
-    if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    const b = c.block[i];
-    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
-    const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
-  }
-  /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
-  sailCost(x, y) {
-    if (!this.inBounds(x, y)) return 0;
-    const [c, i] = this.at(x, y);
-    const t = c.terrain[i];
-    if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD || c.block[i] || objectBlocks(c.obj[i])) return 0;
-    if (this.frozen && t !== T.DEEP) return 0;
-    return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
-  }
-  /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
-  canStep(x0, y0, x1, y1, pass = 0) {
-    if (pass & NAVAL) return this.sailCost(x1, y1) > 0;
-    if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
-    const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
-    const b = c.block[i];
-    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
-    return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 };
 
@@ -11169,7 +11278,12 @@ var Game = class _Game {
             continue;
           }
           for (const v of this.units) if (v.order.k === "board" && v.order.ship === u.id) this.setOrder(v, IDLE);
-          const [x, y] = this.landingSpot(u.team, c.x, c.y, u) ?? [c.x, c.y];
+          const spot = this.landingSpot(u.team, c.x, c.y, u);
+          if (!spot) {
+            if (!this.players[team].ai) this.msg(team, `${UNITS[u.type].name}: nie dop\u0142ynie do brzegu w tym miejscu (inne morze albo jezioro)`, "warn", [c.x, c.y]);
+            continue;
+          }
+          const [x, y] = spot;
           this.setOrder(u, { k: "unload", x, y });
           this.pathTo(u, x, y);
         }
@@ -12803,14 +12917,17 @@ var Game = class _Game {
   landingSpot(team, x, y, ship) {
     const w = this.world, pass = this.passMask(team), C2 = this.seaCoarse;
     let tries = 0;
-    for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
+    for (const [wx, wy] of freeTilesAround(w, x, y, 6e3, 60, NAVAL)) {
       let shore = false;
       for (let dy = -2; dy <= 2 && !shore; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) {
         shore = true;
         break;
       }
       if (!shore) continue;
-      if (ship && C2 && tries++ < 30 && C2.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      if (ship && C2) {
+        if (tries++ > 300) return null;
+        if (C2.reach(Math.floor(ship.x), Math.floor(ship.y), wx, wy) === false) continue;
+      }
       return [wx, wy];
     }
     return null;
@@ -12832,6 +12949,7 @@ var Game = class _Game {
       u.path = [];
       u.pathIndex = 0;
       u.goal = -1;
+      if (FACTION_MUL[this.players[s.team]?.faction]?.raid) u.bAtk = Math.max(u.bAtk, 12);
       this.units.push(u);
       this.unitById.set(u.id, u);
     }
@@ -13505,7 +13623,7 @@ var Game = class _Game {
   /** Czy jednostka ma morale (wojsko z krwi i kości; nieumarli, bestie, machiny, statki, bohaterowie i król nie). */
   hasMorale(u) {
     const d = UNITS[u.type];
-    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== "king" && u.type !== "katapulta" && u.life <= 0;
+    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== "king" && u.type !== "katapulta" && u.type !== "berserker" && u.life <= 0;
   }
   /** Spadek morale (w zasięgu chorągwi o połowę mniejszy). */
   shake(u, amt) {
@@ -13593,6 +13711,7 @@ var Game = class _Game {
   hitUnit(t, dmg, from, splash = false) {
     if (from && dmg > 0 && t !== from) {
       dmg = this.tactical(t, dmg, from, splash);
+      if (from.type === "berserker") dmg *= 1 + 0.5 * Math.max(0, 1 - from.hp / Math.max(1, from.maxHp));
       if (from.mor !== void 0 && from.mor < 50) dmg *= 0.85;
       else if (from.insp && (from.mor ?? 100) > 90 && this.hasMorale(from)) dmg *= 1.05;
     }
@@ -13889,6 +14008,7 @@ var Game = class _Game {
     if (u.bHaste > 0) s *= 2.2;
     if (u.fok) s *= u.form === "linia" ? 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
+    if (d.ship) s *= FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1;
     if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
   }

@@ -254,7 +254,8 @@ import { GameAudio } from './audio';
     const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
     const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje', cur === 'podboj' && opts.nawia !== false && 'Nawia', cur === 'podboj' && opts.war && 'Wielka Wojna', cur !== 'bitwa' && opts.seasons !== false && 'pory roku'].filter(Boolean).join(', ');
     const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.min(botMax, Math.max(1, opts.bots))}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
-    $('menuSummary').innerHTML = `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
+    const firstTime = progress('korona-nauka') === 0 && campDone() === 0;
+    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz?</b> Zacznij od samouczka: cztery krótkie lekcje w „Samouczek i kampania”.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
   // podstrony menu: ustawienia, mapa, kampania, zapisy
   $('menu').addEventListener('click', e => {
@@ -429,19 +430,30 @@ import { GameAudio } from './audio';
 
   // ---------- kampania ----------
   /** Ile scenariuszy kampanii jest ukończonych (pamięć przeglądarki). */
-  const campDone = (): number => { try { return Math.max(0, Number(localStorage.getItem('korona-kampania')) || 0); } catch { return 0; } };
-  const campWon = (n: number) => { try { if (n + 1 > campDone()) localStorage.setItem('korona-kampania', String(n + 1)); } catch { /* bez zapisu */ } };
+  // samouczek i kampania to osobne listy z osobnym postępem (scenariusze samouczka dopisane na końcu CAMPAIGN)
+  const MAIN = CAMPAIGN.map((m, i) => (m.tutorial ? -1 : i)).filter(i => i >= 0), TUT = CAMPAIGN.map((m, i) => (m.tutorial ? i : -1)).filter(i => i >= 0);
+  const progress = (key: string): number => { try { return Math.max(0, Number(localStorage.getItem(key)) || 0); } catch { return 0; } };
+  const campDone = () => progress('korona-kampania');
+  const campWon = (n: number) => {
+    const tut = !!CAMPAIGN[n].tutorial, list = tut ? TUT : MAIN, key = tut ? 'korona-nauka' : 'korona-kampania', pos = list.indexOf(n);
+    try { if (pos + 1 > progress(key)) localStorage.setItem(key, String(pos + 1)); } catch { /* bez zapisu */ }
+  };
+  /** Następny scenariusz z tej samej listy (samouczek albo kampania). */
+  const campNextOf = (n: number) => { const list = CAMPAIGN[n].tutorial ? TUT : MAIN; return list[list.indexOf(n) + 1] ?? -1; };
   function renderCampaign() {
-    const done = campDone();
     const box = $('campCards');
-    box.replaceChildren(...CAMPAIGN.map((m, i) => {
-      const locked = i > done;
-      const b = el('button', { type: 'button', className: i < done ? 'won' : '', disabled: locked },
-        el('b', { textContent: `${i + 1}. ${m.title}${i < done ? ' ✓' : locked ? ' 🔒' : ''}` }),
-        el('small', { textContent: locked ? 'Ukończ poprzedni scenariusz.' : m.intro.split('. ')[0] + '.' }));
+    const card = (i: number, pos: number, done: number, tut: boolean) => {
+      const m = CAMPAIGN[i], locked = pos > done;
+      const b = el('button', { type: 'button', className: pos < done ? 'won' : '', disabled: locked },
+        el('b', { textContent: `${tut ? 'Lekcja ' : ''}${pos + 1}. ${m.title}${pos < done ? ' ✓' : locked ? ' 🔒' : ''}` }),
+        el('small', { textContent: locked ? (tut ? 'Ukończ poprzednią lekcję.' : 'Ukończ poprzedni scenariusz.') : m.intro.split('. ')[0] + '.' }));
       b.addEventListener('click', () => startCampaign(i));
       return b;
-    }));
+    };
+    const nauka = progress('korona-nauka'), kamp = campDone();
+    box.replaceChildren(
+      el('h4', { textContent: 'Samouczek: cztery krótkie lekcje' }), ...TUT.map((i, pos) => card(i, pos, nauka, true)),
+      el('h4', { textContent: 'Kampania' }), ...MAIN.map((i, pos) => card(i, pos, kamp, false)));
   }
   function startCampaign(i: number) {
     const m = CAMPAIGN[i];
@@ -450,8 +462,9 @@ import { GameAudio } from './audio';
     loading.classList.add('on');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       net.close();
+      const tut = !!m.tutorial;
       startSession(new LocalSession(new Game({ seed: m.seed, size: m.size, type: m.type }, {
-        mode: 'podboj', players: 1, factions: [faction], fog: true, beasts: true, nations: true, events: true, pace: 'spokojne',
+        mode: 'podboj', players: 1, factions: [faction], fog: true, beasts: !tut, nations: !tut, events: !tut, pace: 'spokojne',
         bots: m.bots, difficulty: m.difficulty, campaign: i,
       })));
       loading.classList.remove('on');
@@ -461,11 +474,13 @@ import { GameAudio } from './audio';
   /** Karta z opowieścią na początku i na końcu scenariusza. */
   function showCampCard(i: number, end: boolean) {
     const m = CAMPAIGN[i];
-    $('campTitle').textContent = end ? `${m.title}: zwycięstwo!` : `Scenariusz ${i + 1}: ${m.title}`;
+    const tut = !!m.tutorial, pos = (tut ? TUT : MAIN).indexOf(i) + 1;
+    $('campTitle').textContent = end ? `${m.title}: ${tut ? 'lekcja zaliczona!' : 'zwycięstwo!'}` : `${tut ? 'Lekcja' : 'Scenariusz'} ${pos}: ${m.title}`;
     $('campText').textContent = end ? m.outro : m.intro;
     $('campGoals').replaceChildren(...(end ? [] : m.goals.map(g => el('li', { textContent: g.text }))));
-    $('campNext').classList.toggle('hidden', !end || i + 1 >= CAMPAIGN.length);
-    $('campNext').onclick = () => { modal($('campBox'), false); startCampaign(i + 1); };
+    const next = campNextOf(i);
+    $('campNext').classList.toggle('hidden', !end || next < 0);
+    $('campNext').onclick = () => { modal($('campBox'), false); startCampaign(next); };
     modal($('campBox'), true);
   }
   $('campOk').addEventListener('click', () => modal($('campBox'), false));
