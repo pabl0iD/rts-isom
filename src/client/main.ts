@@ -15,6 +15,7 @@ import { REALM_FROM, kindLabel } from '../sim/regions';
 import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
+import { PATRONS, PATRON_CD, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
@@ -95,7 +96,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId; ids?: number[] };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId; ids?: number[] } | { k: 'pray' };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -508,6 +509,7 @@ import { GameAudio } from './audio';
       ...lg.targets.map(t => [`Przeciw: ${t.name}`, 'Burz jego budowle i rozbijaj wojsko (zamek liczy się potrójnie)', t.team] as [string, string, number]),
       ['Przeciw potworom', 'Ubij potwora (smok, Grambuar, Liściec…) albo osiem bestii', -2],
       ...(lg.najazd ? [['Przeciw Hordzie', 'Rozbij czterdziestu wrogów z Hordy', -3] as [string, string, number]] : []),
+      ...(lg.nawia ? [['Wyprawa na Nawię', `Rozbij piętnaście upiorów albo zburz nekropolię; nagroda: 500 złota i artefakt. Kto wyrusza w tym samym czasie, ma z tobą rozejm${lg.nawiaWith.length ? ` · wyrusza już: ${lg.nawiaWith.join(', ')}` : ''}`, -4] as [string, string, number]] : []),
     ];
     $('crusadeList').replaceChildren(...opts.map(([name, info, target]) => {
       const b = el('button', { type: 'button' }, el('b', { textContent: name }), el('small', { textContent: info }));
@@ -1023,6 +1025,8 @@ import { GameAudio } from './audio';
     more: '<path d="M5 6h9M5 12h9M5 18h9M17 8l4 4-4 4"/>',
     pogloska: '<path d="M4 6h16v9H10l-4 4v-4H4z"/><path d="M9 10h6"/>',
     krucjata: '<path d="M12 3v18M7 8h10"/><path d="M6 21h12"/>',
+    patron: '<path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>',
+    piorun: '<path d="M13 2L5 13h6l-2 9 9-12h-6z"/>',
     back: '<path d="M10 8l-4 4 4 4M6 12h13M19 6v12"/>',
     wall: '<path d="M3 8h18v10H3zM3 13h18M8 8v5M14 8v5M11 13v5M17 13v5M3 8V5h3v3M10.5 8V5h3v3M18 8V5h3v3"/>',
     gate: '<path d="M4 20V7l8-3 8 3v13M9 20v-6a3 3 0 016 0v6"/>',
@@ -1086,6 +1090,34 @@ import { GameAudio } from './audio';
       }
   }
 
+  /** Świątynia po wyborze wiary: wybór patrona (raz na grę), potem przycisk jego mocy. */
+  function patronCells(cells: (Btn | null)[]) {
+    const dyn = game.dev.dyn, faith = dyn?.faith;
+    if (!dyn || !faith) return;
+    const pat = dyn.pat;
+    if (!pat) {
+      patronsOf(faith).forEach((id, i) => {
+        const d = PATRONS[id];
+        cells[4 + i] = { label: d.name, tip: `Patron (raz na całą grę): ${d.power}: ${d.info}. Moc odnawia się co ${PATRON_CD / 60} minut.`, icon: () => svgIcon('patron', '#ffd36a'), act: () => { send({ t: 'patron', id }); audio.play('order', 0.6); } };
+      });
+      return;
+    }
+    const d = PATRONS[pat.id];
+    const ready = pat.ready <= 0;
+    const time = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    cells[8] = {
+      label: ready ? d.power : `${d.name} ${time(pat.ready)}`,
+      tip: `${d.power} (${d.name}): ${d.info}${pat.bless ? ` · działa jeszcze ${time(pat.bless)}` : ''}${ready ? '' : ` · gotowa za ${time(pat.ready)}`}${d.target ? ' · wskaż miejsce na mapie' : ''}`,
+      poor: !ready, active: mode.k === 'pray' || pat.bless > 0,
+      icon: () => svgIcon(pat.id === 'perun' ? 'piorun' : 'patron', '#ffd36a'),
+      act: () => {
+        if (!ready) { flashTip(`${d.power}: gotowa za ${time(pat.ready)}`); return; }
+        if (d.target) { mode = { k: 'pray' }; cmdSig = ''; flashTip(`${d.power}: wskaż miejsce na mapie`); }
+        else { send({ t: 'pray' }); audio.play('order', 0.6); }
+      },
+    };
+  }
+
   function gridModel(): (Btn | null)[] {
     const cells: (Btn | null)[] = Array(12).fill(null);
     const b = sel.building !== null ? game.building(sel.building) : undefined;
@@ -1145,6 +1177,7 @@ import { GameAudio } from './audio';
         };
       });
       crusadeCell(b, cells);
+      if (b.kind === 'swiatynia' && faith) patronCells(cells);
       // umocnienie: wypuszczenie załogi
       if (def.crew) {
         const n = crewOf(b);
@@ -1989,6 +2022,11 @@ import { GameAudio } from './audio';
       else { placeWall(mode.start, hover); mode = shift ? { k: 'wall', start: null } : { k: 'normal' }; cmdSig = ''; }
       return true;
     }
+    if (mode.k === 'pray') {
+      if (hover) { send({ t: 'pray', x: hover[0], y: hover[1] }); audio.play('order', 0.6); }
+      mode = { k: 'normal' }; cmdSig = '';
+      return true;
+    }
     if (mode.k === 'cast') {
       const sp = SPELLS[mode.spell];
       if (sp.target === 'unit') {
@@ -2292,7 +2330,7 @@ import { GameAudio } from './audio';
       if (sel.building !== null) { const b = game.building(sel.building); if (!b || !renderer.seesBuilding(b)) { sel.building = null; lost = true; } }
       if (lost) { cmdSig = ''; selSig = ''; }
 
-      canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' || mode.k === 'capture' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
+      canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' || mode.k === 'pray' || mode.k === 'capture' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
       renderer.aim = null;
       if (mode.k === 'cast' && hover) {
         const sp = SPELLS[mode.spell], h = game.unit(mode.id);

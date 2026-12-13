@@ -16,6 +16,7 @@ import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
 import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
+import { PATRONS, PATRON_CD, PatronId } from './patrons';
 import { Places, PlacesState } from './places';
 import { CAMPAIGN, Missions, MissionsState } from './missions';
 import { Legends, LegendsState } from './legends';
@@ -236,6 +237,8 @@ export interface Player {
   steward?: Steward;
   /** Ranni żołnierze sami wycofują się na odpoczynek do zamku, koszar albo świątyni. */
   retreat?: boolean;
+  /** Patron (raz na grę, po wyborze wiary), kiedy jego moc będzie gotowa i trwające błogosławieństwo [patron, do kiedy]. */
+  patron?: PatronId; patronAt?: number; bless?: [PatronId, number];
   /** Zebrane surowce od początku (do tempa w panelu gospodarki; nie zapisywane). */
   got?: Record<Res, number>;
 }
@@ -364,6 +367,9 @@ export type Command =
   | { t: 'diplo'; to: number; ally: boolean }
   /** Trybut: przekazanie surowców innej drużynie. */
   | { t: 'tribute'; to: number; res: Res; amount: number }
+  /** Patron (raz na grę, po wyborze wiary) i jego moc (x, y: miejsce dla mocy wskazujących cel). */
+  | { t: 'patron'; id: PatronId }
+  | { t: 'pray'; x?: number; y?: number }
   /** Czar bohatera: na siebie, w miejsce (x, y) albo we wroga (unit). */
   | { t: 'cast'; id: number; spell: SpellId; x?: number; y?: number; unit?: number; /** Czarodzieje: rzuca pierwszy gotowy z listy. */ ids?: number[] }
   /** Targ: kupno albo sprzedaż 100 jednostek surowca za złoto. */
@@ -1575,6 +1581,8 @@ export class Game {
       case 'buymap': if (this.contender(team) && this.places) this.places.buyMap(this, team); break;
       case 'expedition': if (this.contender(team) && this.places) this.places.expedition(this, team, c.id, c.dest, c.ids ?? []); break;
       case 'faith': if (this.contender(team) && this.buildings.some(b => b.team === team && b.kind === 'swiatynia' && b.done)) chooseFaith(this, team, c.f); break;
+      case 'patron': this.choosePatron(team, c.id); break;
+      case 'pray': this.pray(team, Number(c.x), Number(c.y)); break;
       case 'marry': if (this.contender(team)) marry(this, team, c.nation); break;
       case 'heir': {
         const d = this.players[team].dyn;
@@ -2393,7 +2401,7 @@ export class Game {
 
   /** Budynek zaczyna płonąć (albo pożar przybiera na sile). */
   ignite(b: Building, by: number) {
-    if (b.hp <= 0 || !flammable(b.kind)) return;
+    if (b.hp <= 0 || !flammable(b.kind) || this.blessed(b.team, 'florian')) return;
     const fresh = !b.fire;
     b.fire = Math.min(1, (b.fire ?? 0) + 0.25);
     if (by >= 0) b.by = by;
@@ -3230,7 +3238,7 @@ export class Game {
    */
   truce(a: number, b: number): boolean {
     if (a === b || !this.contender(a) || !this.contender(b) || this.friends(a, b)) return false;
-    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time;
+    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time || !!this.legends?.nawiaAllies(a, b);
   }
   /**
    * Korona: nowy władca rodu (gracz obejmuje ród po komputerze albo ród się odradza) ma rozejm ze wszystkimi
@@ -3249,6 +3257,8 @@ export class Game {
     if (from && this.truce(from.team, t.team)) return;
     if (from && dmg > 0 && t !== from) {
       dmg = this.tactical(t, dmg, from, splash);
+      // św. Jerzy: wojsko bije bestie, potwory i nieumarłych mocniej
+      if (this.blessed(from.team, 'jerzy') && (UNITS[t.type].beast || UNITS[t.type].boss || t.team === this.deadTeam || UNITS[t.type].horde)) dmg *= 1.4;
       // berserker: im bardziej ranny, tym mocniej bije (do +50%)
       if (from.type === 'berserker') dmg *= 1 + 0.5 * Math.max(0, 1 - from.hp / Math.max(1, from.maxHp));
       // morale: zniechęceni biją słabiej, natchnieni chorągwią mocniej
@@ -3348,7 +3358,9 @@ export class Game {
       if (blocks) u.dir = screenDir(o.x + 0.5 - u.x, o.y + 0.5 - u.y);
       const P = this.players[u.team];
       const F = FACTION_MUL[P.faction];
-      u.timer += dt * F.gather * P.mods.gather * (o.res === 'wood' ? F.wood : o.res === 'food' ? this.wfx.food : F.mine);
+      const bl = P.bless && P.bless[1] > this.time ? P.bless[0] : null;
+      const holy = (bl === 'mokosza' && o.res === 'food') || (bl === 'kinga' && (o.res === 'stone' || o.res === 'gold' || o.res === 'iron')) ? 1.3 : 1;
+      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood : o.res === 'food' ? this.wfx.food : F.mine);
       if (u.timer >= GATHER_TIME[o.res]) {
         u.timer = 0;
         if (!farm) {
@@ -3462,7 +3474,7 @@ export class Game {
 
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
-    return d.armor + (d.gatherer || d.animal ? 0 : this.players[u.team].mods.armor) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0);
+    return d.armor + (d.gatherer || d.animal ? 0 : this.players[u.team].mods.armor) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -3890,6 +3902,54 @@ export class Game {
     }
   }
 
+  // ---------- patroni ----------
+
+  /** Wybór patrona: raz na grę, zgodny z wiarą, przy gotowej świątyni. */
+  choosePatron(team: number, id: PatronId) {
+    const P = this.players[team], d = PATRONS[id];
+    if (!d || !P || !this.contender(team) || P.patron || P.faith !== d.faith) return;
+    if (!this.buildings.some(b => b.team === team && b.kind === 'swiatynia' && b.done)) return;
+    P.patron = id; P.patronAt = this.time + 60;
+    if (!P.ai) this.msg(team, `Patron: ${d.name}. Moc „${d.power}” (${d.info}) będzie gotowa za minutę, potem co ${PATRON_CD / 60} minut.`, 'info');
+    this.deed(team, 'wiara', 2);
+  }
+  /** Trwające błogosławieństwo patrona drużyny. */
+  blessed(team: number, id: PatronId): boolean { const b = this.players[team]?.bless; return !!b && b[0] === id && b[1] > this.time; }
+
+  /** Moc patrona. Moce wskazujące miejsce działają tylko tam, gdzie drużyna widzi (nie strzela się na ślepo przez mgłę). */
+  pray(team: number, x: number, y: number) {
+    const P = this.players[team], id = P?.patron;
+    if (!id || this.time < (P.patronAt ?? 0)) return;
+    const d = PATRONS[id];
+    const say = (t: string) => { if (!P.ai) this.msg(team, t, 'warn'); };
+    if (d.target) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !this.world.inBounds(x, y)) return;
+      const v = this.visions[team];
+      if (this.fog && v && !v.visible(x + 0.5, y + 0.5)) return say(`${d.power}: wskaż miejsce, które widzisz`);
+    }
+    const R = d.radius ?? 0, cx = x + 0.5, cy = y + 0.5;
+    const foe = (t: number) => this.isEnemy(t, team) && !this.truce(t, team);
+    let hit = 0;
+    if (id === 'perun') {
+      for (const u of this.unitsNear(cx, cy, R + 1).slice()) if (u.hp > 0 && foe(u.team) && Math.hypot(u.x - cx, u.y - cy) <= R) { u.by = team; u.hp -= damage(90, this.armorOf(u)); this.stun(u, 1.5); hit++; }
+      for (const b of this.buildingsNear(x, y, R + 2)) if (b.hp > 0 && foe(b.team) && distRect(cx, cy, b.x, b.y, b.x + b.size, b.y + b.size) <= R) { b.hp -= 60; b.by = team; if (this.rnd() < 0.5 * flammable(b.kind)) this.ignite(b, team); hit++; }
+      this.fx(EFFECT.grom, cx, cy, R);
+    } else if (id === 'weles') {
+      for (const u of this.unitsNear(cx, cy, R + 1)) if (u.hp > 0 && foe(u.team) && this.hasMorale(u) && Math.hypot(u.x - cx, u.y - cy) <= R) { u.mor = Math.max(0, (u.mor ?? 100) - 45); this.shake(u, 3); hit++; }
+      this.fx(EFFECT.okrzyk, cx, cy, R);
+    } else if (id === 'wojciech') {
+      for (const u of this.unitsNear(cx, cy, R + 1)) if (u.hp > 0 && u.team === team && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) <= R && u.hp < u.maxHp) { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.5); hit++; }
+      this.fx(EFFECT.leczenie, cx, cy, R);
+    } else if (id === 'florian') {
+      for (const b of this.buildings) if (b.team === team && b.hp > 0) { if (b.fire) { b.fire = undefined; hit++; } if (b.done) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.2); }
+      const th = this.homeOf(team); if (th) this.fx(EFFECT.tarcza, th[0], th[1], 4);
+    }
+    if (d.dur) P.bless = [id, this.time + d.dur];
+    P.patronAt = this.time + PATRON_CD;
+    this.deed(team, 'wiara', 3);
+    if (!P.ai) this.msg(team, `${d.power}${d.target ? (hit ? ` (trafionych: ${hit})` : ': nikogo nie dosięgła') : ''}. Następna za ${PATRON_CD / 60} minut.`, 'info', d.target ? [x, y] : undefined);
+  }
+
   /**
    * Odrodzenie pokonanego rodu (Korona): nowy gród z kilkoma chłopami i strażą z dala od cudzych budowli.
    * Technologie i rozwój zostają, zasoby jak na starcie. false: brak miejsca albo ród nie jest pokonany.
@@ -3899,12 +3959,14 @@ export class Game {
     const w = this.world, far = Math.max(40, Math.min(70, w.size * 0.06));
     const foes = this.buildings.filter(b => b.team !== team && b.team >= 0);
     let spot: [number, number] | null = null;
-    for (let tries = 0; tries < 300 && !spot; tries++) {
+    // coraz łagodniej: najpierw daleko od wszystkich i na szerokim płaskim terenie, na koniec byle jakie wolne miejsce
+    for (let tries = 0; tries < 500 && !spot; tries++) {
       const x = 20 + Math.floor(this.rnd() * (w.size - 40)), y = 20 + Math.floor(this.rnd() * (w.size - 40));
-      const p = this.findSpawn(x, y, 10, tries < 150 ? 5 : 4);
+      const p = this.findSpawn(x, y, 12, tries < 150 ? 5 : tries < 350 ? 4 : 3);
       if (!p) continue;
-      const d = tries < 200 ? far : far * 0.6;
-      if (foes.some(b => Math.hypot(b.x - p[0], b.y - p[1]) < d) || this.units.some(u => u.team !== team && this.isEnemy(u.team, team) && Math.hypot(u.x - p[0], u.y - p[1]) < d * 0.5)) continue;
+      const d = tries < 200 ? far : tries < 350 ? far * 0.6 : far * 0.35;
+      if (foes.some(b => Math.hypot(b.x - p[0], b.y - p[1]) < d)) continue;
+      if (tries < 350 && this.units.some(u => u.team !== team && this.isEnemy(u.team, team) && Math.hypot(u.x - p[0], u.y - p[1]) < d * 0.5)) continue;
       spot = p;
     }
     if (!spot) return false;
@@ -4073,7 +4135,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
@@ -4143,7 +4205,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; });
+    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; } });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
     this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
@@ -4210,7 +4272,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean }[];
+  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; bless?: [PatronId, number] }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */

@@ -302,8 +302,8 @@ body.watching .cmds{visibility:hidden}
 /* węższy ekran (np. laptop 1366): surowce nie chowają się pod przyciskami, przyciski przewijane obok */
 @media (max-width:1500px) and (min-width:561px){
   .res{flex:0 0 auto;max-width:58vw}
-  .tbs{display:flex;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;justify-content:flex-end}
-  .tbs .tb{flex:0 0 auto}
+  .tbs{display:flex;gap:4px;flex:0 1 auto;margin-left:auto;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+  .tbs .tb{flex:0 0 auto}.tbs #menuBtn{order:-1}
 }
 /* telefon w poziomie: surowce zawsze widoczne, przyciski paska przewijane obok, niższy dolny pasek (rozkazy w dwóch rzędach) */
 @media (max-height:520px) and (min-width:561px){
@@ -528,6 +528,7 @@ body.watching .cmds{visibility:hidden}
       <dt>Epoki</dt><dd>Osada, Gród, Księstwo, Królestwo, Korona. Kolejną epokę badasz w zamku, gdy masz dość ludności i budynków (okno „Rozwój”, klawisz H); każda odblokowuje budynki, jednostki i badania i daje 2 punkty ścieżek</dd>
       <dt>Ścieżki</dt><dd>Wojna, Handel, Wiara, Wiedza i magia, Ziemia: punkty dostajesz za epoki i za czyny (zwycięstwa, handel, modlitwy w świątyni, badania, zebraną żywność); poziom ścieżki daje stałą premię, najwyżej o jeden powyżej numeru epoki</dd>
       <dt>Wiara</dt><dd>po zbudowaniu Świątyni wybierasz raz na grę: Dawni bogowie (Wojowie, +5% ataku, Słowianie bliżej, klasztor dalej) albo Chrzest (Mnisi leczą, dziesięcina, klasztor i kupcy bliżej, Słowianie dalej)</dd>
+      <dt>Patron</dt><dd>po wyborze wiary świątynia pozwala raz na grę wybrać patrona; jego moc jest gotowa minutę później, potem co 12 minut (przycisk w świątyni). Dawni bogowie: Perun (grom we wskazane miejsce), Weles (strach odbiera wrogom ducha), Mokosza (urodzaj: żywność szybciej), Swaróg (pancerz wojska). Chrzest: św. Wojciech (uzdrowienie wojska we wskazanym miejscu), św. Florian (gasi pożary i naprawia), św. Jerzy (siła przeciw bestiom i nieumarłym), św. Kinga (urobek kamienia, złota i żelaza)</dd>
       <dt>Dynastia</dt><dd>władca ma cechy i starzeje się (rok to minuta gry); w małżeństwie z ludem rodzą się dzieci. Wskaż dorosłego dziedzica co najmniej 3 minuty przed śmiercią władcy: przejmie tron spokojnie. Bez tego spór o tron: część wojska przechodzi do buntowników</dd>
       <dt>Ruiny · Jaskinie · Gaje</dt><dd>ruin strzegą szkielety, jaskiń potwory z silnym strażnikiem; pokonaj ich i podejdź do wejścia: złoto, przedmioty, mapa skarbów, czasem artefakt. Święty gaj leczy wyznawców Dawnych bogów</dd>
       <dt>Skarby · Turniej · Wyprawy</dt><dd>w oknie „Rozwój”: mapę skarbów kupisz u kupców (albo znajdziesz w ruinach), a skarb odkopie każdy, kto postoi na krzyżyku. Turniej rycerski (od Grodu) widać przy zamku: szranki, namioty, wiwatujący widzowie i gonitwa rycerzy z kopiami. Daje reputację, awanse i punkt rozwoju. Bohater z zaznaczonymi żołnierzami może wyruszyć na wyprawę w tle i wrócić z łupem</dd>

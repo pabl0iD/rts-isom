@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.40)
+# Korona: izometryczny RTS (wersja 0.41)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,18 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.41: **wiara i mity.** Po wyborze wiary świątynia pozwala raz na grę wybrać **patrona** z jedną mocą,
+odnawianą co 12 minut (pierwszy raz minutę po wyborze). Dawni bogowie: **Perun** (grom we wskazane miejsce: 90 obrażeń
+wrogom, ogłuszenie, budynkom 60 i ogień), **Weles** (strach: wrogowie w miejscu tracą 45 punktów ducha), **Mokosza**
+(3 minuty żywności o 30% szybciej), **Swaróg** (minuta +2 pancerza całego wojska). Chrzest: **św. Wojciech** (wojsko we
+wskazanym miejscu odzyskuje połowę zdrowia), **św. Florian** (gasi pożary, naprawia budynki o 20%, 3 minuty bez ognia),
+**św. Jerzy** (3 minuty +40% obrażeń przeciw bestiom, potworom i nieumarłym), **św. Kinga** (3 minuty kamienia, złota
+i żelaza o 30% szybciej). Moce wskazujące miejsce działają tylko tam, gdzie widzisz; w Koronie używa ich starszy rodu.
+Komputer też wybiera patrona i używa mocy, gdy pasuje (grom w gęstwinę wroga, uzdrowienie przy wielu rannych).
+Nowy cel krucjaty: **wyprawa na Nawię** (rozbij 15 upiorów albo zburz nekropolię; nagroda 500 złota i artefakt, którego
+nie masz). Kto wyrusza na Nawię w tym samym czasie, ma rozejm z innymi uczestnikami. Relikwie z pomysłów testera
+odłożone: pokrywałyby się z artefaktami.
 
 W wersji 0.40: **Korona — zabezpieczenia** (po drugiej rundzie testów z krytykiem).
 Do rodu, który ma już graczy, wchodzi się tylko z **kodem zaproszenia** od starszego rodu (okno „Korona” w grze:

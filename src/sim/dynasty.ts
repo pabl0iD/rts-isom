@@ -1,5 +1,6 @@
 // Wiara i dynastia: wybór wiary z konsekwencjami u ludów, władca z cechami, który się starzeje,
 // dzieci, wybór dziedzica, małżeństwa z ludami niezależnymi i spory o tron przy nieprzygotowanej sukcesji.
+import type { PatronId } from './patrons';
 import type { Game } from './game';
 import { Mods, UNITS, UnitType } from './rules';
 import { REP_FRIEND } from './nations';
@@ -232,6 +233,8 @@ export function succession(g: Game, team: number) {
 /** Widok dynastii dla klienta. */
 export interface DynView {
   faith: FaithId | null;
+  /** Patron, za ile sekund jego moc (0: gotowa) i ile zostało błogosławieństwa. */
+  pat: { id: PatronId; ready: number; bless: number } | null;
   ruler: { name: string; female: boolean; age: number; traits: TraitId[]; weak: boolean; reign: number };
   spouse: string | null;
   kids: { id: number; name: string; female: boolean; age: number; traits: TraitId[] }[];
@@ -247,6 +250,7 @@ export function dynView(g: Game, team: number): DynView | null {
   const t = g.time;
   return {
     faith: P.faith ?? null,
+    pat: P.patron ? { id: P.patron, ready: Math.max(0, Math.ceil((P.patronAt ?? 0) - t)), bless: P.bless && P.bless[1] > t ? Math.ceil(P.bless[1] - t) : 0 } : null,
     ruler: { name: d.ruler.name, female: d.ruler.female, age: Math.floor(ageOf(d.ruler, t)), traits: d.ruler.traits, weak: d.warned, reign: d.reign },
     spouse: d.spouse ? `${d.spouse.name} (${g.names[d.spouse.team]})` : null,
     kids: d.kids.map(k => ({ id: k.id, name: k.name, female: k.female, age: Math.floor(ageOf(k, t)), traits: k.traits })),

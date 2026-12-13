@@ -6,6 +6,7 @@ import {
   BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
+import { patronsOf } from './patrons';
 import { freeTilesAround } from './pathfinding';
 import { NAVAL } from './world';
 import { Rng } from './rng';
@@ -132,6 +133,41 @@ export class SkirmishAI {
     }
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+    if (!battle) this.patron(g, home, army, blds);
+  }
+
+  /** Patron: wybór po wierze i użycie mocy w sytuacji, do której pasuje (bitwa, ranni, pożar, spokój). */
+  private patron(g: Game, home: [number, number], army: Unit[], blds: Building[]) {
+    const me = this.team, P = g.players[me];
+    if (!P.faith || !blds.some(b => b.kind === 'swiatynia' && b.done)) return;
+    if (!P.patron) {
+      if (this.keeper) return;
+      const list = patronsOf(P.faith);
+      g.command(me, { t: 'patron', id: list[Math.floor(this.rng.next() * list.length)] });
+      return;
+    }
+    if (g.time < (P.patronAt ?? 0)) return;
+    const id = P.patron;
+    // wróg przy wojsku albo przy osadzie
+    let foe: Unit | null = null, fd = 12;
+    const cx = army.length ? army.reduce((a, u) => a + u.x, 0) / army.length : home[0], cy = army.length ? army.reduce((a, u) => a + u.y, 0) / army.length : home[1];
+    for (const [x, y] of [[cx, cy], home] as [number, number][]) for (const v of g.unitsNear(x, y, 12)) {
+      if (v.hp <= 0 || !g.isEnemy(v.team, me) || g.truce(v.team, me) || UNITS[v.type].animal) continue;
+      const d = Math.hypot(v.x - x, v.y - y);
+      if (d < fd) { fd = d; foe = v; }
+    }
+    const fighting = !!foe;
+    const pray = (x?: number, y?: number) => g.command(me, { t: 'pray', x, y });
+    if ((id === 'perun' || id === 'weles') && foe) {
+      // w gęstwinę: wróg z największą liczbą swoich wokół
+      const near = g.unitsNear(foe.x, foe.y, 6).filter(v => v.hp > 0 && g.isEnemy(v.team, me) && !UNITS[v.type].animal);
+      if (near.length >= (id === 'perun' ? 4 : 6)) pray(Math.floor(foe.x), Math.floor(foe.y));
+    } else if ((id === 'swarog' || id === 'jerzy') && fighting) pray();
+    else if (id === 'wojciech') {
+      const hurt = army.filter(u => u.hp < u.maxHp * 0.5);
+      if (hurt.length >= 5) pray(Math.floor(hurt[0].x), Math.floor(hurt[0].y));
+    } else if (id === 'florian') { if (blds.some(b => b.fire || (b.done && b.hp < b.maxHp * 0.6))) pray(); }
+    else if ((id === 'mokosza' || id === 'kinga') && !fighting) pray();
   }
 
   // ---------- flota ----------

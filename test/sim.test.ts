@@ -1772,5 +1772,63 @@ for (const pace of ['spokojne', 'brak'] as const) {
   console.log(`samouczek: ${Date.now() - t0} ms`);
 }
 
+// ---------- 0.41: patroni i wyprawa na Nawię ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'patroni-1', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false });
+  endPeace(g);
+  const P0 = g.players[0], P1 = g.players[1];
+  const th0 = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!, th1 = g.buildings.find(b => b.team === 1 && b.kind === 'townhall')!;
+  const temple = (t: number, th: typeof th0) => { for (let d = 4; d < 14; d++) if (g.canPlace('swiatynia', th.x + d, th.y, t)) return g.addBuilding('swiatynia', t, th.x + d, th.y, true); return g.addBuilding('swiatynia', t, th.x - 5, th.y + 5, true); };
+  temple(0, th0); temple(1, th1);
+  g.command(0, { t: 'faith', f: 'dawni' }); g.command(1, { t: 'faith', f: 'chrzest' });
+  g.command(0, { t: 'patron', id: 'wojciech' });
+  check(!P0.patron, 'patron spoza swojej wiary odrzucony');
+  g.command(0, { t: 'patron', id: 'perun' }); g.command(1, { t: 'patron', id: 'wojciech' });
+  check(P0.patron === 'perun' && P1.patron === 'wojciech', 'patroni wybrani (Perun, św. Wojciech)');
+  g.command(0, { t: 'patron', id: 'swarog' });
+  check(P0.patron === 'perun', 'patrona wybiera się raz na grę');
+  // grom Peruna: wrogowie w zasięgu ranni, swoi nie; moc dopiero po minucie, potem odnowienie
+  const x = th0.x + 6, y = th0.y + 8;
+  g.command(0, { t: 'pray', x, y });
+  check((P0.patronAt ?? 0) > g.time + 30, 'moc patrona dopiero po minucie od wyboru');
+  for (let i = 0; i < 30 * 61; i++) g.step(1 / 30);
+  const foes = [0, 1, 2].map(i => g.createUnit('swordsman', 1, x + i % 2, y + (i >> 1)));
+  const mine = g.createUnit('swordsman', 0, x + 8, y);
+  g.step(1 / 30);
+  const hp0 = mine.hp;
+  g.command(0, { t: 'pray', x, y });
+  check(foes.filter(f => f.hp < f.maxHp).length >= 2 && mine.hp === hp0, `grom Peruna: ${foes.map(f => Math.round(f.hp)).join(',')} (swój nietknięty)`);
+  check((P0.patronAt ?? 0) > g.time + 700, 'odnowienie mocy 12 minut');
+  // św. Wojciech: uzdrowienie własnego wojska
+  const hurt = [0, 1, 2].map(i => { const u = g.createUnit('swordsman', 1, th1.x + 5 + i, th1.y + 5); u.hp = 10; return u; });
+  g.step(1 / 30);
+  P1.patronAt = g.time;
+  g.command(1, { t: 'pray', x: th1.x + 6, y: th1.y + 5 });
+  check(hurt.every(u => u.hp > 40), `cud uzdrowienia: ${hurt.map(u => Math.round(u.hp)).join(',')}`);
+  // Swaróg: +2 pancerza na czas błogosławieństwa; zapis i wczytanie zachowują patrona
+  P0.patron = 'swarog'; P0.patronAt = g.time;
+  const a0 = g.armorOf(mine);
+  g.command(0, { t: 'pray' });
+  check(g.armorOf(mine) === a0 + 2, `Kuźnia Swaroga: pancerz ${a0} → ${g.armorOf(mine)}`);
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.players[0].patron === 'swarog' && copy.blessed(0, 'swarog'), 'patron i błogosławieństwo w zapisie');
+  // wyprawa na Nawię: dwie drużyny wyruszające razem mają rozejm
+  const gn = new Game({ seed: 'patroni-2', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false, nawia: true });
+  endPeace(gn);
+  for (const t of [0, 1]) {
+    const th = gn.buildings.find(b => b.team === t && b.kind === 'townhall')!;
+    for (let d = 4; d < 14; d++) if (gn.canPlace('swiatynia', th.x + d, th.y, t)) { gn.addBuilding('swiatynia', t, th.x + d, th.y, true); break; }
+    gn.players[t].techs.push('epoka1', 'epoka2'); gn.applyMods(t);
+    gn.players[t].res.gold = 1000; gn.players[t].res.food = 1000;
+  }
+  check(!!gn.nawia?.alive && !gn.truce(0, 1), 'Nawia żyje, rywale bez rozejmu');
+  gn.command(0, { t: 'crusade', target: -4 }); gn.command(1, { t: 'crusade', target: -4 });
+  check(!!gn.legends?.active(0) && gn.truce(0, 1), 'obie strony na wyprawie na Nawię: rozejm między nimi');
+  for (let i = 0; i < 30 * 310; i++) gn.step(1 / 30);
+  check(!gn.truce(0, 1), 'po wyprawie rozejm się kończy');
+  console.log(`patroni i Nawia: ${Date.now() - t0} ms`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

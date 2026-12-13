@@ -1,7 +1,7 @@
 // Pogłoski, pielgrzymki i krucjaty: wieści krążące po krainie (prawdziwe i fałszywe), pielgrzymi wędrujący do świątyń
 // graczy i święte wyprawy ogłaszane w świątyni (przeciw rywalowi, potworom albo Hordzie).
 import type { Building, Game, Unit } from './game';
-import { BUILDINGS, UNITS, UnitType } from './rules';
+import { ARTIFACTS, ARTIFACT_KEYS, BUILDINGS, UNITS, UnitType } from './rules';
 import { Rng } from './rng';
 import { O } from './terrain';
 import { NEST_NAMES } from './wilds';
@@ -236,6 +236,7 @@ export class Legends {
       if (c.target >= 0 && u.team === c.target && !UNITS[u.type].animal) c.score += u.type === 'king' ? 3 : 0.25;
       else if (c.target === -2 && UNITS[u.type].beast) c.score += UNITS[u.type].boss ? c.need : 1;
       else if (c.target === -3 && UNITS[u.type].horde) c.score += 1;
+      else if (c.target === -4 && u.team === g.deadTeam) c.score += UNITS[u.type].boss ? c.need : 1;
     }
   }
   /** Budynek rywala zburzony w czasie krucjaty przeciw niemu. */
@@ -256,18 +257,19 @@ export class Legends {
     if (g.time < (this.s.nextCrusade[team] ?? 0)) return say(`Kolejna krucjata za ${Math.ceil((this.s.nextCrusade[team] - g.time) / 60)} min`);
     if (target >= 0 && (!g.contender(target) || g.defeated[target] || target === team || g.friends(target, team))) return say('Krucjata tylko przeciw wrogowi');
     if (target === -3 && g.mode !== 'najazd') return;
+    if (target === -4 && !g.nawia?.alive) return say('Nawia jest już oczyszczona');
     if (P.res.gold < CRUSADE_COST.gold || P.res.food < CRUSADE_COST.food) return say(`Krucjata kosztuje ${CRUSADE_COST.gold} złota i ${CRUSADE_COST.food} żywności`);
     P.res.gold -= CRUSADE_COST.gold; P.res.food -= CRUSADE_COST.food;
-    const need = target >= 0 ? 6 : target === -2 ? 8 : 40;
+    const need = target >= 0 ? 6 : target === -2 ? 8 : target === -4 ? 15 : 40;
     this.s.crusades.push({ team, target, since: g.time, until: g.time + CRUSADE_TIME, score: 0, need });
     this.s.nextCrusade[team] = g.time + CRUSADE_COOLDOWN;
     // ochotnicy z całej krainy zbierają się pod świątynią
     const vol: [UnitType, number][] = [['swordsman', 3], ['spearman', 2], ...(epochOf(P) >= 1 ? [['horseman', 1] as [UnitType, number]] : [])];
     g.spawnUnits(team, temple.x + temple.size, temple.y + temple.size, vol);
-    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? 'przeciw potworom i bestiom' : 'przeciw Hordzie';
+    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? 'przeciw potworom i bestiom' : target === -4 ? 'na Nawię (uczestnicy wyprawy mają rozejm między sobą)' : 'przeciw Hordzie';
     for (const o of g.players.map((_, i) => i)) {
       if (g.players[o].ai || !g.contender(o)) continue;
-      if (o === team) g.story(o, `Ogłosiłeś krucjatę ${what}. Pod świątynię ciągną ochotnicy, a wojsko walczy z zapałem (+20% ataku przez 5 minut). Cel: ${target >= 0 ? 'burz budowle i rozbijaj wojsko wroga' : target === -2 ? 'ubij potwora albo osiem bestii' : 'rozbij czterdziestu wrogów z Hordy'}.`, -1, 'story', [temple.x, temple.y]);
+      if (o === team) g.story(o, `Ogłosiłeś krucjatę ${what}. Pod świątynię ciągną ochotnicy, a wojsko walczy z zapałem (+20% ataku przez 5 minut). Cel: ${target >= 0 ? 'burz budowle i rozbijaj wojsko wroga' : target === -2 ? 'ubij potwora albo osiem bestii' : target === -4 ? 'rozbij piętnaście upiorów Nawii albo zburz nekropolię; za zwycięstwo także artefakt' : 'rozbij czterdziestu wrogów z Hordy'}.`, -1, 'story', [temple.x, temple.y]);
       else if (o === target) g.story(o, `${g.names[team]} ogłasza krucjatę przeciw tobie! Jego wojsko, wzmocnione ochotnikami, wkrótce ruszy na twoje ziemie.`, -1, 'alert', [temple.x, temple.y]);
       else g.msg(o, `${g.names[team]} ogłasza krucjatę ${what}`, 'info', [temple.x, temple.y]);
     }
@@ -276,17 +278,28 @@ export class Legends {
   active(team: number): Crusade | undefined { return this.s.crusades.find(c => c.team === team && this.fresh(c)); }
   private fresh(c: Crusade) { return c.until > 0; }
   /** Mnożnik ataku drużyny (krucjata). */
+  /** Wyprawa na Nawię: obie drużyny prowadzą ją teraz (rozejm między uczestnikami). */
+  nawiaAllies(a: number, b: number): boolean {
+    const on = (t: number) => this.s.crusades.some(c => c.team === t && c.target === -4 && c.until > 0);
+    return on(a) && on(b);
+  }
   atkMul(team: number): number { return this.s.crusades.some(c => c.team === team && c.until > 0) ? CRUSADE_ATK : 1; }
 
   private updateCrusades(g: Game) {
     for (const c of this.s.crusades.slice()) {
-      const done = c.score >= c.need || (c.target >= 0 && g.defeated[c.target]);
+      const done = c.score >= c.need || (c.target >= 0 && g.defeated[c.target]) || (c.target === -4 && !g.nawia?.alive);
       if (!done && g.time < c.until) continue;
       this.s.crusades.splice(this.s.crusades.indexOf(c), 1);
       const P = g.players[c.team];
       if (done) {
         P.res.gold += 500; g.deed(c.team, 'wiara', 10); g.deed(c.team, 'wojna', 5);
-        g.story(c.team, 'Krucjata zwycięska! Pieśni o twoim wojsku niosą się po krainie (+500 złota, czyny Wiary i Wojny).', -1, 'story');
+        // wyprawa na Nawię: do tego artefakt, którego ród jeszcze nie ma
+        let relic = '';
+        if (c.target === -4) {
+          const free = ARTIFACT_KEYS.filter(k => !P.relics.includes(k));
+          if (free.length) { const k = free[Math.floor(this.r() * free.length)]; P.relics.push(k); g.applyMods(c.team); relic = ` i artefakt: ${ARTIFACTS[k].name}`; }
+        }
+        g.story(c.team, `Krucjata zwycięska! Pieśni o twoim wojsku niosą się po krainie (+500 złota${relic}, czyny Wiary i Wojny).`, -1, 'story');
         for (const o of g.contenders()) if (o !== c.team && !g.players[o].ai) g.msg(o, `${g.names[c.team]}: krucjata zakończona zwycięstwem`, 'info');
       } else {
         g.msg(c.team, 'Krucjata dobiegła końca bez zwycięstwa: ochotnicy zostają, ale zapał wygasł', 'warn');
@@ -303,6 +316,8 @@ export interface LegendsView {
   crusade: { what: string; left: number; score: number; need: number } | null;
   /** Krucjata: czy można ją ogłosić teraz (albo dlaczego nie) i przeciw komu. */
   canCrusade: string | null; targets: { team: number; name: string }[]; najazd: boolean;
+  /** Nawia żyje: można na nią wyruszyć; ilu innych właśnie wyrusza. */
+  nawia: boolean; nawiaWith: string[];
 }
 export function legendsView(g: Game, team: number): LegendsView | null {
   const L = g.legends;
@@ -318,8 +333,9 @@ export function legendsView(g: Game, team: number): LegendsView | null {
       if (!us.length) return null;
       return { x: Math.floor(us.reduce((s, u) => s + u.x, 0) / us.length), y: Math.floor(us.reduce((s, u) => s + u.y, 0) / us.length), n: us.length, mine: p.owner === team };
     }).filter((p): p is { x: number; y: number; n: number; mine: boolean } => !!p && (p.mine || !g.visionFor(team) || g.visionFor(team)!.isExplored(p.x, p.y))),
-    crusade: c ? { what: c.target >= 0 ? g.names[c.target] : c.target === -2 ? 'potwory' : 'Horda', left: Math.max(0, Math.ceil(c.until - g.time)), score: Math.min(c.need, Math.floor(c.score)), need: c.need } : null,
+    crusade: c ? { what: c.target >= 0 ? g.names[c.target] : c.target === -2 ? 'potwory' : c.target === -4 ? 'Nawia' : 'Horda', left: Math.max(0, Math.ceil(c.until - g.time)), score: Math.min(c.need, Math.floor(c.score)), need: c.need } : null,
     canCrusade: why, najazd: g.mode === 'najazd',
+    nawia: !!g.nawia?.alive, nawiaWith: L.s.crusades.filter(x => x.target === -4 && x.until > 0 && x.team !== team).map(x => g.names[x.team]),
     targets: g.contenders().filter(o => o !== team && !g.defeated[o] && !g.friends(o, team)).map(o => ({ team: o, name: g.names[o] })),
   };
 }
