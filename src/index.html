@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Korona">
 <title>Korona: izometryczny RTS</title>
-<meta name="claude:search" content="Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym w stylu Tzara. Trzy frakcje (Europejczycy, Azjaci, Arabowie), pięć surowców z żelazem, jazda, mury i bramy, mgła wojny, królobójstwo. Tryby: Podbój (z komputerem i przez sieć) i Najazd Hord w kooperacji do 4 graczy, kampania z fabułą. Proceduralne mapy do 2048×2048, klasyczny dolny pasek z minimapą, czat, dźwięk i muzyka, sterowanie dotykiem.">
+<meta name="claude:search" content="Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym w stylu Tzara. Trzy frakcje (Europejczycy, Azjaci, Arabowie), pięć surowców z żelazem, jazda, mury i bramy, mgła wojny, królobójstwo. Tryby: Podbój (z komputerem i przez sieć) i Najazd Hord w kooperacji, do 8 stron w Podboju, kampania z fabułą. Proceduralne mapy do 2048×2048, klasyczny dolny pasek z minimapą, czat, dźwięk i muzyka, sterowanie dotykiem.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
@@ -65,6 +65,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .bar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + var(--safe-b));padding-bottom:var(--safe-b);z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding-left:8px;padding-right:8px;padding-top:8px;border-radius:0;border-width:1px 0 0}
 .mini{position:relative;align-self:start;background:#0d0a06;border:1px solid var(--brass2);border-radius:4px;padding:3px}
 .mini canvas{display:block;width:272px;height:150px;cursor:crosshair;touch-action:none}
+.realmName{position:absolute;left:6px;top:5px;font-size:11px;color:#f1e3bf;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none;letter-spacing:.02em}
 .sel{display:flex;flex-direction:column;gap:4px;overflow:hidden;padding:2px 4px;min-height:0}
 .sel h2{font-size:17px;display:flex;align-items:center;gap:8px}
 .sel h2 canvas{width:40px;height:44px;flex:none;background:#140d06;border:1px solid var(--brass2);border-radius:4px}
@@ -294,7 +295,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 </header>
 
 <footer class="bar frame" id="bar">
-  <div class="mini"><canvas id="mini" aria-label="Minimapa: kliknij, aby przenieść widok"></canvas></div>
+  <div class="mini"><canvas id="mini" aria-label="Minimapa: kliknij, aby przenieść widok"></canvas><span id="realmName" class="realmName" hidden></span></div>
   <section class="sel" id="sel" aria-live="off"></section>
   <div class="cmds" id="cmds" role="toolbar" aria-label="Rozkazy"></div>
 </footer>
@@ -360,7 +361,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
         <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
         <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
-        <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
         <label id="optDmg" title="Liczby obrażeń nad trafionymi jednostkami"><input type="checkbox" id="dmgNums" checked> Liczby obrażeń</label>
         <label id="optGfx" title="Auto: obniża rozdzielczość sama, gdy urządzenie nie nadąża. Oszczędna: 1× rozdzielczość i 30 klatek na sekundę (mniej baterii)">Grafika: <select id="gfx"><option value="auto">auto</option><option value="pelna">pełna</option><option value="oszczedna">oszczędna</option></select></label>
       </div>
@@ -421,7 +422,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label><input type="checkbox" id="lNations"> Ludy niezależne</label>
         <label><input type="checkbox" id="lEvents"> Wydarzenia</label>
         <label>Najazdy: <select id="lPace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
-        <label id="lBotsL">Komputer: <select id="lBots"><option value="0">brak</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="lBotsL">Komputer: <select id="lBots"><option value="0">brak</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
         <label id="lDiffL">Poziom: <select id="lDiff"></select></label>
       </div>
     </div>
@@ -464,6 +465,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Budowa</dt><dd>chłop ma dwie strony budynków: na pierwszej dom, farma, magazyn, zagroda, koszary, stajnia, kuźnia, targ, świątynia i wieża magów, a pod „Więcej” (C) zamek, mur, brama i warsztat oblężniczy</dd>
       <dt>Wojsko</dt><dd>koszary: miecznik, włócznik (tani, dwa i pół raza mocniej w jeźdźców), łucznik (dalej i szybciej niż kusznik, słabiej, bez żelaza), kusznik i jednostka nacji. Stajnia: jeździec, konny łucznik, rycerz. Świątynia: kapłan, który leczy rannych w pobliżu. Warsztat oblężniczy (epoka Księstwo): taran kruszy budynki i nie atakuje ludzi; katapulta (Królestwo) miota głazy z daleka</dd>
       <dt>Stroje nacji</dt><dd>chłopi i wojsko wyglądają inaczej w każdej nacji: Azjaci w kapeluszach kasa i hełmach kabuto z kataną, Arabowie w turbanach i szyszakach z szablą, Królestwo Natury w kapturach z liści, Krasnoludy krępe i brodate, w rogatych hełmach z młotem</dd>
+      <dt>Krainy i trakty</dt><dd>mapy od 512×512 dzielą się na nazwane krainy (puszcza, step, wyżyna, pojezierze, wybrzeże, mroźna rubież). Nazwa krainy pod środkiem widoku jest w rogu minimapy, a wejście w nowe ziemie ogłasza kronika. Krainy łączą trakty (jasne linie na minimapie, z brodami przez płycizny): po trakcie marsz jest o ok. 40% szybszy, więc wojsko samo chętnie nimi chodzi</dd>
       <dt>Pogłoski</dt><dd>co kilka minut ktoś przynosi wieść: o rudzie, legowisku, ruinach, artefakcie, potworze albo o wojsku rywala i jego zamiarach. Źródło mówi, ile jej wierzyć: zwiadowcy zawsze mówią prawdę, kupcy zwykle, karczma często kłamie, pijany wędrowiec prawie zawsze. Kliknij pogłoskę w ramce Misje, by zobaczyć miejsce (żółte kropki na minimapie). Na targu pogłoskę kupisz za 40 złota, a z targiem wieści przychodzą częściej</dd>
       <dt>Pielgrzymki</dt><dd>co kilkanaście minut pielgrzymi z mnichem wędrują przez mapę do czyjejś świątyni (białe gwiazdki na minimapie). Na szlaku czyhają bestie, a czasem zbójcy. Gdy dotrą, właściciel świątyni dostaje złoto, żywność, czyny Wiary i przychylność klasztoru. Napad na pielgrzymów daje trochę złota i hańbę u wszystkich ludów. Potrzebne ludy niezależne (klasztor)</dd>
       <dt>Krucjata</dt><dd>w świątyni, od epoki Księstwo: przeciw rywalowi, potworom albo (w Najeździe) Hordzie. Kosztuje 300 złota i 200 żywności. Pod świątynię przychodzą ochotnicy, a wojsko przez 5 minut ma +20% ataku. Za osiągnięty cel (budowle i wojsko rywala, potwór albo osiem bestii, czterdziestu z Hordy) dostajesz 500 złota oraz czyny Wiary i Wojny. Kolejna po 20 minutach. Komputer też ogłasza krucjaty, także przeciw tobie</dd>

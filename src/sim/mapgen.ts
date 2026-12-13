@@ -1,6 +1,7 @@
 // Proceduralny generator map. Każdy kafelek liczony jest niezależnie z seeda,
 // więc świat można generować leniwie, kawałek po kawałku (chunkami), nawet przy 2048×2048.
 import { Simplex } from './noise';
+import { REALM_FROM, Realm } from './regions';
 import { hash2, hashString } from './rng';
 import { O, T } from './terrain';
 
@@ -92,10 +93,29 @@ export class MapGen {
     const key = y * 65536 + x;
     const hit = this.baseCache?.get(key);
     if (hit) return hit;
-    const b = this.raw(x, y);
+    let b = this.raw(x, y);
     if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    // trakty na wielkich mapach: przez ląd droga, przez płyciznę bród
+    const R = this.params.size >= REALM_FROM ? this.realm : null;
+    if (R && R.road(x, y)) {
+      const t = b.terrain;
+      if (t === T.SHALLOW || t === T.ICE) b = { ...b, terrain: T.FORD };
+      else if (t !== T.DEEP && t !== T.ROCK && t !== T.SNOW && t !== T.FORD) b = { ...b, terrain: T.ROAD, wood: false };
+    }
     if (this.baseCache) { if (this.baseCache.size > 200000) this.baseCache.clear(); this.baseCache.set(key, b); }
     return b;
+  }
+  private realmData: Realm | null = null;
+  /** Krainy i trakty (mapy od 512): liczone raz, przy pierwszym użyciu. */
+  get realm(): Realm {
+    if (!this.realmData) {
+      this.realmData = new Realm(this.params.size, this.seedNum, (x, y) => {
+        const b = this.raw(x, y);
+        const t = b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y)) ? T.FORD : b.terrain;
+        return { terrain: t, height: b.height, cold: this.cold(x, y) };
+      });
+    }
+    return this.realmData;
   }
   /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
   private baseCache: Map<number, { terrain: number; height: number; e: number; m: number; wood?: boolean }> | null = new Map();
@@ -265,7 +285,7 @@ export class MapGen {
       else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
       else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
       else if (r < 0.035) obj = O.SPRUCE;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE) {
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE && t !== T.ROAD) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);

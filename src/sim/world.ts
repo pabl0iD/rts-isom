@@ -22,6 +22,8 @@ export interface ChunkData {
 
 export class World {
   readonly size: number;
+  /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
+  onPass: ((x: number, y: number) => void) | null = null;
   readonly chunksPerSide: number;
   readonly gen: MapGen;
   private chunks: (ChunkData | undefined)[];
@@ -58,6 +60,21 @@ export class World {
   hasChunk(cx: number, cy: number): boolean {
     return !!this.chunks[cy * this.chunksPerSide + cx];
   }
+
+  /** Gotowy chunk policzony gdzie indziej (wątek generujący): ten sam wynik co generateChunk. */
+  adopt(key: number, d: Pick<ChunkData, 'terrain' | 'corners' | 'obj' | 'look' | 'h'>) {
+    if (this.chunks[key]) return;
+    this.chunks[key] = { terrain: d.terrain, corners: d.corners, obj: d.obj, look: d.look, h: d.h, block: new Uint8Array(CHUNK_AREA), revision: 0 };
+    this.made++; this.generatedTiles += CHUNK_AREA;
+  }
+  /** Klucze chunków jeszcze nie wygenerowanych. */
+  missing(): number[] {
+    const out: number[] = [];
+    for (let k = 0; k < this.chunks.length; k++) if (!this.chunks[k]) out.push(k);
+    return out;
+  }
+  /** Wygenerowanie chunka o kluczu (dla wątku generującego). */
+  make(key: number): ChunkData { return this.chunk(key % this.chunksPerSide, Math.floor(key / this.chunksPerSide)); }
 
   private generateChunk(cx: number, cy: number): ChunkData {
     const c: ChunkData = {
@@ -149,6 +166,7 @@ export class World {
     const [c, i] = this.at(x, y);
     if (c.obj[i] !== o) {
       c.obj[i] = o; c.revision++;
+      this.onPass?.(x, y);
       const k = y * this.size + x;
       this.changed.set(k, o); this.dirty.push(k);
     }
@@ -160,6 +178,7 @@ export class World {
     const [c, i] = this.at(x, y);
     c.block[i] = v === true ? 1 : v === false ? 0 : 2 + v;
     c.revision++;
+    this.onPass?.(x, y);
   }
 
   blockAt(x: number, y: number): number {

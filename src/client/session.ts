@@ -2,7 +2,7 @@
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
 import { DevView, devView, newDev } from '../sim/dev';
 import { EconView, econView, newSteward } from '../sim/steward';
-import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime } from '../sim/game';
+import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime, playerColor } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
@@ -323,7 +323,7 @@ export class NetSession implements Session {
 /** Barwa drużyny: gracze po kolei, Horda fioletowa, bestie brązowe. */
 export function teamColor(mode: Mode, team: number, ai: boolean, beast: boolean): number {
   if (beast) return BEAST_COLOR;
-  return mode === 'najazd' && ai ? HORDE_COLOR : team % 4;
+  return mode === 'najazd' && ai ? HORDE_COLOR : playerColor(team);
 }
 
 /** Czy budynek jest murem albo bramą (rysowane i stawiane inaczej). */

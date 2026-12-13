@@ -74,7 +74,8 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
       // gotowe warianty kolorystyczne z modelu (np. niebieski, czerwony, zielony, żółty)
       // cięte od razu: po wczytaniu duże arkusze są zwalniane
       const cuts = b.teams.map(r => cut(r, 'color'));
-      pack.buildings[kind as BuildingKind] = TEAM_COLORS.map((_, i) => ({ img: cuts[i % cuts.length], ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
+      // dalsze barwy (gracze 5–8, Horda): przemalowane miejsca, którymi różnią się dwa gotowe warianty
+      pack.buildings[kind as BuildingKind] = lazyArray(TEAM_COLORS.length, i => ({ img: i < cuts.length ? cuts[i] : recolor(cuts, TEAM_COLORS[i]), ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
     } else if (b.c) {
       const base = cut(b.c, 'color'), mask = b.m ? cut(b.m, 'mask') : null;
       pack.buildings[kind as BuildingKind] = lazyArray(TEAM_COLORS.length, ci => ({ img: tinted(base, mask, TEAM_COLORS[ci]), ax: b.ax, ay: b.ay, w: b.w, h: b.h }));
@@ -115,6 +116,24 @@ function cutter(imgs: Map<string, Img>, S: number, prefix: string) {
   };
 }
 /** Szare miejsca z maski mnożone przez kolor drużyny; przezroczystość zostaje z obrazu bazowego. */
+/** Wariant budynku w nowej barwie: piksele różne w dwóch gotowych wariantach to barwy drużyny. */
+function recolor(cuts: HTMLCanvasElement[], color: string): HTMLCanvasElement {
+  const a = cuts[0], b = cuts[1] ?? cuts[0], W = a.width, H = a.height;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(b, 0, 0); const db = g.getImageData(0, 0, W, H).data;
+  g.clearRect(0, 0, W, H); g.drawImage(a, 0, 0);
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  const cr = parseInt(color.slice(1, 3), 16), cg = parseInt(color.slice(3, 5), 16), cb = parseInt(color.slice(5, 7), 16);
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3] || Math.abs(d[i] - db[i]) + Math.abs(d[i + 1] - db[i + 1]) + Math.abs(d[i + 2] - db[i + 2]) < 60) continue;
+    const v = Math.min(1.25, (Math.max(d[i], d[i + 1], d[i + 2]) / 255) * 1.35);
+    d[i] = Math.min(255, cr * v); d[i + 1] = Math.min(255, cg * v); d[i + 2] = Math.min(255, cb * v);
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
 function tinted(base: HTMLCanvasElement, mask: HTMLCanvasElement | null, color: string) {
   if (!mask) return base;
   const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;

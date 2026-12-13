@@ -18,6 +18,8 @@ import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, m
 import { Places, PlacesState } from './places';
 import { CAMPAIGN, Missions, MissionsState } from './missions';
 import { Legends, LegendsState } from './legends';
+import { Coarse } from './hpa';
+import { REALM_FROM, kindLabel } from './regions';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
@@ -77,6 +79,8 @@ export interface Unit {
   /** Jak długo atak stoi w miejscu, bo cel jest za przeszkodą (np. za murem). */
   blocked: number;
   lastX: number;
+  /** Miejsce ostatniego doliczenia trasy w dalekim marszu (bez postępu nie liczymy znowu). */
+  rx?: number; ry?: number;
   lastY: number;
   /** Maksymalne zdrowie (rośnie z awansem i technologiami). */
   maxHp: number;
@@ -245,7 +249,11 @@ export interface GameOptions {
   /** Scenariusz kampanii (numer w CAMPAIGN); gra w trybie Podboju, cele i zwycięstwo z kampanii. */
   campaign?: number;
 }
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 8;
+/** Ile stron (ludzi i komputera) zmieści mapa: małe mapy są ciasne. */
+export const maxSides = (size: number) => (size <= 128 ? 4 : size <= 256 ? 6 : 8);
+/** Barwa gracza w TEAM_COLORS: czterej pierwsi 0–3, kolejni 10–13 (4–9 to Horda, bestie i ludy). */
+export const playerColor = (team: number) => (team < 4 ? team : 10 + ((team - 4) % 4));
 
 export type Command =
   | { t: 'move'; ids: number[]; x: number; y: number; form?: Formation }
@@ -446,9 +454,14 @@ export class Game {
   private lastAlert: number[] = [];
   private kings: (number | null)[] = [];
 
-  constructor(params: MapParams, opts: GameOptions = { mode: 'obrona', players: 1 }, save?: SaveData) {
+  /** Siatka bloków do dalekich marszów (tylko wielkie mapy). */
+  private coarse: Coarse | null = null;
+  /** Trwa przygotowanie gry (rozstawienie): dostępność terenu z etykiet obszarów zamiast wyszukiwania drogi. */
+  private preparing = true;
+  /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
+  constructor(params: MapParams, opts: GameOptions = { mode: 'obrona', players: 1 }, save?: SaveData, world?: World) {
     this.params = params;
-    this.world = new World(params);
+    this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type ? world : new World(params);
     this.mode = opts.mode;
     this.waves = opts.waves ?? 12;
     this.gridCols = Math.ceil(this.world.size / CELL);
@@ -459,8 +472,9 @@ export class Game {
     this.pace = PACE_LIST.includes(opts.pace as Pace) ? opts.pace! : 'spokojne';
     this.peaceUntil = peaceTime(opts.mode, this.pace);
     const match = opts.mode === 'podboj' || opts.mode === 'bitwa';
+    const sides = maxSides(params.size);
     let humans = opts.mode === 'obrona' ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
-    const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
+    const bots = match ? Math.max(0, Math.min(sides - humans, Math.floor(opts.bots ?? 0))) : 0;
     const camp = opts.campaign !== undefined && opts.campaign >= 0 && opts.mode === 'podboj' ? opts.campaign : -1;
     if (match && humans + bots < 2 && camp < 0) humans = 2;
     const aiTeam = opts.mode === 'obrona' || opts.mode === 'najazd' ? humans : -1;
@@ -525,8 +539,12 @@ export class Game {
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.legends && save.legends) this.legends.load(save.legends);
+    if (save?.realmSeen) this.realmSeen = save.realmSeen.map(a => new Set(a));
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     this.world.gen.dropCache();
+    this.preparing = false; this.dropLabels();
+    // wielkie mapy: zgrubna siatka bloków dla dalekich marszów (liczona raz, przy przygotowaniu gry)
+    if (this.world.size >= 512) this.coarse = new Coarse(this.world);
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -574,7 +592,7 @@ export class Game {
     if (team === this.beastTeam) return 5;
     if (this.director && team === this.director.team) return 4;
     if (team === this.rebel) return 4;
-    return this.mode === 'najazd' && this.players[team]?.ai ? 4 : team % 4;
+    return this.mode === 'najazd' && this.players[team]?.ai ? 4 : playerColor(team);
   }
   /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
   relationsChanged() { this.relRev++; }
@@ -675,7 +693,58 @@ export class Game {
     this.placeCluster(...at(a + 4.7, 7), O.BUSH, 6);
   }
 
+  /**
+   * Spójne obszary lądu (etykiety) do sprawdzania, czy da się dojść z A do B: liczone zalewaniem tylko tam,
+   * gdzie ktoś pyta, i tylko w czasie przygotowania gry (potem zwalniane). Zastępuje setki pełnych wyszukiwań drogi.
+   */
+  private comp: Uint16Array | null = null;
+  private compQ: Int32Array | null = null;
+  private compN = 0;
+  private label(x: number, y: number): number {
+    const w = this.world, S = w.size;
+    if (!w.inBounds(x, y) || w.walkCost(x, y) <= 0) return 0;
+    if (!this.comp) { this.comp = new Uint16Array(S * S); this.compQ = new Int32Array(S * S); }
+    const comp = this.comp, q = this.compQ!;
+    const i0 = y * S + x;
+    if (comp[i0]) return comp[i0];
+    const id = this.compN = this.compN >= 65535 ? 65535 : this.compN + 1;
+    let head = 0, tail = 0;
+    q[tail++] = i0; comp[i0] = id;
+    while (head < tail) {
+      const i = q[head++], cx = i % S, cy = (i - cx) / S;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+        const j = ny * S + nx;
+        if (comp[j] || !w.canStep(cx, cy, nx, ny)) continue;
+        // po skosie tylko, gdy oba boki są przejezdne (jak w wyszukiwaniu drogi)
+        if (dx && dy && (w.walkCost(cx + dx, cy) <= 0 || w.walkCost(cx, cy + dy) <= 0)) continue;
+        comp[j] = id; q[tail++] = j;
+      }
+    }
+    return id;
+  }
+  /** Etykieta najbliższego przejezdnego kafelka w promieniu r (cel bywa na przeszkodzie albo przy niej). */
+  private labelNear(x: number, y: number, r: number): number[] {
+    const out = new Set<number>();
+    for (let d = 0; d <= r; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+      const l = this.label(x + dx, y + dy);
+      if (l) out.add(l);
+    }
+    return [...out];
+  }
+  /** Koniec przygotowań: etykiety obszarów zwalniamy (na mapie 2048 to kilkanaście MB). */
+  private dropLabels() { this.comp = null; this.compQ = null; this.compN = 0; }
+
   private reachable(x0: number, y0: number, x1: number, y1: number): boolean {
+    if (this.preparing) {
+      const a = this.labelNear(Math.floor(x0), Math.floor(y0), 2);
+      if (!a.length) return false;
+      const b = this.labelNear(Math.floor(x1), Math.floor(y1), 4);
+      return b.some(l => a.includes(l));
+    }
     const p = findPath(this.world, x0, y0, x1, y1, 80000);
     if (!p.length) return false;
     const ex = p[p.length - 2], ey = p[p.length - 1];
@@ -1735,8 +1804,12 @@ export class Game {
 
   /** Koniec trasy przy marszu: jeśli to była trasa wspólna, ostatni kawałek do własnego celu. */
   private arrived(u: Unit, o: { x: number; y: number }): boolean {
-    if (u.timer === 0 && Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) > 1.5) {
-      u.timer = 1; u.goal = -1;
+    // ścieżka skończyła się przed celem: liczymy dalej (na wielkich mapach marsz idzie od punktu do punktu trasy)
+    // (kolejny odcinek tylko wtedy, gdy poprzedni coś dał: inaczej cel jest nieosiągalny i szkoda liczyć)
+    const far = Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) > 1.5;
+    const gain = u.timer < 1 || (!!this.coarse && u.timer < 40 && Math.hypot(u.x - (u.rx ?? -99), u.y - (u.ry ?? -99)) > 6);
+    if (far && gain) {
+      u.timer++; u.goal = -1; u.rx = u.x; u.ry = u.y;
       this.pathTo(u, o.x, o.y);
       return false;
     }
@@ -1839,7 +1912,7 @@ export class Game {
 
   // ---------- ruch ----------
 
-  private pathTo(u: Unit, tx: number, ty: number, force = false) {
+  private pathTo(u: Unit, tx: number, ty: number, force = false, budget = 30000) {
     const key = ty * this.world.size + tx;
     if (u.goal === key && (u.pathIndex < u.path.length || u.pathWait)) return;
     u.goal = key;
@@ -1847,7 +1920,20 @@ export class Game {
     if (this.pathBudget <= 0 && !force) { u.pathWait = true; return; }
     u.pathWait = false;
     const before = pathStats.expanded;
-    u.path = findPath(this.world, Math.floor(u.x), Math.floor(u.y), tx, ty, 30000, this.passMask(u.team));
+    const sx = Math.floor(u.x), sy = Math.floor(u.y);
+    let gx = tx, gy = ty;
+    // daleki marsz na wielkiej mapie: najpierw do punktu na trasie po blokach (dookoła jezior i gór), potem dalej
+    const far = !!this.coarse && Math.abs(tx - sx) + Math.abs(ty - sy) > 140;
+    if (far) {
+      // cel na innym lądzie: nie przeszukujemy pół mapy, idziemy nad brzeg najbliżej celu (krótkie A*)
+      if (this.coarse!.reach(sx, sy, tx, ty) === false) budget = 4000;
+      else {
+        const wp = this.coarse!.waypoint(sx, sy, tx, ty);
+        if (wp) { gx = wp[0]; gy = wp[1]; }
+      }
+    } else budget = Math.min(budget, 4000 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
+    // do punktu trasy wystarczy mniejszy budżet: leży ok. 90 kafelków dalej, a płaty gwarantują przejście
+    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12000), this.passMask(u.team));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
@@ -1894,7 +1980,7 @@ export class Game {
     const dist = Math.hypot(dx, dy);
     const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passMask(u.team)) || 1;
     const spd = this.speedOf(u);
-    const step = (spd / Math.max(1, cost * 0.8)) * dt;
+    const step = (cost < 1 ? spd / cost : spd / Math.max(1, cost * 0.8)) * dt;
     if (dist > 1e-4) u.dir = screenDir(dx, dy);
     if (dist <= step) {
       u.x = tx; u.y = ty; u.pathIndex += 2;
@@ -1987,6 +2073,7 @@ export class Game {
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
+    if (this.steps % 45 === 7) this.travel();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -2298,7 +2385,8 @@ export class Game {
         else this.hitBuilding(b!, dmg, u);
       }
     } else {
-      if (u.think <= 0 || (u.pathIndex >= u.path.length && !u.pathWait)) {
+      // nowa trasa co pół sekundy albo od razu po dojściu do końca poprzedniej (pusta trasa: cel nieosiągalny, czekamy)
+      if (u.think <= 0 || (u.pathIndex >= u.path.length && !u.pathWait && u.path.length > 0)) {
         u.think = 0.5;
         // cel za przeszkodą: komputer po chwili atakuje to, co go blokuje (mur, bramę)
         if (u.pathIndex >= u.path.length && !u.moving) u.blocked += 0.5; else u.blocked = Math.max(0, u.blocked - 0.25);
@@ -2306,7 +2394,8 @@ export class Game {
           const w = this.findEnemy(u, 4, true);
           if (w?.bld !== undefined && w.bld !== o.bld) { this.setOrder(u, { k: 'attack', ...w, auto: true, resume: o.resume }); return; }
         }
-        if (t) this.pathTo(u, Math.floor(t.x), Math.floor(t.y));
+        // pościg: budżet A* rośnie z odległością (cel tuż za urwiskiem nie przeszukuje pół mapy)
+        if (t) this.pathTo(u, Math.floor(t.x), Math.floor(t.y), false, Math.min(30000, 2500 + dist * dist * 30));
         else { const bb = b!; this.pathNear(u, bb.x, bb.y, bb.x + bb.size, bb.y + bb.size); }
       }
       this.follow(u, dt);
@@ -3101,8 +3190,33 @@ export class Game {
       wilds: this.wilds ? this.wilds.save() : undefined,
       missions: this.missions ? this.missions.save() : undefined,
       legends: this.legends ? this.legends.save() : undefined,
+      realmSeen: this.realmSeen.length ? this.realmSeen.map(s => [...s]) : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
+  }
+
+  /** Krainy odwiedzone przez drużyny ludzi: wejście w nową krainę ogłasza jej nazwę i charakter. */
+  realmSeen: Set<number>[] = [];
+  private travel() {
+    if (this.world.size < REALM_FROM || this.mode === 'bitwa') return;
+    const R = this.world.gen.realm;
+    for (let t = 0; t < this.players.length; t++) {
+      const P = this.players[t];
+      if (P.ai || this.defeated[t]) continue;
+      let seen = this.realmSeen[t];
+      if (!seen) {
+        seen = this.realmSeen[t] = new Set();
+        const sp = this.spawns[t];
+        if (sp) { const r = R.regionAt(sp[0], sp[1]); seen.add(r.id); this.msg(t, `Twoja osada leży w krainie ${r.name} (${kindLabel(r)}). Trakty prowadzą do sąsiednich ziem: marsz po nich jest szybszy.`, 'info', sp); }
+      }
+      for (const u of this.units) {
+        if (u.team !== t || UNITS[u.type].animal) continue;
+        const r = R.regionAt(Math.floor(u.x), Math.floor(u.y));
+        if (seen.has(r.id)) continue;
+        seen.add(r.id);
+        if (r.land) this.msg(t, `Wkraczasz w nowe ziemie: ${r.name} (${kindLabel(r)}). Poznane krainy: ${seen.size} z ${R.regions.filter(q => q.land).length}.`, 'info', [Math.floor(u.x), Math.floor(u.y)]);
+      }
+    }
   }
 
   private humanTeamsAll(): number[] { return this.players.map((_, t) => t).filter(t => !this.players[t].ai); }
@@ -3180,12 +3294,14 @@ export interface SaveData {
   wilds?: WildsState;
   missions?: MissionsState;
   legends?: LegendsState;
+  /** Krainy odwiedzone przez każdą drużynę ludzi (wielkie mapy). */
+  realmSeen?: number[][];
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }
 
 /** Wczytanie zapisu: ta sama mapa z seeda, potem stan z zapisu. */
-export function loadGame(d: SaveData): Game {
+export function loadGame(d: SaveData, world?: World): Game {
   if (d.v !== SAVE_VERSION && d.v !== 1) throw new Error('Ten zapis pochodzi z innej wersji gry.');
-  return new Game(d.params, d.opts, d);
+  return new Game(d.params, d.opts, d, world);
 }

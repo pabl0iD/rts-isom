@@ -44,7 +44,7 @@ export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions
     events: o?.events ?? DEFAULT_OPTIONS.events,
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     pace: PACE_LIST.includes(o?.pace as Pace) ? o!.pace! : DEFAULT_OPTIONS.pace,
-    bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
+    bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
   };
 }

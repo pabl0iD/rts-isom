@@ -3653,7 +3653,9 @@ var T = {
   FORD: 10,
   /** Mroźna północ: śnieżna równina (przechodnia) i lód na jeziorach i rzekach. */
   SNOWFIELD: 11,
-  ICE: 12
+  ICE: 12,
+  /** Trakt między krainami (wielkie mapy): szybszy marsz. */
+  ROAD: 13
 };
 var TERRAIN = [
   { name: "G\u0142\u0119boka woda", cost: 0, priority: 0 },
@@ -3668,7 +3670,8 @@ var TERRAIN = [
   { name: "\u015Anieg", cost: 0, priority: 9 },
   { name: "Br\xF3d", cost: 2.2, priority: 1 },
   { name: "\u015Anie\u017Cna r\xF3wnina", cost: 1.25, priority: 7 },
-  { name: "L\xF3d", cost: 1.4, priority: 1 }
+  { name: "L\xF3d", cost: 1.4, priority: 1 },
+  { name: "Trakt", cost: 0.7, priority: 3 }
 ];
 function isWaterLevel(t) {
   return t === T.DEEP || t === T.SHALLOW || t === T.FORD || t === T.ICE;
@@ -8073,6 +8076,550 @@ var SkirmishAI = class {
   }
 };
 
+// src/sim/hpa.ts
+var C = 16;
+var CC = C * C;
+var MAXP = 64;
+var SKIP = 255;
+var GATES = 65535;
+var DIRS2 = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
+var Coarse = class {
+  constructor(w) {
+    this.w = w;
+    this.n = Math.ceil(w.size / C);
+    w.onPass = (x, y) => this.touch(x, y);
+  }
+  n;
+  blocks = /* @__PURE__ */ new Map();
+  nbrs = /* @__PURE__ */ new Map();
+  cache = /* @__PURE__ */ new Map();
+  /** Kafelek zmienił przejezdność: przeliczyć jego blok i powiązania z sąsiadami (leniwie, przy następnej trasie). */
+  touch(x, y) {
+    const n = this.n, bx = Math.floor(x / C), by = Math.floor(y / C);
+    const b = by * n + bx;
+    if (!this.blocks.has(b)) return;
+    this.blocks.delete(b);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = bx + dx, ny = by + dy;
+      if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+      const nb = ny * n + nx;
+      for (let p = 0; p < MAXP; p++) this.nbrs.delete(nb * MAXP + p);
+    }
+    this.cache.clear();
+  }
+  /** Płaty bloku: zalewanie w obrębie 16×16 (te same zasady przejścia co ruch jednostek). */
+  block(b) {
+    let B = this.blocks.get(b);
+    if (B) return B;
+    const w = this.w, n = this.n, bx = b % n, by = (b - bx) / n, x0 = bx * C, y0 = by * C;
+    const lab = new Uint8Array(CC);
+    let count = 0;
+    const q = new Int16Array(CC);
+    for (let i = 0; i < CC; i++) {
+      if (lab[i]) continue;
+      const x = x0 + i % C, y = y0 + Math.floor(i / C);
+      if (!w.inBounds(x, y) || w.walkCost(x, y, GATES) <= 0) continue;
+      const id = count < MAXP ? ++count : SKIP;
+      let h = 0, t = 0;
+      q[t++] = i;
+      lab[i] = id;
+      while (h < t) {
+        const j = q[h++], lx = j % C, ly = (j - lx) / C;
+        for (const [dx, dy] of DIRS2) {
+          const nx = lx + dx, ny = ly + dy;
+          if (nx < 0 || ny < 0 || nx >= C || ny >= C) continue;
+          const k = ny * C + nx;
+          if (lab[k] || !w.canStep(x0 + lx, y0 + ly, x0 + nx, y0 + ny, GATES)) continue;
+          if (dx && dy && (w.walkCost(x0 + lx + dx, y0 + ly, GATES) <= 0 || w.walkCost(x0 + lx, y0 + ly + dy, GATES) <= 0)) continue;
+          lab[k] = id;
+          q[t++] = k;
+        }
+      }
+    }
+    B = { lab, n: count };
+    this.blocks.set(b, B);
+    return B;
+  }
+  /** Płat kafelka (x, y): węzeł = blok × 64 + płat − 1; −1, gdy kafelek nieprzejezdny. */
+  node(x, y) {
+    const n = this.n, b = Math.floor(y / C) * n + Math.floor(x / C);
+    const p = this.block(b).lab[y % C * C + x % C];
+    return p && p !== SKIP ? b * MAXP + p - 1 : -1;
+  }
+  /** Węzeł najbliższego przejezdnego kafelka (cel bywa na przeszkodzie). */
+  nodeNear(x, y, r = 4) {
+    for (let d = 0; d <= r; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== d || !this.w.inBounds(x + dx, y + dy)) continue;
+      const v = this.node(x + dx, y + dy);
+      if (v >= 0) return v;
+    }
+    return -1;
+  }
+  /** Sąsiedzi płatu: płaty sąsiednich bloków, do których da się przejść przez wspólną krawędź. */
+  neighbors(v) {
+    let out = this.nbrs.get(v);
+    if (out) return out;
+    const w = this.w, n = this.n, b = Math.floor(v / MAXP), p = v % MAXP + 1, bx = b % n, by = (b - bx) / n, x0 = bx * C, y0 = by * C;
+    const B = this.block(b), set = /* @__PURE__ */ new Set();
+    for (const [dx, dy] of DIRS2) {
+      const nbx = bx + dx, nby = by + dy;
+      if (nbx < 0 || nby < 0 || nbx >= n || nby >= n) continue;
+      for (let k = 0; k < C; k++) {
+        let lx, ly;
+        if (dx && dy) {
+          if (k) break;
+          lx = dx > 0 ? C - 1 : 0;
+          ly = dy > 0 ? C - 1 : 0;
+        } else if (dx) {
+          lx = dx > 0 ? C - 1 : 0;
+          ly = k;
+        } else {
+          lx = k;
+          ly = dy > 0 ? C - 1 : 0;
+        }
+        if (B.lab[ly * C + lx] !== p) continue;
+        const ax = x0 + lx, ay = y0 + ly;
+        const steps = dx && dy ? [[dx, dy]] : dx ? [[dx, -1], [dx, 0], [dx, 1]] : [[-1, dy], [0, dy], [1, dy]];
+        for (const [ex, ey] of steps) {
+          const cx = ax + ex, cy = ay + ey;
+          if (Math.floor(cx / C) !== nbx || Math.floor(cy / C) !== nby || !w.inBounds(cx, cy)) continue;
+          if (!w.canStep(ax, ay, cx, cy, GATES)) continue;
+          if (ex && ey && (w.walkCost(ax + ex, ay, GATES) <= 0 || w.walkCost(ax, ay + ey, GATES) <= 0)) continue;
+          const u = this.node(cx, cy);
+          if (u >= 0) set.add(u);
+        }
+      }
+    }
+    out = [...set];
+    this.nbrs.set(v, out);
+    return out;
+  }
+  /** Płaty od startu do celu (A*); pusta tablica: nie ma przejścia. */
+  route(sx, sy, tx, ty) {
+    const s = this.nodeNear(sx, sy), t = this.nodeNear(tx, ty);
+    if (s < 0 || t < 0) return [];
+    if (s === t) return [t];
+    const key = s * 1e7 + t;
+    const hit = this.cache.get(key);
+    if (hit) return hit;
+    const n = this.n;
+    const bxy = (v) => {
+      const b = Math.floor(v / MAXP);
+      return [b % n, Math.floor(b / n)];
+    };
+    const [gx, gy] = bxy(t);
+    const h = (v) => {
+      const [x, y] = bxy(v), ax = Math.abs(x - gx), ay = Math.abs(y - gy);
+      return Math.max(ax, ay) + 0.414 * Math.min(ax, ay);
+    };
+    const g = /* @__PURE__ */ new Map(), from = /* @__PURE__ */ new Map(), closed = /* @__PURE__ */ new Set();
+    const heap = [], f = [];
+    const push = (i, v) => {
+      heap.push(i);
+      f.push(v);
+      let k = heap.length - 1;
+      while (k > 0) {
+        const p = k - 1 >> 1;
+        if (f[p] <= f[k]) break;
+        [heap[p], heap[k]] = [heap[k], heap[p]];
+        [f[p], f[k]] = [f[k], f[p]];
+        k = p;
+      }
+    };
+    const pop = () => {
+      const top = heap[0];
+      const li = heap.pop(), lf = f.pop();
+      if (heap.length) {
+        heap[0] = li;
+        f[0] = lf;
+        let k = 0;
+        for (; ; ) {
+          const a = 2 * k + 1, b = a + 1;
+          let m = k;
+          if (a < heap.length && f[a] < f[m]) m = a;
+          if (b < heap.length && f[b] < f[m]) m = b;
+          if (m === k) break;
+          [heap[m], heap[k]] = [heap[k], heap[m]];
+          [f[m], f[k]] = [f[k], f[m]];
+          k = m;
+        }
+      }
+      return top;
+    };
+    g.set(s, 0);
+    push(s, h(s));
+    let found = false, expanded = 0;
+    while (heap.length && expanded < 6e4) {
+      const v = pop();
+      if (closed.has(v)) continue;
+      closed.add(v);
+      expanded++;
+      if (v === t) {
+        found = true;
+        break;
+      }
+      const [vx, vy] = bxy(v), gv = g.get(v);
+      for (const u of this.neighbors(v)) {
+        if (closed.has(u)) continue;
+        const [ux, uy] = bxy(u);
+        const ng = gv + (ux !== vx && uy !== vy ? 1.414 : 1);
+        if (ng < (g.get(u) ?? Infinity)) {
+          g.set(u, ng);
+          from.set(u, v);
+          push(u, ng + h(u));
+        }
+      }
+    }
+    const out = [];
+    if (found) for (let v = t; v !== void 0; v = from.get(v)) out.unshift(v);
+    if (this.cache.size > 400) this.cache.clear();
+    this.cache.set(key, out);
+    return out;
+  }
+  /**
+   * Punkt pośredni dla marszu z (sx, sy) do (tx, ty): kafelek płatu leżącego na trasie około `ahead` kafelków
+   * przed idącym. null: cel blisko albo trasy po płatach nie ma (wtedy zwykłe A*).
+   */
+  waypoint(sx, sy, tx, ty, ahead = 90) {
+    const r = this.route(sx, sy, tx, ty);
+    if (r.length < 3) return null;
+    const steps = Math.max(2, Math.round(ahead / C));
+    if (r.length <= steps + 1) return null;
+    const pick2 = r[steps], n = this.n;
+    const b = Math.floor(pick2 / MAXP), p = pick2 % MAXP + 1, B = this.block(b), x0 = b % n * C, y0 = Math.floor(b / n) * C;
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < CC; i++) if (B.lab[i] === p) {
+      const d = (i % C - C / 2) ** 2 + (Math.floor(i / C) - C / 2) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best < 0 ? null : [x0 + best % C, y0 + Math.floor(best / C)];
+  }
+  /** Czy z (sx, sy) da się dojść do (tx, ty): false pewne (inny ląd), null gdy nie wiadomo (start/cel w skałach). */
+  reach(sx, sy, tx, ty) {
+    const s = this.nodeNear(sx, sy, 2), t = this.nodeNear(tx, ty, 2);
+    if (s < 0 || t < 0) return null;
+    return s === t || this.route(sx, sy, tx, ty).length > 0;
+  }
+  /** Dokładna ścieżka utknęła: płaty są wierne, więc to zwykle chwilowa przeszkoda (budynek, mur); czyścimy pamięć tras. */
+  blocked(..._a) {
+    this.cache.clear();
+  }
+};
+
+// src/sim/regions.ts
+var REALM_FROM = 512;
+var REGION_NAMES = [
+  "Kujawy",
+  "Mazowsze",
+  "Podlasie",
+  "Pomorze",
+  "Wo\u0142y\u0144",
+  "Podole",
+  "\u015Al\u0105sk",
+  "\u0141u\u017Cyce",
+  "Kaszuby",
+  "Warmia",
+  "Spisz",
+  "Orawa",
+  "Polesie",
+  "Pokucie",
+  "\u017Bmud\u017A",
+  "Pa\u0142uki",
+  "Kociewie",
+  "Krajna",
+  "Ponidzie",
+  "Roztocze",
+  "Podhale",
+  "\u017Bu\u0142awy",
+  "Kurpie",
+  "Nadsanie",
+  "Zawi\u015Ble",
+  "Pog\xF3rze",
+  "Bieszczady",
+  "Mazury",
+  "Powi\u015Ble",
+  "S\u0105decczyzna",
+  "Lubelszczyzna",
+  "Che\u0142mszczyzna",
+  "Ziemia Dobrzy\u0144ska",
+  "Ziemia \u0141\u0119czycka",
+  "Ziemia Sieradzka",
+  "Ziemia Czerska",
+  "Ziemia Wielu\u0144ska",
+  "Ziemia Be\u0142ska",
+  "Ziemia Lubuska",
+  "Ziemia K\u0142odzka",
+  "Ru\u015B Czerwona",
+  "Siedmiogr\xF3d"
+];
+var SEA_NAMES = ["Morze Wareskie", "Morze Sarmackie", "Morze Swebskie", "Zatoka Wendyjska", "G\u0142\u0119bia Bursztynowa", "Cie\u015Bnina Du\u0144ska", "Morze Bia\u0142e", "Zatoka Kuro\u0144ska", "Morze Norma\u0144skie", "Zalew Pucki", "G\u0142\u0119bia Gotlandzka", "Morze Pruskie"];
+var REGION_KIND = {
+  mroz: "mro\u017Ana rubie\u017C",
+  puszcza: "puszcza",
+  step: "step",
+  wyzyna: "wy\u017Cyna",
+  pojezierze: "pojezierze",
+  rownina: "r\xF3wnina",
+  wybrzeze: "wybrze\u017Ce",
+  morze: "morze"
+};
+var kindLabel = (r, onLand = true) => r.kind === "morze" && onLand ? "wyspa" : REGION_KIND[r.kind];
+var Realm = class {
+  constructor(size, seed, sample) {
+    this.size = size;
+    const s = Math.max(2, Math.ceil(size / 340)), n = Math.ceil(size / s);
+    this.s = s;
+    this.n = n;
+    const N = n * n;
+    this.grid = new Uint8Array(N);
+    this.bits = new Uint8Array(Math.ceil(size * size / 8));
+    const rng = new Rng((seed ^ 6185226) >>> 0);
+    const cls = new Uint8Array(N), lvl = new Uint8Array(N), ter = new Uint8Array(N), cld = new Uint8Array(N);
+    let snow = 0;
+    const stats = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.min(size - 1, i * s + (s >> 1)), y = Math.min(size - 1, j * s + (s >> 1));
+      const b = sample(x, y), t = b.terrain, k = j * n + i;
+      cls[k] = t === T.SHALLOW || t === T.FORD || t === T.ICE ? 2 : t === T.DEEP || t === T.ROCK || t === T.SNOW ? 3 : t === T.FOREST || t === T.SNOWFIELD ? 1 : 0;
+      lvl[k] = b.height;
+      ter[k] = t;
+      cld[k] = b.cold > 0 ? 1 : 0;
+      if (b.cold > 0) snow = 1;
+    }
+    const per = size >= 2048 ? 6 : size >= 1024 ? 4 : 3, cell = size / per;
+    const names = [...REGION_NAMES];
+    for (let i = names.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [names[i], names[j]] = [names[j], names[i]];
+    }
+    for (let gy = 0; gy < per; gy++) for (let gx = 0; gx < per; gx++) {
+      let px = -1, py = -1;
+      for (let t = 0; t < 40; t++) {
+        const x = Math.floor((gx + 0.2 + rng.next() * 0.6) * cell), y = Math.floor((gy + 0.2 + rng.next() * 0.6) * cell);
+        const k = Math.floor(y / s) * n + Math.floor(x / s);
+        if (cls[k] <= 1 && lvl[k] <= 3) {
+          px = x;
+          py = y;
+          if (cls[k] === 0) break;
+        }
+      }
+      const id = this.regions.length;
+      const land = px >= 0;
+      if (!land) {
+        px = Math.floor((gx + 0.5) * cell);
+        py = Math.floor((gy + 0.5) * cell);
+      }
+      this.regions.push({ id, name: names[id % names.length], kind: "rownina", x: px, y: py, land });
+      stats.push([0, 0, 0, 0, 0, 0, 0]);
+    }
+    const R = this.regions;
+    const landAt = R.map(() => [-1, Infinity]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i * s + s / 2, y = j * s + s / 2;
+      const wob = Math.sin(x * 0.021 + y * 0.013 + seed) * cell * 0.08, wob2 = Math.cos(y * 0.019 - x * 0.011 + seed) * cell * 0.08;
+      let best = 0, bd = Infinity;
+      for (const r of R) {
+        const d = (r.x - x - wob) ** 2 + (r.y - y - wob2) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = r.id;
+        }
+      }
+      const k = j * n + i;
+      this.grid[k] = best;
+      if (cls[k] <= 1 && lvl[k] <= 3) {
+        const d = (R[best].x - x) ** 2 + (R[best].y - y) ** 2;
+        if (d < landAt[best][1]) {
+          landAt[best][0] = k;
+          landAt[best][1] = d;
+        }
+      }
+      const st = stats[best], t = ter[k];
+      if (t === T.DEEP) {
+        st[6]++;
+        continue;
+      }
+      if (t === T.SHALLOW || t === T.FORD || t === T.ICE) {
+        st[1]++;
+        continue;
+      }
+      st[0]++;
+      if (t === T.FOREST) st[2]++;
+      if (t === T.DRY || t === T.DIRT || t === T.SAND) st[3]++;
+      if (lvl[k] >= 3 || t === T.ROCK || t === T.SNOW) st[4]++;
+      if (snow && cld[k]) st[5]++;
+    }
+    let sea = 0;
+    for (const r of R) {
+      const st = stats[r.id], all = st[0] + st[1] + st[6], L = Math.max(1, st[0]);
+      const [, lakes, wood, dry, high, cold, deep] = st;
+      if (st[0] < all * 0.03 || landAt[r.id][0] < 0) {
+        r.land = false;
+        r.kind = "morze";
+        r.name = SEA_NAMES[sea++ % SEA_NAMES.length];
+        continue;
+      }
+      if (!r.land) {
+        const k = landAt[r.id][0];
+        r.x = k % n * s + (s >> 1);
+        r.y = Math.floor(k / n) * s + (s >> 1);
+        r.land = true;
+      }
+      r.kind = cold / L > 0.45 ? "mroz" : high / L > 0.3 ? "wyzyna" : lakes / all > 0.1 ? "pojezierze" : deep / all > 0.35 ? "wybrzeze" : wood / L > 0.3 ? "puszcza" : dry / L > 0.3 ? "step" : "rownina";
+    }
+    this.buildRoads(cls, lvl, rng);
+  }
+  regions = [];
+  /** Siatka krain (komórka `s` kafelków). */
+  grid;
+  s;
+  n;
+  /** Trakty jako łamane w kafelkach (do minimapy). */
+  roads = [];
+  bits;
+  /** Kraina kafelka. */
+  regionAt(x, y) {
+    const n = this.n, i = Math.max(0, Math.min(n - 1, Math.floor(x / this.s))), j = Math.max(0, Math.min(n - 1, Math.floor(y / this.s)));
+    return this.regions[this.grid[j * n + i]];
+  }
+  /** Czy kafelek leży na trakcie. */
+  road(x, y) {
+    const k = y * this.size + x;
+    return (this.bits[k >> 3] & 1 << (k & 7)) !== 0;
+  }
+  buildRoads(cls, lvl, rng) {
+    const n = this.n, s = this.s, N = n * n, R = this.regions.filter((r) => r.land);
+    const adj = /* @__PURE__ */ new Set();
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = this.grid[j * n + i];
+      if (i + 1 < n) {
+        const b = this.grid[j * n + i + 1];
+        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
+      }
+      if (j + 1 < n) {
+        const b = this.grid[(j + 1) * n + i];
+        if (a !== b) adj.add(Math.min(a, b) * 256 + Math.max(a, b));
+      }
+    }
+    const land = new Set(R.map((r) => r.id));
+    const edges = [...adj].map((k) => [Math.floor(k / 256), k % 256]).filter(([a, b]) => land.has(a) && land.has(b)).map(([a, b]) => ({ a, b, d: Math.hypot(this.regions[a].x - this.regions[b].x, this.regions[a].y - this.regions[b].y) })).sort((p, q) => p.d - q.d);
+    const up = this.regions.map((_, i) => i);
+    const find = (x) => up[x] === x ? x : up[x] = find(up[x]);
+    const chosen = [];
+    for (const e of edges) {
+      const ra = find(e.a), rb = find(e.b);
+      if (ra !== rb) {
+        up[ra] = rb;
+        chosen.push(e);
+      } else if (rng.next() < 0.3) chosen.push(e);
+    }
+    const onRoad = new Uint8Array(N);
+    const g = new Float32Array(N), from = new Int32Array(N), mark = new Uint32Array(N);
+    let gen2 = 0;
+    for (const e of chosen) {
+      const A = this.regions[e.a], B = this.regions[e.b];
+      const sk = Math.floor(A.y / s) * n + Math.floor(A.x / s), tk = Math.floor(B.y / s) * n + Math.floor(B.x / s);
+      gen2 += 2;
+      const OPEN = gen2, CLOSED = gen2 + 1;
+      const tx = tk % n, ty = Math.floor(tk / n);
+      const heap = [], f = [];
+      const push = (i, v) => {
+        heap.push(i);
+        f.push(v);
+        let k = heap.length - 1;
+        while (k > 0) {
+          const p = k - 1 >> 1;
+          if (f[p] <= f[k]) break;
+          [heap[p], heap[k]] = [heap[k], heap[p]];
+          [f[p], f[k]] = [f[k], f[p]];
+          k = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0];
+        const li = heap.pop(), lf = f.pop();
+        if (heap.length) {
+          heap[0] = li;
+          f[0] = lf;
+          let k = 0;
+          for (; ; ) {
+            const a = 2 * k + 1, b = a + 1;
+            let m = k;
+            if (a < heap.length && f[a] < f[m]) m = a;
+            if (b < heap.length && f[b] < f[m]) m = b;
+            if (m === k) break;
+            [heap[m], heap[k]] = [heap[k], heap[m]];
+            [f[m], f[k]] = [f[k], f[m]];
+            k = m;
+          }
+        }
+        return top;
+      };
+      g[sk] = 0;
+      from[sk] = -1;
+      mark[sk] = OPEN;
+      push(sk, 0);
+      let found = false, expanded = 0;
+      while (heap.length && expanded < 12e4) {
+        const c = pop();
+        if (mark[c] === CLOSED) continue;
+        mark[c] = CLOSED;
+        expanded++;
+        if (c === tk) {
+          found = true;
+          break;
+        }
+        const cx = c % n, cy = (c - cx) / n;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= n || y >= n) continue;
+          const q = y * n + x, cq = cls[q];
+          if (cq === 3 || mark[q] === CLOSED) continue;
+          if (dx && dy && (cls[cy * n + x] === 3 || cls[y * n + cx] === 3)) continue;
+          const dh = Math.abs(lvl[q] - lvl[c]);
+          if (dh > s) continue;
+          const base = onRoad[q] ? 0.35 : cq === 0 ? 1 : cq === 1 ? 1.5 : 7;
+          const ng = g[c] + (dx && dy ? 1.414 : 1) * (base + dh * 0.8);
+          if (mark[q] === OPEN && g[q] <= ng) continue;
+          g[q] = ng;
+          from[q] = c;
+          mark[q] = OPEN;
+          const hx = Math.abs(tx - x), hy = Math.abs(ty - y);
+          push(q, ng + (Math.max(hx, hy) + 0.414 * Math.min(hx, hy)) * 0.4);
+        }
+      }
+      if (!found) continue;
+      const cells = [];
+      for (let k = tk; k >= 0; k = from[k]) cells.push(k);
+      cells.reverse();
+      const line = [];
+      for (const k of cells) {
+        onRoad[k] = 1;
+        line.push(k % n * s + (s >> 1), Math.floor(k / n) * s + (s >> 1));
+      }
+      this.roads.push(line);
+      for (let i = 0; i + 3 < line.length; i += 2) this.paint(line[i], line[i + 1], line[i + 2], line[i + 3]);
+    }
+  }
+  /** Odcinek traktu szeroki na dwa kafelki. */
+  paint(x0, y0, x1, y1) {
+    const S = this.size, steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let t = 0; t <= steps; t++) {
+      const x = Math.round(x0 + (x1 - x0) * t / steps), y = Math.round(y0 + (y1 - y0) * t / steps);
+      for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+        const px = x + dx, py = y + dy;
+        if (px < 0 || py < 0 || px >= S || py >= S) continue;
+        const k = py * S + px;
+        this.bits[k >> 3] |= 1 << (k & 7);
+      }
+    }
+  }
+};
+
 // src/sim/vision.ts
 var FOG_HIDDEN = 0;
 var FOG_EXPLORED = 1;
@@ -8347,13 +8894,31 @@ var MapGen = class {
     const key = y * 65536 + x;
     const hit = this.baseCache?.get(key);
     if (hit) return hit;
-    const b = this.raw(x, y);
+    let b = this.raw(x, y);
     if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    const R = this.params.size >= REALM_FROM ? this.realm : null;
+    if (R && R.road(x, y)) {
+      const t = b.terrain;
+      if (t === T.SHALLOW || t === T.ICE) b = { ...b, terrain: T.FORD };
+      else if (t !== T.DEEP && t !== T.ROCK && t !== T.SNOW && t !== T.FORD) b = { ...b, terrain: T.ROAD, wood: false };
+    }
     if (this.baseCache) {
       if (this.baseCache.size > 2e5) this.baseCache.clear();
       this.baseCache.set(key, b);
     }
     return b;
+  }
+  realmData = null;
+  /** Krainy i trakty (mapy od 512): liczone raz, przy pierwszym użyciu. */
+  get realm() {
+    if (!this.realmData) {
+      this.realmData = new Realm(this.params.size, this.seedNum, (x, y) => {
+        const b = this.raw(x, y);
+        const t = b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y)) ? T.FORD : b.terrain;
+        return { terrain: t, height: b.height, cold: this.cold(x, y) };
+      });
+    }
+    return this.realmData;
   }
   /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
   baseCache = /* @__PURE__ */ new Map();
@@ -8525,7 +9090,7 @@ var MapGen = class {
       } else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
       else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
       else if (r < 0.035) obj = O.SPRUCE;
-    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE) {
+    } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE && t !== T.ROAD) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);
       const ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
@@ -8555,6 +9120,8 @@ var World = class {
     this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
   }
   size;
+  /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
+  onPass = null;
   chunksPerSide;
   gen;
   chunks;
@@ -8581,6 +9148,23 @@ var World = class {
   }
   hasChunk(cx, cy) {
     return !!this.chunks[cy * this.chunksPerSide + cx];
+  }
+  /** Gotowy chunk policzony gdzie indziej (wątek generujący): ten sam wynik co generateChunk. */
+  adopt(key, d) {
+    if (this.chunks[key]) return;
+    this.chunks[key] = { terrain: d.terrain, corners: d.corners, obj: d.obj, look: d.look, h: d.h, block: new Uint8Array(CHUNK_AREA), revision: 0 };
+    this.made++;
+    this.generatedTiles += CHUNK_AREA;
+  }
+  /** Klucze chunków jeszcze nie wygenerowanych. */
+  missing() {
+    const out = [];
+    for (let k = 0; k < this.chunks.length; k++) if (!this.chunks[k]) out.push(k);
+    return out;
+  }
+  /** Wygenerowanie chunka o kluczu (dla wątku generującego). */
+  make(key) {
+    return this.chunk(key % this.chunksPerSide, Math.floor(key / this.chunksPerSide));
   }
   generateChunk(cx, cy) {
     const c = {
@@ -8677,6 +9261,7 @@ var World = class {
     if (c.obj[i] !== o) {
       c.obj[i] = o;
       c.revision++;
+      this.onPass?.(x, y);
       const k = y * this.size + x;
       this.changed.set(k, o);
       this.dirty.push(k);
@@ -8688,6 +9273,7 @@ var World = class {
     const [c, i] = this.at(x, y);
     c.block[i] = v === true ? 1 : v === false ? 0 : 2 + v;
     c.revision++;
+    this.onPass?.(x, y);
   }
   blockAt(x, y) {
     if (!this.inBounds(x, y)) return 1;
@@ -8720,7 +9306,9 @@ var HUMAN = 0;
 var ENEMY = 1;
 var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12 };
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
-var MAX_PLAYERS = 4;
+var MAX_PLAYERS = 8;
+var maxSides = (size) => size <= 128 ? 4 : size <= 256 ? 6 : 8;
+var playerColor = (team) => team < 4 ? team : 10 + (team - 4) % 4;
 var IDLE = { k: "idle" };
 var CAPTURE_HP = 1 / 3;
 var CAPTURE_TIME = 30;
@@ -8844,9 +9432,14 @@ var Game = class _Game {
   gridCols;
   lastAlert = [];
   kings = [];
-  constructor(params, opts = { mode: "obrona", players: 1 }, save) {
+  /** Siatka bloków do dalekich marszów (tylko wielkie mapy). */
+  coarse = null;
+  /** Trwa przygotowanie gry (rozstawienie): dostępność terenu z etykiet obszarów zamiast wyszukiwania drogi. */
+  preparing = true;
+  /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
+  constructor(params, opts = { mode: "obrona", players: 1 }, save, world) {
     this.params = params;
-    this.world = new World(params);
+    this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type ? world : new World(params);
     this.mode = opts.mode;
     this.waves = opts.waves ?? 12;
     this.gridCols = Math.ceil(this.world.size / CELL);
@@ -8857,8 +9450,9 @@ var Game = class _Game {
     this.pace = PACE_LIST.includes(opts.pace) ? opts.pace : "spokojne";
     this.peaceUntil = peaceTime(opts.mode, this.pace);
     const match = opts.mode === "podboj" || opts.mode === "bitwa";
+    const sides = maxSides(params.size);
     let humans = opts.mode === "obrona" ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
-    const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
+    const bots = match ? Math.max(0, Math.min(sides - humans, Math.floor(opts.bots ?? 0))) : 0;
     const camp = opts.campaign !== void 0 && opts.campaign >= 0 && opts.mode === "podboj" ? opts.campaign : -1;
     if (match && humans + bots < 2 && camp < 0) humans = 2;
     const aiTeam = opts.mode === "obrona" || opts.mode === "najazd" ? humans : -1;
@@ -8940,11 +9534,15 @@ var Game = class _Game {
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.legends && save.legends) this.legends.load(save.legends);
+    if (save?.realmSeen) this.realmSeen = save.realmSeen.map((a) => new Set(a));
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
     }
     this.world.gen.dropCache();
+    this.preparing = false;
+    this.dropLabels();
+    if (this.world.size >= 512) this.coarse = new Coarse(this.world);
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);
@@ -8993,7 +9591,7 @@ var Game = class _Game {
     if (team === this.beastTeam) return 5;
     if (this.director && team === this.director.team) return 4;
     if (team === this.rebel) return 4;
-    return this.mode === "najazd" && this.players[team]?.ai ? 4 : team % 4;
+    return this.mode === "najazd" && this.players[team]?.ai ? 4 : playerColor(team);
   }
   /** Stan relacji zmienił się poza rozkazami (reputacja ludu). */
   relationsChanged() {
@@ -9100,7 +9698,65 @@ var Game = class _Game {
     this.placeCluster(...at(a + 3.2, 11), O.IRON, 5);
     this.placeCluster(...at(a + 4.7, 7), O.BUSH, 6);
   }
+  /**
+   * Spójne obszary lądu (etykiety) do sprawdzania, czy da się dojść z A do B: liczone zalewaniem tylko tam,
+   * gdzie ktoś pyta, i tylko w czasie przygotowania gry (potem zwalniane). Zastępuje setki pełnych wyszukiwań drogi.
+   */
+  comp = null;
+  compQ = null;
+  compN = 0;
+  label(x, y) {
+    const w = this.world, S = w.size;
+    if (!w.inBounds(x, y) || w.walkCost(x, y) <= 0) return 0;
+    if (!this.comp) {
+      this.comp = new Uint16Array(S * S);
+      this.compQ = new Int32Array(S * S);
+    }
+    const comp = this.comp, q = this.compQ;
+    const i0 = y * S + x;
+    if (comp[i0]) return comp[i0];
+    const id = this.compN = this.compN >= 65535 ? 65535 : this.compN + 1;
+    let head = 0, tail = 0;
+    q[tail++] = i0;
+    comp[i0] = id;
+    while (head < tail) {
+      const i = q[head++], cx = i % S, cy = (i - cx) / S;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+        const j = ny * S + nx;
+        if (comp[j] || !w.canStep(cx, cy, nx, ny)) continue;
+        if (dx && dy && (w.walkCost(cx + dx, cy) <= 0 || w.walkCost(cx, cy + dy) <= 0)) continue;
+        comp[j] = id;
+        q[tail++] = j;
+      }
+    }
+    return id;
+  }
+  /** Etykieta najbliższego przejezdnego kafelka w promieniu r (cel bywa na przeszkodzie albo przy niej). */
+  labelNear(x, y, r) {
+    const out = /* @__PURE__ */ new Set();
+    for (let d = 0; d <= r; d++) for (let dy = -d; dy <= d; dy++) for (let dx = -d; dx <= d; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+      const l = this.label(x + dx, y + dy);
+      if (l) out.add(l);
+    }
+    return [...out];
+  }
+  /** Koniec przygotowań: etykiety obszarów zwalniamy (na mapie 2048 to kilkanaście MB). */
+  dropLabels() {
+    this.comp = null;
+    this.compQ = null;
+    this.compN = 0;
+  }
   reachable(x0, y0, x1, y1) {
+    if (this.preparing) {
+      const a = this.labelNear(Math.floor(x0), Math.floor(y0), 2);
+      if (!a.length) return false;
+      const b = this.labelNear(Math.floor(x1), Math.floor(y1), 4);
+      return b.some((l) => a.includes(l));
+    }
     const p = findPath(this.world, x0, y0, x1, y1, 8e4);
     if (!p.length) return false;
     const ex = p[p.length - 2], ey = p[p.length - 1];
@@ -10477,9 +11133,13 @@ var Game = class _Game {
   }
   /** Koniec trasy przy marszu: jeśli to była trasa wspólna, ostatni kawałek do własnego celu. */
   arrived(u, o) {
-    if (u.timer === 0 && Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) > 1.5) {
-      u.timer = 1;
+    const far = Math.hypot(o.x + 0.5 - u.x, o.y + 0.5 - u.y) > 1.5;
+    const gain = u.timer < 1 || !!this.coarse && u.timer < 40 && Math.hypot(u.x - (u.rx ?? -99), u.y - (u.ry ?? -99)) > 6;
+    if (far && gain) {
+      u.timer++;
       u.goal = -1;
+      u.rx = u.x;
+      u.ry = u.y;
       this.pathTo(u, o.x, o.y);
       return false;
     }
@@ -10601,7 +11261,7 @@ var Game = class _Game {
     }
   }
   // ---------- ruch ----------
-  pathTo(u, tx, ty, force = false) {
+  pathTo(u, tx, ty, force = false, budget = 3e4) {
     const key = ty * this.world.size + tx;
     if (u.goal === key && (u.pathIndex < u.path.length || u.pathWait)) return;
     u.goal = key;
@@ -10613,7 +11273,20 @@ var Game = class _Game {
     }
     u.pathWait = false;
     const before = pathStats.expanded;
-    u.path = findPath(this.world, Math.floor(u.x), Math.floor(u.y), tx, ty, 3e4, this.passMask(u.team));
+    const sx = Math.floor(u.x), sy = Math.floor(u.y);
+    let gx = tx, gy = ty;
+    const far = !!this.coarse && Math.abs(tx - sx) + Math.abs(ty - sy) > 140;
+    if (far) {
+      if (this.coarse.reach(sx, sy, tx, ty) === false) budget = 4e3;
+      else {
+        const wp = this.coarse.waypoint(sx, sy, tx, ty);
+        if (wp) {
+          gx = wp[0];
+          gy = wp[1];
+        }
+      }
+    } else budget = Math.min(budget, 4e3 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
+    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12e3), this.passMask(u.team));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
@@ -10676,7 +11349,7 @@ var Game = class _Game {
     const dist = Math.hypot(dx, dy);
     const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passMask(u.team)) || 1;
     const spd = this.speedOf(u);
-    const step = spd / Math.max(1, cost * 0.8) * dt;
+    const step = (cost < 1 ? spd / cost : spd / Math.max(1, cost * 0.8)) * dt;
     if (dist > 1e-4) u.dir = screenDir(dx, dy);
     if (dist <= step) {
       u.x = tx;
@@ -10781,6 +11454,7 @@ var Game = class _Game {
     for (const b of this.buildings) this.updateProduction(b, dt);
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
+    if (this.steps % 45 === 7) this.travel();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -11165,7 +11839,7 @@ var Game = class _Game {
         else this.hitBuilding(b, dmg, u);
       }
     } else {
-      if (u.think <= 0 || u.pathIndex >= u.path.length && !u.pathWait) {
+      if (u.think <= 0 || u.pathIndex >= u.path.length && !u.pathWait && u.path.length > 0) {
         u.think = 0.5;
         if (u.pathIndex >= u.path.length && !u.moving) u.blocked += 0.5;
         else u.blocked = Math.max(0, u.blocked - 0.25);
@@ -11176,7 +11850,7 @@ var Game = class _Game {
             return;
           }
         }
-        if (t) this.pathTo(u, Math.floor(t.x), Math.floor(t.y));
+        if (t) this.pathTo(u, Math.floor(t.x), Math.floor(t.y), false, Math.min(3e4, 2500 + dist * dist * 30));
         else {
           const bb = b;
           this.pathNear(u, bb.x, bb.y, bb.x + bb.size, bb.y + bb.size);
@@ -12116,8 +12790,36 @@ var Game = class _Game {
       wilds: this.wilds ? this.wilds.save() : void 0,
       missions: this.missions ? this.missions.save() : void 0,
       legends: this.legends ? this.legends.save() : void 0,
+      realmSeen: this.realmSeen.length ? this.realmSeen.map((s) => [...s]) : void 0,
       projectiles: this.projectiles.map((p) => ({ ...p }))
     };
+  }
+  /** Krainy odwiedzone przez drużyny ludzi: wejście w nową krainę ogłasza jej nazwę i charakter. */
+  realmSeen = [];
+  travel() {
+    if (this.world.size < REALM_FROM || this.mode === "bitwa") return;
+    const R = this.world.gen.realm;
+    for (let t = 0; t < this.players.length; t++) {
+      const P = this.players[t];
+      if (P.ai || this.defeated[t]) continue;
+      let seen = this.realmSeen[t];
+      if (!seen) {
+        seen = this.realmSeen[t] = /* @__PURE__ */ new Set();
+        const sp = this.spawns[t];
+        if (sp) {
+          const r = R.regionAt(sp[0], sp[1]);
+          seen.add(r.id);
+          this.msg(t, `Twoja osada le\u017Cy w krainie ${r.name} (${kindLabel(r)}). Trakty prowadz\u0105 do s\u0105siednich ziem: marsz po nich jest szybszy.`, "info", sp);
+        }
+      }
+      for (const u of this.units) {
+        if (u.team !== t || UNITS[u.type].animal) continue;
+        const r = R.regionAt(Math.floor(u.x), Math.floor(u.y));
+        if (seen.has(r.id)) continue;
+        seen.add(r.id);
+        if (r.land) this.msg(t, `Wkraczasz w nowe ziemie: ${r.name} (${kindLabel(r)}). Poznane krainy: ${seen.size} z ${R.regions.filter((q) => q.land).length}.`, "info", [Math.floor(u.x), Math.floor(u.y)]);
+      }
+    }
   }
   humanTeamsAll() {
     return this.players.map((_, t) => t).filter((t) => !this.players[t].ai);
@@ -12181,9 +12883,9 @@ function peaceTime(mode, pace) {
   if (mode === "najazd") return pace === "umiarkowane" ? 150 : 300;
   return pace === "umiarkowane" ? 480 : pace === "brak" ? 1200 : 900;
 }
-function loadGame(d) {
+function loadGame(d, world) {
   if (d.v !== SAVE_VERSION && d.v !== 1) throw new Error("Ten zapis pochodzi z innej wersji gry.");
-  return new Game(d.params, d.opts, d);
+  return new Game(d.params, d.opts, d, world);
 }
 
 // src/net/rooms.ts
@@ -12205,7 +12907,7 @@ function sanitizeOpts(o) {
     events: o?.events ?? DEFAULT_OPTIONS.events,
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     pace: PACE_LIST.includes(o?.pace) ? o.pace : DEFAULT_OPTIONS.pace,
-    bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
+    bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
   };
 }

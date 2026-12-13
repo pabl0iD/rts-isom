@@ -1,7 +1,7 @@
 declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Formation, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, wallLine } from '../sim/game';
+import { Command, Formation, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, maxSides, playerColor, wallLine } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
@@ -11,6 +11,7 @@ import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/
 import { NO_WORK } from '../sim/steward';
 import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
 import { CRUSADE_COST, RUMOUR_COST } from '../sim/legends';
+import { REALM_FROM, kindLabel } from '../sim/regions';
 import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
@@ -32,6 +33,8 @@ import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
 import { loadSpriteGroup, loadSpritePack } from './pack';
+import { PREGEN_FROM, pregenWorld } from './pregen';
+import type { World } from '../sim/world';
 import { GameAudio } from './audio';
 
 {
@@ -210,7 +213,10 @@ import { GameAudio } from './audio';
     $('optRegicide').classList.toggle('hidden', !match);
     $('optBots').classList.toggle('hidden', netTab || !match);
     $('optDiff').classList.toggle('hidden', netTab || !match);
-    $<HTMLSelectElement>('bots').value = String(Math.max(1, opts.bots));
+    // ilu przeciwników zmieści mapa (128: 3, 256: 5, większe: 7)
+    const botMax = maxSides(Number(sizeIn.value) || 128) - 1;
+    for (const o of $<HTMLSelectElement>('bots').options) o.disabled = Number(o.value) > botMax;
+    $<HTMLSelectElement>('bots').value = String(Math.min(botMax, Math.max(1, opts.bots)));
     cardButtons($('diffs'), DIFFICULTY_LIST.map(d => ({ id: d, title: DIFFICULTY_NAMES[d], text: DIFFICULTY_INFO[d] })), opts.difficulty, d => { opts.difficulty = d; savePrefs(); renderMenu(); });
     $('optWaves').classList.toggle('hidden', cur !== 'najazd');
     $<HTMLInputElement>('fog').checked = opts.fog;
@@ -238,7 +244,7 @@ import { GameAudio } from './audio';
     // podsumowanie ustawień na stronie głównej (szczegóły na podstronach)
     const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
     const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje'].filter(Boolean).join(', ');
-    const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.max(1, opts.bots)}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
+    const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.min(botMax, Math.max(1, opts.bots))}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
     $('menuSummary').innerHTML = `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
   // podstrony menu: ustawienia, mapa, kampania, zapisy
@@ -316,21 +322,24 @@ import { GameAudio } from './audio';
     if (boot) setLoad('Wznoszę świat…', 0.95); else setLoad('Wznoszę świat…');
     loading.classList.add('on');
     // dwie klatki: najpierw przeglądarka pokaże napis „Wznoszę świat…”, potem liczymy mapę
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const t0 = performance.now();
+    // (wielkie mapy: teren najpierw w wątkach w tle, z paskiem postępu)
+    const t0 = performance.now();
+    const worldP = p.size >= PREGEN_FROM ? pregenWorld(p, f => setLoad(`Wznoszę świat… ${Math.round(f * 100)}%`, f * 0.85)) : Promise.resolve(undefined);
+    void worldP.then(world => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (world) setLoad('Rozstawiam osady…', 0.9);
       net.close();
       const match = localMode === 'podboj' || localMode === 'bitwa';
       startSession(new LocalSession(new Game(p, {
         mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
-      })), keepMenu);
+      }, undefined, world)), keepMenu);
       performance.mark('k:world');
       if (!boot) genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
       if (localMode === 'obrona' && !game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
       if (boot) { preview = true; finishBoot(); }
       else clearLive();
-    }));
+    })));
   }
 
   $('gen').addEventListener('click', () => newGame());
@@ -566,7 +575,7 @@ import { GameAudio } from './audio';
       const line = { from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now() };
       chat.push(line); if (chat.length > 60) chat.shift();
       if (!lobbyBox.classList.contains('hidden')) {
-        lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${TEAM_COLORS[m.team % 4]}` }), m.text));
+        lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${TEAM_COLORS[playerColor(m.team)]}` }), m.text));
         lobbyChat.scrollTop = lobbyChat.scrollHeight;
       }
       renderChat();
@@ -743,7 +752,7 @@ import { GameAudio } from './audio';
     const now = performance.now();
     const lines = chat.filter(c => now - c.t < 20000).slice(-6);
     chatLog.replaceChildren(...lines.map(c => el('div', { className: c.allies ? 'ally' : '' },
-      el('b', { textContent: `${c.allies ? '[sojusz] ' : ''}${c.from}: `, style: `color:${TEAM_COLORS[c.team % 4]}` }), c.text)));
+      el('b', { textContent: `${c.allies ? '[sojusz] ' : ''}${c.from}: `, style: `color:${TEAM_COLORS[playerColor(c.team)]}` }), c.text)));
   }
 
   /** Szyk dla marszu oddziału (null: bez szyku, jak dotąd). */
@@ -1123,8 +1132,10 @@ import { GameAudio } from './audio';
       const left = game.resourceLeft(x, y);
       kids.push(el('h2', { textContent: o ? OBJECT_NAMES[o] : TERRAIN[t].name }));
       kids.push(el('div', { className: 'rel neutral', textContent: o ? `teren: ${TERRAIN[t].name.toLowerCase()}` : 'teren' }));
+      if (w.size >= REALM_FROM) { const r = w.gen.realm.regionAt(x, y); kids.push(meta(`Kraina: <b>${r.name}</b> · ${kindLabel(r, TERRAIN[t].cost > 0)}`)); }
       if (res) kids.push(meta(`Surowiec: <b>${RES_NAMES[res.res]}</b> · ${left !== null ? `zostało <b>${left}</b> z ${res.amount}` : `w złożu <b>${res.amount}</b>`}`));
       const tip = res ? 'Zaznacz chłopów i kliknij PPM (na telefonie stuknij), by zbierali.'
+        : t === T.ROAD ? 'Trakt między krainami: po ubitej drodze wojsko i wozy idą o ok. 40% szybciej.'
         : t === T.FORD ? 'Bród: tędy da się przejść przez wodę, ale wolniej.'
         : t === T.SNOWFIELD ? 'Mroźna północ: po śniegu chodzi się wolniej. Tu żyją renifery (polowanie daje dużo mięsa), wilki śnieżne, a w jamie śpi Eenhedver.'
         : t === T.ICE ? 'Lód: zamarznięta woda, da się po nim przejść, ale wolno i nic tu nie zbudujesz.'
@@ -1980,6 +1991,17 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
+        // nazwa krainy pod środkiem widoku (wielkie mapy, tylko poznane ziemie)
+        const rl = $('realmName');
+        if (game.world.size >= REALM_FROM) {
+          const [wx, wy] = renderer.screenToWorld(renderer.cssW / 2, renderer.cssH / 2), S = game.world.size;
+          const [cx, cy] = renderer.pickTile(wx, wy) ?? [S / 2, S / 2];
+          const ix = Math.max(0, Math.min(S - 1, Math.floor(cx))), iy = Math.max(0, Math.min(S - 1, Math.floor(cy)));
+          const v = game.vision, known = !v || v.state(iy * S + ix) > 0;
+          const r = game.world.gen.realm.regionAt(ix, iy), txt = known ? `${r.name} · ${kindLabel(r, TERRAIN[game.world.terrain(ix, iy)].cost > 0)}` : 'nieznane ziemie';
+          if (rl.textContent !== txt) rl.textContent = txt;
+          rl.hidden = false;
+        } else rl.hidden = true;
         $('musicBtn').title = audio.musicOn ? `Muzyka: ${audio.theme}` : 'Muzyka (wyłączona)';
         // automatyczny zarządca został wycofany (zbyt ułatwiał grę): stare zapisy z włączonym wyłączamy
         if (game.econ.st.on && !game.outcome && (performance.now() - stewardOff > 3000)) { stewardOff = performance.now(); send({ t: 'steward', on: false, want: game.econ.st.want, rest: null }); }
@@ -2550,9 +2572,17 @@ import { GameAudio } from './audio';
       return el('li', {}, ...kids);
     }));
   }
-  function startFromSave(d: SaveData) {
+  /** Wczytanie zapisu; na wielkich mapach teren najpierw w wątkach (z paskiem). */
+  async function openSave(d: SaveData) {
+    if (d.params.size >= PREGEN_FROM) {
+      setLoad('Wznoszę świat…', 0); loading.classList.add('on');
+      const world = await pregenWorld(d.params, f => setLoad(`Wznoszę świat… ${Math.round(f * 100)}%`, f * 0.9));
+      try { startFromSave(d, world); } finally { loading.classList.remove('on'); }
+    } else startFromSave(d);
+  }
+  function startFromSave(d: SaveData, world?: World) {
     net.close();
-    const g = loadGame(d);
+    const g = loadGame(d, world);
     seedIn.value = d.params.seed;
     startSession(new LocalSession(g));
     // kamera na pierwszy własny budynek lub jednostkę
@@ -2563,7 +2593,7 @@ import { GameAudio } from './audio';
   async function loadSlot(slot: string) {
     try {
       const d = await readSave(slot);
-      if (d) startFromSave(d);
+      if (d) await openSave(d);
     } catch (e) { genStat.textContent = `Nie udało się wczytać: ${e instanceof Error ? e.message : e}`; }
   }
   async function autosave() {
@@ -2589,7 +2619,7 @@ import { GameAudio } from './audio';
     if (!d) return false;
     setLoad('Wracam do przerwanej gry…', 0.95);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    try { startFromSave(d); } catch (e) { console.warn('Wznowienie', e); clearLive(); return false; }
+    try { await openSave(d); } catch (e) { console.warn('Wznowienie', e); clearLive(); return false; }
     const ago = Math.max(0, Math.round((Date.now() - at) / 60000));
     game.note(`Wznowiono przerwaną grę (autozapis sprzed ${ago ? ago + ' min' : 'chwili'})`, 'info');
     return true;
@@ -2620,7 +2650,7 @@ import { GameAudio } from './audio';
     try {
       const d = JSON.parse(await f.text()) as SaveData;
       // zapis gry z kolegą: kontynuacja przez sieć
-      if ((d.opts.players ?? 1) >= 2) continueOnline(d); else startFromSave(d);
+      if ((d.opts.players ?? 1) >= 2) continueOnline(d); else await openSave(d);
     }
     catch (err) { genStat.textContent = `To nie jest poprawny zapis gry (${err instanceof Error ? err.message : err}).`; }
     (e.target as HTMLInputElement).value = '';

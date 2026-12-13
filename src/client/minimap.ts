@@ -7,6 +7,7 @@ import { PALETTE } from './art';
 import { TEAM_COLORS } from './sprites';
 import { toTile } from './iso';
 import { Vision } from '../sim/vision';
+import { REALM_FROM } from '../sim/regions';
 
 const MAX_SAMPLES = 256;
 
@@ -47,6 +48,15 @@ export class Minimap {
       }
     }
     bg.putImageData(img, 0, 0);
+    // trakty między krainami (wielkie mapy)
+    if (world.size >= REALM_FROM) {
+      bg.strokeStyle = 'rgba(236,206,150,0.95)'; bg.lineWidth = 1.5; bg.lineJoin = 'round';
+      for (const line of world.gen.realm.roads) {
+        bg.beginPath();
+        for (let i = 0; i < line.length; i += 2) { const x = line[i] / this.step, y = line[i + 1] / this.step; if (i) bg.lineTo(x, y); else bg.moveTo(x, y); }
+        bg.stroke();
+      }
+    }
     this.fogCanvas.width = n; this.fogCanvas.height = n;
     this.fogRev = -1;
   }

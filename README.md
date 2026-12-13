@@ -1,15 +1,25 @@
-# Korona: izometryczny RTS (wersja 0.24)
+# Korona: izometryczny RTS (wersja 0.25)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
 
 - **krok 1, silnik:** proceduralne mapy z seeda (od 128×128 do 2048×2048), teren w WebGL2, jednostki w 8 kierunkach;
 - **krok 2, rdzeń symulacji:** ekonomia, budowa, produkcja, walka wręcz i na dystans;
-- **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 4 graczy, powrót po rozłączeniu;
+- **krok 3, gra przez sieć:** serwer meczowy z pokojami na kod, do 8 graczy, powrót po rozłączeniu;
 - **krok 4, Najazd Hord:** do 4 graczy razem odpiera fale szkieletów nadciągające z krańców mapy.
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.25: **mapy ultra.** Szybki start wielkich map: teren 1024 i 2048 liczony równolegle w wątkach przeglądarki
+(pasek „Wznoszę świat…”), a rozstawienie osad sprawdza łączność lądu etykietami zamiast A* (mapa 1024 gotowa w ok. 2 s
+zamiast 10 s). Dalekie marsze: zgrubna siatka płatów lądu 16×16 (uproszczone HPA*) prowadzi wojsko dookoła jezior i gór
+przez całą mapę 2048, a pościgi i cele na innym lądzie nie przeszukują już pół mapy (8 stron na mapie 1024: ok. 1,5 ms na
+krok symulacji). Do 8 stron w Podboju (gracze i komputer; mapa 128 mieści 4, 256 sześć), cztery nowe barwy drużyn.
+Krainy i trakty: mapy od 512 dzielą się na nazwane krainy (Podole, Kujawy, Żuławy…) o charakterze puszczy, stepu,
+wyżyny, pojezierza, wybrzeża albo mroźnej rubieży; nazwa krainy pod środkiem widoku jest nad minimapą, a wejście w nowe
+ziemie ogłasza kronika. Krainy łączą ubite trakty (z brodami przez płycizny), po których marsz jest o ok. 40% szybszy;
+widać je na minimapie. Krainy i trakty wynikają z ziarna mapy, więc nie trzeba ich przesyłać ani zapisywać.
 
 W wersji 0.24: **balans, łącze i czytelność bitwy.** Narzędzie balansu (`npm run balance`): pojedynki grup o równym
 budżecie każda jednostka z każdą, z obu stron pola; tabela w `docs/balans.html` i test pilnujący, żeby żadna jednostka

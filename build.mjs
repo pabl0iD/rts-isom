@@ -29,6 +29,10 @@ async function inline(result) {
     tpl = tpl.replace('<script>/*BUNDLE*/', () => tag + '\n' + extra + '<script>/*BUNDLE*/');
     console.log(`arkusze sprite'ów: ${json.sheets.length} + nacje ${Object.keys(json.groups ?? {}).length} (${((tag.length + extra.length) / 1024 / 1024).toFixed(1)} MB)`);
   }
+  // wątek generujący teren wielkich map: osobny pakiet, w stronie jako tekst (uruchamiany z Bloba)
+  const gw = await esbuild.build({ entryPoints: ['src/client/genworker.ts'], bundle: true, format: 'iife', target: 'es2020', minify: true, write: false });
+  const gwText = gw.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+  tpl = tpl.replace('<script>/*BUNDLE*/', () => `<script type="text/plain" id="genworker">${gwText}</script>\n<script>/*BUNDLE*/`);
   await mkdir('dist', { recursive: true });
   const html = tpl.replace('/*BUNDLE*/', () => js);
   await writeFile('dist/index.html', html);

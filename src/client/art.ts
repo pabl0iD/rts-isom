@@ -22,6 +22,7 @@ PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 2
 PALETTE[T.FORD] = { base: [150, 150, 124], dark: [104, 120, 112], light: [196, 190, 160] };
 PALETTE[T.SNOWFIELD] = { base: [222, 228, 234], dark: [176, 192, 212], light: [246, 248, 252] };
 PALETTE[T.ICE] = { base: [168, 204, 222], dark: [124, 168, 196], light: [222, 240, 248] };
+PALETTE[T.ROAD] = { base: [178, 156, 118], dark: [128, 110, 84], light: [208, 192, 160] };
 
 export const TEX_SIZE = 256;
 
@@ -78,6 +79,11 @@ function paint(t: number): Uint8ClampedArray {
       else if (Math.sin((x - y) * Math.PI * 2 * 4 + mid * 5) > 0.9) c = mix(c, pal.light, 0.4);
       else if (big < 0.4) c = mix(c, pal.dark, 0.35);
       k = 1 + (k - 1) * 0.4;
+    } else if (t === T.ROAD) {
+      // ubity trakt: koleiny wzdłuż i wydeptany środek
+      const rut = Math.abs(((x + y) * 4) % 1 - 0.5);
+      if (rut < 0.06) c = mix(c, pal.dark, 0.5);
+      else if (mid > 0.6) c = mix(c, pal.light, 0.35);
     } else if (t === T.SAND) {
       const ripple = Math.sin((x * 3 + y) * Math.PI * 2 * 9 + big * 6);
       if (ripple > 0.85) c = mix(c, pal.light, 0.5);
@@ -122,8 +128,8 @@ function paint(t: number): Uint8ClampedArray {
       for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) + Math.abs(dy) < 3) put(x + dx, y + dy, c, 0.7);
     }
   }
-  if (t === T.DIRT || t === T.DRY || t === T.SAND || t === T.FORD) {
-    const pebbles = t === T.SAND ? 40 : t === T.FORD ? 220 : 120;
+  if (t === T.DIRT || t === T.DRY || t === T.SAND || t === T.FORD || t === T.ROAD) {
+    const pebbles = t === T.SAND ? 40 : t === T.FORD ? 220 : t === T.ROAD ? 160 : 120;
     for (let f = 0; f < pebbles; f++) {
       const x = Math.floor(rnd(10000 + f) * N), y = Math.floor(rnd(11000 + f) * N), r = 1 + Math.floor(rnd(12000 + f) * 2);
       for (let dy = -r; dy <= r; dy++) for (let dx = -r - 1; dx <= r + 1; dx++) {

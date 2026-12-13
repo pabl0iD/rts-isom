@@ -5,9 +5,11 @@ export const T = {
   DRY: 5, DIRT: 6, FOREST: 7, ROCK: 8, SNOW: 9, FORD: 10,
   /** Mroźna północ: śnieżna równina (przechodnia) i lód na jeziorach i rzekach. */
   SNOWFIELD: 11, ICE: 12,
+  /** Trakt między krainami (wielkie mapy): szybszy marsz. */
+  ROAD: 13,
 } as const;
 export type Terrain = (typeof T)[keyof typeof T];
-export const TERRAIN_COUNT = 13;
+export const TERRAIN_COUNT = 14;
 
 export interface TerrainInfo {
   name: string;
@@ -31,6 +33,7 @@ export const TERRAIN: TerrainInfo[] = [
   { name: 'Bród', cost: 2.2, priority: 1 },
   { name: 'Śnieżna równina', cost: 1.25, priority: 7 },
   { name: 'Lód', cost: 1.4, priority: 1 },
+  { name: 'Trakt', cost: 0.7, priority: 3 },
 ];
 
 /** Woda w sensie wyglądu i wysokości (bród leży na poziomie wody, choć da się nim przejść). */

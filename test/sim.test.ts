@@ -1217,5 +1217,42 @@ for (const pace of ['spokojne', 'brak'] as const) {
   console.log(`balans: ${Date.now() - t0} ms`);
 }
 
+// ---------- mapy ultra: 8 stron, krainy i trakty, dalekie marsze ----------
+{
+  const t0 = Date.now();
+  const small = new Game({ seed: 'osiem', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 7 });
+  check(small.spawns.length === 4, `mapa 128 mieści 4 strony (jest ${small.spawns.length})`);
+  const p = { seed: 'osiem', size: 512, type: 'lad' as MapType };
+  const g = new Game(p, { mode: 'podboj', players: 1, bots: 7, difficulty: 'sredni' });
+  check(g.spawns.length === 8, `8 stron na mapie 512 (jest ${g.spawns.length})`);
+  let gap = Infinity;
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) gap = Math.min(gap, Math.hypot(g.spawns[i][0] - g.spawns[j][0], g.spawns[i][1] - g.spawns[j][1]));
+  check(gap >= 40, `osady 8 stron daleko od siebie (najbliżej ${gap.toFixed(0)})`);
+  check(new Set(g.players.slice(0, 8).map((_, t) => g.colorOf(t))).size === 8, 'osiem różnych barw');
+  const R = g.world.gen.realm;
+  check(R.regions.filter(r => r.land).length >= 5, `krainy na lądzie (${R.regions.filter(r => r.land).length})`);
+  check(R.roads.length >= 4, `trakty między krainami (${R.roads.length})`);
+  let roadTiles = 0;
+  for (let y = 0; y < 512; y += 1) for (let x = 0; x < 512; x += 1) if (g.world.terrain(x, y) === T.ROAD) roadTiles++;
+  check(roadTiles > 500, `kafelki traktu na mapie (${roadTiles})`);
+  for (let i = 0; i < 30 * 8; i++) g.step(1 / 30);
+  check(g.messages.some(m => m.team === 0 && m.text.startsWith('Twoja osada leży w krainie')), 'kronika podaje krainę osady');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(JSON.stringify(copy.realmSeen.map(s => [...s])) === JSON.stringify(g.realmSeen.map(s => [...s])), 'zapis poznanych krain');
+  // daleki marsz na mapie 1024: dociera mimo jezior (zgrubna siatka płatów)
+  const q = { seed: 'gniezno-966', size: 1024, type: 'kontynent' as MapType };
+  const h = new Game(q, { mode: 'podboj', players: 1, bots: 1, beasts: false, nations: false, events: false, missions: false });
+  (h as any).peaceUntil = 1e9;
+  for (const b of (h as any).bots) b.keeper = true;
+  const [a, b] = h.spawns;
+  const u = h.createUnit('horseman', 0, a[0] + 2, a[1] + 4);
+  h.command(0, { t: 'move', ids: [u.id], x: b[0] + 4, y: b[1] + 4 });
+  const d0 = Math.hypot(u.x - b[0] - 4, u.y - b[1] - 4);
+  for (let i = 0; i < 30 * 600 && Math.hypot(u.x - b[0] - 4.5, u.y - b[1] - 4.5) > 3; i++) h.step(1 / 30);
+  const d1 = Math.hypot(u.x - b[0] - 4.5, u.y - b[1] - 4.5);
+  check(d1 <= 3, `daleki marsz 1024: ${d0.toFixed(0)} kafelków, zostało ${d1.toFixed(0)}`);
+  console.log(`mapy ultra: ${Date.now() - t0} ms (osady co najmniej ${gap.toFixed(0)}, trakty ${R.roads.length}, kafelków ${roadTiles}, marsz ${d0.toFixed(0)} → ${d1.toFixed(0)})`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

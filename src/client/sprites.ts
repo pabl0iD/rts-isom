@@ -7,10 +7,10 @@ import { ART } from './iso';
 export interface Sprite { img: HTMLCanvasElement; ax: number; ay: number; w: number; h: number; }
 
 /** Barwy drużyn: niebieski, czerwony, zielony, żółty; piąta (fiolet) należy do Hordy. */
-export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96', '#7a6048', '#e6dcc4', '#1f9e94', '#5a4636', '#e0812a'];
+export const TEAM_COLORS = ['#2f63c0', '#c0392b', '#3d8f3a', '#d1a21e', '#6e4a96', '#7a6048', '#e6dcc4', '#1f9e94', '#5a4636', '#e0812a', '#c4418e', '#3fa9d9', '#93b52a', '#3b3b46'];
 export const HORDE_COLOR = 4;
 export const BEAST_COLOR = 5;
-const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10', '#45305f', '#4d3c2c', '#8f8670', '#136660', '#382b20', '#8f501a'];
+const TEAM_DARK = ['#1d3f80', '#7f241b', '#25591f', '#8a6a10', '#45305f', '#4d3c2c', '#8f8670', '#136660', '#382b20', '#8f501a', '#7d2459', '#1f6a8c', '#5c7417', '#1c1c24'];
 
 /** Tablica, której elementy powstają przy pierwszym odczycie (barwy drużyn liczone tylko dla tych, które grają). */
 export function lazyArray<T>(n: number, make: (i: number) => T): T[] {
