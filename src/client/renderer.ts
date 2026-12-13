@@ -15,6 +15,7 @@ import { ARTIFACTS, ITEMS, daylight } from '../sim/rules';
 import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
 import type { PlacesView, SiteKind } from '../sim/places';
+import type { MissionsView } from '../sim/missions';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 /** Potwory rysowane większe od zwykłych jednostek. */
@@ -39,7 +40,7 @@ export interface RenderState {
   readonly director: { world: { kind: string; left: number }[] };
   readonly me: number;
   /** Miejsca na mapie i mój skarb (z widoku rozwoju). */
-  readonly dev?: { pl: PlacesView | null };
+  readonly dev?: { pl: PlacesView | null; mi?: MissionsView | null };
   building(id: number): Building | undefined;
   friendly(a: number, b: number): boolean;
   enemy(a: number, b: number): boolean;
@@ -485,6 +486,11 @@ export class Renderer {
       for (const s of pl.sites) entities.push({ d: s.x + s.y + 0.4, k: 7, x: s.x, y: s.y, ref: s as unknown as Loot });
       if (pl.treasure) entities.push({ d: pl.treasure.x + pl.treasure.y + 0.3, k: 8, x: pl.treasure.x, y: pl.treasure.y, ref: pl.treasure as unknown as Loot });
     }
+    const mi = this.game.dev?.mi;
+    if (mi) {
+      for (const p of mi.points) entities.push({ d: p.x + p.y + 0.45, k: 9, x: p.x, y: p.y, ref: p as unknown as Loot });
+      for (const h of mi.hunts) if (h.stage === 'clue') entities.push({ d: h.x + h.y + 0.45, k: 10, x: h.x, y: h.y, ref: h as unknown as Loot });
+    }
     entities.sort((a, b) => a.d - b.d);
     this.stats.entities = entities.length;
     const tiny = z < 0.22;
@@ -494,6 +500,8 @@ export class Renderer {
       else if (e.k === 6) this.drawLoot(g, e.ref as Loot, time);
       else if (e.k === 7) this.drawSite(g, e.ref as unknown as { kind: SiteKind; x: number; y: number; looted: boolean }, time);
       else if (e.k === 8) this.drawTreasure(g, e.x, e.y, time);
+      else if (e.k === 9) this.drawPoint(g, e.ref as unknown as MissionsView['points'][number], time);
+      else if (e.k === 10) this.drawOracle(g, e.x, e.y, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -705,6 +713,65 @@ export class Renderer {
       g.fillStyle = '#3f7a2e'; g.beginPath(); g.arc(sx, sy - 40, 18, 0, Math.PI * 2); g.arc(sx - 12, sy - 32, 12, 0, Math.PI * 2); g.arc(sx + 12, sy - 32, 12, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#5c9a3e'; g.beginPath(); g.arc(sx - 4, sy - 46, 9, 0, Math.PI * 2); g.fill();
     }
+    g.restore();
+  }
+
+  /** Złoże do zajęcia: znak surowca, maszt z chorągwią właściciela i pierścień przejmowania. */
+  private drawPoint(g: CanvasRenderingContext2D, p: MissionsView['points'][number], time: number) {
+    const h = this.world.footprint(p.x, p.y, 1).h;
+    const [sx, sy] = toScreen(p.x + 0.5, p.y + 0.5, h);
+    g.save();
+    // obszar przejęcia (promień 3,5 kafelka)
+    g.strokeStyle = p.owner >= 0 ? this.relationColor(p.owner) : 'rgba(240,220,160,.75)';
+    g.globalAlpha = 0.55; g.lineWidth = 2; g.setLineDash([8, 6]);
+    g.beginPath(); g.ellipse(sx, sy, 3.5 * HW * 1.414, 3.5 * HH * 1.414, 0, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1;
+    // kopiec z surowcem
+    const col = p.res === 'gold' ? ['#e8c048', '#a8802a'] : p.res === 'iron' ? ['#8c96a6', '#545c6a'] : ['#b8b2a4', '#7c766a'];
+    g.fillStyle = '#5a4630'; g.beginPath(); g.ellipse(sx + 14, sy + 4, 20, 9, 0, 0, Math.PI * 2); g.fill();
+    for (const [dx, dy, r] of [[6, 0, 7], [18, 2, 8], [12, -5, 6], [24, -2, 5]]) {
+      g.fillStyle = col[1]; g.beginPath(); g.arc(sx + dx, sy + dy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = col[0]; g.beginPath(); g.arc(sx + dx - 1.5, sy + dy - 2, r * 0.6, 0, Math.PI * 2); g.fill();
+    }
+    // maszt
+    g.fillStyle = '#4a3520'; g.fillRect(sx - 12, sy - 62, 3, 64);
+    g.fillStyle = '#d8b860'; g.beginPath(); g.arc(sx - 10.5, sy - 63, 2.5, 0, Math.PI * 2); g.fill();
+    const wave = Math.sin(time * 3 + p.x) * 3;
+    g.fillStyle = p.owner >= 0 ? TEAM_COLORS[this.game.color(p.owner)] : '#e8e0c8';
+    g.beginPath(); g.moveTo(sx - 9, sy - 60); g.quadraticCurveTo(sx + 6, sy - 60 + wave, sx + 18, sy - 56); g.lineTo(sx + 16, sy - 44); g.quadraticCurveTo(sx + 4, sy - 46 + wave, sx - 9, sy - 42); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
+    // postęp przejmowania
+    if (p.capTeam >= 0 && p.cap > 0) {
+      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.5)';
+      g.beginPath(); g.arc(sx - 10, sy - 78, 9, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = this.relationColor(p.capTeam);
+      g.beginPath(); g.arc(sx - 10, sy - 78, 9, -Math.PI / 2, -Math.PI / 2 + p.cap * Math.PI * 2); g.stroke();
+    }
+    g.restore();
+  }
+
+  /** Kamień wróżebny: menhir z jarzącymi się runami. */
+  private drawOracle(g: CanvasRenderingContext2D, x: number, y: number, time: number) {
+    const h = this.world.footprint(x, y, 1).h;
+    const [sx, sy] = toScreen(x + 0.5, y + 0.5, h);
+    g.save();
+    const glow = 0.35 + 0.2 * Math.sin(time * 2.2);
+    const grd = g.createRadialGradient(sx, sy - 20, 0, sx, sy - 20, 46);
+    grd.addColorStop(0, `rgba(120,200,255,${glow + 0.15})`); grd.addColorStop(1, 'rgba(120,200,255,0)');
+    g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy - 14, 46, 34, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(sx + 4, sy + 2, 16, 7, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6c6a66'; g.beginPath(); g.moveTo(sx - 11, sy + 2); g.lineTo(sx - 9, sy - 40); g.quadraticCurveTo(sx - 2, sy - 52, sx + 7, sy - 42); g.lineTo(sx + 11, sy + 2); g.closePath(); g.fill();
+    g.fillStyle = '#8a8782'; g.beginPath(); g.moveTo(sx - 11, sy + 2); g.lineTo(sx - 9, sy - 40); g.quadraticCurveTo(sx - 5, sy - 47, sx - 1, sy - 46); g.lineTo(sx - 1, sy + 3); g.closePath(); g.fill();
+    // krąg run na ziemi
+    g.strokeStyle = `rgba(140,210,255,${0.45 + 0.25 * Math.sin(time * 1.6)})`; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(sx, sy, 2 * HW * 1.1, 2 * HH * 1.1, 0, 0, Math.PI * 2); g.stroke();
+    for (let k = 0; k < 6; k++) { const a = time * 0.4 + k * Math.PI / 3; g.fillStyle = 'rgba(170,225,255,.8)'; g.fillRect(sx + Math.cos(a) * 2 * HW * 1.1 - 2, sy + Math.sin(a) * 2 * HH * 1.1 - 2, 4, 4); }
+    g.shadowColor = '#8fd4ff'; g.shadowBlur = 10;
+    g.strokeStyle = `rgba(190,235,255,${0.75 + 0.25 * Math.sin(time * 2.2)})`; g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(sx - 4, sy - 34); g.lineTo(sx + 3, sy - 30); g.lineTo(sx - 3, sy - 25);
+    g.moveTo(sx, sy - 20); g.lineTo(sx, sy - 10); g.moveTo(sx - 4, sy - 16); g.lineTo(sx + 4, sy - 14);
+    g.stroke();
     g.restore();
   }
 

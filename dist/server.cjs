@@ -5456,6 +5456,295 @@ function directorView(g, team) {
   };
 }
 
+// src/sim/missions.ts
+var HUNT_FIRST = 360;
+var HUNT_EVERY = 780;
+var HUNT_MAX = 3;
+var POINT_NAMES = { gold: "Z\u0142ota \u017Cy\u0142a", iron: "Bogata ruda", stone: "Kamienio\u0142om" };
+var POINT_INCOME = { gold: 1, iron: 0.8, stone: 1 };
+var POINT_CAPTURE = 20;
+var POINT_R = 3.5;
+var CAMPAIGN = [
+  {
+    title: "Gr\xF3d nad Wart\u0105",
+    intro: "M\u0142ody knia\u017A obejmuje gr\xF3d po ojcu. Za lasem ro\u015Bnie w si\u0142\u0119 wrogi wojewoda Dobek, kt\xF3ry nie uznaje twojej w\u0142adzy. Postaw koszary, wyszkol dru\u017Cyn\u0119, nape\u0142nij spichrze i rozpraw si\u0119 z buntownikiem.",
+    outro: "Gr\xF3d Dobka p\u0142onie, a jego ludzie przysi\u0119gaj\u0105 ci wierno\u015B\u0107. Ziemie nad Wart\u0105 s\u0105 twoje. Kupcy przynosz\u0105 jednak wie\u015B\u0107 o bogatych z\u0142o\u017Cach na wschodzie, o kt\xF3re walcz\u0105 s\u0105siedzi.",
+    seed: "warta-966",
+    size: 128,
+    type: "lad",
+    bots: 1,
+    difficulty: "latwy",
+    rivals: ["Wojewoda Dobek"],
+    goals: [
+      { text: "Zbuduj koszary", kind: "build", what: "barracks", n: 1 },
+      { text: "Wyszkol dru\u017Cyn\u0119: 8 \u017Co\u0142nierzy", kind: "army", n: 8 },
+      { text: "Zgromad\u017A 800 \u017Cywno\u015Bci", kind: "res", what: "food", n: 800 },
+      { text: "Pokonaj wojewod\u0119 Dobka", kind: "win" }
+    ]
+  },
+  {
+    title: "Bitwa o z\u0142o\u017Ca",
+    intro: "Na wschodzie le\u017C\u0105 z\u0142ota \u017Cy\u0142a, bogata ruda i kamienio\u0142om. Kto je utrzyma, utrzyma te\u017C wojsko. Ksi\u0105\u017C\u0119 Lestek ju\u017C tam ci\u0105gnie. Zajmij dwa z\u0142o\u017Ca naraz i utrzymaj je przez trzy minuty albo pokonaj Lestka.",
+    outro: "Z\u0142o\u017Ca s\u0105 twoje, a skarbiec p\u0119ka w szwach. Tej zimy z p\xF3\u0142nocy przychodz\u0105 jednak z\u0142e wie\u015Bci: Czarny Smok Eenhedver obudzi\u0142 si\u0119 w swojej jamie i pali osady.",
+    seed: "zloza-1000",
+    size: 192,
+    type: "kontynent",
+    bots: 1,
+    difficulty: "sredni",
+    rivals: ["Ksi\u0105\u017C\u0119 Lestek"],
+    goals: [
+      { text: "Zajmij pierwsze z\u0142o\u017Ce", kind: "hold", n: 1 },
+      { text: "Utrzymaj dwa z\u0142o\u017Ca naraz przez 3 minuty", kind: "hold", n: 2 }
+    ]
+  },
+  {
+    title: "\u0141owy na Eenhedvera",
+    intro: "Eenhedver, Czarny Smok, co kilka minut wylatuje z jamy na mro\u017Anej p\xF3\u0142nocy i pali osady. Wzmocnij gr\xF3d, zbierz strzelc\xF3w i czarodziej\xF3w (w locie si\u0119gn\u0105 go tylko oni), odnajd\u017A jam\u0119 i zg\u0142ad\u017A besti\u0119.",
+    outro: "Eenhedver pad\u0142. Pie\u015Bni o twoim czynie nios\u0105 si\u0119 od p\xF3\u0142nocy po morze, a Serce Smoka bije teraz w twoim skarbcu. Korona P\xF3\u0142nocy nale\u017Cy do ciebie.",
+    seed: "czarny-smok",
+    size: 256,
+    type: "lad",
+    bots: 0,
+    difficulty: "latwy",
+    rivals: [],
+    goals: [
+      { text: "Odnajd\u017A jam\u0119 Eenhedvera na mro\u017Anej p\xF3\u0142nocy", kind: "find" },
+      { text: "Zg\u0142ad\u017A Eenhedvera", kind: "kill", what: "eenhedver" }
+    ]
+  }
+];
+var HOLD_TIME = 180;
+var Missions = class {
+  s;
+  rng;
+  constructor(seed, camp) {
+    this.rng = new Rng((seed ^ 795576861) >>> 0);
+    this.s = { rng: 0, hunts: [], nextHunt: 0, huntN: 0, points: [], camp, goal: 0, holdSince: -1 };
+  }
+  save() {
+    this.s.rng = this.rng.state;
+    return JSON.parse(JSON.stringify(this.s));
+  }
+  load(st) {
+    this.s = st;
+    this.rng.state = st.rng >>> 0;
+  }
+  r() {
+    return this.rng.next();
+  }
+  get mission() {
+    return this.s.camp >= 0 ? CAMPAIGN[this.s.camp] ?? null : null;
+  }
+  /** Miejsce z dala od baz, osiągalne pieszo od pierwszej bazy. */
+  spot(g, far, taken, gap) {
+    const S = g.world.size;
+    for (let tries = 0; tries < 600; tries++) {
+      const x = 12 + Math.floor(this.r() * (S - 24)), y = 12 + Math.floor(this.r() * (S - 24));
+      const tt = g.world.terrain(x, y);
+      if (isWaterLevel(tt) || tt === T.ROCK || tt === T.SNOW || tt === T.SNOWFIELD) continue;
+      if (g.spawns.some((s) => Math.hypot(s[0] - x, s[1] - y) < far - 6)) continue;
+      const p = g.spotFor(x, y, 2);
+      if (!p) continue;
+      if (g.spawns.some((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) < far)) continue;
+      if (taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < gap)) continue;
+      if (g.spawns[0] && !g.reachableFrom([g.spawns[0][0] + 3, g.spawns[0][1] + 3], p)) continue;
+      return p;
+    }
+    return null;
+  }
+  setup(g) {
+    const n = Math.min(6, g.players.filter((_, t) => g.contender(t)).length + 1 + (this.mission ? 1 : 0));
+    const taken = [...g.relics.map((r) => [r.x, r.y]), ...(g.places?.s.sites ?? []).map((s) => [s.x, s.y])];
+    const kinds = ["gold", "iron", "stone"];
+    for (let i = 0; i < n; i++) {
+      const p = this.spot(g, 16 + g.world.size * 0.05, taken, 18);
+      if (!p) continue;
+      taken.push(p);
+      g.clearAround(p[0], p[1], 2);
+      this.s.points.push({ id: g.newId(), x: p[0], y: p[1], res: kinds[i % 3], owner: -1, capTeam: -1, cap: 0 });
+      if (g.beastTeam >= 0) {
+        const guard = i % 2 ? [["bear", 2]] : [["wolf", 3]];
+        for (const u of g.spawnUnits(g.beastTeam, p[0] + 1, p[1] + 1, guard)) {
+          u.hx = p[0];
+          u.hy = p[1];
+        }
+      }
+    }
+    this.s.nextHunt = HUNT_FIRST;
+    if (this.mission) g.story(-1, `${this.mission.title}. ${this.mission.intro}`, -1, "story");
+    if (this.mission?.goals.some((gl) => gl.what === "eenhedver")) for (const f of g.wilds?.s.flights ?? []) f.next = 720;
+  }
+  update(g) {
+    if (g.steps % 30 !== 7) return;
+    this.updatePoints(g);
+    this.updateHunts(g);
+    this.updateCampaign(g);
+  }
+  // ---------- złoża ----------
+  updatePoints(g) {
+    for (const p of this.s.points) {
+      const here = g.unitsNear(p.x + 0.5, p.y + 0.5, POINT_R + 1).filter((u) => u.hp > 0 && canCapture(u.type) && !u.air && Math.hypot(u.x - p.x - 0.5, u.y - p.y - 0.5) <= POINT_R);
+      const teams = new Set(here.map((u) => u.team));
+      const beasts = here.some((u) => u.team === g.beastTeam);
+      const sides = [...teams].filter((t) => g.contender(t));
+      const one = sides.length && !beasts && sides.every((a) => sides.every((b) => g.friends(a, b))) ? sides[0] : -1;
+      if (one >= 0 && (p.owner < 0 || !g.friends(one, p.owner))) {
+        const k = Math.min(4, here.filter((u) => g.friends(u.team, one)).length);
+        if (p.capTeam !== one) {
+          p.capTeam = one;
+          p.cap = 0;
+        }
+        p.cap += (0.5 + k * 0.5) / POINT_CAPTURE;
+        if (p.cap >= 1) {
+          const old = p.owner;
+          p.owner = one;
+          p.cap = 0;
+          p.capTeam = -1;
+          g.msg(one, `Zaj\u0119to z\u0142o\u017Ce: ${POINT_NAMES[p.res]} (+${Math.round(POINT_INCOME[p.res] * 60)} na minut\u0119)`, "info", [p.x, p.y]);
+          if (old >= 0) g.msg(old, `Utracono z\u0142o\u017Ce: ${POINT_NAMES[p.res]}`, "alert", [p.x, p.y]);
+          g.deed(one, "wojna", 2);
+        }
+      } else if (one < 0 && !sides.length) p.cap = Math.max(0, p.cap - 0.05);
+      if (p.owner >= 0 && !g.defeated[p.owner]) g.players[p.owner].res[p.res] += POINT_INCOME[p.res];
+    }
+  }
+  // ---------- łowy na artefakt ----------
+  updateHunts(g) {
+    const t = g.time;
+    const active = this.s.hunts.some((h) => h.stage !== "done");
+    if (!active && this.s.huntN < HUNT_MAX && t >= this.s.nextHunt) this.startHunt(g);
+    for (const h of this.s.hunts) {
+      if (h.stage === "clue") {
+        const reader = g.unitsNear(h.cx + 0.5, h.cy + 0.5, 3).find((u) => u.hp > 0 && g.contender(u.team) && !UNITS[u.type].animal && Math.hypot(u.x - h.cx - 0.5, u.y - h.cy - 0.5) <= 2);
+        if (!reader) continue;
+        h.stage = "lair";
+        h.finder = reader.team;
+        h.reveal = t + 120;
+        this.guardLair(g, h);
+        g.relics.push({ id: h.id, kind: h.kind, x: h.lx, y: h.ly });
+        g.msg(reader.team, `Kamie\u0144 wr\xF3\u017Cebny wskazuje kryj\xF3wk\u0119: ${ARTIFACTS[h.kind].name}. Strzeg\u0105 jej potwory.`, "alert", [h.lx, h.ly]);
+        for (const o of g.contenders()) if (o !== reader.team) g.msg(o, `${g.names[reader.team]} odczyta\u0142 kamie\u0144 wr\xF3\u017Cebny. Za dwie minuty wie\u015B\u0107 o kryj\xF3wce rozejdzie si\u0119 po krainie.`, "warn", [h.cx, h.cy]);
+      } else if (h.stage === "lair") {
+        if (!g.relics.some((r) => r.id === h.id)) {
+          h.stage = "done";
+          this.s.nextHunt = t + HUNT_EVERY;
+          continue;
+        }
+        if (h.reveal > 0 && t >= h.reveal) {
+          h.reveal = 0;
+          for (const o of g.contenders()) if (o !== h.finder) g.msg(o, `Wie\u015B\u0107 niesie: ${ARTIFACTS[h.kind].name} spoczywa w kryj\xF3wce. Kto pierwszy, ten lepszy!`, "alert", [h.lx, h.ly]);
+        }
+      }
+    }
+  }
+  startHunt(g) {
+    const owned = new Set(g.players.flatMap((P) => P.relics));
+    const onMap = new Set(g.relics.map((r) => r.kind));
+    const free = ARTIFACT_LIST.filter((a) => !owned.has(a) && !onMap.has(a));
+    if (!free.length) {
+      this.s.huntN = HUNT_MAX;
+      return;
+    }
+    const taken = [...this.s.points.map((p) => [p.x, p.y]), ...g.relics.map((r) => [r.x, r.y])];
+    const clue = this.spot(g, 14 + g.world.size * 0.05, taken, 14);
+    if (!clue) {
+      this.s.nextHunt = g.time + 120;
+      return;
+    }
+    let lair = null;
+    for (let i = 0; i < 6 && !lair; i++) {
+      const p = this.spot(g, 22 + g.world.size * 0.06, [...taken, clue], 14);
+      if (p && Math.hypot(p[0] - clue[0], p[1] - clue[1]) > 16) lair = p;
+    }
+    if (!lair) {
+      this.s.nextHunt = g.time + 120;
+      return;
+    }
+    const kind = free[Math.floor(this.r() * free.length)];
+    this.s.hunts.push({ id: g.newId(), kind, stage: "clue", cx: clue[0], cy: clue[1], lx: lair[0], ly: lair[1], finder: -1, reveal: 0 });
+    this.s.huntN++;
+    g.clearAround(clue[0], clue[1], 1);
+    g.story(-1, `Pog\u0142oska: ${ARTIFACTS[kind].name} (${ARTIFACTS[kind].info}) spoczywa w strze\u017Conej kryj\xF3wce. Drog\u0119 zna kamie\u0144 wr\xF3\u017Cebny \u2013 kto pierwszy do niego dotrze, ten pozna miejsce.`, -1, "alert", clue);
+  }
+  guardLair(g, h) {
+    g.clearAround(h.lx, h.ly, 2);
+    if (g.beastTeam < 0) return;
+    const lv = g.maxEpoch();
+    const guard = lv >= 2 ? [["golem", 1], ["wolf", 3]] : [["bear", 1], ["wolf", 3]];
+    for (const u of g.spawnUnits(g.beastTeam, h.lx + 1, h.ly + 1, guard)) {
+      u.hx = h.lx;
+      u.hy = h.ly;
+    }
+  }
+  // ---------- kampania ----------
+  updateCampaign(g) {
+    const m = this.mission;
+    if (!m || g.winners !== null) return;
+    const me = g.humanTeams()[0];
+    if (me === void 0) return;
+    if (g.defeated[me]) {
+      g.winners = [];
+      return;
+    }
+    while (this.s.goal < m.goals.length && this.done(g, me, m.goals[this.s.goal])) {
+      this.s.goal++;
+      if (this.s.goal < m.goals.length) g.story(me, `Cel osi\u0105gni\u0119ty. Teraz: ${m.goals[this.s.goal].text}.`, -1, "story");
+    }
+    if (this.s.goal >= m.goals.length) {
+      g.story(-1, `${m.title}: zwyci\u0119stwo! ${m.outro}`, -1, "story");
+      g.winners = [me];
+    }
+  }
+  /** Czy cel jest spełniony (cel „utrzymaj” liczy czas od chwili, gdy warunek zaczął być spełniony). */
+  done(g, me, goal) {
+    const P = g.players[me];
+    switch (goal.kind) {
+      case "build":
+        return g.buildings.filter((b) => b.team === me && b.done && b.kind === goal.what).length >= (goal.n ?? 1);
+      case "army":
+        return g.units.filter((u) => u.team === me && canCapture(u.type) && u.type !== "king" && u.life <= 0).length >= (goal.n ?? 1);
+      case "res":
+        return P.res[goal.what] >= (goal.n ?? 0);
+      case "win":
+        return g.contenders().filter((t) => t !== me).every((t) => g.defeated[t]);
+      case "hold": {
+        const held = this.s.points.filter((p) => p.owner === me).length >= (goal.n ?? 1);
+        if ((goal.n ?? 1) <= 1) return held;
+        if (!held) {
+          this.s.holdSince = -1;
+          return g.contenders().filter((t) => t !== me).every((t) => g.defeated[t]);
+        }
+        if (this.s.holdSince < 0) {
+          this.s.holdSince = g.time;
+          g.msg(me, `Trzymasz dwa z\u0142o\u017Ca: jeszcze ${HOLD_TIME / 60} minuty!`, "info");
+        }
+        return g.time - this.s.holdSince >= HOLD_TIME;
+      }
+      case "find": {
+        const j = g.wilds?.s.nests.find((n) => n.kind === "jama");
+        if (!j) return true;
+        return g.units.some((u) => u.team === me && u.hp > 0 && Math.hypot(u.x - j.x, u.y - j.y) < 12);
+      }
+      case "kill":
+        return !g.units.some((u) => u.type === goal.what && u.hp > 0);
+    }
+  }
+};
+function missionsView(g, team) {
+  const M = g.missions;
+  if (!M) return null;
+  const vis = g.visionFor(team);
+  const m = M.mission;
+  return {
+    hunts: M.s.hunts.filter((h) => h.stage !== "done").map((h) => {
+      const known = h.stage === "lair" && (h.finder === team || h.reveal === 0);
+      return { id: h.id, kind: h.kind, stage: known ? "lair" : "clue", x: known ? h.lx : h.cx, y: known ? h.ly : h.cy, mine: h.finder === team };
+    }),
+    points: M.s.points.filter((p) => !vis || vis.isExplored(p.x, p.y) || p.owner === team).map((p) => ({ id: p.id, x: p.x, y: p.y, res: p.res, owner: p.owner, capTeam: p.capTeam, cap: Math.round(p.cap * 100) / 100 })),
+    camp: m ? { n: M.s.camp, title: m.title, goals: m.goals.map((gl, i) => ({ text: gl.text, done: i < M.s.goal })), hold: M.s.holdSince >= 0 ? Math.max(0, Math.ceil(HOLD_TIME - (g.time - M.s.holdSince))) : -1 } : null
+  };
+}
+
 // src/sim/places.ts
 var DESTS = [
   { name: "Dalekie stepy", time: 150, power: 300, info: "\u0142atwa: z\u0142oto i \u017Cywno\u015B\u0107 od koczownik\xF3w" },
@@ -5852,7 +6141,8 @@ function devView(g, team) {
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
     dyn: dynView(g, team),
-    pl: placesView(g, team)
+    pl: placesView(g, team),
+    mi: missionsView(g, team)
   };
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
@@ -6042,7 +6332,7 @@ function econView(g, team) {
 }
 
 // src/net/protocol.ts
-var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne" };
+var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne", missions: true };
 var CHUNK = 16e3;
 function chunks(text) {
   const out = [];
@@ -6466,6 +6756,7 @@ var SkirmishAI = class {
     if (!battle) this.repairs(g, blds, peasants2);
     if (!this.keeper && this.diff !== "latwy") this.captures(g, army2);
     if (!battle && !this.keeper) this.adventures(g, home, army2, peasants2);
+    if (!battle && !this.keeper) this.missions(g, home, army2);
     const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
   }
@@ -6508,7 +6799,7 @@ var SkirmishAI = class {
     if (!tr && this.diff !== "latwy" && P.res.gold > 900 && g.nations?.list.some((N) => N.kind === "kupcy" && !N.gone && !g.nations.hostile(N, me)) && this.rng.next() < 0.1) g.command(me, { t: "buymap" });
     if (era >= 1 && P.res.gold > 700 && P.res.food > 700 && !PL.s.tourneys.some((x) => x.team === me) && t >= (PL.s.nextTourney[me] ?? 0) && this.rng.next() < 0.15) g.command(me, { t: "tournament" });
     const hero = army2.find((u) => u.lvl > 0);
-    const free = army2.filter((u) => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !UNITS[u.type].civil);
+    const free = army2.filter((u) => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id) && !UNITS[u.type].civil);
     if (hero && this.s.target < 0 && !PL.awayOf(me) && free.length >= this.p.wave && this.rng.next() < 0.08) {
       const dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0;
       g.command(me, { t: "expedition", id: hero.id, dest, ids: free.slice(0, 3 + dest * 2).map((u) => u.id) });
@@ -6533,6 +6824,51 @@ var SkirmishAI = class {
     const party = free.sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1])).slice(0, n);
     this.s.raid = party.map((u) => u.id);
     g.command(me, { t: "amove", ids: this.s.raid, x: site.x, y: site.y + 1 });
+  }
+  // ---------- misje: złoża i łowy na artefakt ----------
+  /** Oddział idzie po artefakt (kamień wróżebny albo znana kryjówka) albo zajmuje najbliższe cudze złoże i go pilnuje. */
+  missions(g, home, army2) {
+    const M = g.missions, t = g.time, me = this.team;
+    if (!M || t < (this.s.misAt ?? 0) || t < g.peaceUntil * 0.5) return;
+    this.s.misAt = t + (this.diff === "latwy" ? 14 : 8);
+    const near = (x, y) => Math.hypot(x - home[0], y - home[1]);
+    let goal = null, want = 5, walk = false;
+    const hunt = M.s.hunts.find((h) => h.stage !== "done");
+    if (hunt && this.diff !== "latwy") {
+      if (hunt.stage === "clue") {
+        goal = [hunt.cx, hunt.cy];
+        want = 4;
+        walk = true;
+      } else if (hunt.finder === me || hunt.reveal === 0) {
+        goal = [hunt.lx, hunt.ly];
+        want = 9;
+      }
+    }
+    if (!goal) {
+      const pt = M.s.points.filter((p) => (p.owner < 0 || !g.friends(p.owner, me)) && near(p.x, p.y) < g.world.size * 0.5).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+      if (pt) {
+        goal = [pt.x, pt.y];
+        want = pt.owner >= 0 ? 8 : 5;
+      }
+    }
+    let squad = (this.s.mis ?? []).map((id) => g.unit(id)).filter((u) => !!u && u.hp > 0);
+    if (!goal) {
+      this.s.mis = squad.map((u) => u.id);
+      return;
+    }
+    if (this.s.target >= 0 && !squad.length) return;
+    if (squad.length < want) {
+      const busy = /* @__PURE__ */ new Set([...this.s.sent && this.s.target >= 0 ? this.s.sent : [], ...this.s.raid ?? [], ...squad.map((u) => u.id)]);
+      const free = army2.filter((u) => !busy.has(u.id) && !u.lvl && canCapture(u.type) && !UNITS[u.type].civil && u.order.k !== "attack");
+      if (free.length >= want - squad.length + (this.p.wave >> 1)) squad = [...squad, ...free.sort((a, b) => near(a.x, a.y) - near(b.x, b.y)).slice(0, want - squad.length)];
+    }
+    if (squad.length < Math.min(3, want)) {
+      this.s.mis = squad.map((u) => u.id);
+      return;
+    }
+    this.s.mis = squad.map((u) => u.id);
+    const away = squad.filter((u) => u.order.k === "idle" && Math.hypot(u.x - goal[0], u.y - goal[1]) > 2.5);
+    if (away.length) g.command(me, { t: walk ? "move" : "amove", ids: away.map((u) => u.id), x: goal[0], y: goal[1] + 1 });
   }
   // ---------- gospodarka ----------
   afford(g, c, keep = {}) {
@@ -6812,7 +7148,7 @@ var SkirmishAI = class {
       return;
     }
     const [rx, ry] = this.rally(g, home);
-    const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id));
+    const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: "move", ids: strays.map((u) => u.id), x: rx, y: ry });
   }
   centroid(us) {
@@ -7288,7 +7624,8 @@ var Wilds = class {
     const def = UNITS[u.type];
     if (f.state === "sleep") {
       u.air = 0;
-      if (u.type !== "eenhedver" || g.time < Math.max(f.next, EEN_FROM, g.peaceUntil + 600) || g.pace === "brak" || u.order.k === "attack") return;
+      const hunt = g.missions?.mission?.goals.some((gl) => gl.kind === "kill" && gl.what === "eenhedver");
+      if (u.type !== "eenhedver" || g.time < (hunt ? Math.max(f.next, 720) : Math.max(f.next, EEN_FROM, g.peaceUntil + 600)) || g.pace === "brak" || u.order.k === "attack") return;
       if (u.hp < u.maxHp * 0.8) {
         f.next = g.time + 30;
         return;
@@ -8119,6 +8456,7 @@ var Game = class _Game {
   places = null;
   /** Dzicz: odradzające się legowiska, nocne wędrówki, Grambuar, Eenhedver. */
   wilds = null;
+  missions = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -8165,7 +8503,8 @@ var Game = class _Game {
     const match = opts.mode === "podboj" || opts.mode === "bitwa";
     let humans = opts.mode === "obrona" ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
-    if (match && humans + bots < 2) humans = 2;
+    const camp = opts.campaign !== void 0 && opts.campaign >= 0 && opts.mode === "podboj" ? opts.campaign : -1;
+    if (match && humans + bots < 2 && camp < 0) humans = 2;
     const aiTeam = opts.mode === "obrona" || opts.mode === "najazd" ? humans : -1;
     const withNations = opts.nations !== false && opts.mode !== "bitwa";
     const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
@@ -8181,7 +8520,7 @@ var Game = class _Game {
     const isBot = (i) => i >= humans && i < humans + bots;
     const diff = opts.difficulty ?? "sredni";
     const seed = this.world.gen.seedNum >>> 0;
-    this.names = Array.from({ length: n }, (_, i) => i === rebelTeam ? "Buntownicy" : i === raidTeam ? "Naje\u017Ad\u017Acy" : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+    this.names = Array.from({ length: n }, (_, i) => i === rebelTeam ? "Buntownicy" : i === raidTeam ? "Naje\u017Ad\u017Acy" : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? "Bestie" : i === aiTeam ? opts.mode === "najazd" ? "Horda" : "Wr\xF3g" : (camp >= 0 && i > 0 ? CAMPAIGN[camp].rivals[i - 1] : void 0) || opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES },
       pop: 0,
@@ -8213,6 +8552,7 @@ var Game = class _Game {
     if (withNations) this.nations = new Nations(seed);
     if (opts.mode !== "bitwa") this.places = new Places(seed, n);
     if (opts.mode !== "bitwa" && this.beasts) this.wilds = new Wilds(seed, n);
+    if (opts.mode !== "bitwa" && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);
       this.names[raidTeam] = this.director.raidersName;
@@ -8231,6 +8571,7 @@ var Game = class _Game {
       if (this.nations) this.nations.setup(this, n0);
       if (this.places) this.places.setup(this, this.beasts);
       if (this.wilds) this.wilds.setup(this);
+      if (this.missions) this.missions.setup(this);
       this.active = this.players.map((_, t) => this.units.some((u) => u.team === t) || this.buildings.some((b) => b.team === t));
     }
     if (save && this.nations && save.nations) {
@@ -8240,6 +8581,7 @@ var Game = class _Game {
     if (save?.projectiles) this.projectiles = save.projectiles.map((p) => ({ ...p }));
     if (save && this.places && save.places) this.places.load(save.places);
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
+    if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
@@ -10080,6 +10422,7 @@ var Game = class _Game {
     this.updateIncome();
     updateDynasty(this);
     this.places?.update(this);
+    this.missions?.update(this);
     this.wilds?.update(this, dt);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
@@ -11201,6 +11544,7 @@ var Game = class _Game {
   }
   checkVictory() {
     if (this.winners !== null) return;
+    if (this.missions?.mission) return;
     const humansLeft = this.humanTeams().filter((t) => !this.defeated[t]);
     if (this.mode === "najazd" || this.mode === "obrona") {
       const enemy = this.mode === "najazd" ? this.horde.team : ENEMY;
@@ -11335,7 +11679,7 @@ var Game = class _Game {
     return {
       v: SAVE_VERSION,
       params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0 },
       time: this.time,
       steps: this.steps,
       nextId: this.nextId,
@@ -11366,6 +11710,7 @@ var Game = class _Game {
       director: this.director ? this.director.save() : void 0,
       places: this.places ? this.places.save() : void 0,
       wilds: this.wilds ? this.wilds.save() : void 0,
+      missions: this.missions ? this.missions.save() : void 0,
       projectiles: this.projectiles.map((p) => ({ ...p }))
     };
   }
@@ -11452,6 +11797,7 @@ function sanitizeOpts(o) {
     beasts: o?.beasts ?? DEFAULT_OPTIONS.beasts,
     nations: o?.nations ?? DEFAULT_OPTIONS.nations,
     events: o?.events ?? DEFAULT_OPTIONS.events,
+    missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     pace: PACE_LIST.includes(o?.pace) ? o.pace : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(3, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
@@ -11540,6 +11886,7 @@ var RoomServer = class {
       nations: room.opts.nations,
       events: room.opts.events,
       pace: room.opts.pace,
+      missions: room.opts.missions !== false,
       bots: room.opts.bots,
       difficulty: room.opts.difficulty
     });

@@ -9,6 +9,7 @@ import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
 import { NO_WORK } from '../sim/steward';
+import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
@@ -194,6 +195,9 @@ import { GameAudio } from './audio';
     $('optPace').classList.toggle('hidden', cur === 'bitwa');
     $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
+    $('optMissions').classList.toggle('hidden', cur === 'bitwa');
+    $<HTMLInputElement>('missions').checked = opts.missions !== false;
+    renderCampaign();
     void refreshSaves();
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
     $('tabLocal').classList.toggle('on', !netTab); $('tabNet').classList.toggle('on', netTab);
@@ -204,6 +208,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('nations').addEventListener('change', e => { opts.nations = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('missions').addEventListener('change', e => { opts.missions = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
@@ -249,7 +254,7 @@ import { GameAudio } from './audio';
       net.close();
       const match = localMode === 'podboj' || localMode === 'bitwa';
       startSession(new LocalSession(new Game(p, {
-        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne',
+        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
@@ -259,6 +264,47 @@ import { GameAudio } from './audio';
   }
 
   $('gen').addEventListener('click', () => newGame());
+
+  // ---------- kampania ----------
+  /** Ile scenariuszy kampanii jest ukończonych (pamięć przeglądarki). */
+  const campDone = (): number => { try { return Math.max(0, Number(localStorage.getItem('korona-kampania')) || 0); } catch { return 0; } };
+  const campWon = (n: number) => { try { if (n + 1 > campDone()) localStorage.setItem('korona-kampania', String(n + 1)); } catch { /* bez zapisu */ } };
+  function renderCampaign() {
+    const done = campDone();
+    const box = $('campCards');
+    box.replaceChildren(...CAMPAIGN.map((m, i) => {
+      const locked = i > done;
+      const b = el('button', { type: 'button', className: i < done ? 'won' : '', disabled: locked },
+        el('b', { textContent: `${i + 1}. ${m.title}${i < done ? ' ✓' : locked ? ' 🔒' : ''}` }),
+        el('small', { textContent: locked ? 'Ukończ poprzedni scenariusz.' : m.intro.split('. ')[0] + '.' }));
+      b.addEventListener('click', () => startCampaign(i));
+      return b;
+    }));
+  }
+  function startCampaign(i: number) {
+    const m = CAMPAIGN[i];
+    loading.classList.add('on');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      net.close();
+      startSession(new LocalSession(new Game({ seed: m.seed, size: m.size, type: m.type }, {
+        mode: 'podboj', players: 1, factions: [faction], fog: true, beasts: true, nations: true, events: true, pace: 'spokojne',
+        bots: m.bots, difficulty: m.difficulty, campaign: i,
+      })));
+      loading.classList.remove('on');
+      showCampCard(i, false);
+    }));
+  }
+  /** Karta z opowieścią na początku i na końcu scenariusza. */
+  function showCampCard(i: number, end: boolean) {
+    const m = CAMPAIGN[i];
+    $('campTitle').textContent = end ? `${m.title}: zwycięstwo!` : `Scenariusz ${i + 1}: ${m.title}`;
+    $('campText').textContent = end ? m.outro : m.intro;
+    $('campGoals').replaceChildren(...(end ? [] : m.goals.map(g => el('li', { textContent: g.text }))));
+    $('campNext').classList.toggle('hidden', !end || i + 1 >= CAMPAIGN.length);
+    $('campNext').onclick = () => { modal($('campBox'), false); startCampaign(i + 1); };
+    modal($('campBox'), true);
+  }
+  $('campOk').addEventListener('click', () => modal($('campBox'), false));
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !netTab) newGame(); });
   $('menuBtn').addEventListener('click', () => { renderMenu(); modal(menu, !isOpen(menu)); });
@@ -894,6 +940,39 @@ import { GameAudio } from './audio';
 
   // ---------- okienko ludności (klik w „Ludność” na górnym pasku) ----------
   let popOpen = false;
+  // ---------- misje: cele kampanii, złoża, łowy ----------
+  let questFold = false;
+  $('quest').addEventListener('click', e => {
+    const t = e.target as HTMLElement;
+    if (t.closest('h3')) { questFold = !questFold; $('quest').classList.toggle('fold', questFold); return; }
+    const li = t.closest<HTMLElement>('li[data-x]');
+    if (li) { const x = Number(li.dataset.x), y = Number(li.dataset.y); centerAt(x + 0.5, y + 0.5, game.world.height(x, y)); }
+  });
+  function renderQuest() {
+    const box = $('quest'), mi = game?.dev.mi;
+    const has = !!mi && (!!mi.camp || mi.points.length > 0 || mi.hunts.length > 0) && game.mode !== 'bitwa';
+    box.classList.toggle('hidden', !has);
+    if (!has || !mi) return;
+    const name = (t: number) => t === game.me ? 'ty' : game.names[t] ?? '?';
+    const rows: string[] = [];
+    if (mi.camp) {
+      const cur = mi.camp.goals.findIndex(g => !g.done);
+      rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${g.text}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
+    } else rows.push(`<h3>Misje<span>${questFold ? '▸' : '▾'}</span></h3>`);
+    if (mi.hunts.length || mi.points.length) {
+      rows.push('<ul>');
+      for (const h of mi.hunts) rows.push(`<li data-x="${h.x}" data-y="${h.y}" class="now">✦ Łowy (${ARTIFACTS[h.kind].name}): ${h.stage === 'clue' ? 'idź do kamienia wróżebnego' : h.mine ? 'kryjówka znana tylko tobie' : 'kryjówka odkryta'}</li>`);
+      for (const p of mi.points) {
+        const mine = p.owner === game.me;
+        const cap = p.capTeam >= 0 && p.cap > 0 ? `<span class="bar2" title="przejmuje: ${name(p.capTeam)}"><i style="width:${Math.round(p.cap * 100)}%;background:${p.capTeam === game.me ? '#9be28a' : '#ff9a84'}"></i></span>` : '';
+        rows.push(`<li data-x="${p.x}" data-y="${p.y}" class="${mine ? 'done' : 'todo'}">⛏ ${POINT_NAMES[p.res]}: ${p.owner < 0 ? 'niczyje' : name(p.owner)}${mine ? ` (+${Math.round(POINT_INCOME[p.res]! * 60)}/min)` : ''}${cap}</li>`);
+      }
+      rows.push('</ul>');
+    }
+    const html = rows.join('');
+    if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
+  }
+
   function updatePopBox() {
     const box = $('popBox');
     box.classList.toggle('hidden', !popOpen || !game);
@@ -1664,6 +1743,8 @@ import { GameAudio } from './audio';
       renderer.render(clock, sel, hover, markers, ghost());
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
+      const mi = game.dev.mi;
+      minimap.marks = mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 
@@ -1672,18 +1753,22 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
-        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderDev(); renderEcon(); renderArmy(); reinforce();
+        updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
           const win = game.outcome === 'win';
+          const camp = game.dev.mi?.camp;
+          if (camp && win) { campWon(camp.n); showCampCard(camp.n, true); } else {
           $('endTitle').textContent = win ? 'Zwycięstwo!' : 'Porażka';
           const t = `${Math.floor(game.time / 60)} min ${Math.floor(game.time % 60)} s`;
           let text: string;
           if (game.mode === 'najazd') text = win ? `Horda rozbita po ${t}. Osady ocalały!` : 'Horda zalała osady. Spróbujcie jeszcze raz, może z murami.';
           else if (game.mode === 'obrona') text = win ? `Obóz wroga zrównany z ziemią po ${t}.` : 'Twoja osada upadła. Spróbuj ponownie, może z innym seedem.';
+          else if (camp) text = `${camp.title}: twoje państwo upadło. Spróbuj jeszcze raz z menu kampanii.`;
           else text = win ? `Pokonałeś wszystkich rywali po ${t}.` : game.winnerName ? `Mecz wygrywa ${game.winnerName}.` : 'Twoje państwo upadło.';
           $('endText').textContent = text;
           modal(endBox, true);
+          }
         }
       }
       updateSel();

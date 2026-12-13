@@ -125,6 +125,14 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .dev .uni{margin-top:10px;padding:8px 10px;border:1px solid #6a5030;border-radius:4px;font-size:14px}.dev .uni .ok{color:#9be28a}.dev .uni .no{color:#ff9a84}
 .tb.glow{border-color:#ffd36a;color:#ffe9a0;box-shadow:0 0 6px #ffd36a88}
 .pausenote{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;background:rgba(20,14,8,.92);border:1px solid var(--brass);border-radius:6px;padding:14px 22px;font-size:20px;color:#ffe9a0;text-align:center;pointer-events:none}
+.quest{position:fixed;right:8px;top:48px;z-index:5;width:min(270px,60vw);padding:6px 10px;font-size:13px;line-height:1.35}
+.quest h3{margin:0;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}.quest h3 span{color:var(--muted);font-weight:400}
+.quest ul{list-style:none;margin:3px 0 4px;padding:0}.quest li{padding:1px 0}.quest li.done{color:#9be28a}.quest li.now{color:#ffe9a0}.quest li.todo{color:var(--muted)}
+.quest li[data-x]{cursor:pointer}.quest li[data-x]:hover{text-decoration:underline}.quest .bar2{display:inline-block;width:46px;height:6px;background:#2a1d10;border:1px solid #6a5030;vertical-align:middle;margin-left:4px}.quest .bar2 i{display:block;height:100%;background:var(--brass)}
+.quest.fold ul{display:none}
+.cards.camp{grid-template-columns:repeat(3,1fr)}.cards.camp button.won{border-color:#7a8a52}
+.camp .frame{max-width:520px}.camp ol{margin:6px 0 10px;padding-left:22px}.camp #campText{line-height:1.5}
+@media (max-width:760px){.cards.camp{grid-template-columns:1fr}.quest{top:auto;bottom:calc(var(--bar) + var(--safe-b) + 60px);font-size:12px}}
 .popbox h3{margin:0 0 4px;font-size:16px}.popbox h4{margin:8px 0 2px;font-size:14px}.popbox ul{margin:0;padding-left:18px}.popbox p{margin:2px 0}.popbox .warn{color:#ff9a84}
 .group button{min-height:0;padding:0;width:40px;height:44px;position:relative;background:#140d06}
 .group button canvas{width:38px;height:42px;display:block}
@@ -258,6 +266,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 
 <div class="grp" id="grp" aria-label="Oddziały"></div>
 <div class="popbox frame hidden" id="popBox" aria-live="off"></div>
+<div class="quest frame hidden" id="quest" aria-live="off"></div>
 <div class="pausenote hidden" id="pauseNote"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="chatlog" id="chatlog"></div>
@@ -284,6 +293,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
       <label id="optNations"><input type="checkbox" id="nations" checked> Ludy niezależne</label>
       <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
+      <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
       <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
       <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
     </div>
@@ -298,6 +308,10 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
     </div>
     <div id="paneLocal">
       <button id="gen" class="primary" type="button">Graj</button>
+      <section id="campaign">
+        <label>Kampania „Korona Północy”</label>
+        <div class="cards camp" id="campCards"></div>
+      </section>
     </div>
     <div id="paneNet" hidden>
       <div class="grid2" style="grid-template-columns:1fr 1.4fr">
@@ -385,6 +399,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Czwarty czar</dt><dd>na 5. poziomie bohater wybiera jeden z dwóch czarów (w panelu bohatera): Wojownik – Tarcza Swaroga albo Grom Peruna, Mag – Petryfikacja albo Przyzwanie golema, Łowca – Sidła albo Deszcz strzał. Mikstury i zwoje używa się kliknięciem w przedmiot</dd>
       <dt>Naprawa</dt><dd>zaznacz chłopów i kliknij PPM uszkodzony budynek albo wybierz budynek i „Napraw” (idą trzej najbliżsi chłopi). Każde 10% życia kosztuje 4% ceny budowy (bez żywności)</dd>
       <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
+      <dt>Złoża</dt><dd>złota żyła, bogata ruda i kamieniołom z chorągwią (romby na minimapie, lista w ramce Misje w prawym górnym rogu). Postaw przy maszcie żołnierzy, gdy nikt inny tam nie stoi: zajmujesz złoże w ok. 10–20 s (im więcej żołnierzy, tym szybciej, do czterech). Właściciel dostaje stały dochód, a wróg może je odbić. Strzegą ich bestie, a komputer też o nie walczy</dd>
+      <dt>Łowy na artefakt</dt><dd>co kilkanaście minut rozchodzi się pogłoska o artefakcie (niebieska gwiazdka). Pierwszy, kto dotrze do kamienia wróżebnego, pozna kryjówkę i ma dwie minuty przewagi. Potem wieść rozchodzi się po krainie. Kryjówki strzegą potwory: artefakt zabiera ten, kto przy nim stanie, gdy strażników już nie ma. W grze są najwyżej trzy łowy. Misje włączasz w opcjach</dd>
+      <dt>Kampania</dt><dd>„Korona Północy”: trzy scenariusze z opowieścią i celami (menu, pod przyciskiem Graj). Kolejny odblokowuje się po zwycięstwie, a postęp pamięta przeglądarka. Cele widać w ramce w prawym górnym rogu</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
       <dt>Mroźna północ</dt><dd>śnieżny róg mapy ze świerkami, wilkami śnieżnymi i stadami reniferów (chłopi polują na nie jak na zwierzęta z zagrody). Lód na jeziorach da się przejść</dd>
       <dt>Potwory</dt><dd>Golem kamienny w skałach, Golem błotny przy wodzie (spowalnia ciosem, leczy się przy wodzie), Liściec w sercu puszczy (mści się na drwalach). Po ok. 20 min zjawia się Grambuar, maruder łupiący spichlerze; kto go powali, odzyska łup. W jamie na północy śpi Eenhedver, Czarny Smok: co kilka minut leci palić osady, a w locie sięgną go tylko strzelcy i czary. Za jego pokonanie: 1500 złota i Serce Eenhedvera</dd>
@@ -485,6 +502,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 </div>
 
 <div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button></div></div>
+<div class="modal hidden camp" id="campBox"><div class="frame"><h2 id="campTitle"></h2><p id="campText"></p><ol id="campGoals"></ol><button class="primary" id="campOk" type="button">Do dzieła</button><button class="primary hidden" id="campNext" type="button" style="background:var(--wood3)">Następny scenariusz</button></div></div>
 <div class="loading on" id="loading">Wznoszę świat…</div>
 
 <script>/*BUNDLE*/</script>

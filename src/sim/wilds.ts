@@ -329,7 +329,9 @@ export class Wilds {
     if (f.state === 'sleep') {
       u.air = 0;
       // Eenhedver sam wybiera porę lotu; smok z wydarzenia leci na rozkaz reżysera
-      if (u.type !== 'eenhedver' || g.time < Math.max(f.next, EEN_FROM, g.peaceUntil + 600) || g.pace === 'brak' || u.order.k === 'attack') return;
+      // w kampanii „Łowy na Eenhedvera” smok zaczyna loty wcześniej (to on jest celem)
+      const hunt = g.missions?.mission?.goals.some(gl => gl.kind === 'kill' && gl.what === 'eenhedver');
+      if (u.type !== 'eenhedver' || g.time < (hunt ? Math.max(f.next, 720) : Math.max(f.next, EEN_FROM, g.peaceUntil + 600)) || g.pace === 'brak' || u.order.k === 'attack') return;
       if (u.hp < u.maxHp * 0.8) { f.next = g.time + 30; return; }
       const ts = g.contenders().filter(t => !g.defeated[t] && g.homeOf(t));
       if (!ts.length) { f.next = g.time + 120; return; }

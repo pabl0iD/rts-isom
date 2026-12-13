@@ -176,7 +176,7 @@ export class NetSession implements Session {
   quests: QuestInfo[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
   econ: EconView = { jobs: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 }, st: newSteward(), got: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, t: 0, ret: false, no: [] };
-  dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null };
+  dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null, mi: null };
   private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];

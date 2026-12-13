@@ -1,3 +1,4 @@
+import { MissionsView, missionsView } from './missions';
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
 import { BUILDINGS, BuildingKind, Mods, RES_LIST, TECHS, TechId } from './rules';
@@ -152,6 +153,8 @@ export interface DevView {
   dyn: DynView | null;
   /** Miejsca, skarb, turniej, wyprawa. */
   pl: PlacesView | null;
+  /** Misje: łowy na artefakt, złoża i cele kampanii. */
+  mi: MissionsView | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -167,6 +170,7 @@ export function devView(g: Game, team: number): DevView {
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
     dyn: dynView(g, team),
     pl: placesView(g, team),
+    mi: missionsView(g, team),
   };
 }
 

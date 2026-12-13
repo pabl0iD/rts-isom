@@ -16,6 +16,7 @@ import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
 import { Places, PlacesState } from './places';
+import { CAMPAIGN, Missions, MissionsState } from './missions';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
@@ -236,6 +237,10 @@ export interface GameOptions {
   /** Komputerowi przeciwnicy w Podboju i Bitwie (0–3) i ich poziom. */
   bots?: number;
   difficulty?: Difficulty;
+  /** Misje: łowy na artefakt i złoża do zajęcia (domyślnie włączone poza Bitwą). */
+  missions?: boolean;
+  /** Scenariusz kampanii (numer w CAMPAIGN); gra w trybie Podboju, cele i zwycięstwo z kampanii. */
+  campaign?: number;
 }
 export const MAX_PLAYERS = 4;
 
@@ -401,6 +406,7 @@ export class Game {
   places: Places | null = null;
   /** Dzicz: odradzające się legowiska, nocne wędrówki, Grambuar, Eenhedver. */
   wilds: Wilds | null = null;
+  missions: Missions | null = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity: UnityState | null = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -448,7 +454,8 @@ export class Game {
     const match = opts.mode === 'podboj' || opts.mode === 'bitwa';
     let humans = opts.mode === 'obrona' ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
     const bots = match ? Math.max(0, Math.min(MAX_PLAYERS - humans, Math.floor(opts.bots ?? 0))) : 0;
-    if (match && humans + bots < 2) humans = 2;
+    const camp = opts.campaign !== undefined && opts.campaign >= 0 && opts.mode === 'podboj' ? opts.campaign : -1;
+    if (match && humans + bots < 2 && camp < 0) humans = 2;
     const aiTeam = opts.mode === 'obrona' || opts.mode === 'najazd' ? humans : -1;
     const withNations = opts.nations !== false && opts.mode !== 'bitwa';
     const n0 = humans + bots + (aiTeam >= 0 ? 1 : 0) + (this.beasts ? 1 : 0);
@@ -465,7 +472,7 @@ export class Game {
     const diff: Difficulty = opts.difficulty ?? 'sredni';
     const seed = this.world.gen.seedNum >>> 0;
     this.names = Array.from({ length: n }, (_, i) =>
-      i === rebelTeam ? 'Buntownicy' : i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+      i === rebelTeam ? 'Buntownicy' : i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : (camp >= 0 && i > 0 ? CAMPAIGN[camp].rivals[i - 1] : undefined) || opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
@@ -484,6 +491,7 @@ export class Game {
     if (withNations) this.nations = new Nations(seed);
     if (opts.mode !== 'bitwa') this.places = new Places(seed, n);
     if (opts.mode !== 'bitwa' && this.beasts) this.wilds = new Wilds(seed, n);
+    if (opts.mode !== 'bitwa' && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -500,12 +508,14 @@ export class Game {
       if (this.nations) this.nations.setup(this, n0);
       if (this.places) this.places.setup(this, this.beasts);
       if (this.wilds) this.wilds.setup(this);
+      if (this.missions) this.missions.setup(this);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
     if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
     if (save?.projectiles) this.projectiles = save.projectiles.map(p => ({ ...p }));
     if (save && this.places && save.places) this.places.load(save.places);
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
+    if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
@@ -1974,6 +1984,7 @@ export class Game {
     this.updateIncome();
     updateDynasty(this);
     this.places?.update(this);
+    this.missions?.update(this);
     this.wilds?.update(this, dt);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
@@ -2880,6 +2891,8 @@ export class Game {
 
   private checkVictory() {
     if (this.winners !== null) return;
+    // kampania: zwycięstwo i porażkę ogłaszają cele scenariusza
+    if (this.missions?.mission) return;
     const humansLeft = this.humanTeams().filter(t => !this.defeated[t]);
     if (this.mode === 'najazd' || this.mode === 'obrona') {
       const enemy = this.mode === 'najazd' ? this.horde.team : ENEMY;
@@ -3017,7 +3030,7 @@ export class Game {
     const w = this.world;
     return {
       v: SAVE_VERSION, params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,
@@ -3034,6 +3047,7 @@ export class Game {
       director: this.director ? this.director.save() : undefined,
       places: this.places ? this.places.save() : undefined,
       wilds: this.wilds ? this.wilds.save() : undefined,
+      missions: this.missions ? this.missions.save() : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
@@ -3111,6 +3125,7 @@ export interface SaveData {
   director?: DirectorState;
   places?: PlacesState;
   wilds?: WildsState;
+  missions?: MissionsState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }

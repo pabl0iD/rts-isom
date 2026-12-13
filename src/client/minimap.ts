@@ -89,6 +89,8 @@ export class Minimap {
     return [(a + b) / 2, (b - a) / 2];
   }
 
+  /** Znaczniki misji (ustawia je klient przed rysowaniem). */
+  marks: { x: number; y: number; c: string; star?: boolean }[] = [];
   render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
     seesUnit: (u: Unit) => boolean, seesBld: (b: Building) => boolean) {
     if (!this.world) return;
@@ -115,6 +117,15 @@ export class Minimap {
       const [mx, my] = this.tileToMini(u.x, u.y);
       g.fillStyle = TEAM_COLORS[color(u.team)];
       g.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    }
+    // misje: złoża (romby w barwie właściciela) i cele łowów (niebieska gwiazdka)
+    for (const m of this.marks) {
+      const [mx, my] = this.tileToMini(m.x + 0.5, m.y + 0.5);
+      g.fillStyle = m.c; g.strokeStyle = 'rgba(10,6,2,.95)'; g.lineWidth = 1;
+      g.beginPath();
+      if (m.star) { for (let i = 0; i < 8; i++) { const r = i % 2 ? 2 : 5, a = i * Math.PI / 4 - Math.PI / 2; g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); } }
+      else { g.moveTo(mx, my - 4); g.lineTo(mx + 4, my); g.lineTo(mx, my + 4); g.lineTo(mx - 4, my); }
+      g.closePath(); g.fill(); g.stroke();
     }
     if (this.ping) {
       const age = (performance.now() - this.ping.t) / 1000;

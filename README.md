@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.18)
+# Korona: izometryczny RTS (wersja 0.19)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,13 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.19: **misje i kampania.** Złoża do zajęcia (złota żyła, bogata ruda, kamieniołom): żołnierze przy maszcie
+zajmują je w 10–20 s, właściciel ma stały dochód, a wróg może je odbić. Łowy na artefakt: pogłoska, kamień wróżebny,
+który zdradza kryjówkę pierwszemu, kto do niego dotrze (dwie minuty przewagi), i kryjówka strzeżona przez potwory.
+Komputer też walczy o złoża i rusza na łowy. Ramka „Misje” w prawym górnym rogu i znaczniki na minimapie.
+Kampania „Korona Północy” w trzech scenariuszach z opowieścią i celami: Gród nad Wartą, Bitwa o złoża,
+Łowy na Eenhedvera. Kolejny scenariusz odblokowuje się po zwycięstwie, a postęp pamięta przeglądarka.
 
 W wersji 0.18: **magia.** Wieża magów szkoli czarodziejów i bada ich czary (kula ognia, leczenie, burza lodowa,
 petryfikacja); czarodzieje rzucają je sami, gdy jest okazja, albo na rozkaz. Runy ognia, lodu i krwi na broni żołnierzy.
@@ -88,6 +95,9 @@ W wersji 0.5: zapis gry, hodowla, 13 technologii, awanse, Królestwo Natury, bes
 | Najazd Hord | z komputerem lub przez sieć | 1–4 razem | przetrwajcie wszystkie fale Hordy (3–30, domyślnie 12); co piąta fala ma olbrzyma |
 | Podbój | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | każdy na każdego, pełna ekonomia |
 | Bitwa | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | same armie, szybki mecz |
+
+**Kampania „Korona Północy”** (z komputerem, menu pod przyciskiem Graj): trzy scenariusze z celami i opowieścią.
+**Misje** (opcja, poza Bitwą): złoża do zajęcia i łowy na artefakt, także w grze przez sieć.
 
 **Królobójstwo** (Podbój, Bitwa): każdy ma króla; jego śmierć to koniec gry dla właściciela.
 **Mgła wojny:** nieodkryty teren jest czarny, odkryty przygaszony, a wrogów widać tylko w zasięgu wzroku twoich
@@ -198,6 +208,7 @@ src/
     world.ts           świat w chunkach 32×32, generowanych leniwie
     pathfinding.ts     A* (8 kierunków, uskoki > 1 poziomu nieprzechodnie)
     rules.ts           zasady i balans: koszty, statystyki, budynki
+    missions.ts        misje: złoża, łowy na artefakt, kampania z celami
     game.ts            stan gry, tryby, komendy graczy, zbieranie, budowa, produkcja, walka, AI fal
   net/
     protocol.ts        wiadomości klient ↔ serwer, kodowanie migawek

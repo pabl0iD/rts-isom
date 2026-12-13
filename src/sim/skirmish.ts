@@ -58,6 +58,9 @@ export interface BotState {
   balanceAt: number;
   /** Przygody (od wersji 0.13): kiedy następny przegląd i oddział wysłany na miejsce albo po skarb. */
   advAt?: number;
+  /** Misje (od wersji 0.19): oddział na złoże albo po artefakt, kiedy następny przegląd. */
+  mis?: number[];
+  misAt?: number;
   raid?: number[];
 }
 
@@ -96,6 +99,7 @@ export class SkirmishAI {
     if (!battle) this.repairs(g, blds, peasants);
     if (!this.keeper && this.diff !== 'latwy') this.captures(g, army);
     if (!battle && !this.keeper) this.adventures(g, home, army, peasants);
+    if (!battle && !this.keeper) this.missions(g, home, army);
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
   }
@@ -145,7 +149,7 @@ export class SkirmishAI {
     // turniej, gdy jest nadwyżka
     if (era >= 1 && P.res.gold > 700 && P.res.food > 700 && !PL.s.tourneys.some(x => x.team === me) && t >= (PL.s.nextTourney[me] ?? 0) && this.rng.next() < 0.15) g.command(me, { t: 'tournament' });
     const hero = army.find(u => u.lvl > 0);
-    const free = army.filter(u => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !UNITS[u.type].civil);
+    const free = army.filter(u => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id) && !UNITS[u.type].civil);
     // wyprawa bohatera z kilkoma żołnierzami, gdy nie ma ataku i osada jest bezpieczna
     if (hero && this.s.target < 0 && !PL.awayOf(me) && free.length >= this.p.wave && this.rng.next() < 0.08) {
       const dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0;
@@ -170,6 +174,45 @@ export class SkirmishAI {
     const party = free.sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1])).slice(0, n);
     this.s.raid = party.map(u => u.id);
     g.command(me, { t: 'amove', ids: this.s.raid, x: site.x, y: site.y + 1 });
+  }
+
+  // ---------- misje: złoża i łowy na artefakt ----------
+
+  /** Oddział idzie po artefakt (kamień wróżebny albo znana kryjówka) albo zajmuje najbliższe cudze złoże i go pilnuje. */
+  private missions(g: Game, home: [number, number], army: Unit[]) {
+    const M = g.missions, t = g.time, me = this.team;
+    if (!M || t < (this.s.misAt ?? 0) || t < g.peaceUntil * 0.5) return;
+    this.s.misAt = t + (this.diff === 'latwy' ? 14 : 8);
+    const near = (x: number, y: number) => Math.hypot(x - home[0], y - home[1]);
+    // cel: artefakt ma pierwszeństwo, potem złoże
+    let goal: [number, number] | null = null, want = 5, walk = false;
+    const hunt = M.s.hunts.find(h => h.stage !== 'done');
+    if (hunt && this.diff !== 'latwy') {
+      if (hunt.stage === 'clue') { goal = [hunt.cx, hunt.cy]; want = 4; walk = true; }
+      else if (hunt.finder === me || hunt.reveal === 0) { goal = [hunt.lx, hunt.ly]; want = 9; }
+    }
+    if (!goal) {
+      const pt = M.s.points.filter(p => (p.owner < 0 || !g.friends(p.owner, me)) && near(p.x, p.y) < g.world.size * 0.5).sort((a, b) => near(a.x, a.y) - near(b.x, b.y))[0];
+      if (pt) { goal = [pt.x, pt.y]; want = pt.owner >= 0 ? 8 : 5; }
+    }
+    let squad = (this.s.mis ?? []).map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
+    if (!goal) {
+      // nic do zdobycia: oddział zostaje przy ostatnim złożu (pilnuje go)
+      this.s.mis = squad.map(u => u.id);
+      return;
+    }
+    if (this.s.target >= 0 && !squad.length) return;
+    // dobór: wolni żołnierze spoza fali i wypraw, najbliżej osady
+    if (squad.length < want) {
+      const busy = new Set([...(this.s.sent && this.s.target >= 0 ? this.s.sent : []), ...(this.s.raid ?? []), ...squad.map(u => u.id)]);
+      const free = army.filter(u => !busy.has(u.id) && !u.lvl && canCapture(u.type) && !UNITS[u.type].civil && u.order.k !== 'attack');
+      if (free.length >= want - squad.length + (this.p.wave >> 1)) squad = [...squad, ...free.sort((a, b) => near(a.x, a.y) - near(b.x, b.y)).slice(0, want - squad.length)];
+    }
+    if (squad.length < Math.min(3, want)) { this.s.mis = squad.map(u => u.id); return; }
+    this.s.mis = squad.map(u => u.id);
+    const away = squad.filter(u => u.order.k === 'idle' && Math.hypot(u.x - goal![0], u.y - goal![1]) > 2.5);
+    // do kamienia wróżebnego idą prosto (bez wdawania się w potyczki), na złoże i do kryjówki z walką
+    if (away.length) g.command(me, { t: walk ? 'move' : 'amove', ids: away.map(u => u.id), x: goal[0], y: goal[1] + 1 });
   }
 
   // ---------- gospodarka ----------
@@ -482,7 +525,7 @@ export class SkirmishAI {
     }
     // zbiórka przed osadą
     const [rx, ry] = this.rally(g, home);
-    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id));
+    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: 'move', ids: strays.map(u => u.id), x: rx, y: ry });
   }
 

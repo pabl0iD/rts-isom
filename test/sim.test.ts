@@ -6,6 +6,7 @@ import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
 import { econView } from '../src/sim/steward';
+import { CAMPAIGN, missionsView } from '../src/sim/missions';
 import { MapType } from '../src/sim/mapgen';
 import { T, TERRAIN } from '../src/sim/terrain';
 
@@ -997,6 +998,88 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 40; i++) { g.step(1 / 30); copy.step(1 / 30); }
   const sig = (x: Game) => x.units.map(u => `${u.id}:${u.x.toFixed(3)},${u.y.toFixed(3)},${Math.round(u.hp)},${u.air ?? 0}`).join('|') + JSON.stringify(x.wilds!.s.nests.map(n => n.members.length));
   check(sig(g) === sig(copy), 'zapis z dziczą jest deterministyczny');
+}
+
+// ---------- misje: złoża, łowy na artefakt, kampania ----------
+{
+  const t0 = Date.now();
+  // dwóch ludzi (bez komputera, który zawracałby żołnierzy do osady)
+  const g = new Game({ seed: 'misje-2', size: 192, type: 'lad' }, { mode: 'podboj', players: 2, bots: 0 });
+  const M = g.missions!;
+  console.log(`misje: start ${Date.now() - t0} ms, złoża ${M.s.points.map(p => p.res).join(',')}`);
+  check(M.s.points.length >= 3, 'na mapie są złoża do zajęcia');
+  const p = M.s.points[0];
+  const clear = (x: number, y: number) => { for (const u of g.units) if ((u.team === g.beastTeam || u.team === 1) && Math.hypot(u.x - x, u.y - y) < 10) u.hp = 0; };
+  clear(p.x, p.y);
+  const ours = [0, 1, 2, 3].map(i => g.createUnit('swordsman', 0, p.x + 1 + (i % 2), p.y + 1 + (i >> 1)));
+  for (let i = 0; i < 30 * 10; i++) g.step(1 / 30);
+  check(p.owner === 0, `czterech żołnierzy zajmuje złoże w 10 s (właściciel ${p.owner}, postęp ${p.cap.toFixed(2)})`);
+  const r0 = g.players[0].res[p.res];
+  for (let i = 0; i < 30 * 10; i++) g.step(1 / 30);
+  check(g.players[0].res[p.res] >= r0 + 8, `złoże daje dochód (+${Math.round(g.players[0].res[p.res] - r0)} w 10 s)`);
+  // wróg przy złożu, gdy my też tam stoimy: przejęcie wstrzymane
+  const foe = g.createUnit('swordsman', 1, p.x - 1, p.y);
+  foe.hp = foe.maxHp = 5000;
+  for (const u of ours) u.hp = u.maxHp = 5000;
+  for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
+  check(p.owner === 0 && p.cap === 0, 'spór o złoże wstrzymuje przejęcie');
+  for (const u of ours) u.hp = 0;
+  for (let i = 0; i < 30 * 30; i++) g.step(1 / 30);
+  check(p.owner === 1 && g.messages.some(m => m.team === 0 && m.text.includes('Utracono złoże')), `wróg odbija złoże (właściciel ${p.owner})`);
+  foe.hp = 0;
+  // łowy: pogłoska → kamień wróżebny → kryjówka → artefakt
+  M.s.nextHunt = 0;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  const h = M.s.hunts[0];
+  check(!!h && h.stage === 'clue', 'rozchodzi się pogłoska o artefakcie');
+  if (h) {
+    clear(h.cx, h.cy);
+    g.createUnit('crossbowman', 0, h.cx + 1, h.cy);
+    for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+    check(h.stage === 'lair' && h.finder === 0 && g.relics.some(r => r.id === h.id), 'kamień wróżebny wskazuje kryjówkę');
+    const v = missionsView(g, 1)!;
+    check(v.hunts[0]?.stage === 'clue', 'rywal jeszcze nie zna kryjówki');
+    const guards = g.units.filter(u => u.team === g.beastTeam && u.hp > 0 && Math.hypot(u.x - h.lx, u.y - h.ly) < 8);
+    check(guards.length >= 3, `kryjówki strzegą potwory (${guards.length})`);
+    clear(h.lx, h.ly);
+    g.createUnit('swordsman', 0, h.lx + 0.5, h.ly + 0.5);
+    for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+    check(g.players[0].relics.includes(h.kind) && h.stage === 'done', `artefakt z kryjówki zdobyty (${h.kind})`);
+  }
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  for (let i = 0; i < 30 * 30; i++) { g.step(1 / 30); copy.step(1 / 30); }
+  check(JSON.stringify(g.missions!.save()) === JSON.stringify(copy.missions!.save()), 'zapis misji jest deterministyczny');
+  // kampania: scenariusz 1 (cele po kolei) i 3 (jama i smok)
+  const c1 = new Game({ seed: CAMPAIGN[0].seed, size: CAMPAIGN[0].size, type: CAMPAIGN[0].type }, { mode: 'podboj', players: 1, bots: CAMPAIGN[0].bots, difficulty: CAMPAIGN[0].difficulty, campaign: 0 });
+  check(c1.names[1] === CAMPAIGN[0].rivals[0], 'rywal z kampanii ma swoje imię');
+  for (let i = 0; i < 30 * 5; i++) c1.step(1 / 30);
+  check(c1.missions!.s.goal === 0 && c1.winners === null, 'kampania zaczyna od pierwszego celu');
+  const th = c1.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let at: [number, number] | null = null;
+  for (let r = 5; r < 20 && !at; r++) for (let k = 0; k < 24 && !at; k++) { const x = Math.round(th.x + Math.cos(k / 24 * 6.283) * r), y = Math.round(th.y + Math.sin(k / 24 * 6.283) * r); if (c1.canPlace('barracks', x, y, 0)) at = [x, y]; }
+  c1.addBuilding('barracks', 0, at![0], at![1], true);
+  c1.spawnUnits(0, th.x + 3, th.y + 3, [['swordsman', 8]]);
+  c1.players[0].res.food = 900;
+  for (let i = 0; i < 30 * 2; i++) c1.step(1 / 30);
+  check(c1.missions!.s.goal === 3 && c1.winners === null, `trzy cele spełnione, czeka bitwa (${c1.missions!.s.goal})`);
+  for (const u of c1.units) if (u.team === 1) u.hp = 0;
+  for (const b of c1.buildings) if (b.team === 1) b.hp = 0;
+  for (let i = 0; i < 30 * 5; i++) c1.step(1 / 30);
+  check(JSON.stringify(c1.winners) === '[0]', 'scenariusz 1 wygrany');
+  const c3 = new Game({ seed: CAMPAIGN[2].seed, size: CAMPAIGN[2].size, type: CAMPAIGN[2].type }, { mode: 'podboj', players: 1, bots: 0, campaign: 2 });
+  const jama = c3.wilds!.s.nests.find(n => n.kind === 'jama');
+  check(!!jama && c3.units.some(u => u.type === 'eenhedver') && c3.contenders().length === 1, 'łowy na Eenhedvera: jama, smok, gracz sam');
+  for (let i = 0; i < 30 * 5; i++) c3.step(1 / 30);
+  check(c3.winners === null, 'samotny gracz w kampanii nie wygrywa od razu');
+  if (jama) {
+    c3.createUnit('crossbowman', 0, jama.x + 6, jama.y + 6);
+    for (let i = 0; i < 30 * 2; i++) c3.step(1 / 30);
+    check(c3.missions!.s.goal === 1, 'jama odnaleziona');
+    for (const u of c3.units) if (u.type === 'eenhedver') u.hp = 0;
+    for (let i = 0; i < 30 * 2; i++) c3.step(1 / 30);
+    check(JSON.stringify(c3.winners) === '[0]', 'Eenhedver zgładzony: kampania wygrana');
+  }
+  console.log(`misje: ${Date.now() - t0} ms`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
