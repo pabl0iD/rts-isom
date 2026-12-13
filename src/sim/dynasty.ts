@@ -138,7 +138,7 @@ export function chooseFaith(g: Game, team: number, f: FaithId) {
   const F = FAITHS[f];
   for (const N of g.nations?.list ?? []) {
     if (N.gone) continue;
-    if (F.likes.includes(N.kind)) g.nations!.change(g, N, team, 30, `${g.names[team]} przyjmuje ${F.name.toLowerCase()}`);
+    if (F.likes.includes(N.kind)) g.nations!.change(g, N, team, 30, `${g.names[team]} przyjmuje wiarę: ${F.name.toLowerCase()}`);
     else if (F.dislikes.includes(N.kind)) g.nations!.change(g, N, team, -25, `${g.names[team]} wybiera obcą wiarę: ${F.name.toLowerCase()}`);
   }
   g.applyMods(team);

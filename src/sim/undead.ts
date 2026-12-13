@@ -51,6 +51,8 @@ export class Nawia {
   get team() { return this.s.team; }
   /** Póki stoi nekropolia, Nawia żyje. */
   get alive() { return this.s.necro >= 0; }
+  /** Kto zburzył nekropolię (−1: nikt jeszcze). */
+  get cleansedBy() { return this.s.cleansed; }
 
   // ---------- rozmieszczenie ----------
 

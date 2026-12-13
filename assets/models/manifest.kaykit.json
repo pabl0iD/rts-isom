@@ -557,13 +557,6 @@
         "1H_Wand",
         "2H_Staff"
       ],
-      "tint": {
-        "Mage_Body": "#9a7652",
-        "Mage_ArmLeft": "#9a7652",
-        "Mage_ArmRight": "#9a7652",
-        "Mage_LegLeft": "#9a7652",
-        "Mage_LegRight": "#9a7652"
-      },
       "teamMeshes": [
         "Mage_Cape"
       ],
@@ -571,6 +564,17 @@
         "walk": "Walking_A",
         "idle": "Idle",
         "action": "Spellcasting"
+      },
+      "hat": {
+        "kind": "kaptur",
+        "color": "#5e4129"
+      },
+      "paint": {
+        "Mage_Body": "#c9b48e",
+        "Mage_ArmLeft": "#c9b48e",
+        "Mage_ArmRight": "#c9b48e",
+        "Mage_LegLeft": "#c9b48e",
+        "Mage_LegRight": "#c9b48e"
       }
     },
     "karawana": {
@@ -585,13 +589,14 @@
     },
     "smok": {
       "proc": "dragon",
-      "height": 1.35,
+      "height": 1.75,
       "box": [
-        116,
-        108,
-        58,
-        84
-      ]
+        176,
+        150,
+        88,
+        114
+      ],
+      "maxRadius": 1.6
     },
     "snowwolf": {
       "proc": "snowwolf",
@@ -635,13 +640,14 @@
     },
     "eenhedver": {
       "proc": "blackdragon",
-      "height": 1.2,
+      "height": 1.55,
       "box": [
-        104,
-        96,
-        52,
-        74
-      ]
+        160,
+        136,
+        80,
+        104
+      ],
+      "maxRadius": 1.5
     },
     "grambuar": {
       "file": "Barbarian.glb",
@@ -801,7 +807,8 @@
         "Spellbook",
         "Spellbook_open",
         "1H_Wand",
-        "Mage_Hat"
+        "Mage_Hat",
+        "2H_Staff"
       ],
       "teamMeshes": [
         "Mage_Cape"
@@ -816,9 +823,13 @@
         "Mage_ArmLeft": "#f6f0e2",
         "Mage_ArmRight": "#f6f0e2",
         "Mage_LegLeft": "#e8dcc0",
-        "Mage_LegRight": "#e8dcc0",
-        "2H_Staff": "#e8c050"
-      }
+        "Mage_LegRight": "#e8dcc0"
+      },
+      "props": [
+        {
+          "kind": "cross"
+        }
+      ]
     },
     "taran": {
       "proc": "ram",
@@ -2180,7 +2191,10 @@
       "squash": [
         1.12,
         1.0
-      ]
+      ],
+      "hat": {
+        "kind": "wilk"
+      }
     },
     "drakkar": {
       "proc": "longship",

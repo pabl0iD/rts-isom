@@ -15,7 +15,7 @@ import { REALM_FROM, kindLabel } from '../sim/regions';
 import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
-import { PATRONS, PATRON_CD, patronsOf } from '../sim/patrons';
+import { PATRONS, PATRON_CD, PatronId, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
@@ -45,6 +45,11 @@ import { GameAudio } from './audio';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
+  const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  /** Teksty lekcji wspólne dla myszy i dotyku: na telefonie bez „PPM”. */
+  const inputText = (t: string) => matchMedia('(pointer:coarse)').matches ? t.replace(/\(PPM albo stuknięcie drzewa\)/g, '(stuknij drzewo)').replace(/PPM albo stuknięcie/g, 'stuknięcie') : t;
+  /** Znaczek stanu świata na pasku: ikona, nazwa (na węższych ekranach ukryta, zostaje w podpowiedzi) i czas. */
+  const chip = (title: string, icon: string, word: string, tail: string) => el('span', { className: 'day', title }, `${icon} `, el('span', { className: 'w', textContent: `${word} ` }), tail);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -96,7 +101,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId; ids?: number[] } | { k: 'pray' };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId; ids?: number[] } | { k: 'pray'; at?: [number, number] };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -135,13 +140,21 @@ import { GameAudio } from './audio';
     if (!game || game.outcome) { box.replaceChildren(); return; }
     const alive = [...groups].map(([n, ids]) => [n, ids.filter(id => game.unit(id)).length] as [number, number]).filter(([, c]) => c > 0).sort((a, b) => a[0] - b[0]);
     const army = game.units.filter(u => u.team === game.me && isArmy(u)).length;
-    const sig = JSON.stringify([alive, sel.units.size, army]);
+    const pat = game.dev.dyn?.pat;
+    const sig = JSON.stringify([alive, sel.units.size, army, pat ? [pat.id, Math.max(0, pat.ready), mode.k === 'pray'] : 0]);
     if (sig === grpSig) return;
     grpSig = sig;
     const kids: Node[] = [];
     if (army) {
       const b = el('button', { type: 'button', title: 'Zaznacz całe wojsko (Ctrl+A)', textContent: `Wojsko ${army}` });
       b.addEventListener('click', () => selectWhere(isArmy));
+      kids.push(b);
+    }
+    // moc patrona pod ręką w każdym miejscu mapy (wcześniej tylko w świątyni)
+    if (pat) {
+      const d = PATRONS[pat.id], short = d.power.split(' ')[0];
+      const b = el('button', { type: 'button', className: 'pat' + (pat.ready > 0 ? ' wait' : ''), title: `${d.power}: ${d.info} (klawisz B)`, textContent: mode.k === 'pray' ? '✕ Anuluj' : pat.ready > 0 ? `${short} ${mmss(pat.ready)}` : `⚡ ${short}` });
+      b.addEventListener('click', usePatron);
       kids.push(b);
     }
     for (const [n, c] of alive) {
@@ -492,7 +505,7 @@ import { GameAudio } from './audio';
     const m = CAMPAIGN[i];
     const tut = !!m.tutorial, pos = (tut ? TUT : MAIN).indexOf(i) + 1;
     $('campTitle').textContent = end ? `${m.title}: ${tut ? 'lekcja zaliczona!' : 'zwycięstwo!'}` : `${tut ? 'Lekcja' : 'Scenariusz'} ${pos}: ${m.title}`;
-    $('campText').textContent = end ? m.outro : m.intro;
+    $('campText').textContent = end ? m.outro : inputText(m.intro);
     $('campGoals').replaceChildren(...(end ? [] : m.goals.map(g => el('li', { textContent: g.text }))));
     const next = campNextOf(i);
     $('campNext').classList.toggle('hidden', !end || next < 0);
@@ -1090,6 +1103,29 @@ import { GameAudio } from './audio';
       }
   }
 
+  /** Moc patrona (przycisk w świątyni, przy oddziałach i klawisz B): od razu albo tryb wskazania miejsca. */
+  function usePatron() {
+    const pat = game?.dev.dyn?.pat;
+    if (!pat) return;
+    const d = PATRONS[pat.id];
+    if (pat.ready > 0) { flashTip(`${d.power}: gotowa za ${mmss(pat.ready)}`); return; }
+    if (mode.k === 'pray') { mode = { k: 'normal' }; cmdSig = ''; grpSig = ''; return; }
+    if (d.target) {
+      mode = { k: 'pray' }; cmdSig = ''; grpSig = '';
+      flashTip(matchMedia('(pointer:coarse)').matches ? `${d.power}: stuknij miejsce, potem stuknij je jeszcze raz, żeby uderzyć` : `${d.power}: wskaż miejsce na mapie (Esc: anuluj)`);
+    } else { send({ t: 'pray' }); audio.play('order', 0.6); }
+  }
+  /** Karta patrona przed wyborem: pełny opis (na dotyku podpowiedzi nie widać), bo wybór jest jeden na całą grę. */
+  function patronCard(id: PatronId) {
+    const d = PATRONS[id];
+    $('pickTitle').textContent = `${d.name}: ${d.power}`;
+    $('pickText').textContent = `${d.info[0].toUpperCase()}${d.info.slice(1)}. Moc odnawia się co ${PATRON_CD / 60} minut. Patrona wybiera się raz na całą grę.`;
+    const ok = $('pickOk');
+    ok.textContent = `Wybierz: ${d.name}`;
+    ok.onclick = () => { send({ t: 'patron', id }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    modal($('pickBox'), true);
+  }
+
   /** Świątynia po wyborze wiary: wybór patrona (raz na grę), potem przycisk jego mocy. */
   function patronCells(cells: (Btn | null)[]) {
     const dyn = game.dev.dyn, faith = dyn?.faith;
@@ -1098,23 +1134,18 @@ import { GameAudio } from './audio';
     if (!pat) {
       patronsOf(faith).forEach((id, i) => {
         const d = PATRONS[id];
-        cells[4 + i] = { label: d.name, tip: `Patron (raz na całą grę): ${d.power}: ${d.info}. Moc odnawia się co ${PATRON_CD / 60} minut.`, icon: () => svgIcon('patron', '#ffd36a'), act: () => { send({ t: 'patron', id }); audio.play('order', 0.6); } };
+        cells[4 + i] = { label: d.name, tip: `Patron (raz na całą grę): ${d.power}: ${d.info}. Moc odnawia się co ${PATRON_CD / 60} minut.`, icon: () => svgIcon(id === 'perun' ? 'piorun' : 'patron', '#ffd36a'), act: () => patronCard(id) };
       });
       return;
     }
     const d = PATRONS[pat.id];
     const ready = pat.ready <= 0;
-    const time = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     cells[8] = {
-      label: ready ? d.power : `${d.name} ${time(pat.ready)}`,
-      tip: `${d.power} (${d.name}): ${d.info}${pat.bless ? ` · działa jeszcze ${time(pat.bless)}` : ''}${ready ? '' : ` · gotowa za ${time(pat.ready)}`}${d.target ? ' · wskaż miejsce na mapie' : ''}`,
+      label: ready ? d.power.split(' ')[0] : mmss(pat.ready),
+      tip: `${d.power} (${d.name}): ${d.info}${pat.bless ? ` · działa jeszcze ${mmss(pat.bless)}` : ''}${ready ? '' : ` · gotowa za ${mmss(pat.ready)}`}${d.target ? ' · wskaż miejsce na mapie' : ''} (klawisz B)`,
       poor: !ready, active: mode.k === 'pray' || pat.bless > 0,
       icon: () => svgIcon(pat.id === 'perun' ? 'piorun' : 'patron', '#ffd36a'),
-      act: () => {
-        if (!ready) { flashTip(`${d.power}: gotowa za ${time(pat.ready)}`); return; }
-        if (d.target) { mode = { k: 'pray' }; cmdSig = ''; flashTip(`${d.power}: wskaż miejsce na mapie`); }
-        else { send({ t: 'pray' }); audio.play('order', 0.6); }
-      },
+      act: usePatron,
     };
   }
 
@@ -1459,7 +1490,7 @@ import { GameAudio } from './audio';
     const rows: string[] = [];
     if (mi?.camp) {
       const cur = mi.camp.goals.findIndex(g => !g.done);
-      rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${g.text}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
+      rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${inputText(g.text)}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
     } else rows.push(`<h3>Misje<span>${questFold ? '▸' : '▾'}</span></h3>`);
     if (wr) {
       const kor = game instanceof NetSession && !!game.opts.korona;
@@ -1697,21 +1728,21 @@ import { GameAudio } from './audio';
       const next = night ? (0.96 - phase + (phase > 0.96 ? 1 : 0)) * DAY_LENGTH : (0.66 - phase + (phase > 0.66 ? 1 : 0)) * DAY_LENGTH;
       for (const ev of game.director.world) {
         const icon = ev.kind === 'kometa' ? '☄' : ev.kind === 'zacmienie' ? '◐' : ev.kind === 'jarmark' ? '⚑' : '!';
-        parts.push(el('span', { className: 'day', title: ev.kind === 'jarmark' ? 'Jarmark: targ taniej, przedmioty o 30% tańsze' : EVENT_NAMES[ev.kind], textContent: `${icon} ${EVENT_NAMES[ev.kind]} ${Math.floor(ev.left / 60)}:${String(ev.left % 60).padStart(2, '0')}` }));
+        parts.push(chip(ev.kind === 'jarmark' ? 'Jarmark: targ taniej, przedmioty o 30% tańsze' : EVENT_NAMES[ev.kind], icon, EVENT_NAMES[ev.kind], mmss(ev.left)));
       }
       for (const f of game.director.fx) {
         const what = [f.atk ? `atak ${f.atk > 1 ? '+' : ''}${Math.round((f.atk - 1) * 100)}%` : '', f.gather ? `zbieranie ${f.gather > 1 ? '+' : ''}${Math.round((f.gather - 1) * 100)}%` : ''].filter(Boolean).join(', ');
         parts.push(el('span', { className: 'day', title: `${f.name}: ${what}`, textContent: `${f.name} ${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}` }));
       }
       const ss = game.season;
-      if (ss) parts.push(el('span', { className: 'day', title: `${SEASON_NAMES[ss.kind]} (rok ${ss.year}): ${SEASON_INFO[ss.kind]}. Każda pora roku trwa dobę gry.${ss.frozen ? ' Wody skute lodem.' : ''}`, textContent: `${ss.kind === 'zima' ? '❄' : ss.kind === 'wiosna' ? '✿' : ss.kind === 'lato' ? '☼' : '🍂'} ${SEASON_NAMES[ss.kind]} ${Math.floor(ss.left / 60)}:${String(Math.floor(ss.left % 60)).padStart(2, '0')}` }));
+      if (ss) parts.push(chip(`${SEASON_NAMES[ss.kind]} (rok ${ss.year}): ${SEASON_INFO[ss.kind]}. Każda pora roku trwa dobę gry.${ss.frozen ? ' Wody skute lodem.' : ''}`, ss.kind === 'zima' ? '❄' : ss.kind === 'wiosna' ? '✿' : ss.kind === 'lato' ? '☼' : '🍂', SEASON_NAMES[ss.kind], mmss(Math.floor(ss.left))));
       const w = game.weather;
-      if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(el('span', { className: 'day', title: `${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, textContent: `${w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋'} ${WEATHER_NAMES[w.kind]}` }));
-      parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));
+      if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(chip(`${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋', WEATHER_NAMES[w.kind], ''));
+      parts.push(chip(night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', night ? '☾' : '☀', night ? 'Noc' : 'Dzień', mmss(Math.floor(next))));
     }
     {
       const d = game.dev;
-      if (game.mode !== 'bitwa') parts.push(el('span', { className: 'day', title: `Epoka ${d.era + 1} z 5: ${EPOCHS[d.era].name}`, textContent: `♜ ${EPOCHS[d.era].name}` }));
+      if (game.mode !== 'bitwa') parts.push(chip(`Epoka ${d.era + 1} z 5: ${EPOCHS[d.era].name}`, '♜', EPOCHS[d.era].name, ''));
       if (d.uni) parts.push(el('span', { className: 'wave', title: 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, wygrywa', textContent: `${d.uni.team === game.me ? 'Jednoczysz krainę' : `${game.names[d.uni.team]} jednoczy`} ${Math.floor(d.uni.left / 60)}:${String(d.uni.left % 60).padStart(2, '0')}` }));
       const btn = $('devBtn');
       btn.textContent = d.pts > 0 ? `Rozwój ★${d.pts}` : 'Rozwój';
@@ -2023,8 +2054,16 @@ import { GameAudio } from './audio';
       return true;
     }
     if (mode.k === 'pray') {
-      if (hover) { send({ t: 'pray', x: hover[0], y: hover[1] }); audio.play('order', 0.6); }
-      mode = { k: 'normal' }; cmdSig = '';
+      if (!hover) return true;
+      // dotyk: pierwsze stuknięcie pokazuje krąg mocy, drugie (w kręgu) uderza; pomyłka palcem nie marnuje 12 minut
+      if (matchMedia('(pointer:coarse)').matches && (!mode.at || Math.hypot(hover[0] - mode.at[0], hover[1] - mode.at[1]) > 1.5)) {
+        mode.at = [hover[0], hover[1]];
+        flashTip('Stuknij jeszcze raz w krąg, żeby uderzyć');
+        return true;
+      }
+      const at = mode.at ?? hover;
+      send({ t: 'pray', x: at[0], y: at[1] }); audio.play('order', 0.6);
+      mode = { k: 'normal' }; cmdSig = ''; grpSig = '';
       return true;
     }
     if (mode.k === 'cast') {
@@ -2250,13 +2289,14 @@ import { GameAudio } from './audio';
     if (k === 'j') { renderEcon(true); modal(econBox, true); }
     if (k === 'k') { renderArmy(true); modal(armyBox, true); }
     if (k === 'l') openKronika();
+    if (k === 'b') usePatron();
     if (k === ',') selectWhere(u => isArmy(u) && standing(u));
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
     if (k === ' ') { e.preventDefault(); if (!centerOnSelection() && lastAlert) centerAt(lastAlert[0] + 0.5, lastAlert[1] + 0.5, game.world.height(lastAlert[0], lastAlert[1])); }
     if (k === '+' || k === '=') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 1.25);
     if (k === '-' || k === '_') zoomAt(renderer.cssW / 2, renderer.cssH / 2, 0.8);
-    if (k === 'escape') { if (mode.k !== 'normal') mode = { k: 'normal' }; else { sel.units.clear(); sel.building = null; sel.look = null; } cmdSig = ''; selSig = ''; grpSig = ''; }
+    if (k === 'escape') { if (isOpen($('pickBox'))) { modal($('pickBox'), false); return; } if (mode.k !== 'normal') mode = { k: 'normal' }; else { sel.units.clear(); sel.building = null; sel.look = null; } cmdSig = ''; selSig = ''; grpSig = ''; }
     if (k === 'backspace' && sel.building !== null) send({ t: 'cancel', bld: sel.building });
     if (k.startsWith('arrow')) e.preventDefault();
   });
@@ -2332,6 +2372,11 @@ import { GameAudio } from './audio';
 
       canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' || mode.k === 'pray' || mode.k === 'capture' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
       renderer.aim = null;
+      if (mode.k === 'pray') {
+        const pat = game.dev.dyn?.pat, at = mode.at ?? hover;
+        if (!pat) { mode = { k: 'normal' }; cmdSig = ''; }
+        else if (at) renderer.aim = { x: at[0] + 0.5, y: at[1] + 0.5, r: PATRONS[pat.id].radius ?? 1, from: [at[0] + 0.5, at[1] + 0.5], range: 0 };
+      }
       if (mode.k === 'cast' && hover) {
         const sp = SPELLS[mode.spell], h = game.unit(mode.id);
         if (!h) { mode = { k: 'normal' }; cmdSig = ''; }
@@ -2495,7 +2540,9 @@ import { GameAudio } from './audio';
     if (!key) return;
     // nie w środku bitwy (alarm w ostatnich 20 s) i najwyżej raz na 45 s; do tego czasu czeka w Kronice (licznik na przycisku)
     const fight = game.messages.some(m => m.kind === 'alert' && m.team === game.me && game.time - m.t < 20);
-    if (fight || performance.now() - lastCardAt < 45000) return;
+    // ani w trakcie celowania, budowania czy wyboru w świątyni (karta zasłaniała przyciski)
+    const busy = mode.k !== 'normal' || isOpen($('pickBox')) || (sel.building !== null && game.building(sel.building)?.kind === 'swiatynia');
+    if (fight || busy || performance.now() - lastCardAt < 45000) return;
     lastCardAt = performance.now();
     cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5);
   }
@@ -2841,6 +2888,7 @@ import { GameAudio } from './audio';
   $('econBtn').addEventListener('click', () => { renderEcon(true); modal(econBox, true); });
   $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
   $('armyClose').addEventListener('click', () => modal(armyBox, false));
+  $('pickNo').addEventListener('click', () => modal($('pickBox'), false));
   armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
   $('econClose').addEventListener('click', () => modal(econBox, false));
   econBox.addEventListener('pointerdown', e => { if (e.target === econBox) modal(econBox, false); });

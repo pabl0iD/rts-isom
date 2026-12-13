@@ -86,6 +86,11 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .grp{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px);z-index:4;display:flex;gap:5px;flex-wrap:wrap;max-width:60vw;pointer-events:none}
 .grp button{pointer-events:auto;min-height:32px;padding:2px 10px;font-size:13px;background:rgba(20,13,6,.88);border:1px solid #8a6a32;color:#f1e2bf;border-radius:4px}
 .grp button.num{min-width:44px;font-weight:600}
+.grp button.pat{border-color:#e0b64a;color:#ffe29a;font-weight:600}
+.grp button.pat.wait{color:#bba67a;border-color:#6d5a33}
+.pick p{margin:8px 0 14px;line-height:1.45}
+.pick .row{display:flex;gap:8px;flex-wrap:wrap}
+.pick .row button{min-height:44px;flex:1}
 .popchip{cursor:pointer;border-bottom:1px dotted #b8975a}.popchip.near b{color:#ffd36a}.popchip.full b{color:#ff7a62}
 .popbox{position:fixed;top:48px;left:8px;z-index:6;min-width:220px;max-width:min(360px,92vw);padding:10px 14px;font-size:14px}
 .dev .era{display:flex;gap:4px;margin:6px 0 4px}.dev .era span{flex:1;text-align:center;padding:5px 2px;font-size:13px;border:1px solid #6a5030;border-radius:3px;color:var(--muted)}
@@ -173,7 +178,8 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .nations small{color:var(--muted)}.nations .mem{margin:4px 0 0;padding-left:16px;font-size:13px;color:var(--muted)}
 .nations .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.nations .acts button{min-height:30px;font-size:13px;padding:2px 10px}
 .card .frame{max-width:560px}.card #cardFrom{color:var(--muted)}.card p{line-height:1.55}
-.card .opts{display:flex;flex-direction:column;gap:6px;margin:10px 0}.card .opts button{text-align:left;padding:8px 12px;min-height:44px}.card .opts small{display:block;color:var(--muted);font-size:12px}
+.card .opts{display:flex;flex-direction:column;gap:6px;margin:10px 0}.card .opts button{text-align:left;padding:8px 12px;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.card button{white-space:normal;overflow-wrap:anywhere}.card .opts small{display:block;color:var(--muted);font-size:12px}
 .quests,.chron{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px}
 .quests li{border:1px solid #7a8a52;border-radius:6px;padding:6px 10px}.quests li button{margin-left:8px;min-height:28px;font-size:13px}
 .chronBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}.chronBar button{min-height:30px;font-size:13px;padding:2px 10px;opacity:.75}.chronBar button.on{opacity:1;outline:1px solid var(--gold,#c9a04a)}.chronBar .sp{flex:1}
@@ -297,13 +303,16 @@ body.watching .cmds{visibility:hidden}
 /* ---------- mniejsze ekrany i dotyk ---------- */
 @media (max-width:1100px){.mini canvas{width:220px;height:122px}.cmds{grid-template-columns:repeat(4,58px);grid-auto-rows:46px}}
 @media (max-width:760px),(max-height:520px){:root{--bar:128px}.mini canvas{width:170px;height:96px}.cmds{grid-template-columns:repeat(4,52px);grid-auto-rows:38px;gap:3px}.cmds button canvas{width:26px;height:26px}.cmds button svg{width:20px;height:20px;top:2px}.cmds button .lb{font-size:10px}.sel h2{font-size:15px}.sel h2 canvas{width:30px;height:33px}.group button{width:30px;height:34px}.group button canvas{width:28px;height:32px}.cards{grid-template-columns:1fr}.cards button{min-height:0}}
-@media (max-width:560px){:root{--bar:150px}.bar{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;padding-top:6px}.mini{display:none}.bar.showmap .mini{display:block;position:fixed;right:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px)}.sel .hint{display:none}.cmds{grid-template-columns:repeat(4,46px);grid-auto-rows:42px}.grid2{grid-template-columns:1fr 1fr}.msgs div{font-size:13px}}
-@media (pointer:coarse){.cmds button kbd{display:none}}
+@media (max-width:560px){:root{--bar:150px}.bar{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;padding-top:6px}.mini{display:none}.bar.showmap .mini{display:block;position:fixed;right:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px)}.sel .hint{display:none}.cmds{grid-template-columns:repeat(4,46px);grid-auto-rows:42px}.grid2{grid-template-columns:1fr 1fr}.msgs div{font-size:13px}.msgs{bottom:calc(var(--bar) + var(--safe-b) + 50px);z-index:6}}
+@media (pointer:coarse){.cmds button kbd{display:none}.sel .x{min-height:40px;width:40px}.sel button{min-height:40px}}
 /* węższy ekran (np. laptop 1366): surowce nie chowają się pod przyciskami, przyciski przewijane obok */
 @media (max-width:1500px) and (min-width:561px){
   .res{flex:0 0 auto;max-width:58vw}
   .tbs{display:flex;gap:4px;flex:0 1 auto;margin-left:auto;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
   .tbs .tb{flex:0 0 auto}.tbs #menuBtn{order:-1}
+  /* dźwięk, muzyka i sterowanie są w Menu; stan świata same ikony (nazwa w podpowiedzi) */
+  #sfxBtn,#musicBtn,#helpBtn{display:none}
+  .res .day .w{display:none}
 }
 /* telefon w poziomie: surowce zawsze widoczne, przyciski paska przewijane obok, niższy dolny pasek (rozkazy w dwóch rzędach) */
 @media (max-height:520px) and (min-width:561px){
@@ -528,7 +537,7 @@ body.watching .cmds{visibility:hidden}
       <dt>Epoki</dt><dd>Osada, Gród, Księstwo, Królestwo, Korona. Kolejną epokę badasz w zamku, gdy masz dość ludności i budynków (okno „Rozwój”, klawisz H); każda odblokowuje budynki, jednostki i badania i daje 2 punkty ścieżek</dd>
       <dt>Ścieżki</dt><dd>Wojna, Handel, Wiara, Wiedza i magia, Ziemia: punkty dostajesz za epoki i za czyny (zwycięstwa, handel, modlitwy w świątyni, badania, zebraną żywność); poziom ścieżki daje stałą premię, najwyżej o jeden powyżej numeru epoki</dd>
       <dt>Wiara</dt><dd>po zbudowaniu Świątyni wybierasz raz na grę: Dawni bogowie (Wojowie, +5% ataku, Słowianie bliżej, klasztor dalej) albo Chrzest (Mnisi leczą, dziesięcina, klasztor i kupcy bliżej, Słowianie dalej)</dd>
-      <dt>Patron</dt><dd>po wyborze wiary świątynia pozwala raz na grę wybrać patrona; jego moc jest gotowa minutę później, potem co 12 minut (przycisk w świątyni). Dawni bogowie: Perun (grom we wskazane miejsce), Weles (strach odbiera wrogom ducha), Mokosza (urodzaj: żywność szybciej), Swaróg (pancerz wojska). Chrzest: św. Wojciech (uzdrowienie wojska we wskazanym miejscu), św. Florian (gasi pożary i naprawia), św. Jerzy (siła przeciw bestiom i nieumarłym), św. Kinga (urobek kamienia, złota i żelaza)</dd>
+      <dt>Patron</dt><dd>po wyborze wiary świątynia pozwala raz na grę wybrać patrona (stuknij imię: karta z opisem i przycisk „Wybierz”); jego moc jest gotowa minutę później, potem co 12 minut. Przycisk mocy jest w świątyni i przy oddziałach nad minimapą (klawisz B); moc wskazująca miejsce pokazuje krąg, a na telefonie uderza dopiero drugie stuknięcie w krąg. Gdy nikogo tam nie ma, moc nie przepada. Dawni bogowie: Perun (chmura, a po sekundzie grom: do dziesięciu wrogów), Weles (strach: duch wrogów spada do 20, przy chorągwi o 45), Mokosza (350 żywności od razu i szybsze żniwa), Swaróg (minuta +2 pancerza wojska). Chrzest: św. Wojciech (70% zdrowia i pełnia ducha wojsku w kręgu), św. Florian (gasi pożary, naprawia o 25%), św. Jerzy (2 minuty +30% siły, +45% przeciw bestiom i nieumarłym), św. Kinga (120 złota, 120 kamienia i 80 żelaza od razu, szybsze kopanie)</dd>
       <dt>Dynastia</dt><dd>władca ma cechy i starzeje się (rok to minuta gry); w małżeństwie z ludem rodzą się dzieci. Wskaż dorosłego dziedzica co najmniej 3 minuty przed śmiercią władcy: przejmie tron spokojnie. Bez tego spór o tron: część wojska przechodzi do buntowników</dd>
       <dt>Ruiny · Jaskinie · Gaje</dt><dd>ruin strzegą szkielety, jaskiń potwory z silnym strażnikiem; pokonaj ich i podejdź do wejścia: złoto, przedmioty, mapa skarbów, czasem artefakt. Święty gaj leczy wyznawców Dawnych bogów</dd>
       <dt>Skarby · Turniej · Wyprawy</dt><dd>w oknie „Rozwój”: mapę skarbów kupisz u kupców (albo znajdziesz w ruinach), a skarb odkopie każdy, kto postoi na krzyżyku. Turniej rycerski (od Grodu) widać przy zamku: szranki, namioty, wiwatujący widzowie i gonitwa rycerzy z kopiami. Daje reputację, awanse i punkt rozwoju. Bohater z zaznaczonymi żołnierzami może wyruszyć na wyprawę w tle i wrócić z łupem</dd>
@@ -555,7 +564,7 @@ body.watching .cmds{visibility:hidden}
       <dt>Samouczek</dt><dd>Menu → „Samouczek i kampania”: cztery krótkie lekcje (osada, wojsko, walka, flota) z instrukcją na początku i celami z podpowiedziami w panelu misji</dd>
       <dt>Wikingowie</dt><dd>szósta frakcja. Berserker (koszary, od Księstwa) bije tym mocniej, im bardziej jest ranny, i nie zna strachu. Drakkar (przystań) zabiera 8 jednostek, jest szybszy od kogi, a jego załoga miota toporki; wszystkie statki wikingów pływają o 20% szybciej. Wojsko wysadzone z łodzi wikingów wpada w szał (+30% ataku przez 12 s)</dd>
       <dt>Pory roku</dt><dd>wiosna, lato, jesień i zima trwają po dobie gry (pora i czas do następnej są na górnym pasku). Zimą śnieg spowalnia marsz poza traktami, a płycizny, brody i jeziora (na mapach do 512) zamarzają: wojsko (także wroga) przechodzi po lodzie, statki stoją. Gra ostrzega przed zimą i przed odwilżą; kto przy odwilży stoi na lodzie, wychodzi na brzeg. Można je wyłączyć w ustawieniach</dd>
-      <dt>Korona</dt><dd>trwały świat na serwerze (zakładka „Korona” w menu, gdy grę serwuje serwer z Koroną): mapa 1024 z ośmioma rodami żyje przez cały sezon, wchodzisz i wychodzisz kiedy chcesz. Konto to imię i klucz w przeglądarce (klucz przeniesiesz na inne urządzenie w menu Korony). Przy pierwszym wejściu w sezonie obejmujesz wolny ród prowadzony przez komputer (z 10 minutami rozejmu na start) albo wchodzisz do rodu znajomych z kodem zaproszenia od jego starszego (kod, lista członków i wyrzucanie są w oknie „Korona” w grze). Kilku graczy dowodzi jednym rodem razem, a skarbiec, dyplomację, wiarę, zarządcę i decyzje prowadzi starszy rodu (założyciel). Pod nieobecność rodem rządzi namiestnik, a po kwadransie bez ataków budowle chroni tarcza (25% obrażeń). Pokonany ród odradza się po 20 minutach w innym miejscu, z rozejmem. Miejsce w rodzie wygasa po dwóch dobach nieobecności. Koronę zdobywa jeden ród, który utrzyma 45% ziem łącznie przez 12 godzin (liczą się grody, warownie i fortece oraz budowle w ich pobliżu; ziemia zmienia pana po 10 minutach przewagi); po czasie sezonu wygrywa ten z największą liczbą ziem. Chwała: 1 + liczba ziem rodu za każde 5 minut gry z rozkazami (najwyżej 3 godziny dziennie), punkty za bitwy wygrane z innymi rodami i premia za miejsce rodu na koniec sezonu</dd>
+      <dt>Korona</dt><dd>trwały świat na serwerze (zakładka „Korona” w menu, gdy grę serwuje serwer z Koroną): mapa 1024 z ośmioma rodami żyje przez cały sezon, wchodzisz i wychodzisz kiedy chcesz. Konto to imię i klucz w przeglądarce (klucz przeniesiesz na inne urządzenie w menu Korony). Przy pierwszym wejściu w sezonie obejmujesz wolny ród prowadzony przez komputer (z 10 minutami rozejmu na start) albo wchodzisz do rodu znajomych z kodem zaproszenia od jego założyciela (kod, lista członków i wyrzucanie ma tylko założyciel, w oknie „Korona” w grze). Kilku graczy dowodzi jednym rodem razem, a skarbiec, dyplomację, wiarę, zarządcę i decyzje prowadzi starszy: najdawniejszy członek obecny w grze. Ród objęty w trakcie oblężenia nie dostaje rozejmu. Pod nieobecność rodem rządzi namiestnik, a po kwadransie bez ataków budowle chroni tarcza (25% obrażeń). Pokonany ród odradza się po 20 minutach w innym miejscu, z rozejmem. Miejsce w rodzie wygasa po dwóch dobach nieobecności (po czterech, gdy masz w sezonie ponad 3 godziny gry; po 2 godzinach, gdy konto nic nie zrobiło). Koronę zdobywa jeden ród, który utrzyma 45% ziem łącznie przez 12 godzin (liczą się grody oraz warownie i fortece połączone z grodem łańcuchem co najwyżej 72 pól, a także budowle w ich pobliżu; ziemia zmienia pana po 10 minutach przewagi); po czasie sezonu wygrywa ten z największą liczbą ziem. Chwała: 1 + liczba ziem rodu za każde 5 minut gry z rozkazami (najwyżej 3 godziny dziennie), punkty za bitwy wygrane z innymi rodami i premia za miejsce rodu na koniec sezonu</dd>
       <dt>Pokój na starcie</dt><dd>w Podboju przez pierwsze minuty (spokojne tempo: 15) obowiązuje rozejm: gracze i komputerowi rywale nie mogą się ranić ani atakować na rozkaz. Bestie, Nawię i najeźdźców atakować wolno. Czas pokoju jest na górnym pasku</dd>
       <dt>Wielka Wojna</dt><dd>opcja Podboju na mapach od 512×512, na kilka wieczorów. Każda kraina dzieli się na cztery ziemie; ziemia należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Chorągiewki właścicieli są na minimapie, a stan ziem w panelu misji. Sojusz, który utrzyma 60% ziem przez 5 minut, zdobywa koronę. „Zakończ wieczór” (Menu → Zapisy) zapisuje raport w kronice i grę (w grze sieciowej u wszystkich, z pauzą). Następnym razem gospodarz wczytuje zapis w poczekalni, każdy dołącza pod swoim imieniem; nieobecnych prowadzi namiestnik</dd>
       <dt>Powtórki</dt><dd>„Pobierz powtórkę” (Menu → Zapisy albo ekran końca gry) zapisuje całą partię w małym pliku .korona: gra pamięta tylko rozkazy graczy, a resztę liczy od nowa. „Wczytaj z pliku” odtwarza powtórkę: na pasku u góry pauza, tempo 1–8×, czyimi oczami patrzysz i czy z mgłą wojny</dd>
@@ -637,6 +646,14 @@ body.watching .cmds{visibility:hidden}
     <p id="cardText"></p>
     <div id="cardOpts" class="opts"></div>
     <button type="button" id="cardLater">Później (decyzja czeka w Kronice)</button>
+  </div>
+</div>
+
+<div class="modal hidden" id="pickBox">
+  <div class="frame pick">
+    <h2 id="pickTitle"></h2>
+    <p id="pickText"></p>
+    <div class="row"><button class="primary" id="pickOk" type="button">Wybierz</button><button id="pickNo" type="button">Jeszcze nie</button></div>
   </div>
 </div>
 

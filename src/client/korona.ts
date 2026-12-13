@@ -113,20 +113,21 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
   box.replaceChildren(...kids);
 }
 
-/** Mój ród (w grze): członkowie, a dla starszego kod zaproszenia, nowy kod i wyrzucanie. */
+/** Mój ród (w grze): członkowie, a dla założyciela kod zaproszenia, nowy kod i wyrzucanie. */
 export function renderMe(box: HTMLElement, me: KoronaMe | null, act: { invite(): void; kick(name: string): void; copy(code: string): void }) {
   if (!me) { box.replaceChildren(); return; }
   const div = h('div', { className: 'kme' });
-  if (me.elder && me.invite) {
+  if (me.invite) {
     const p = h('p', {}, 'Kod zaproszenia do twojego rodu:', h('span', { className: 'code', textContent: me.invite }));
     const copy = h('button', { type: 'button', textContent: 'Kopiuj' }); copy.addEventListener('click', () => act.copy(me.invite!));
     const fresh = h('button', { type: 'button', textContent: 'Nowy kod', title: 'Stary kod przestanie działać' }); fresh.addEventListener('click', () => act.invite());
-    div.append(p, copy, fresh, h('p', { className: 'sub', textContent: 'Podaj kod znajomym: wpiszą go w menu Korony przy pierwszym wejściu. Jako starszy prowadzisz skarbiec, dyplomację i decyzje rodu.' }));
-  } else div.append(h('p', { textContent: 'Skarbiec, dyplomację i decyzje rodu prowadzi starszy (założyciel albo najdłużej obecny członek w grze).' }));
+    div.append(p, copy, fresh, h('p', { className: 'sub', textContent: 'Podaj kod znajomym: wpiszą go w menu Korony przy pierwszym wejściu. Jako założyciel zapraszasz i wyrzucasz; skarbiec, dyplomację i decyzje prowadzi starszy w grze (najdawniejszy obecny członek).' }));
+  } else if (me.elder) div.append(h('p', { textContent: 'Jesteś starszym w grze: prowadzisz skarbiec, dyplomację i decyzje rodu. Kod zaproszenia i wyrzucanie należą do założyciela.' }));
+  else div.append(h('p', { textContent: 'Skarbiec, dyplomację i decyzje rodu prowadzi starszy (najdawniejszy członek w grze). Kod zaproszenia ma założyciel.' }));
   const ul = h('ul');
   for (const m of me.members) {
-    const li = h('li', {}, `${m.name}${m.elder ? ' (starszy)' : ''} · chwała ${m.glory}${m.on ? ' · w grze' : ''} `);
-    if (me.elder && !m.elder) { const k = h('button', { type: 'button', textContent: 'Wyrzuć' }); k.addEventListener('click', () => act.kick(m.name)); li.append(k); }
+    const li = h('li', {}, `${m.name}${m.elder ? ' (założyciel)' : ''} · chwała ${m.glory}${m.on ? ' · w grze' : ''} `);
+    if (me.invite && !m.elder) { const k = h('button', { type: 'button', textContent: 'Wyrzuć' }); k.addEventListener('click', () => act.kick(m.name)); li.append(k); }
     ul.append(li);
   }
   div.append(h('b', { textContent: `Członkowie rodu (${me.members.length})` }), ul);

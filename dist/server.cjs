@@ -9781,7 +9781,7 @@ function chooseFaith(g, team, f) {
   const F = FAITHS[f];
   for (const N of g.nations?.list ?? []) {
     if (N.gone) continue;
-    if (F.likes.includes(N.kind)) g.nations.change(g, N, team, 30, `${g.names[team]} przyjmuje ${F.name.toLowerCase()}`);
+    if (F.likes.includes(N.kind)) g.nations.change(g, N, team, 30, `${g.names[team]} przyjmuje wiar\u0119: ${F.name.toLowerCase()}`);
     else if (F.dislikes.includes(N.kind)) g.nations.change(g, N, team, -25, `${g.names[team]} wybiera obc\u0105 wiar\u0119: ${F.name.toLowerCase()}`);
   }
   g.applyMods(team);
@@ -10850,16 +10850,20 @@ function marketTarget(g, r) {
 // src/sim/patrons.ts
 var PATRON_LIST = ["perun", "weles", "mokosza", "swarog", "wojciech", "florian", "jerzy", "kinga"];
 var PATRONS = {
-  perun: { name: "Perun", faith: "dawni", power: "Grom Peruna", target: true, radius: 2.5, dur: 0, info: "piorun we wskazane miejsce: 90 obra\u017Ce\u0144 wrogom (budynkom 60) i kr\xF3tkie og\u0142uszenie" },
-  weles: { name: "Weles", faith: "dawni", power: "Strach Welesa", target: true, radius: 6, dur: 0, info: "wrogowie we wskazanym miejscu trac\u0105 ducha (morale \u221245): s\u0142absi bij\u0105 gorzej i uciekaj\u0105" },
-  mokosza: { name: "Mokosza", faith: "dawni", power: "Urodzaj Mokoszy", target: false, dur: 180, info: "przez 3 minuty \u017Cywno\u015B\u0107 zbiera si\u0119 o 30% szybciej" },
+  perun: { name: "Perun", faith: "dawni", power: "Grom Peruna", target: true, radius: 2, dur: 0, info: "nad wskazanym miejscem zbiera si\u0119 chmura, a po sekundzie bije piorun: 50 obra\u017Ce\u0144 najwy\u017Cej dziesi\u0119ciu wrogom (budynkom 40) i kr\xF3tkie og\u0142uszenie" },
+  weles: { name: "Weles", faith: "dawni", power: "Strach Welesa", target: true, radius: 6, dur: 0, info: "wrogowie we wskazanym miejscu trac\u0105 ducha (morale spada do 20; przy chor\u0105gwi tylko o 45): bij\u0105 s\u0142abiej i \u0142atwo pierzchaj\u0105" },
+  mokosza: { name: "Mokosza", faith: "dawni", power: "Urodzaj Mokoszy", target: false, dur: 180, info: "od razu 350 \u017Cywno\u015Bci, a przez 3 minuty \u017Cywno\u015B\u0107 zbiera si\u0119 o 30% szybciej" },
   swarog: { name: "Swar\xF3g", faith: "dawni", power: "Ku\u017Ania Swaroga", target: false, dur: 60, info: "przez minut\u0119 ca\u0142e wojsko ma +2 pancerza" },
-  wojciech: { name: "\u015Bw. Wojciech", faith: "chrzest", power: "Cud uzdrowienia", target: true, radius: 7, dur: 0, info: "twoje wojsko we wskazanym miejscu odzyskuje po\u0142ow\u0119 zdrowia" },
-  florian: { name: "\u015Bw. Florian", faith: "chrzest", power: "Opieka Floriana", target: false, dur: 180, info: "gasi wszystkie po\u017Cary, naprawia budynki o 20% i przez 3 minuty nic twojego si\u0119 nie zapali" },
-  jerzy: { name: "\u015Bw. Jerzy", faith: "chrzest", power: "Znak Jerzego", target: false, dur: 180, info: "przez 3 minuty wojsko bije bestie, potwory i nieumar\u0142ych o 40% mocniej" },
-  kinga: { name: "\u015Bw. Kinga", faith: "chrzest", power: "Dar Kingi", target: false, dur: 180, info: "przez 3 minuty kamie\u0144, z\u0142oto i \u017Celazo wydobywa si\u0119 o 30% szybciej" }
+  wojciech: { name: "\u015Bw. Wojciech", faith: "chrzest", power: "Cud uzdrowienia", target: true, radius: 7, dur: 0, info: "wojsko twoje i sojusznik\xF3w we wskazanym miejscu odzyskuje 70% zdrowia i pe\u0142ni\u0119 ducha" },
+  florian: { name: "\u015Bw. Florian", faith: "chrzest", power: "Opieka Floriana", target: false, dur: 180, info: "gasi wszystkie po\u017Cary, naprawia budynki o 25% i przez 3 minuty nic twojego si\u0119 nie zapali" },
+  jerzy: { name: "\u015Bw. Jerzy", faith: "chrzest", power: "Znak Jerzego", target: false, dur: 120, info: "przez 2 minuty wojsko bije o 30% mocniej, a bestie, potwory i nieumar\u0142ych o 45%" },
+  kinga: { name: "\u015Bw. Kinga", faith: "chrzest", power: "Dar Kingi", target: false, dur: 180, info: "od razu 120 z\u0142ota, 120 kamienia i 80 \u017Celaza, a przez 3 minuty kopie si\u0119 o 30% szybciej" }
 };
 var PATRON_CD = 720;
+var PERUN_DELAY = 1;
+var PERUN_DMG = 50;
+var PERUN_MAX = 10;
+var PATRON_GIFT = { mokosza: { food: 350 }, kinga: { gold: 120, stone: 120, iron: 80 } };
 var patronsOf = (f) => PATRON_LIST.filter((p) => PATRONS[p].faith === f);
 
 // src/sim/noise.ts
@@ -12352,6 +12356,7 @@ var CRUSADE_TIME = 300;
 var CRUSADE_COOLDOWN = 1200;
 var CRUSADE_EPOCH = 2;
 var CRUSADE_ATK = 1.2;
+var CRUSADE_CALM = 120;
 var DIRS = ["na wschodzie", "na po\u0142udniowym wschodzie", "na po\u0142udniu", "na po\u0142udniowym zachodzie", "na zachodzie", "na p\xF3\u0142nocnym zachodzie", "na p\xF3\u0142nocy", "na p\xF3\u0142nocnym wschodzie"];
 function dirWord(a, b) {
   const sx = b[0] - b[1] - (a[0] - a[1]), sy = b[0] + b[1] - (a[0] + a[1]);
@@ -12581,6 +12586,8 @@ var Legends = class {
     if (target >= 0 && (!g.contender(target) || g.defeated[target] || target === team || g.friends(target, team))) return say("Krucjata tylko przeciw wrogowi");
     if (target === -3 && g.mode !== "najazd") return;
     if (target === -4 && !g.nawia?.alive) return say("Nawia jest ju\u017C oczyszczona");
+    if (target === -4 && [team, ...this.s.crusades.filter((c) => c.target === -4 && c.until > 0).map((c) => c.team)].some((t) => g.time - (g.hurtAt[t] ?? -1e9) < CRUSADE_CALM))
+      return say("Wyprawa na Nawi\u0119: nie w trakcie walki z innym rodem (odczekaj 2 minuty spokoju)");
     if (P.res.gold < CRUSADE_COST.gold || P.res.food < CRUSADE_COST.food) return say(`Krucjata kosztuje ${CRUSADE_COST.gold} z\u0142ota i ${CRUSADE_COST.food} \u017Cywno\u015Bci`);
     P.res.gold -= CRUSADE_COST.gold;
     P.res.food -= CRUSADE_COST.food;
@@ -12592,7 +12599,7 @@ var Legends = class {
     const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? "przeciw potworom i bestiom" : target === -4 ? "na Nawi\u0119 (uczestnicy wyprawy maj\u0105 rozejm mi\u0119dzy sob\u0105)" : "przeciw Hordzie";
     for (const o of g.players.map((_, i) => i)) {
       if (g.players[o].ai || !g.contender(o)) continue;
-      if (o === team) g.story(o, `Og\u0142osi\u0142e\u015B krucjat\u0119 ${what}. Pod \u015Bwi\u0105tyni\u0119 ci\u0105gn\u0105 ochotnicy, a wojsko walczy z zapa\u0142em (+20% ataku przez 5 minut). Cel: ${target >= 0 ? "burz budowle i rozbijaj wojsko wroga" : target === -2 ? "ubij potwora albo osiem bestii" : target === -4 ? "rozbij pi\u0119tna\u015Bcie upior\xF3w Nawii albo zburz nekropoli\u0119; za zwyci\u0119stwo tak\u017Ce artefakt" : "rozbij czterdziestu wrog\xF3w z Hordy"}.`, -1, "story", [temple.x, temple.y]);
+      if (o === team) g.story(o, `Og\u0142osi\u0142e\u015B krucjat\u0119 ${what}. Pod \u015Bwi\u0105tyni\u0119 ci\u0105gn\u0105 ochotnicy, a wojsko walczy z zapa\u0142em (+20% ataku przez 5 minut${target === -4 ? ", tylko przeciw umar\u0142ym" : target >= 0 ? `, tylko przeciw: ${g.names[target]}` : ""}). Cel: ${target >= 0 ? "burz budowle i rozbijaj wojsko wroga" : target === -2 ? "ubij potwora albo osiem bestii" : target === -4 ? "rozbij pi\u0119tna\u015Bcie upior\xF3w Nawii albo zburz nekropoli\u0119; za zwyci\u0119stwo tak\u017Ce artefakt (gdy nekropoli\u0119 zburzy kto\u015B inny, wygrywasz tylko z co najmniej o\u015Bmioma upiorami)" : "rozbij czterdziestu wrog\xF3w z Hordy"}.`, -1, "story", [temple.x, temple.y]);
       else if (o === target) g.story(o, `${g.names[team]} og\u0142asza krucjat\u0119 przeciw tobie! Jego wojsko, wzmocnione ochotnikami, wkr\xF3tce ruszy na twoje ziemie.`, -1, "alert", [temple.x, temple.y]);
       else g.msg(o, `${g.names[team]} og\u0142asza krucjat\u0119 ${what}`, "info", [temple.x, temple.y]);
     }
@@ -12609,12 +12616,17 @@ var Legends = class {
     const on = (t) => this.s.crusades.some((c) => c.team === t && c.target === -4 && c.until > 0);
     return on(a) && on(b);
   }
-  atkMul(team) {
-    return this.s.crusades.some((c) => c.team === team && c.until > 0) ? CRUSADE_ATK : 1;
+  /** Zapał krucjaty działa tylko przeciw jej celowi (wyprawa na Nawię: tylko na umarłych). foe −1: cel nieznany. */
+  atkMul(team, foe = -1, dead = -1) {
+    const c = this.s.crusades.find((x) => x.team === team && x.until > 0);
+    if (!c) return 1;
+    const ok = c.target >= 0 ? foe === c.target : c.target === -4 ? foe === dead && dead >= 0 : true;
+    return ok ? CRUSADE_ATK : 1;
   }
   updateCrusades(g) {
     for (const c of this.s.crusades.slice()) {
-      const done = c.score >= c.need || c.target >= 0 && g.defeated[c.target] || c.target === -4 && !g.nawia?.alive;
+      const nawiaGone = c.target === -4 && !g.nawia?.alive;
+      const done = c.score >= c.need || c.target >= 0 && g.defeated[c.target] || nawiaGone && (g.nawia?.cleansedBy === c.team || c.score >= c.need / 2);
       if (!done && g.time < c.until) continue;
       this.s.crusades.splice(this.s.crusades.indexOf(c), 1);
       const P = g.players[c.team];
@@ -12624,7 +12636,7 @@ var Legends = class {
         g.deed(c.team, "wojna", 5);
         let relic = "";
         if (c.target === -4) {
-          const free = ARTIFACT_KEYS.filter((k) => !P.relics.includes(k));
+          const free = ARTIFACT_LIST.filter((k) => !P.relics.includes(k));
           if (free.length) {
             const k = free[Math.floor(this.r() * free.length)];
             P.relics.push(k);
@@ -12635,7 +12647,7 @@ var Legends = class {
         g.story(c.team, `Krucjata zwyci\u0119ska! Pie\u015Bni o twoim wojsku nios\u0105 si\u0119 po krainie (+500 z\u0142ota${relic}, czyny Wiary i Wojny).`, -1, "story");
         for (const o of g.contenders()) if (o !== c.team && !g.players[o].ai) g.msg(o, `${g.names[c.team]}: krucjata zako\u0144czona zwyci\u0119stwem`, "info");
       } else {
-        g.msg(c.team, "Krucjata dobieg\u0142a ko\u0144ca bez zwyci\u0119stwa: ochotnicy zostaj\u0105, ale zapa\u0142 wygas\u0142", "warn");
+        g.msg(c.team, nawiaGone ? "Nawi\u0119 oczy\u015Bci\u0142 kto inny: wyprawa ko\u0144czy si\u0119 bez zwyci\u0119stwa, ochotnicy zostaj\u0105" : "Krucjata dobieg\u0142a ko\u0144ca bez zwyci\u0119stwa: ochotnicy zostaj\u0105, ale zapa\u0142 wygas\u0142", "warn");
       }
     }
   }
@@ -13546,34 +13558,53 @@ var SkirmishAI = class {
     if (!P.faith || !blds.some((b) => b.kind === "swiatynia" && b.done)) return;
     if (!P.patron) {
       if (this.keeper) return;
+      const W = { perun: 35, swarog: 35, mokosza: 15, weles: 15, jerzy: 35, wojciech: 30, kinga: 20, florian: 15 };
       const list = patronsOf(P.faith);
-      g.command(me, { t: "patron", id: list[Math.floor(this.rng.next() * list.length)] });
+      let r = this.rng.next() * list.reduce((a, p) => a + (W[p] ?? 10), 0), pick2 = list[0];
+      for (const p of list) {
+        r -= W[p] ?? 10;
+        if (r <= 0) {
+          pick2 = p;
+          break;
+        }
+      }
+      g.command(me, { t: "patron", id: pick2 });
       return;
     }
-    if (g.time < (P.patronAt ?? 0)) return;
+    if (g.time < (P.patronAt ?? 0) || P.strike) return;
     const id = P.patron;
-    let foe = null, fd = 12;
     const cx = army2.length ? army2.reduce((a, u) => a + u.x, 0) / army2.length : home[0], cy = army2.length ? army2.reduce((a, u) => a + u.y, 0) / army2.length : home[1];
-    for (const [x, y] of [[cx, cy], home]) for (const v of g.unitsNear(x, y, 12)) {
-      if (v.hp <= 0 || !g.isEnemy(v.team, me) || g.truce(v.team, me) || UNITS[v.type].animal) continue;
-      const d = Math.hypot(v.x - x, v.y - y);
-      if (d < fd) {
-        fd = d;
-        foe = v;
-      }
+    const foes = [];
+    for (const [x, y] of [[cx, cy], home]) for (const v of g.unitsNear(x, y, 14)) {
+      if (v.hp <= 0 || !g.isEnemy(v.team, me) || g.truce(v.team, me) || UNITS[v.type].animal || foes.includes(v)) continue;
+      if (Math.hypot(v.x - x, v.y - y) <= 14) foes.push(v);
     }
-    const fighting = !!foe;
+    const best = (list, r) => {
+      let top = [0, 0, 0];
+      for (const u of list.slice(0, 40)) {
+        const n = list.reduce((a, v) => a + (Math.hypot(v.x - u.x, v.y - u.y) <= r ? 1 : 0), 0);
+        if (n > top[2]) top = [Math.floor(u.x), Math.floor(u.y), n];
+      }
+      return top;
+    };
+    const clash = foes.filter((v) => army2.some((u) => Math.hypot(u.x - v.x, u.y - v.y) < 6) || Math.hypot(v.x - home[0], v.y - home[1]) < 12);
     const pray = (x, y) => g.command(me, { t: "pray", x, y });
-    if ((id === "perun" || id === "weles") && foe) {
-      const near = g.unitsNear(foe.x, foe.y, 6).filter((v) => v.hp > 0 && g.isEnemy(v.team, me) && !UNITS[v.type].animal);
-      if (near.length >= (id === "perun" ? 4 : 6)) pray(Math.floor(foe.x), Math.floor(foe.y));
-    } else if ((id === "swarog" || id === "jerzy") && fighting) pray();
-    else if (id === "wojciech") {
-      const hurt = army2.filter((u) => u.hp < u.maxHp * 0.5);
-      if (hurt.length >= 5) pray(Math.floor(hurt[0].x), Math.floor(hurt[0].y));
+    if (id === "perun") {
+      const [x, y, n] = best(foes, PATRONS.perun.radius ?? 2);
+      if (n >= 5) pray(x, y);
+    } else if (id === "weles") {
+      const [x, y, n] = best(clash, PATRONS.weles.radius ?? 6);
+      if (n >= 7) pray(x, y);
+    } else if (id === "swarog") {
+      if (clash.length >= 8) pray();
+    } else if (id === "jerzy") {
+      if (clash.length >= 8 || clash.filter((v) => UNITS[v.type].beast || UNITS[v.type].boss || v.team === g.deadTeam).length >= 4) pray();
+    } else if (id === "wojciech") {
+      const [x, y, n] = best(army2.filter((u) => u.hp < u.maxHp * 0.5), PATRONS.wojciech.radius ?? 7);
+      if (n >= 5) pray(x, y);
     } else if (id === "florian") {
       if (blds.some((b) => b.fire || b.done && b.hp < b.maxHp * 0.6)) pray();
-    } else if ((id === "mokosza" || id === "kinga") && !fighting) pray();
+    } else if ((id === "mokosza" || id === "kinga") && !clash.length) pray();
   }
   // ---------- flota ----------
   /** Czy przy osadzie jest woda z rybami (przystań się opłaci). Liczone raz. */
@@ -15007,6 +15038,10 @@ var Nawia = class {
   get alive() {
     return this.s.necro >= 0;
   }
+  /** Kto zburzył nekropolię (−1: nikt jeszcze). */
+  get cleansedBy() {
+    return this.s.cleansed;
+  }
   // ---------- rozmieszczenie ----------
   setup(g) {
     const A = g.world.gen.nawia, T2 = this.s.team;
@@ -15847,11 +15882,28 @@ var GreatWar = class _GreatWar {
     const score = /* @__PURE__ */ new Map();
     const reach = this.rules?.reach ?? 0, anchors = /* @__PURE__ */ new Map();
     const anchor = (k) => k === "townhall" || k === "warownia" || k === "forteca";
+    const linked = /* @__PURE__ */ new Set();
     if (reach) {
+      const cand = /* @__PURE__ */ new Map();
       for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) {
-        let a = anchors.get(b.team);
-        if (!a) anchors.set(b.team, a = []);
-        a.push([b.x + b.size / 2, b.y + b.size / 2]);
+        let c = cand.get(b.team);
+        if (!c) cand.set(b.team, c = []);
+        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: b.kind === "townhall" });
+      }
+      const hop = (3 * reach) ** 2;
+      for (const [team, list] of cand) {
+        const a = [];
+        const open = list.filter((c) => c.home);
+        for (const c of open) linked.add(c.id);
+        while (open.length) {
+          const c = open.pop();
+          a.push([c.x, c.y]);
+          for (const d of list) if (!linked.has(d.id) && (d.x - c.x) ** 2 + (d.y - c.y) ** 2 <= hop) {
+            linked.add(d.id);
+            open.push(d);
+          }
+        }
+        anchors.set(team, a);
       }
     }
     for (const b of g.buildings) {
@@ -15859,6 +15911,7 @@ var GreatWar = class _GreatWar {
       let w = weight(b.kind);
       if (!w) continue;
       if (reach && b.kind === "baszta") w = 2;
+      if (reach && anchor(b.kind) && !linked.has(b.id)) continue;
       if (reach && !anchor(b.kind) && !(anchors.get(b.team) ?? []).some(([ax, ay]) => (ax - b.x - 1) ** 2 + (ay - b.y - 1) ** 2 <= reach * reach)) continue;
       const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);
@@ -16006,7 +16059,7 @@ var FACE = Array.from({ length: 8 }, (_, d) => {
   const c = Math.cos(d * Math.PI / 4), s = Math.sin(d * Math.PI / 4), vx = (c + 2 * s) / 2, vy = (2 * s - c) / 2, L = Math.hypot(vx, vy);
   return [vx / L, vy / L];
 });
-var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13 };
+var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 };
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
 var MAX_PLAYERS = 8;
 var WARD_MUL = 0.25;
@@ -18878,6 +18931,10 @@ var Game = class _Game {
     if (this.steps % 45 === 7) this.travel();
     if (this.steps % 10 === 3) this.updateRanks();
     if (this.steps % 15 === 8) this.updateMorale();
+    for (let t = 0; t < this.players.length; t++) {
+      const st = this.players[t]?.strike;
+      if (st && this.time >= st[2]) this.thunder(t);
+    }
     if (this.steps % 60 === 41) this.chronicle.update(this);
     if (this.steps % 15 === 4) this.updateFires(0.5);
     if (this.steps % 30 === 19) this.updateSorties();
@@ -19269,7 +19326,7 @@ var Game = class _Game {
         u.cd = def.cooldown;
         const armor = t ? UNITS[t.type].armor : BUILDINGS[b.kind].armor;
         const arm = t ? this.armorOf(t) : armor;
-        let dmg = damage(this.atkOf(u), arm, { rangedVsBuilding: !!def.ranged && !!b, mountedVsRanged: !!def.mounted && !!t && !!UNITS[t.type].ranged });
+        let dmg = damage(this.atkOf(u, t ? t.team : b.team), arm, { rangedVsBuilding: !!def.ranged && !!b, mountedVsRanged: !!def.mounted && !!t && !!UNITS[t.type].ranged });
         if (b && def.siege) dmg = Math.round(dmg * def.siege);
         if (t && def.vsMounted && UNITS[t.type].mounted) dmg = Math.round(dmg * def.vsMounted);
         if (u.charge && t) {
@@ -19488,7 +19545,7 @@ var Game = class _Game {
     if (from && this.truce(from.team, t.team)) return;
     if (from && dmg > 0 && t !== from) {
       dmg = this.tactical(t, dmg, from, splash);
-      if (this.blessed(from.team, "jerzy") && (UNITS[t.type].beast || UNITS[t.type].boss || t.team === this.deadTeam || UNITS[t.type].horde)) dmg *= 1.4;
+      if (this.blessed(from.team, "jerzy")) dmg *= UNITS[t.type].beast || UNITS[t.type].boss || t.team === this.deadTeam || UNITS[t.type].horde ? 1.45 : 1.3;
       if (from.type === "berserker") dmg *= 1 + 0.5 * Math.max(0, 1 - from.hp / Math.max(1, from.maxHp));
       if (from.mor !== void 0 && from.mor < 50) dmg *= 0.85;
       else if (from.insp && (from.mor ?? 100) > 90 && this.hasMorale(from)) dmg *= 1.05;
@@ -19498,6 +19555,7 @@ var Game = class _Game {
     if (t.hp > 0 && dmg > 0) this.shake(t, dmg / Math.max(1, t.maxHp) * 42 * (from && UNITS[from.type].range > 2 ? 0.6 : 1) * (UNITS[t.type].mounted ? 0.7 : 1));
     if (from) {
       this.alert(t.team, t.x, t.y);
+      if (dmg > 0 && from.team !== t.team && this.contender(from.team) && this.contender(t.team) && this.isEnemy(from.team, t.team)) this.hurtAt[t.team] = this.time;
       if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
       if (t.type === "smok") this.director?.hit(t, from.team);
       if (t.type === "eenhedver") this.wilds?.hit(t, from.team);
@@ -19769,7 +19827,8 @@ var Game = class _Game {
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
-  atkOf(u) {
+  /** Atak jednostki; foe: drużyna celu (zapał krucjaty działa tylko przeciw jej celowi). */
+  atkOf(u, foe = -1) {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
     if (u.type === "swordsman") a += m.swordAtk;
@@ -19779,7 +19838,7 @@ var Game = class _Game {
     if (u.bAtk > 0) a *= 1.3;
     if (u.team === this.deadTeam) a *= nightMul(this.time);
     if (u.rune === "ogien") a += 2;
-    if (this.legends && !d.civil && !d.gatherer) a *= this.legends.atkMul(u.team);
+    if (this.legends && !d.civil && !d.gatherer) a *= this.legends.atkMul(u.team, foe, this.deadTeam);
     return Math.round(a);
   }
   armorOf(u) {
@@ -20300,29 +20359,23 @@ var Game = class _Game {
     const foe = (t) => this.isEnemy(t, team) && !this.truce(t, team);
     let hit = 0;
     if (id === "perun") {
-      for (const u of this.unitsNear(cx, cy, R + 1).slice()) if (u.hp > 0 && foe(u.team) && Math.hypot(u.x - cx, u.y - cy) <= R) {
-        u.by = team;
-        u.hp -= damage(90, this.armorOf(u));
-        this.stun(u, 1.5);
-        hit++;
-      }
-      for (const b of this.buildingsNear(x, y, R + 2)) if (b.hp > 0 && foe(b.team) && distRect(cx, cy, b.x, b.y, b.x + b.size, b.y + b.size) <= R) {
-        b.hp -= 60;
-        b.by = team;
-        if (this.rnd() < 0.5 * flammable(b.kind)) this.ignite(b, team);
-        hit++;
-      }
-      this.fx(EFFECT.grom, cx, cy, R);
+      if (P.strike) return;
+      P.strike = [x, y, this.time + PERUN_DELAY];
+      P.patronAt = this.time + PATRON_CD;
+      this.fx(EFFECT.chmura, cx, cy, R);
+      this.deed(team, "wiara", 3);
+      return;
     } else if (id === "weles") {
       for (const u of this.unitsNear(cx, cy, R + 1)) if (u.hp > 0 && foe(u.team) && this.hasMorale(u) && Math.hypot(u.x - cx, u.y - cy) <= R) {
-        u.mor = Math.max(0, (u.mor ?? 100) - 45);
-        this.shake(u, 3);
+        u.mor = u.insp ? Math.max(0, (u.mor ?? 100) - 45) : Math.min(u.mor ?? 100, 20);
         hit++;
       }
       this.fx(EFFECT.okrzyk, cx, cy, R);
     } else if (id === "wojciech") {
-      for (const u of this.unitsNear(cx, cy, R + 1)) if (u.hp > 0 && u.team === team && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) <= R && u.hp < u.maxHp) {
-        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.5);
+      for (const u of this.unitsNear(cx, cy, R + 1)) if (u.hp > 0 && this.friends(u.team, team) && !UNITS[u.type].animal && Math.hypot(u.x - cx, u.y - cy) <= R && (u.hp < u.maxHp || (u.mor ?? 100) < 100)) {
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.7);
+        if (u.mor !== void 0) u.mor = 100;
+        u.flee = void 0;
         hit++;
       }
       this.fx(EFFECT.leczenie, cx, cy, R);
@@ -20332,15 +20385,46 @@ var Game = class _Game {
           b.fire = void 0;
           hit++;
         }
-        if (b.done) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.2);
+        if (b.done) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.25);
       }
       const th = this.homeOf(team);
       if (th) this.fx(EFFECT.tarcza, th[0], th[1], 4);
+    } else if (id === "mokosza" || id === "kinga") {
+      const gift = PATRON_GIFT[id] ?? {};
+      for (const r of Object.keys(gift)) P.res[r] += gift[r];
+      const th = this.homeOf(team);
+      if (th) this.fx(EFFECT.poziom, th[0], th[1], 3);
     }
+    if (d.target && !hit) return say(`${d.power}: nikogo tam nie ma; moc czeka`);
     if (d.dur) P.bless = [id, this.time + d.dur];
     P.patronAt = this.time + PATRON_CD;
     this.deed(team, "wiara", 3);
-    if (!P.ai) this.msg(team, `${d.power}${d.target ? hit ? ` (trafionych: ${hit})` : ": nikogo nie dosi\u0119g\u0142a" : ""}. Nast\u0119pna za ${PATRON_CD / 60} minut.`, "info", d.target ? [x, y] : void 0);
+    if (!P.ai) this.msg(team, `${d.power}${d.target ? ` (trafionych: ${hit})` : ""}. Nast\u0119pna za ${PATRON_CD / 60} minut.`, "info", d.target ? [x, y] : void 0);
+  }
+  /** Uderzenie zapowiedzianego gromu: najbliżsi środka (najwyżej dziesięciu) dostają 50 obrażeń i chwilę ogłuszenia. */
+  thunder(team) {
+    const P = this.players[team], st = P.strike;
+    P.strike = void 0;
+    const d = PATRONS.perun, R = d.radius ?? 2, cx = st[0] + 0.5, cy = st[1] + 0.5;
+    const foe = (t) => this.isEnemy(t, team) && !this.truce(t, team);
+    const near = this.unitsNear(cx, cy, R + 1).filter((u) => u.hp > 0 && foe(u.team) && Math.hypot(u.x - cx, u.y - cy) <= R).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a.id - b.id).slice(0, PERUN_MAX);
+    let hit = 0;
+    for (const u of near) {
+      u.by = team;
+      u.hp -= damage(PERUN_DMG, this.armorOf(u));
+      this.stun(u, 1);
+      this.shake(u, 15);
+      hit++;
+    }
+    for (const b of this.buildingsNear(st[0], st[1], R + 2)) if (b.hp > 0 && foe(b.team) && distRect(cx, cy, b.x, b.y, b.x + b.size, b.y + b.size) <= R) {
+      b.hp -= 40;
+      b.by = team;
+      if (this.rnd() < 0.4 * flammable(b.kind)) this.ignite(b, team);
+      hit++;
+    }
+    this.fx(EFFECT.grom, cx, cy, R);
+    if (!hit) P.patronAt = Math.min(P.patronAt ?? 0, this.time + 120);
+    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : "wrogowie zd\u0105\u017Cyli uciec (moc wr\xF3ci za 2 minuty)"}.`, "info", [st[0], st[1]]);
   }
   /**
    * Odrodzenie pokonanego rodu (Korona): nowy gród z kilkoma chłopami i strażą z dala od cudzych budowli.
@@ -20530,7 +20614,7 @@ var Game = class _Game {
       steps: this.steps,
       nextId: this.nextId,
       rng: this.rng.state,
-      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0, patron: p.patron, patronAt: p.patronAt, bless: p.bless ? [...p.bless] : void 0 })),
+      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0, patron: p.patron, patronAt: p.patronAt, bless: p.bless ? [...p.bless] : void 0, strike: p.strike ? [...p.strike] : void 0 })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
@@ -20633,6 +20717,7 @@ var Game = class _Game {
         this.players[t].patron = p.patron;
         this.players[t].patronAt = p.patronAt;
         this.players[t].bless = p.bless;
+        this.players[t].strike = p.strike;
       }
     });
     this.unity = d.unity ?? null;
@@ -21399,6 +21484,16 @@ var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "f
 var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance"]);
 var WINDOWS_PER_DAY = 36;
 var MEMBER_TTL = 48 * 36e5;
+var memberTtl = (m) => !m.active ? 2 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
+function ipKey(ip) {
+  const a = ip.replace(/^::ffff:/i, "");
+  if (!a.includes(":")) return a;
+  const parts = a.split("%")[0].split("::");
+  const head = parts[0] ? parts[0].split(":") : [], tail = parts.length > 1 && parts[1] ? parts[1].split(":") : [];
+  const full = parts.length > 1 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
+  return full.slice(0, 4).map((x) => (x || "0").toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+var CODE_FAILS_PER_HOUR = 10;
 var NEW_LORD_SHIELD = 600;
 var ACCOUNTS_PER_HOUR = 3;
 var ENTERS_PER_MIN = 6;
@@ -21442,6 +21537,7 @@ var KoronaServer = class {
   /** Zapis świata nie dał się wczytać (np. niezgodna aktualizacja): Korona wstrzymana, dane nietknięte. */
   broken = "";
   created = /* @__PURE__ */ new Map();
+  codeFails = /* @__PURE__ */ new Map();
   enters = /* @__PURE__ */ new Map();
   /** Sezon, za który rozdano już premie (błąd zapisu końca sezonu nie może ich podwoić). */
   awarded = -1;
@@ -21730,8 +21826,8 @@ var KoronaServer = class {
     const online = new Set([...this.sessions.values()].map((x) => x.account));
     for (const m of [...this.members.values()]) {
       if (online.has(m.account)) m.seen = now;
-      else if (now - m.seen > MEMBER_TTL) {
-        await this.dropMember(m, `${m.name} nie by\u0142 w \u015Bwiecie od dw\xF3ch d\xF3b: miejsce w rodzie ${HOUSES[m.team]} wolne`);
+      else if (now - m.seen > memberTtl(m)) {
+        await this.dropMember(m, `${m.name} ${m.active ? "d\u0142ugo nie by\u0142 w \u015Bwiecie" : "wszed\u0142 i nic nie zrobi\u0142"}: miejsce w rodzie ${HOUSES[m.team]} wolne`);
         continue;
       }
       if (g.time - m.lastCmd > GLORY_EVERY || g.defeated[m.team]) continue;
@@ -21802,7 +21898,7 @@ var KoronaServer = class {
         if (!g || !m.c || typeof m.c !== "object" || m.c.t === "evening") break;
         if (ELDER_ONLY.has(m.c.t) && this.elder(s.team) !== s.account) {
           const e = this.members.get(this.elder(s.team));
-          this.chat(conn, `Skarbiec, dyplomacj\u0119, wiar\u0119 i dynasti\u0119 prowadzi starszy rodu${e ? `: ${e.name}` : ""}. Starszym jest cz\u0142onek w grze z najwi\u0119ksz\u0105 chwa\u0142\u0105 w sezonie (po co najmniej godzinie gry albo jedyny cz\u0142onek).`);
+          this.chat(conn, `Skarbiec, dyplomacj\u0119, wiar\u0119 i dynasti\u0119 prowadzi starszy rodu${e ? `: ${e.name}` : ""}. Starszym jest najdawniejszy cz\u0142onek rodu, kt\xF3ry jest w grze.`);
           break;
         }
         try {
@@ -21811,7 +21907,7 @@ var KoronaServer = class {
           this.cfg.log("Korona: z\u0142a komenda", e);
         }
         const c = m.c;
-        const own = !Array.isArray(c.ids) || c.ids.some((id) => typeof id === "number" && g.ownsUnit(s.team, id));
+        const own = Array.isArray(c.ids) ? c.ids.some((id) => typeof id === "number" && g.ownsUnit(s.team, id)) : typeof c.bld === "number" ? g.building(c.bld)?.team === s.team : typeof c.id === "number" ? g.ownsUnit(s.team, c.id) : c.t === "retreat";
         const mem = this.members.get(s.account);
         if (mem && ACTIVE_CMDS.has(c.t) && own) mem.lastCmd = g.time;
         break;
@@ -21852,8 +21948,25 @@ var KoronaServer = class {
       }
       let acc = await this.store.account(name);
       let key;
+      const ip = ipKey(conn.ip ?? "?");
+      let pick2;
+      const choose = () => {
+        const fails = (this.codeFails.get(ip) ?? []).filter((t) => this.cfg.now() - t < 36e5);
+        if (m.invite && fails.length >= CODE_FAILS_PER_HOUR) return "Za du\u017Co b\u0142\u0119dnych kod\xF3w zaproszenia z tego adresu. Spr\xF3buj za godzin\u0119.";
+        const p = this.pickHouse(m.house, m.invite);
+        if (typeof p === "string" && m.invite) {
+          fails.push(this.cfg.now());
+          this.codeFails.set(ip, fails);
+        }
+        return p;
+      };
+      if (!acc || !this.members.has(acc.id)) {
+        if (acc && (!m.key || hashKey(String(m.key)) !== acc.keyHash)) return this.send(conn, { t: "error", text: `Imi\u0119 \u201E${acc.name}\u201D ma ju\u017C w\u0142a\u015Bciciela. Wejd\u017A z przegl\u0105darki, w kt\xF3rej je za\u0142o\u017Cy\u0142e\u015B (albo wczytaj klucz w menu Korony), lub wybierz inne imi\u0119.` });
+        pick2 = choose();
+        if (typeof pick2 === "string") return this.send(conn, { t: "error", text: pick2 });
+      }
       if (!acc) {
-        const ip = conn.ip ?? "?", now = this.cfg.now();
+        const now = this.cfg.now();
         const made = (this.created.get(ip) ?? []).filter((t) => now - t < 36e5);
         if (made.length >= ACCOUNTS_PER_HOUR) return this.send(conn, { t: "error", text: "Z tego adresu za\u0142o\u017Cono ju\u017C kilka kont w ostatniej godzinie. Wejd\u017A na istniej\u0105ce albo spr\xF3buj p\xF3\u017Aniej." });
         key = (0, import_node_crypto.randomBytes)(18).toString("base64url");
@@ -21874,19 +21987,22 @@ var KoronaServer = class {
       let mem = this.members.get(acc.id);
       let text;
       if (!mem) {
-        const pick2 = this.pickHouse(m.house, m.invite);
-        if (typeof pick2 === "string") return this.send(conn, { t: "error", text: pick2 });
+        if (pick2 === void 0 || this.memberCount(pick2) >= this.cfg.maxMembers || this.memberCount(pick2) && !m.invite) pick2 = this.pickHouse(m.house, m.invite);
+        if (typeof pick2 === "string") return this.send(conn, { t: "error", text: key ? `${pick2} Twoje konto \u201E${acc.name}\u201D jest ju\u017C zapisane w tej przegl\u0105darce.` : pick2 });
         const t = pick2, before = this.memberCount(t);
         mem = { account: acc.id, name: acc.name, team: t, glory: 0, active: 0, lastCmd: -1e9, joined: this.cfg.now(), seen: this.cfg.now(), day: "", windows: 0 };
         this.members.set(acc.id, mem);
         await this.store.setMember({ season: s.id, account: acc.id, team: t, glory: 0, active: 0, joined: this.cfg.now() });
         if (before) text = `Do\u0142\u0105czasz do rodu: ${HOUSES[t]} (cz\u0142onk\xF3w: ${before + 1}). Dowodzicie wsp\xF3lnie: rozkazy ka\u017Cdego z was trafiaj\u0105 do tego samego wojska; skarbiec i dyplomacj\u0119 prowadzi starszy rodu.`;
         else {
-          g.shield(t, NEW_LORD_SHIELD);
+          const siege = g.time - (g.hurtAt[t] ?? -1e9) < 300;
           const army2 = g.units.filter((u) => u.team === t).length;
-          if (army2 < 12) for (const r of ["food", "wood", "stone", "gold"]) g.players[t].res[r] += 250;
+          if (!siege) {
+            g.shield(t, NEW_LORD_SHIELD);
+            if (army2 < 12) for (const r of ["food", "wood", "stone", "gold"]) g.players[t].res[r] += 250;
+          }
           await this.newInvite(t);
-          text = `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army2 < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}. Jeste\u015B starszym rodu: znajomych zaprosisz kodem z okna \u201EKorona\u201D.`;
+          text = `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. ` + (siege ? "R\xF3d jest w\u0142a\u015Bnie oblegany, wi\u0119c nie dostaje rozejmu: bro\u0144 si\u0119!" : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army2 < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}.`) + " Jeste\u015B starszym rodu: znajomych zaprosisz kodem z okna \u201EKorona\u201D.";
         }
         this.broadcast(`${acc.name} wst\u0119puje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
@@ -21971,15 +22087,15 @@ var KoronaServer = class {
     const members = [...this.members.values()].filter((m) => m.team === t).sort((a, b) => a.joined - b.joined).map((m) => ({ name: m.name, on: online.has(m.account), glory: m.glory, elder: m.account === founder }));
     for (const x of this.sessions.values()) {
       if (x.team !== t) continue;
-      const lead = x.account === founder || x.account === elder;
-      const me = { house: t, elder: lead, invite: lead ? this.invites[t] : void 0, members };
+      const lead = x.account === founder;
+      const me = { house: t, elder: lead || x.account === elder, invite: lead ? this.invites[t] : void 0, members };
       this.send(x.conn, { t: "kme", me });
     }
   }
   /** Starszy rodu: wyrzucenie członka albo nowy kod zaproszenia (stary przestaje działać). */
   async houseCmd(s, m) {
     const t = s.team;
-    if (s.account !== this.founder(t) && s.account !== this.elder(t)) return this.chat(s.conn, "Tylko starszy rodu wyrzuca cz\u0142onk\xF3w i zmienia kod zaproszenia.");
+    if (s.account !== this.founder(t)) return this.chat(s.conn, "Cz\u0142onk\xF3w wyrzuca i kod zaproszenia zmienia tylko za\u0142o\u017Cyciel rodu.");
     if (m.newInvite) {
       await this.newInvite(t);
       this.chat(s.conn, "Nowy kod zaproszenia gotowy; stary ju\u017C nie dzia\u0142a.");
@@ -21987,7 +22103,7 @@ var KoronaServer = class {
     if (m.kick) {
       const who = [...this.members.values()].find((x) => x.team === t && x.name.toLowerCase() === String(m.kick).toLowerCase());
       if (!who || who.account === s.account) return this.chat(s.conn, "Nie ma takiego cz\u0142onka rodu.");
-      await this.dropMember(who, `${who.name} zosta\u0142 wyrzucony z rodu ${HOUSES[t]}`);
+      await this.dropMember(who, `Cz\u0142onek rodu ${who.name} opuszcza ${HOUSES[t]} (wyrzucenie przez za\u0142o\u017Cyciela)`);
       await this.newInvite(t);
     }
     this.sendMe(t);

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.41)
+# Korona: izometryczny RTS (wersja 0.42)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,47 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.42: **poprawki po trzeciej rundzie testów z krytykiem.**
+**Korona:**
+- kod zaproszenia i wyrzucanie ma tylko założyciel rodu; wcześniej członek mógł wyrzucić nieobecnego założyciela;
+- konto powstaje dopiero po udanym wyborze rodu, więc literówka w kodzie nie zajmuje imienia;
+- 10 błędnych kodów z jednego adresu na godzinę;
+- limity liczą adresy IPv6 po prefiksie /64;
+- ród objęty w trakcie oblężenia nie dostaje rozejmu ani zapasu;
+- miejsce konta, które nic nie zrobiło, wygasa po 2 godzinach, a wiernego gracza (ponad 3 godziny w sezonie) po czterech dobach;
+- chwała tylko za rozkazy dotyczące własnych jednostek lub budynków;
+- warownie i fortece liczą się do ziem tylko w łańcuchu od grodu (co najwyżej 72 pola między kotwicami).
+
+**Wyprawa na Nawię:**
+- nagrodę dostaje tylko ten, kto zburzył nekropolię albo rozbił co najmniej osiem upiorów;
+- artefakt nie może już być legendarny;
+- zapał wyprawy (+20%) działa tylko przeciw umarłym;
+- wyprawy nie da się ogłosić w trakcie walki z innym rodem, więc rozejm nie służy już do ucieczki.
+
+**Patroni, wyrównani do ok. 350–500 surowców na moc:**
+- **Perun:** najpierw cień chmury, po sekundzie grom w 50 obrażeń dla najwyżej dziesięciu wrogów (wcześniej zabijał od razu dwie trzecie armii);
+- **Weles:** duch spada do 20, a przy chorągwi o 45;
+- **Mokosza:** 350 żywności od razu;
+- **Kinga:** 120 złota, 120 kamienia i 80 żelaza od razu;
+- **Jerzy:** 2 minuty +30% siły także przeciw ludziom;
+- **Wojciech:** 70% zdrowia i pełnia ducha, także sojusznikom;
+- **Florian:** naprawa 25%;
+- moc bez celu nie przepada;
+- komputer wybiera patronów z wagami i celuje gromem w najgęstsze miejsce.
+
+**Interfejs:**
+- przycisk mocy przy oddziałach (klawisz B), krąg zasięgu, a na dotyku uderzenie dopiero drugim stuknięciem;
+- karta z opisem patrona przed wyborem;
+- karty wydarzeń nie wyskakują w trakcie celowania;
+- na laptopie 1280–1500 dźwięk, muzyka i sterowanie są w Menu, a stan świata pokazują same ikony;
+- komunikaty na telefonie nad oddziałami, zawijany tekst w kartach i większe przyciski dotykowe;
+- jaśniejsza noc na małych ekranach;
+- teksty lekcji bez „PPM” na telefonie.
+
+**Modele:** smok z rozpostartymi skrzydłami i łbem przy szyi, większy; berserker w wilczej skórze; mnich w habicie z kapturem; kapłan z pastorałem i krzyżem; drzewiec z jaśniejszą korą i jesienną koroną.
+
+**Wdrożenie:** aktualizator sam uruchamia grę, gdy ta nie działa (np. po nieudanym pierwszym starcie). Skrypty są wołane wprost z repozytorium, a Caddy odświeża się po zmianie Caddyfile.
 
 W wersji 0.41: **wiara i mity.** Po wyborze wiary świątynia pozwala raz na grę wybrać **patrona** z jedną mocą,
 odnawianą co 12 minut (pierwszy raz minutę po wyborze). Dawni bogowie: **Perun** (grom we wskazane miejsce: 90 obrażeń

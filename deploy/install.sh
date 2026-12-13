@@ -39,11 +39,13 @@ ENV
 fi
 
 log "aktualizacje, kopie zapasowe, rotacja dzienników"
-install -m 755 update.sh /usr/local/bin/korona-update
-install -m 755 backup.sh /usr/local/bin/korona-backup
+# skrypty wołane wprost z repozytorium: ich nowe wersje docierają razem z grą
+chmod 755 /opt/korona/deploy/update.sh /opt/korona/deploy/backup.sh
+ln -sf /opt/korona/deploy/update.sh /usr/local/bin/korona-update
+ln -sf /opt/korona/deploy/backup.sh /usr/local/bin/korona-backup
 cat > /etc/cron.d/korona <<CRON
-*/5 * * * * root KORONA_BRANCH=$BRANCH /usr/local/bin/korona-update >> /var/log/korona-update.log 2>&1
-17 4 * * * root /usr/local/bin/korona-backup >> /var/log/korona-backup.log 2>&1
+*/5 * * * * root KORONA_BRANCH=$BRANCH /bin/bash /opt/korona/deploy/update.sh >> /var/log/korona-update.log 2>&1
+17 4 * * * root /bin/bash /opt/korona/deploy/backup.sh >> /var/log/korona-backup.log 2>&1
 CRON
 cat > /etc/logrotate.d/korona <<ROT
 /var/log/korona-*.log {
@@ -58,9 +60,14 @@ systemctl enable --now cron >/dev/null 2>&1 || true
 
 log "start (pierwsze budowanie trwa kilka minut)"
 # nieudany start (np. chwilowy limit pobrań z Docker Hub) nie przerywa instalacji: trzy próby co minutę
+# (z blokadą aktualizacji, żeby cron nie budował równolegle); gdy wszystkie zawiodą, cron ponawia co 5 minut sam
+exec 9>/var/lock/korona-update
+flock 9
 for i in 1 2 3; do
   if docker compose up -d --build; then git -C "$DIR" rev-parse HEAD > "$DIR/.deployed"; break; fi
   log "start nieudany (próba $i), ponawiam za minutę"; sleep 60
 done
+flock -u 9
+[ -f "$DIR/.deployed" ] || log "gra jeszcze nie wystartowała: aktualizator ponowi start sam co 5 minut (dziennik: /var/log/korona-update.log)"
 
 log "gotowe: https://$(grep '^DOMAIN=' .env | cut -d= -f2)"

@@ -290,7 +290,7 @@ interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; le
 
 // ---------- stroje nacji: nakrycia głowy i broń narysowane kodem ----------
 
-type HatKind = 'kasa' | 'kabuto' | 'turban' | 'szyszak' | 'rogaty' | 'lisc' | 'kapalin';
+type HatKind = 'kasa' | 'kabuto' | 'turban' | 'szyszak' | 'rogaty' | 'lisc' | 'kapalin' | 'wilk' | 'kaptur';
 /** Nakrycie głowy w skali głowy KayKit (szerokość ok. 0,26), środek dna w (0, 0, 0). */
 function makeHat(kind: HatKind, color?: string): THREE.Group {
   const g = new THREE.Group();
@@ -322,6 +322,18 @@ function makeHat(kind: HatKind, color?: string): THREE.Group {
       const horn = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 8), flat(0xeee2c8, 0.6));
       horn.position.set(sx * 0.16, 0.06, 0); horn.rotation.z = -sx * 1.0; g.add(horn);
     }
+  } else if (kind === 'wilk') {
+    // wilcza skóra na głowie berserkera: szara czapa z pyskiem nad czołem i uszami
+    const fur = c(0x8a8a86), dark = flat(0x3a3a38);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), fur); cap.position.y = -0.02; g.add(cap);
+    const snout = box(0.07, 0.05, 0.09, fur, 0, 0.06, 0.12); snout.rotation.x = 0.3; g.add(snout);
+    g.add(box(0.035, 0.025, 0.02, dark, 0, 0.075, 0.17));
+    for (const sx of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 4), fur); ear.position.set(sx * 0.07, 0.12, 0.01); g.add(ear); }
+  } else if (kind === 'kaptur') {
+    // kaptur habitu z otworem na twarz: szeroki, opadający na kark
+    const m = c(0x6b4a2e); (m as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 8, Math.PI * 0.75, Math.PI * 1.5, 0, Math.PI * 0.62), m); hood.position.y = -0.05; hood.scale.set(1, 1.1, 1.05); g.add(hood);
+    const cowl = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 6, 14, Math.PI * 1.4), m); cowl.rotation.set(Math.PI / 2, 0, Math.PI * 0.8); cowl.position.y = -0.14; g.add(cowl);
   } else if (kind === 'lisc') {
     // kaptur z liści (Królestwo Natury)
     const hood = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), c(0x4f7a3a)); hood.position.y = -0.04; g.add(hood);
@@ -337,7 +349,7 @@ function makeHat(kind: HatKind, color?: string): THREE.Group {
   return g;
 }
 
-type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear' | 'banner';
+type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear' | 'banner' | 'cross' | 'axe2';
 /** Broń w skali modelu (H: wysokość postaci w jednostkach pliku); rękojeść w (0, 0, 0), ostrze w stronę +Y. */
 function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
   const g = new THREE.Group(), k = H / 2.6;
@@ -372,6 +384,15 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
     for (let q = 0; q < pos.count; q++) { const z = pos.getZ(q); pos.setX(q, pos.getX(q) + Math.sin(z * 8 / k) * 0.05 * k); }
     cloth.geometry.computeVertexNormals(); back.add(cloth);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06 * k, 0.22 * k, 4), gold); tip.position.y = 1.85 * k; back.add(tip);
+  } else if (kind === 'cross') {
+    // pastorał kapłana: wysoka laska ze złotym krzyżem (z daleka odróżnia go od chłopa w bieli)
+    cyl(0.04, 2.3, wood, 0.65);
+    g.add(box(0.1 * k, 0.62 * k, 0.07 * k, gold, 0, 2.0 * k, 0));
+    g.add(box(0.44 * k, 0.1 * k, 0.07 * k, gold, 0, 2.08 * k, 0));
+  } else if (kind === 'axe2') {
+    // drugi topór berserkera (w lewej ręce)
+    cyl(0.035, 0.9, wood, 0.3);
+    const blade = box(0.36 * k, 0.3 * k, 0.04 * k, steel, 0.16 * k, 0.72 * k, 0); g.add(blade);
   } else if (kind === 'hammer') {
     cyl(0.04, 1.1, wood, 0.35);
     g.add(box(0.42 * k, 0.24 * k, 0.24 * k, flat(0x8a8e94, 0.35, 0.7), 0, 0.95 * k, 0));
@@ -832,7 +853,7 @@ function makeCreature(kind: ProcKind): Creature {
     case 'dragon': {
       // smok: łuskowate cielsko, długa szyja z rogatym łbem, ogon i błoniaste skrzydła
       const c = quadruped({ len: 0.9, w: 0.42, h: 0.36, y: 0.5, leg: 0.32, legW: 0.13, coat: 0x3e7a3a, dark: 0x1f3a1c, head: [0.2, 0.17, 0.3], neck: 0.32 });
-      const scale = flat(0x2f5f2c), belly = flat(0xc9b46a), horn = flat(0xe8dcc0), wing = flat(0x6a2a2a, 0.9);
+      const scale = flat(0x2f5f2c), belly = flat(0xc9b46a), horn = flat(0xe8dcc0), wing = flat(0x9a2f2a, 0.9);
       c.body.add(box(0.3, 0.12, 0.7, belly, 0, 0.34, 0.02));
       for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 4), scale); sp.position.set(0, 0.72, 0.38 - i * 0.15); c.body.add(sp); }
       const neck = box(0.16, 0.16, 0.36, flat(0x3e7a3a), 0, 0.72, 0.5); neck.rotation.x = -0.7; c.body.add(neck);
@@ -842,11 +863,16 @@ function makeCreature(kind: ProcKind): Creature {
       const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.8, 6), flat(0x3e7a3a)); tail.rotation.x = -Math.PI / 2 - 0.25; tail.position.set(0, 0.42, -0.8); c.body.add(tail);
       for (const sd of [-1, 1]) {
         const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.75, 0.25); shape.lineTo(0.62, -0.05); shape.lineTo(0.42, 0.02); shape.lineTo(0.25, -0.12); shape.lineTo(0, 0);
-        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), wing); (wm.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-        wm.scale.x = sd; wm.position.set(sd * 0.18, 0.74, 0.12); wm.rotation.set(-0.15, 0, sd * 0.45); c.body.add(wm);
+        // skrzydło jako całość (błona i kość wzdłuż przedniej krawędzi), rozpostarte poziomo i lekko uniesione
+        // (wcześniej w płaszczyźnie pionowej: z boku go nie było widać)
+        const wg = new THREE.Group();
+        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), wing); (wm.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wg.add(wm);
+        const bone = box(0.8, 0.035, 0.035, flat(0x3a1414), 0.38, 0.125, 0.01); bone.rotation.z = Math.atan2(0.25, 0.75); wg.add(bone);
+        wg.scale.set(sd * 1.25, 1.25, 1); wg.position.set(sd * 0.16, 0.8, 0.12); wg.rotation.set(-Math.PI / 2 + 0.35, sd * 0.1, sd * 0.32); c.body.add(wg);
       }
       c.head.scale.setScalar(1.2);
-      c.head.position.y += 0.18; c.head.position.z += 0.18;
+      // łeb na końcu szyi (wcześniej wisiał oderwany przed nią)
+      c.head.position.y += 0.02; c.head.position.z += 0.1;
       return c;
     }
     case 'bear': {
@@ -879,7 +905,8 @@ function makeCreature(kind: ProcKind): Creature {
     }
     case 'treant': {
       const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-      const bark = flat(0x5d3e24), barkD = flat(0x452d19), leaf = flat(0x3f7d33, 1), leaf2 = flat(0x2f6328, 1);
+      // jaśniejsza kora i jesienna, szeroka korona: w lesie drzewiec nie ginie wśród zwykłych drzew
+      const bark = flat(0x9a7046), barkD = flat(0x6e4c2c), leaf = flat(0x8fb43a, 1), leaf2 = flat(0xc99a2e, 1);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.75, 7), bark); trunk.position.y = 0.9; body.add(trunk);
       // szarfa w barwach drużyny
       const sash = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 5, 10), flat(0xff1a1a, 0.9)); sash.name = 'TeamBand';
@@ -888,7 +915,7 @@ function makeCreature(kind: ProcKind): Creature {
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2;
         const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15 + (i % 3) * 0.03, 0), i % 2 ? leaf : leaf2);
-        b.position.set(Math.cos(a) * 0.18, 0.1 + (i % 3) * 0.07, Math.sin(a) * 0.18); head.add(b);
+        b.position.set(Math.cos(a) * 0.28, 0.08 + (i % 3) * 0.07, Math.sin(a) * 0.28); head.add(b);
       }
       const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), leaf); top.position.y = 0.28; head.add(top);
       const glow = flat(0xffe36a, 0.3); (glow as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x8a6a00);

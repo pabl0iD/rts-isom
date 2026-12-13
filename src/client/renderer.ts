@@ -1045,7 +1045,18 @@ export class Renderer {
       const R = Math.max(0.8, e.r) * HW * 1.41;
       g.save();
       g.globalCompositeOperation = 'lighter';
-      if (e.k === EFFECT.grom && f < 0.5) {
+      if (e.k === EFFECT.chmura) {
+        // zapowiedź gromu: ciemny cień na ziemi i kłąb chmury nad nim (przez sekundę, do uderzenia)
+        if (age > 1) { g.restore(); continue; }
+        g.globalCompositeOperation = 'source-over';
+        const k = Math.min(1, age * 3);
+        g.fillStyle = `rgba(10,14,30,${0.42 * k})`; g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = `rgba(200,220,255,${0.7 * k})`; g.lineWidth = 2; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]);
+        for (let i = 0; i < 6; i++) {
+          const ox = Math.cos(i * 1.05 + age) * R * 0.55, oy = -120 + Math.sin(i * 1.7) * 10;
+          g.fillStyle = `rgba(55,60,78,${0.75 * k})`; g.beginPath(); g.ellipse(sx + ox, sy + oy, R * 0.42, R * 0.2, 0, 0, Math.PI * 2); g.fill();
+        }
+      } else if (e.k === EFFECT.grom && f < 0.5) {
         // piorun z nieba: łamana linia i błysk
         const k = 1 - f * 2;
         g.strokeStyle = `rgba(${col},${k})`; g.lineWidth = 3;
@@ -1188,7 +1199,9 @@ export class Renderer {
   private drawNight(g: CanvasRenderingContext2D, v: { l: number; r: number; t: number; b: number }) {
     // zaćmienie: ciemność w środku dnia, z powolnym przejściem na początku i końcu
     const ecl = this.game.director.world.find(w => w.kind === 'zacmienie');
-    const light = ecl ? Math.min(daylight(this.game.time), 0.2 + 0.8 * Math.max(0, 1 - Math.min(ecl.left, 45 - ecl.left) / 8)) : daylight(this.game.time);
+    const raw = ecl ? Math.min(daylight(this.game.time), 0.2 + 0.8 * Math.max(0, 1 - Math.min(ecl.left, 45 - ecl.left) / 8)) : daylight(this.game.time);
+    // mały ekran (telefon w słońcu, niska jasność): noc nie gasi obrazu do końca
+    const light = this.cssW < 900 || this.cssH < 520 ? Math.max(raw, 0.45) : raw;
     this.terrain.light = light;
     const season = this.game.season;
     this.terrain.snow = season?.snow ?? 0; this.terrain.frozen = !!season?.frozen;

@@ -71,6 +71,21 @@ const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'c
 const WINDOWS_PER_DAY = 36;
 /** Miejsce w rodzie wygasa po tylu ms nieobecności. */
 const MEMBER_TTL = 48 * 3600e3;
+/**
+ * Jak długo miejsce w rodzie czeka na nieobecnego: konto, które nigdy nic nie zrobiło (słup zajmujący ród) 2 h,
+ * zwykły członek dwie doby, a wierny (ponad 3 h gry w sezonie) cztery doby, żeby weekend nie kosztował rodu.
+ */
+const memberTtl = (m: { active: number }) => !m.active ? 2 * 3600e3 : m.active >= 3 * 3600 ? 96 * 3600e3 : MEMBER_TTL;
+/** Adres do limitów: IPv6 liczony po prefiksie /64 (jeden dostawca daje całą podsieć). */
+export function ipKey(ip: string): string {
+  const a = ip.replace(/^::ffff:/i, '');
+  if (!a.includes(':')) return a;
+  const parts = a.split('%')[0].split('::');
+  const head = parts[0] ? parts[0].split(':') : [], tail = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
+  const full = parts.length > 1 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return full.slice(0, 4).map(x => (x || '0').toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+const CODE_FAILS_PER_HOUR = 10;
 /** Nowy władca rodu: rozejm ze wszystkimi (s) i zapas na start, gdy ród jest w ruinie. */
 const NEW_LORD_SHIELD = 600;
 /** Zakładanie kont: najwyżej tyle z jednego adresu na godzinę; wejść z jednego łącza na minutę. */
@@ -115,6 +130,7 @@ export class KoronaServer {
   /** Zapis świata nie dał się wczytać (np. niezgodna aktualizacja): Korona wstrzymana, dane nietknięte. */
   broken = '';
   private created = new Map<string, number[]>();
+  private codeFails = new Map<string, number[]>();
   private enters = new Map<Conn, number[]>();
   /** Sezon, za który rozdano już premie (błąd zapisu końca sezonu nie może ich podwoić). */
   private awarded = -1;
@@ -372,7 +388,7 @@ export class KoronaServer {
     for (const m of [...this.members.values()]) {
       if (online.has(m.account)) m.seen = now;
       // miejsce w rodzie wygasa po dwóch dobach nieobecności (zalanie rodów kontami nie blokuje sezonu)
-      else if (now - m.seen > MEMBER_TTL) { await this.dropMember(m, `${m.name} nie był w świecie od dwóch dób: miejsce w rodzie ${HOUSES[m.team]} wolne`); continue; }
+      else if (now - m.seen > memberTtl(m)) { await this.dropMember(m, `${m.name} ${m.active ? 'długo nie był w świecie' : 'wszedł i nic nie zrobił'}: miejsce w rodzie ${HOUSES[m.team]} wolne`); continue; }
       if (g.time - m.lastCmd > GLORY_EVERY || g.defeated[m.team]) continue;
       if (m.day !== today) { m.day = today; m.windows = 0; }
       if (m.windows >= WINDOWS_PER_DAY) continue;
@@ -408,13 +424,16 @@ export class KoronaServer {
         if (!g || !m.c || typeof m.c !== 'object' || (m.c as Command).t === 'evening') break;
         if (ELDER_ONLY.has((m.c as Command).t) && this.elder(s.team) !== s.account) {
           const e = this.members.get(this.elder(s.team));
-          this.chat(conn, `Skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu${e ? `: ${e.name}` : ''}. Starszym jest członek w grze z największą chwałą w sezonie (po co najmniej godzinie gry albo jedyny członek).`);
+          this.chat(conn, `Skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu${e ? `: ${e.name}` : ''}. Starszym jest najdawniejszy członek rodu, który jest w grze.`);
           break;
         }
         try { g.external(s.team, m.c); } catch (e) { this.cfg.log('Korona: zła komenda', e); }
         // aktywność (chwała) tylko z rozkazów, które coś robią: znany rodzaj i, gdy wskazuje jednostki, choć jedna własna
-        const c = m.c as Command & { ids?: unknown };
-        const own = !Array.isArray(c.ids) || c.ids.some(id => typeof id === 'number' && g.ownsUnit(s.team, id));
+        const c = m.c as Command & { ids?: unknown; bld?: unknown; id?: unknown };
+        const own = Array.isArray(c.ids) ? c.ids.some(id => typeof id === 'number' && g.ownsUnit(s.team, id))
+          : typeof c.bld === 'number' ? g.building(c.bld)?.team === s.team
+          : typeof c.id === 'number' ? g.ownsUnit(s.team, c.id)
+          : c.t === 'retreat';
         const mem = this.members.get(s.account);
         if (mem && ACTIVE_CMDS.has(c.t) && own) mem.lastCmd = g.time;
         break;
@@ -453,9 +472,24 @@ export class KoronaServer {
       }
       let acc = await this.store.account(name);
       let key: string | undefined;
+      const ip = ipKey(conn.ip ?? '?');
+      // ród wybierany przed założeniem konta: literówka w kodzie nie zajmuje imienia
+      let pick: number | string | undefined;
+      const choose = () => {
+        const fails = (this.codeFails.get(ip) ?? []).filter(t => this.cfg.now() - t < 3600e3);
+        if (m.invite && fails.length >= CODE_FAILS_PER_HOUR) return 'Za dużo błędnych kodów zaproszenia z tego adresu. Spróbuj za godzinę.';
+        const p = this.pickHouse(m.house, m.invite);
+        if (typeof p === 'string' && m.invite) { fails.push(this.cfg.now()); this.codeFails.set(ip, fails); }
+        return p;
+      };
+      if (!acc || !this.members.has(acc.id)) {
+        if (acc && (!m.key || hashKey(String(m.key)) !== acc.keyHash)) return this.send(conn, { t: 'error', text: `Imię „${acc.name}” ma już właściciela. Wejdź z przeglądarki, w której je założyłeś (albo wczytaj klucz w menu Korony), lub wybierz inne imię.` });
+        pick = choose();
+        if (typeof pick === 'string') return this.send(conn, { t: 'error', text: pick });
+      }
       if (!acc) {
         // limit nowych kont z jednego adresu (zalanie świata kontami)
-        const ip = conn.ip ?? '?', now = this.cfg.now();
+        const now = this.cfg.now();
         const made = (this.created.get(ip) ?? []).filter(t => now - t < 3600e3);
         if (made.length >= ACCOUNTS_PER_HOUR) return this.send(conn, { t: 'error', text: 'Z tego adresu założono już kilka kont w ostatniej godzinie. Wejdź na istniejące albo spróbuj później.' });
         key = randomBytes(18).toString('base64url');
@@ -465,7 +499,7 @@ export class KoronaServer {
           return this.send(conn, { t: 'error', text: 'Serwer nie mógł zapisać konta. Spróbuj za chwilę.' });
         }
         made.push(now); this.created.set(ip, made);
-      } else if (!m.key || hashKey(String(m.key)) !== acc.keyHash) {
+      } else if (!m.key || hashKey(String(m.key)) !== acc.keyHash) {  // członek rodu wchodzi tylko z kluczem
         return this.send(conn, { t: 'error', text: `Imię „${acc.name}” ma już właściciela. Wejdź z przeglądarki, w której je założyłeś (albo wczytaj klucz w menu Korony), lub wybierz inne imię.` });
       }
       if (!conn.isOpen()) return;
@@ -473,20 +507,27 @@ export class KoronaServer {
       let mem = this.members.get(acc.id);
       let text: string;
       if (!mem) {
-        const pick = this.pickHouse(m.house, m.invite);
-        if (typeof pick === 'string') return this.send(conn, { t: 'error', text: pick });
+        // ród mógł się zapełnić albo zmienić kod w czasie zapisu konta
+        if (pick === undefined || this.memberCount(pick as number) >= this.cfg.maxMembers || (this.memberCount(pick as number) && !m.invite)) pick = this.pickHouse(m.house, m.invite);
+        if (typeof pick === 'string') return this.send(conn, { t: 'error', text: key ? `${pick} Twoje konto „${acc.name}” jest już zapisane w tej przeglądarce.` : pick, });
         const t = pick, before = this.memberCount(t);
         mem = { account: acc.id, name: acc.name, team: t, glory: 0, active: 0, lastCmd: -1e9, joined: this.cfg.now(), seen: this.cfg.now(), day: '', windows: 0 };
         this.members.set(acc.id, mem);
         await this.store.setMember({ season: s.id, account: acc.id, team: t, glory: 0, active: 0, joined: this.cfg.now() });
         if (before) text = `Dołączasz do rodu: ${HOUSES[t]} (członków: ${before + 1}). Dowodzicie wspólnie: rozkazy każdego z was trafiają do tego samego wojska; skarbiec i dyplomację prowadzi starszy rodu.`;
         else {
-          // nowy władca rodu po komputerze: rozejm ze wszystkimi i zapas, gdy ród jest w ruinie
-          g.shield(t, NEW_LORD_SHIELD);
+          // nowy władca rodu po komputerze: rozejm ze wszystkimi i zapas, gdy ród jest w ruinie;
+          // ale nie dla rodu właśnie oblężonego (konto-słup nie ratuje komputera przed zdobyciem)
+          const siege = g.time - (g.hurtAt[t] ?? -1e9) < 300;
           const army = g.units.filter(u => u.team === t).length;
-          if (army < 12) for (const r of ['food', 'wood', 'stone', 'gold'] as const) g.players[t].res[r] += 250;
+          if (!siege) {
+            g.shield(t, NEW_LORD_SHIELD);
+            if (army < 12) for (const r of ['food', 'wood', 'stone', 'gold'] as const) g.players[t].res[r] += 250;
+          }
           await this.newInvite(t);
-          text = `Obejmujesz władzę: ${HOUSES[t]}. Do tej pory rządził nim komputer. Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army < 12 ? ', a skarbiec dostał zapas na odbudowę' : ''}. Jesteś starszym rodu: znajomych zaprosisz kodem z okna „Korona”.`;
+          text = `Obejmujesz władzę: ${HOUSES[t]}. Do tej pory rządził nim komputer. ` + (siege
+            ? 'Ród jest właśnie oblegany, więc nie dostaje rozejmu: broń się!'
+            : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army < 12 ? ', a skarbiec dostał zapas na odbudowę' : ''}.`) + ' Jesteś starszym rodu: znajomych zaprosisz kodem z okna „Korona”.';
         }
         this.broadcast(`${acc.name} wstępuje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
@@ -569,8 +610,8 @@ export class KoronaServer {
       .map(m => ({ name: m.name, on: online.has(m.account), glory: m.glory, elder: m.account === founder }));
     for (const x of this.sessions.values()) {
       if (x.team !== t) continue;
-      const lead = x.account === founder || x.account === elder;
-      const me: KoronaMe = { house: t, elder: lead, invite: lead ? this.invites[t] : undefined, members };
+      const lead = x.account === founder;
+      const me: KoronaMe = { house: t, elder: lead || x.account === elder, invite: lead ? this.invites[t] : undefined, members };
       this.send(x.conn, { t: 'kme', me });
     }
   }
@@ -578,12 +619,13 @@ export class KoronaServer {
   /** Starszy rodu: wyrzucenie członka albo nowy kod zaproszenia (stary przestaje działać). */
   private async houseCmd(s: Sess, m: Extract<ClientMsg, { t: 'khouse' }>) {
     const t = s.team;
-    if (s.account !== this.founder(t) && s.account !== this.elder(t)) return this.chat(s.conn, 'Tylko starszy rodu wyrzuca członków i zmienia kod zaproszenia.');
+    // tylko założyciel (najdawniejszy członek, także poza grą): inaczej członek wyrzucał nieobecnego założyciela
+    if (s.account !== this.founder(t)) return this.chat(s.conn, 'Członków wyrzuca i kod zaproszenia zmienia tylko założyciel rodu.');
     if (m.newInvite) { await this.newInvite(t); this.chat(s.conn, 'Nowy kod zaproszenia gotowy; stary już nie działa.'); }
     if (m.kick) {
       const who = [...this.members.values()].find(x => x.team === t && x.name.toLowerCase() === String(m.kick).toLowerCase());
       if (!who || who.account === s.account) return this.chat(s.conn, 'Nie ma takiego członka rodu.');
-      await this.dropMember(who, `${who.name} został wyrzucony z rodu ${HOUSES[t]}`);
+      await this.dropMember(who, `Członek rodu ${who.name} opuszcza ${HOUSES[t]} (wyrzucenie przez założyciela)`);
       await this.newInvite(t);
     }
     this.sendMe(t);

@@ -1,7 +1,7 @@
 // Pogłoski, pielgrzymki i krucjaty: wieści krążące po krainie (prawdziwe i fałszywe), pielgrzymi wędrujący do świątyń
 // graczy i święte wyprawy ogłaszane w świątyni (przeciw rywalowi, potworom albo Hordzie).
 import type { Building, Game, Unit } from './game';
-import { ARTIFACTS, ARTIFACT_KEYS, BUILDINGS, UNITS, UnitType } from './rules';
+import { ARTIFACTS, ARTIFACT_LIST, BUILDINGS, UNITS, UnitType } from './rules';
 import { Rng } from './rng';
 import { O } from './terrain';
 import { NEST_NAMES } from './wilds';
@@ -31,6 +31,8 @@ export const CRUSADE_COST = { gold: 300, food: 200 };
 export const CRUSADE_TIME = 300, CRUSADE_COOLDOWN = 1200, CRUSADE_EPOCH = 2;
 /** Premia do ataku w czasie krucjaty. */
 export const CRUSADE_ATK = 1.2;
+/** Wyprawa na Nawię: tyle sekund spokoju (bez ran od innych rodów) przed ogłoszeniem. */
+export const CRUSADE_CALM = 120;
 
 export interface LegendsState {
   rng: number;
@@ -258,6 +260,9 @@ export class Legends {
     if (target >= 0 && (!g.contender(target) || g.defeated[target] || target === team || g.friends(target, team))) return say('Krucjata tylko przeciw wrogowi');
     if (target === -3 && g.mode !== 'najazd') return;
     if (target === -4 && !g.nawia?.alive) return say('Nawia jest już oczyszczona');
+    // rozejm wyprawy nie jest wyjściem awaryjnym z wojny: nie w trakcie walki między rodami
+    if (target === -4 && [team, ...this.s.crusades.filter(c => c.target === -4 && c.until > 0).map(c => c.team)].some(t => g.time - (g.hurtAt[t] ?? -1e9) < CRUSADE_CALM))
+      return say('Wyprawa na Nawię: nie w trakcie walki z innym rodem (odczekaj 2 minuty spokoju)');
     if (P.res.gold < CRUSADE_COST.gold || P.res.food < CRUSADE_COST.food) return say(`Krucjata kosztuje ${CRUSADE_COST.gold} złota i ${CRUSADE_COST.food} żywności`);
     P.res.gold -= CRUSADE_COST.gold; P.res.food -= CRUSADE_COST.food;
     const need = target >= 0 ? 6 : target === -2 ? 8 : target === -4 ? 15 : 40;
@@ -269,7 +274,7 @@ export class Legends {
     const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? 'przeciw potworom i bestiom' : target === -4 ? 'na Nawię (uczestnicy wyprawy mają rozejm między sobą)' : 'przeciw Hordzie';
     for (const o of g.players.map((_, i) => i)) {
       if (g.players[o].ai || !g.contender(o)) continue;
-      if (o === team) g.story(o, `Ogłosiłeś krucjatę ${what}. Pod świątynię ciągną ochotnicy, a wojsko walczy z zapałem (+20% ataku przez 5 minut). Cel: ${target >= 0 ? 'burz budowle i rozbijaj wojsko wroga' : target === -2 ? 'ubij potwora albo osiem bestii' : target === -4 ? 'rozbij piętnaście upiorów Nawii albo zburz nekropolię; za zwycięstwo także artefakt' : 'rozbij czterdziestu wrogów z Hordy'}.`, -1, 'story', [temple.x, temple.y]);
+      if (o === team) g.story(o, `Ogłosiłeś krucjatę ${what}. Pod świątynię ciągną ochotnicy, a wojsko walczy z zapałem (+20% ataku przez 5 minut${target === -4 ? ', tylko przeciw umarłym' : target >= 0 ? `, tylko przeciw: ${g.names[target]}` : ''}). Cel: ${target >= 0 ? 'burz budowle i rozbijaj wojsko wroga' : target === -2 ? 'ubij potwora albo osiem bestii' : target === -4 ? 'rozbij piętnaście upiorów Nawii albo zburz nekropolię; za zwycięstwo także artefakt (gdy nekropolię zburzy ktoś inny, wygrywasz tylko z co najmniej ośmioma upiorami)' : 'rozbij czterdziestu wrogów z Hordy'}.`, -1, 'story', [temple.x, temple.y]);
       else if (o === target) g.story(o, `${g.names[team]} ogłasza krucjatę przeciw tobie! Jego wojsko, wzmocnione ochotnikami, wkrótce ruszy na twoje ziemie.`, -1, 'alert', [temple.x, temple.y]);
       else g.msg(o, `${g.names[team]} ogłasza krucjatę ${what}`, 'info', [temple.x, temple.y]);
     }
@@ -283,11 +288,20 @@ export class Legends {
     const on = (t: number) => this.s.crusades.some(c => c.team === t && c.target === -4 && c.until > 0);
     return on(a) && on(b);
   }
-  atkMul(team: number): number { return this.s.crusades.some(c => c.team === team && c.until > 0) ? CRUSADE_ATK : 1; }
+  /** Zapał krucjaty działa tylko przeciw jej celowi (wyprawa na Nawię: tylko na umarłych). foe −1: cel nieznany. */
+  atkMul(team: number, foe = -1, dead = -1): number {
+    const c = this.s.crusades.find(x => x.team === team && x.until > 0);
+    if (!c) return 1;
+    const ok = c.target >= 0 ? foe === c.target : c.target === -4 ? foe === dead && dead >= 0 : true;
+    return ok ? CRUSADE_ATK : 1;
+  }
 
   private updateCrusades(g: Game) {
     for (const c of this.s.crusades.slice()) {
-      const done = c.score >= c.need || (c.target >= 0 && g.defeated[c.target]) || (c.target === -4 && !g.nawia?.alive);
+      // wyprawa na Nawię wygrana tylko z wkładem: nekropolię zburzył ten ród albo rozbił co najmniej połowę upiorów
+      // (wcześniej nagrodę dostawał każdy uczestnik, gdy Nawię oczyścił kto inny)
+      const nawiaGone = c.target === -4 && !g.nawia?.alive;
+      const done = c.score >= c.need || (c.target >= 0 && g.defeated[c.target]) || (nawiaGone && (g.nawia?.cleansedBy === c.team || c.score >= c.need / 2));
       if (!done && g.time < c.until) continue;
       this.s.crusades.splice(this.s.crusades.indexOf(c), 1);
       const P = g.players[c.team];
@@ -296,13 +310,13 @@ export class Legends {
         // wyprawa na Nawię: do tego artefakt, którego ród jeszcze nie ma
         let relic = '';
         if (c.target === -4) {
-          const free = ARTIFACT_KEYS.filter(k => !P.relics.includes(k));
+          const free = ARTIFACT_LIST.filter(k => !P.relics.includes(k));
           if (free.length) { const k = free[Math.floor(this.r() * free.length)]; P.relics.push(k); g.applyMods(c.team); relic = ` i artefakt: ${ARTIFACTS[k].name}`; }
         }
         g.story(c.team, `Krucjata zwycięska! Pieśni o twoim wojsku niosą się po krainie (+500 złota${relic}, czyny Wiary i Wojny).`, -1, 'story');
         for (const o of g.contenders()) if (o !== c.team && !g.players[o].ai) g.msg(o, `${g.names[c.team]}: krucjata zakończona zwycięstwem`, 'info');
       } else {
-        g.msg(c.team, 'Krucjata dobiegła końca bez zwycięstwa: ochotnicy zostają, ale zapał wygasł', 'warn');
+        g.msg(c.team, nawiaGone ? 'Nawię oczyścił kto inny: wyprawa kończy się bez zwycięstwa, ochotnicy zostają' : 'Krucjata dobiegła końca bez zwycięstwa: ochotnicy zostają, ale zapał wygasł', 'warn');
       }
     }
   }

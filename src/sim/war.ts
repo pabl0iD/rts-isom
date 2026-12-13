@@ -102,12 +102,31 @@ export class GreatWar {
     const reach = this.rules?.reach ?? 0, anchors = new Map<number, [number, number][]>();
     // kotwice: gród, warownia, forteca (baszta nie: dziewięć baszt w środkach krain zajmowało koronę za grosze)
     const anchor = (k: keyof typeof BUILDINGS) => k === 'townhall' || k === 'warownia' || k === 'forteca';
-    if (reach) for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let a = anchors.get(b.team); if (!a) anchors.set(b.team, a = []); a.push([b.x + b.size / 2, b.y + b.size / 2]); }
+    // warownia i forteca liczą się tylko w łańcuchu od grodu (co najwyżej 3× zasięg od poprzedniej kotwicy):
+    // samotne warownie w szczerym polu nie przeskakują po mapie
+    const linked = new Set<number>();
+    if (reach) {
+      const cand = new Map<number, { id: number; x: number; y: number; home: boolean }[]>();
+      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: b.kind === 'townhall' }); }
+      const hop = (3 * reach) ** 2;
+      for (const [team, list] of cand) {
+        const a: [number, number][] = [];
+        const open = list.filter(c => c.home);
+        for (const c of open) linked.add(c.id);
+        while (open.length) {
+          const c = open.pop()!;
+          a.push([c.x, c.y]);
+          for (const d of list) if (!linked.has(d.id) && (d.x - c.x) ** 2 + (d.y - c.y) ** 2 <= hop) { linked.add(d.id); open.push(d); }
+        }
+        anchors.set(team, a);
+      }
+    }
     for (const b of g.buildings) {
       if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
       let w = weight(b.kind);
       if (!w) continue;
       if (reach && b.kind === 'baszta') w = 2;
+      if (reach && anchor(b.kind) && !linked.has(b.id)) continue;
       if (reach && !anchor(b.kind) && !(anchors.get(b.team) ?? []).some(([ax, ay]) => (ax - b.x - 1) ** 2 + (ay - b.y - 1) ** 2 <= reach * reach)) continue;
       const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);

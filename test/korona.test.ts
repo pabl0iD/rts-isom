@@ -2,7 +2,7 @@
 // chwała, odrodzenie pokonanego rodu, zapis i wznowienie świata, koniec sezonu i ranking.
 // Bez sieci (łącza w pamięci). Uruchom: npm run test:korona  (z KORONA_PG=postgres://… także na PostgreSQL)
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { KoronaServer, HOUSES } from '../server/korona';
+import { KoronaServer, HOUSES, ipKey } from '../server/korona';
 import { KoronaStore, MemStore, PgStore } from '../server/store';
 import { ServerMsg, decodeSnapshot } from '../src/net/protocol';
 import type { Conn } from '../src/net/rooms';
@@ -57,7 +57,7 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   const x = conn();
   await enter(k, x, 'ala');
   check(last(x, 'error')?.text.includes('ma już właściciela') === true, 'to samo imię (inna wielkość liter) bez klucza: odmowa');
-  const a2 = conn();
+  let a2 = conn();
   await enter(k, a2, 'Ala', key);
   check(last(a2, 'kwelcome')?.house === team && !last(a2, 'kwelcome')?.key, 'Ala wraca z kluczem z innego urządzenia: ten sam ród');
   check(last(a, 'error')?.text.includes('innego urządzenia') === true, 'pierwsze urządzenie Ali dostaje informację i wychodzi');
@@ -73,6 +73,15 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   check(!last(spy, 'kwelcome') && last(spy, 'error')?.text.includes('kodem zaproszenia') === true, 'szpieg bez kodu nie wejdzie do rodu Ali');
   await enter(k, spy, 'Szpieg', last(spy, 'kwelcome')?.key, team, 'ZLYKOD');
   check(!last(spy, 'kwelcome'), 'zły kod zaproszenia odrzucony');
+  // literówka w kodzie nie zajmuje imienia (konto powstaje dopiero po wyborze rodu)
+  const zosia = conn();
+  await enter(k, zosia, 'Zosia', undefined, team, 'ZLYKOD');
+  check(!!last(zosia, 'error') && !k.memberList().some(m => m.name === 'Zosia'), 'Zosia ze złym kodem: odmowa');
+  await enter(k, zosia, 'Zosia', undefined, undefined, 'ZLYKO2');
+  await enter(k, zosia, 'Zosia');
+  check(!!last(zosia, 'kwelcome')?.key, 'Zosia po literówce zakłada konto pod tym samym imieniem');
+  k.leave(zosia);
+  check(ipKey('2a01:4f8:1c1c:abcd:1::5') === ipKey('2a01:4f8:1c1c:abcd::77') && ipKey('2a01:4f8:1c1c:abce::1') !== ipKey('2a01:4f8:1c1c:abcd::1') && ipKey('::ffff:1.2.3.4') === '1.2.3.4', `IPv6 liczone po /64 (${ipKey('2a01:4f8:1c1c:abcd::77')})`);
   const b = conn(), c = conn();
   await enter(k, b, 'Bolek', undefined, team, code);
   await enter(k, c, 'Celina');
@@ -85,6 +94,14 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   for (let i = 0; i < same.length; i++) await enter(k, same[i], `Klon${i}`);
   check(same.slice(0, 3).every(x => !!last(x, 'kwelcome')) && last(same[3], 'error')?.text.includes('adresu') === true, 'czwarte konto z jednego adresu w godzinę odrzucone');
   for (const x of same) k.leave(x);
+  // konto-słup nie daje rozejmu oblężonemu rodowi komputera
+  const free = (await k.info()).houses.filter(h => !h.members).map(h => h.team);
+  const sieged = free[0];
+  g().hurtAt[sieged] = g().time;
+  const slup = conn();
+  await enter(k, slup, 'Słup', undefined, sieged);
+  check(last(slup, 'kwelcome')?.house === sieged && !(g().shieldOf(sieged) > g().time) && last(slup, 'kwelcome')!.text.includes('oblegany'), 'oblężony ród objęty w trakcie ataku: bez rozejmu');
+  k.leave(slup);
   info = await k.info();
   check(info.houses[team].members === 2 && info.houses[team].online === 2, 'ród Ali: 2 członków w grze');
 
@@ -99,6 +116,8 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   k.handle(a2, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
   k.handle(c, { t: 'cmd', c: { t: 'nic' } as never });
   k.handle(c, { t: 'cmd', c: { t: 'move', ids: [sw.id], x: 1, y: 1 } });
+  k.handle(c, { t: 'cmd', c: { t: 'move', ids: 'x', x: 1, y: 1 } as never });
+  k.handle(c, { t: 'cmd', c: { t: 'train', bld: g().buildings.find(bb => bb.team === team)!.id, unit: 'peasant' } });
   k.advance(300);
   await settle(); await settle();
   const mems = k.memberList();
@@ -114,6 +133,14 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   k.handle(b, { t: 'khouse', kick: 'Ala' });
   await settle();
   check(k.memberList().some(m => m.name === 'Ala'), 'zwykły członek nie wyrzuci starszej');
+  // ani nieobecnej założycielki (wcześniej starszy w grze mógł wyrzucić założyciela i przejąć ród)
+  k.leave(a2);
+  check(!last(b, 'kme')?.me.invite, 'Bolek jako starszy w grze nie dostaje kodu zaproszenia');
+  k.handle(b, { t: 'khouse', kick: 'Ala' });
+  await settle();
+  check(k.memberList().some(m => m.name === 'Ala'), 'członek nie wyrzuci założycielki, gdy jej nie ma');
+  a2 = conn();
+  await enter(k, a2, 'Ala', key);
 
   // chwała za wygraną bitwę (wpis kroniki z mniejszymi stratami rodu)
   const enemy = HOUSES.findIndex((_, t) => t !== team && !g().friends(t, team));
@@ -197,7 +224,7 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   t0 = Date.now();
   await k.start(false);
   check(k.season?.id === season && Math.abs(g().time - timeBefore) < 1 && Math.abs(g().units.length - unitsBefore) <= 2, `wznowienie: ten sam sezon, czas świata ${Math.round(g().time)} s, jednostek ${g().units.length} (${Date.now() - t0} ms)`);
-  check(k.memberList().filter(m => !m.name.startsWith('Klon')).length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
+  check(k.memberList().filter(m => ['Ala', 'Bolek', 'Celina'].includes(m.name)).length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
   const a3 = conn();
   await enter(k, a3, 'Ala', key);
   check(last(a3, 'kwelcome')?.house === team, 'Ala wraca po restarcie do swojego rodu');
