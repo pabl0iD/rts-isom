@@ -65,6 +65,10 @@ export interface BotState {
   mis?: number[];
   misAt?: number;
   raid?: number[];
+  /** Cel za wodą: potrzebna przystań i kogi (od wersji 0.28). */
+  needSea?: boolean;
+  /** Desant w toku: kogi, wojsko, cel i etap (załadunek, rejs). */
+  sea?: { ships: number[]; ids: number[]; tx: number; ty: number; phase: 'load' | 'sail'; until: number };
 }
 
 export class SkirmishAI {
@@ -145,7 +149,10 @@ export class SkirmishAI {
     const wantBoats = this.diff === 'latwy' ? 2 : 4, wantGalleys = era < 1 ? 0 : this.diff === 'latwy' ? 1 : this.diff === 'sredni' ? 2 : 3;
     const queued = (k: string) => port.queue.filter(q => q === k).length;
     if (port.queue.length < 2) {
-      if (boats.length + queued('lodz') < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'lodz' });
+      const kogs = mine.filter(u => u.type === 'kog').length + queued('kog');
+      const wantKogs = this.s.needSea && era >= 1 ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
+      if (kogs < wantKogs && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'kog' });
+      else if (boats.length + queued('lodz') < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'lodz' });
       else if (galleys.length + queued('galera') < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: 'train', bld: port.id, unit: 'galera' });
     }
     // bezczynne łodzie na najbliższą ławicę
@@ -338,8 +345,11 @@ export class SkirmishAI {
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
         [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
         [era >= 2 && this.diff !== 'latwy' && count('warsztat') === 0 && t > 900, 'warsztat'],
+        // umocnienia: baszta przy osadzie (średni i trudny), trudny także warownia
+        [this.diff !== 'latwy' && count('baszta') < (this.diff === 'trudny' ? 2 : 1) && t > 540 && barracks > 0, 'baszta'],
+        [era >= 1 && this.diff === 'trudny' && count('warownia') === 0 && t > 1100, 'warownia'],
         // flota dopiero po pierwszej wyprawie lądowej: wcześniej drewno i złoto idą na wojsko
-        [count('przystan') === 0 && (this.s.waves >= 1 || t > 1000) && count('barracks') > 0 && this.coastal(g, home), 'przystan'],
+        [count('przystan') === 0 && (this.s.needSea || ((this.s.waves >= 1 || t > 1000) && this.coastal(g, home))) && count('barracks') > 0, 'przystan'],
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -571,6 +581,7 @@ export class SkirmishAI {
     }
     const waveSize = waveNow;
     const allIn = battle || t >= Math.max(this.p.allIn, g.peaceUntil + (calm ? 1200 : 300));
+    if (this.s.target >= 0 && this.s.sea && this.seaLeg(g)) return;
     if (this.s.target >= 0) {
       const sent = new Set(this.s.sent ?? army.map(u => u.id));
       const wave = allIn ? army : army.filter(u => sent.has(u.id));
@@ -684,8 +695,49 @@ export class SkirmishAI {
     return tg;
   }
 
+  /**
+   * Desant: wojsko wsiada na kogi, kogi płyną pod cel i wysadzają. Zwraca true, póki desant trwa
+   * (wtedy fala nie jest uznawana za rozbitą, choć jej ludzie są na pokładzie).
+   */
+  private seaLeg(g: Game): boolean {
+    const S = this.s.sea!, me = this.team;
+    const ships = S.ships.map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
+    if (!ships.length) { this.s.sea = undefined; return false; }
+    const aboard = ships.reduce((n, s) => n + (s.cargo?.length ?? 0), 0);
+    if (S.phase === 'load') {
+      const ashore = S.ids.map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
+      // wszyscy na pokładzie albo minął czas: w drogę (spóźnieni zostają)
+      if (!ashore.length || g.time > S.until) {
+        if (!aboard) { this.s.sea = undefined; return false; }
+        for (const u of ashore) if (u.order.k === 'board') g.command(me, { t: 'stop', ids: [u.id] });
+        g.command(me, { t: 'unload', ids: ships.map(s => s.id), x: S.tx, y: S.ty });
+        S.phase = 'sail'; S.until = g.time + 400;
+      }
+      return true;
+    }
+    // rejs: gdy ładownie puste (wysadzeni) albo rejs trwa za długo, dalej jak zwykła fala
+    if (!aboard || g.time > S.until) {
+      if (aboard) g.command(me, { t: 'unload', ids: ships.map(s => s.id), x: -1, y: -1 });
+      this.s.sea = undefined;
+      return false;
+    }
+    return true;
+  }
+
   private launch(g: Game, go: Unit[], target: [number, number]) {
     const me = this.team;
+    // cel za wodą: desant kogami (jeśli są), inaczej czekamy na flotę
+    const from = this.centroid(go);
+    if (!g.landReach(from, target)) {
+      this.s.needSea = true;
+      const ships = g.units.filter(u => u.team === me && u.type === 'kog' && u.hp > 0 && u.order.k === 'idle' && !(u.cargo?.length));
+      if (!ships.length) { this.s.target = -1; this.s.attackAt = g.time + 60; return; }
+      const cap = ships.length * (UNITS.kog.capacity ?? 10), riders = go.slice(0, cap);
+      riders.forEach((u, i) => g.command(me, { t: 'board', ids: [u.id], ship: ships[i % ships.length].id }));
+      this.s.sea = { ships: ships.map(s => s.id), ids: riders.map(u => u.id), tx: target[0], ty: target[1], phase: 'load', until: g.time + 70 };
+      this.s.sent = riders.map(u => u.id);
+      return;
+    }
     const tg = this.around(g, this.centroid(go), target);
     if (this.diff === 'latwy' || go.length < 4) { g.command(me, { t: 'amove', ids: go.map(u => u.id), x: tg[0], y: tg[1] }); return; }
     const riders = go.filter(u => UNITS[u.type].mounted && !UNITS[u.type].ranged);

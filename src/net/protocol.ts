@@ -177,7 +177,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     x.id, BUILDING_LIST.indexOf(x.kind), x.team, x.x, x.y, Math.ceil(x.hp), x.maxHp, Math.round(x.progress * 1000), x.done ? 1 : 0,
     x.team === team ? x.queue.map(q => UNIT_TYPE_LIST.indexOf(q)) : [], r100(x.qt), x.rally && x.team === team ? x.rally[0] : -1, x.rally && x.team === team ? x.rally[1] : -1, x.stalled ? 1 : 0,
     x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1, r100(x.rt),
-    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1,
+    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1, x.crew?.length ?? 0,
   ]);
   const p: number[] = [];
   for (const q of g.projectiles) {
@@ -317,6 +317,7 @@ export function decodeBuilding(a: (number | number[])[], into?: Building): Build
   b.rally = n[11] >= 0 ? [n[11], n[12]] : null; b.stalled = n[13] === 1;
   b.research = n[14] >= 0 ? TECH_LIST[n[14]] : null; b.rt = (n[15] ?? 0) / 100;
   b.cap = n[16] ? n[16] / 100 : undefined; b.capTeam = (n[17] ?? -1) >= 0 ? n[17] : undefined; b.fac = (n[18] ?? -1) >= 0 ? FACTION_LIST[n[18]] : undefined;
+  (b as { crewN?: number }).crewN = n[19] ?? 0;
   return b;
 }
 

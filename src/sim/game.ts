@@ -48,7 +48,9 @@ export type Order =
   /** Wejście na pokład statku (transportowca). */
   | { k: 'board'; ship: number }
   /** Statek płynie do brzegu przy (x, y) i wysadza wojsko. */
-  | { k: 'unload'; x: number; y: number };
+  | { k: 'unload'; x: number; y: number }
+  /** Wejście do umocnienia (załoga). */
+  | { k: 'garrison'; bld: number };
 
 /** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
 export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
@@ -189,6 +191,10 @@ export interface Building {
   fac?: FactionId;
   /** Naprawa: ile punktów życia jest już opłacone. */
   rc?: number;
+  /** Umocnienie: czas do salwy, licznik salw i załoga (żołnierze w środku, poza mapą). */
+  fcd?: number;
+  volley?: number;
+  crew?: Unit[];
 }
 
 export interface Player {
@@ -293,6 +299,9 @@ export const playerColor = (team: number) => (team < 4 ? team : 10 + ((team - 4)
 export type Command =
   /** Po zwycięstwie: graj dalej (bez końca meczu). */
   | { t: 'continue' }
+  /** Załoga umocnienia: wejście żołnierzy i wypuszczenie wszystkich. */
+  | { t: 'garrison'; ids: number[]; bld: number }
+  | { t: 'ungarrison'; bld: number }
   /** Wejście oddziału na pokład własnego transportowca. */
   | { t: 'board'; ids: number[]; ship: number }
   /** Transportowiec płynie do brzegu i wysadza wojsko (x < 0: tu, gdzie stoi). */
@@ -1113,6 +1122,7 @@ export class Game {
       if (!UNITS[u.type].animal && u.life <= 0) pop[u.team]++;
       if (u.cargo) pop[u.team] += u.cargo.length;
     }
+    for (const b of this.buildings) if (b.crew) pop[b.team] += b.crew.length;
     for (const b of this.buildings) if (b.done) cap[b.team] += BUILDINGS[b.kind].pop;
     this.players.forEach((p, t) => { if (cap[t] > 0) cap[t] += p.mods.pop; });
     this.players.forEach((p, t) => { p.pop = pop[t]; p.popCap = Math.min(POP_LIMIT, cap[t]); });
@@ -1134,6 +1144,17 @@ export class Game {
     switch (c.t) {
       case 'move': case 'amove': this.groupMove(own(c.ids), c.x, c.y, c.t, c.form); break;
       case 'stop': for (const u of own(c.ids)) this.setOrder(u, IDLE); break;
+      case 'garrison': {
+        const b = this.bldById.get(c.bld);
+        if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].crew) break;
+        for (const u of own(c.ids)) if (this.canCrew(u)) this.setOrder(u, { k: 'garrison', bld: b.id });
+        break;
+      }
+      case 'ungarrison': {
+        const b = this.bldById.get(c.bld);
+        if (b && b.team === team) this.releaseCrew(b);
+        break;
+      }
       case 'board': {
         const ship = this.unitById.get(c.ship);
         if (!ship || ship.team !== team || !UNITS[ship.type].capacity) break;
@@ -1539,6 +1560,31 @@ export class Game {
   placeRelic(kind: ArtifactId, x: number, y: number) { this.relics.push({ id: this.nextId++, kind, x, y }); }
   nawiaSpot(x: number, y: number, maxR: number, half: number): [number, number] | null { return this.findSpawn(x, y, maxR, half, true); }
   reachableFrom(a: [number, number], b: [number, number]): boolean { return this.reachable(a[0], a[1], b[0], b[1]); }
+  /** Blokada przystani: wrogi okręt wojenny (galera, okręt z katapultą) w promieniu 9 kafelków. */
+  blockaded(b: Building): boolean {
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    return this.unitsNear(cx, cy, 9).some(v => v.hp > 0 && UNITS[v.type].ship && UNITS[v.type].ranged && this.isEnemy(v.team, b.team) && Math.hypot(v.x - cx, v.y - cy) <= 9);
+  }
+  /** Otwarte morze w odległości r0..r1 od punktu, połączone wodą z brzegiem przy punkcie (dla piratów). */
+  seaSpotNear(x: number, y: number, r0: number, r1: number): [number, number] | null {
+    const w = this.world, home = freeTilesAround(w, x, y, 1, 8, NAVAL)[0];
+    if (!home) return null;
+    for (let tries = 0; tries < 30; tries++) {
+      const a = this.rnd() * Math.PI * 2, r = r0 + this.rnd() * (r1 - r0);
+      const px = Math.round(x + Math.cos(a) * r), py = Math.round(y + Math.sin(a) * r);
+      let open = true;
+      for (let dy = -1; dy <= 1 && open; dy++) for (let dx = -1; dx <= 1 && open; dx++) open = w.sailCost(px + dx, py + dy) > 0;
+      if (!open) continue;
+      const p = findPath(w, px, py, home[0], home[1], 20000, NAVAL);
+      if (p.length && Math.hypot(p[p.length - 2] - home[0], p[p.length - 1] - home[1]) < 2) return [px, py];
+    }
+    return null;
+  }
+  /** Czy da się dojść lądem (zgrubna siatka, gdy jest; inaczej A*). */
+  landReach(a: [number, number], b: [number, number]): boolean {
+    const r = this.coarse?.reach(Math.floor(a[0]), Math.floor(a[1]), Math.floor(b[0]), Math.floor(b[1]));
+    return r === undefined || r === null ? this.reachable(Math.floor(a[0]), Math.floor(a[1]), Math.floor(b[0]), Math.floor(b[1])) : r;
+  }
   /** Usuwa drzewa i kamienie wokół miejsca (oprócz złota). */
   clearAround(x: number, y: number, r: number) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (OBJECT_RES[this.world.obj(x + dx, y + dy)]?.res !== 'gold') this.world.setObj(x + dx, y + dy, O.NONE);
@@ -2070,6 +2116,78 @@ export class Game {
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
 
+  // ---------- umocnienia ----------
+
+  /** Kto może wejść do załogi: piechota, strzelcy i jazda (nie chłopi, nie machiny, nie statki, nie bohaterowie). */
+  canCrew(u: Unit): boolean {
+    const d = UNITS[u.type];
+    return !d.gatherer && !d.civil && !d.animal && !d.ship && !d.siegeOnly && !d.hero && !d.boss && !d.beast && u.type !== 'katapulta' && u.life <= 0;
+  }
+
+  private updateGarrison(u: Unit, o: Extract<Order, { k: 'garrison' }>, dt: number) {
+    const b = this.bldById.get(o.bld);
+    if (!b || b.hp <= 0 || b.team !== u.team || !b.done) { this.setOrder(u, IDLE); return; }
+    const cap = BUILDINGS[b.kind].crew ?? 0;
+    if ((b.crew?.length ?? 0) >= cap) { this.setOrder(u, IDLE); if (!this.players[u.team].ai) this.msg(u.team, `${BUILDINGS[b.kind].name}: załoga pełna (${cap})`, 'warn'); return; }
+    if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) <= 1.4) {
+      (b.crew ??= []).push(u);
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined;
+      this.units = this.units.filter(v => v !== u);
+      this.unitById.delete(u.id);
+      this.recountPop();
+      return;
+    }
+    if (u.pathIndex >= u.path.length && !u.pathWait && u.think <= 0) { u.think = 0.5; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size); }
+    this.follow(u, dt);
+  }
+
+  /** Załoga wychodzi na wolne kafelki wokół umocnienia (przy zburzeniu i przejęciu też). */
+  releaseCrew(b: Building) {
+    const crew = b.crew ?? [];
+    if (!crew.length) return;
+    const spots = freeTilesAround(this.world, b.x + Math.floor(b.size / 2), b.y + b.size, crew.length, 6, this.passMask(b.team));
+    let n = 0;
+    while (crew.length && n < spots.length) {
+      const u = crew.shift()!, [x, y] = spots[n++];
+      u.x = x + 0.5; u.y = y + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y;
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1;
+      this.units.push(u); this.unitById.set(u.id, u);
+    }
+    b.crew = crew.length ? crew : undefined;
+    this.recountPop();
+  }
+
+  /** Salwy umocnień: strzały w najbliższych wrogów w zasięgu (załoga dokłada strzał); forteca co trzecią salwę rzuca głaz. */
+  private updateForts(dt: number) {
+    for (const b of this.buildings) {
+      const f = BUILDINGS[b.kind].fort;
+      if (!f || !b.done || b.hp <= 0) continue;
+      // załoga w środku: leczy się
+      if (b.crew && this.steps % 30 === b.id % 30) for (const u of b.crew) u.hp = Math.min(u.maxHp, u.hp + 2);
+      b.fcd = (b.fcd ?? 0) - dt;
+      if (b.fcd > 0) continue;
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2, R = f.range + b.size / 2;
+      const foes = this.unitsNear(cx, cy, R + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, b.team) && !UNITS[v.type].animal && Math.hypot(v.x - cx, v.y - cy) <= R && (!this.fog || !this.visions[b.team] || this.visions[b.team]!.visible(v.x, v.y)));
+      if (!foes.length) { b.fcd = 0.5; continue; }
+      b.fcd = f.cd;
+      b.volley = (b.volley ?? 0) + 1;
+      const crew = b.crew ?? [];
+      const shots = f.shots + crew.filter(u => UNITS[u.type].ranged).length + Math.floor(crew.filter(u => !UNITS[u.type].ranged).length / 2);
+      const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk;
+      foes.sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy));
+      const sz = this.world.footprint(b.x, b.y, b.size).h + 3;
+      for (let i = 0; i < shots; i++) {
+        const t = foes[i % foes.length], dist = Math.hypot(t.x - cx, t.y - cy);
+        this.projectiles.push({ sx: cx + (this.rnd() - 0.5) * b.size * 0.6, sy: cy + (this.rnd() - 0.5) * b.size * 0.6, sz, unit: t.id, tx: t.x, ty: t.y, tz: t.z, dmg: damage(atk, this.armorOf(t)), t: -i * 0.12, dur: 0.15 + dist / 10, team: b.team, from: -1, kind: 2 });
+      }
+      if (f.stone && b.volley % 3 === 0) {
+        // głaz w największe skupisko
+        const t = foes.reduce((best, v) => { const n = foes.filter(w => Math.hypot(w.x - v.x, w.y - v.y) < 1.6).length; return n > best[1] ? [v, n] as [Unit, number] : best; }, [foes[0], 0] as [Unit, number])[0];
+        this.projectiles.push({ sx: cx, sy: cy, sz, tx: t.x, ty: t.y, tz: t.z, dmg: 34, t: 0, dur: 0.3 + Math.hypot(t.x - cx, t.y - cy) / 5, team: b.team, from: -1, kind: 3, splash: 1.4 });
+      }
+    }
+  }
+
   // ---------- transport ----------
 
   /** Wsiadanie: oddział idzie na brzeg przy statku; kto jest dość blisko, wchodzi na pokład (gdy jest miejsce). */
@@ -2083,6 +2201,7 @@ export class Game {
       u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined;
       this.units = this.units.filter(v => v !== u);
       this.unitById.delete(u.id);
+      this.recountPop();
       return;
     }
     if (u.think <= 0 || (u.pathIndex >= u.path.length && !u.pathWait)) {
@@ -2118,6 +2237,7 @@ export class Game {
       u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1;
       this.units.push(u); this.unitById.set(u.id, u);
     }
+    if (n) this.recountPop();
     if (!n && !this.players[s.team].ai) this.msg(s.team, `${UNITS[s.type].name}: za daleko od brzegu, żeby wysadzić wojsko`, 'warn', [Math.floor(s.x), Math.floor(s.y)]);
     return n;
   }
@@ -2236,7 +2356,7 @@ export class Game {
     let best: Building | null = null, bd = Infinity;
     for (const b of this.buildings) {
       if (b.team !== u.team || !b.done || !BUILDINGS[b.kind].dropoff) continue;
-      if (UNITS[u.type].ship && b.kind !== 'przystan') continue;
+      if (UNITS[u.type].ship && (b.kind !== 'przystan' || this.blockaded(b))) continue;
       const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
       if (d < bd) { bd = d; best = b; }
     }
@@ -2256,6 +2376,7 @@ export class Game {
     this.pathBudget = PATH_BUDGET;
     this.rebuildGrid();
     for (const b of this.buildings) this.updateProduction(b, dt);
+    this.updateForts(dt);
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
     if (this.steps % 45 === 7) this.travel();
@@ -2330,6 +2451,11 @@ export class Game {
         b.stalled = true;
         return;
       }
+    } else if (b.kind === 'przystan' && this.blockaded(b)) {
+      // blokada: wrogi okręt pod przystanią, nic nie zejdzie na wodę
+      if (!b.stalled) this.msg(b.team, 'Przystań zablokowana: wrogi okręt stoi u wejścia. Odpędź go galerami albo strzelcami z brzegu.', 'alert', [b.x + 1, b.y + 1]);
+      b.stalled = true;
+      return;
     } else if (p.pop >= p.popCap) {
       if (!b.stalled) this.msg(b.team, p.popCap >= POP_LIMIT ? `Osiągnięto limit ${POP_LIMIT} jednostek` : 'Osiągnięto limit ludności: zbuduj dom', 'warn');
       b.stalled = true;
@@ -2438,6 +2564,7 @@ export class Game {
       case 'attack': this.updateAttack(u, o, dt); break;
       case 'gather': this.updateGather(u, o, dt); break;
       case 'board': this.updateBoard(u, o, dt); break;
+      case 'garrison': this.updateGarrison(u, o, dt); break;
       case 'unload':
         if (this.follow(u, dt)) { this.unload(u); this.setOrder(u, IDLE); }
         break;
@@ -3252,6 +3379,7 @@ export class Game {
     }
     if (this.buildings.some(b => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
+        if (b.crew?.length) this.releaseCrew(b);
         this.removeBuilding(b);
         this.nations?.buildingDestroyed(this, b);
         this.legends?.buildingDestroyed(this, b);

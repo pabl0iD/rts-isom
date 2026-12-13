@@ -182,7 +182,8 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia' | 'wieza'
   | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor' | 'warsztat'
-  | 'nekropolia' | 'krypta' | 'przystan';
+  | 'nekropolia' | 'krypta' | 'przystan'
+  | 'baszta' | 'warownia' | 'forteca';
 
 export interface BuildingDef {
   name: string;
@@ -206,6 +207,10 @@ export interface BuildingDef {
   nation?: boolean;
   /** Od której epoki można stawiać. */
   epoch?: number;
+  /** Umocnienie: strzela do wrogów (strzał na salwę, co ile s); stone: co trzecia salwa to głaz z katapulty. */
+  fort?: { atk: number; range: number; cd: number; shots: number; stone?: boolean };
+  /** Ilu żołnierzy zmieści załoga (każdy dokłada strzały i jest bezpieczny w środku). */
+  crew?: number;
   info: string;
 }
 
@@ -234,10 +239,14 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
   krypta: { name: 'Krypta', size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Grobowiec, z którego co jakiś czas wychodzą szkielety. Zburzona daje łup' },
   przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'galera', 'okret'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi i okręty; tu łodzie oddają ryby' },
+  // ---------- wersja 0.28: umocnienia ----------
+  baszta: { name: 'Baszta', size: 2, hp: 1000, armor: 6, cost: { wood: 80, stone: 160 }, buildTime: 35, pop: 0, fort: { atk: 11, range: 7.5, cd: 1.8, shots: 1 }, crew: 4, info: 'Kamienna wieża strzelnicza: sama ostrzeliwuje wrogów; załoga (do 4) dokłada strzały i jest bezpieczna w środku' },
+  warownia: { epoch: 1, name: 'Warownia', size: 3, hp: 2400, armor: 7, cost: { wood: 160, stone: 380, gold: 60 }, buildTime: 55, pop: 5, fort: { atk: 11, range: 8.5, cd: 2, shots: 2 }, crew: 8, info: 'Umocniony gród z blankami: dwie strzały na salwę, załoga do 8, +5 ludności' },
+  forteca: { epoch: 2, name: 'Forteca', size: 4, hp: 4500, armor: 8, cost: { wood: 260, stone: 650, gold: 160, iron: 60 }, buildTime: 80, pop: 10, fort: { atk: 12, range: 9.5, cd: 2, shots: 3, stone: true }, crew: 12, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'knight'], info: 'Twierdza z basztami narożnymi: trzy strzały na salwę i co trzecia salwa głaz z katapulty; załoga do 12; szkoli wojsko; +10 ludności' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate', 'warsztat', 'przystan'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate', 'warsztat', 'przystan', 'baszta', 'warownia', 'forteca'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 

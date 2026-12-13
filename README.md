@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.27)
+# Korona: izometryczny RTS (wersja 0.28)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,13 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.28: **umocnienia, piraci, blokady i desanty.** Baszta, warownia (od Grodu) i forteca (od Księstwa)
+same ostrzeliwują wrogów (forteca co trzecią salwę rzuca też głaz); załoga (4/8/12 żołnierzy: PPM wojskiem na umocnienie)
+dokłada strzały, leczy się w środku i wychodzi przyciskiem „Załoga”. Piraci: zamiast części najazdów na drużyny
+z przystanią przypływają okręty pod czarną banderą, polują na łodzie i przystań; zatopione zostawiają złoto. Wrogi
+okręt wojenny pod przystanią ją blokuje: nic nie zejdzie na wodę, łodzie nie oddadzą ryb. Komputer: gdy cel jest za
+wodą, stawia przystań, buduje kogi i robi desant; stawia też baszty (średni i trudny) i warownię (trudny).
 
 W wersji 0.27: **flota i turniej na mapie.** Przystań stawiana na brzegu buduje łodzie rybackie (łowią z ławic ryb
 na głębszej wodzie i oddają je w przystani), kogi (transport 10 jednostek: oddział wsiada PPM na kogę, a koga z wojskiem

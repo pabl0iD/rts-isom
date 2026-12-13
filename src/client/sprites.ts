@@ -602,6 +602,88 @@ function tombs(g: CanvasRenderingContext2D, ox: number, oy: number, n: number, s
   }
 }
 
+/**
+ * Umocnienia z kamienia: baszta (smukła wieża z blankami i stożkowym hełmem), warownia (gród z blankami i wieżą
+ * bramną), forteca (mury z czterema basztami narożnymi i wysokim donżonem). Chorągwie w barwach drużyny.
+ */
+function fortSprite(n: number, team: number, kind: 'baszta' | 'warownia' | 'forteca'): Sprite {
+  const W = n * 64 + 40, top = kind === 'baszta' ? 150 : kind === 'warownia' ? 130 : 160, H = top + n * 32 + 10;
+  return make(W, H, W / 2, top, g => {
+    const ox = W / 2, oy = top;
+    const P = (x: number, y: number, z = 0): [number, number] => [ox + (x - y) * 32, oy + (x + y) * 16 - z];
+    const stoneL = '#b9ad96', stoneR = '#8c806c', stoneT = '#cfc4ae', dark = 'rgba(50,40,30,0.35)';
+    const col = TEAM_COLORS[team], colD = TEAM_DARK[team];
+    /** Graniastosłup na rzucie prostokąta (x0..x1, y0..y1 w kafelkach) i wysokości h (px), z blankami. */
+    const block = (x0: number, y0: number, x1: number, y1: number, h: number, merlons = true, z0 = 0) => {
+      const a = P(x0, y1, z0), b = P(x1, y1, z0), c = P(x1, y0, z0), d = P(x0, y0, z0);
+      g.fillStyle = stoneL; g.beginPath(); g.moveTo(...d); g.lineTo(...a); g.lineTo(a[0], a[1] - h); g.lineTo(d[0], d[1] - h); g.closePath(); g.fill();
+      g.fillStyle = stoneL; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(b[0], b[1] - h); g.lineTo(a[0], a[1] - h); g.closePath(); g.fill();
+      g.fillStyle = stoneR; g.beginPath(); g.moveTo(...b); g.lineTo(...c); g.lineTo(c[0], c[1] - h); g.lineTo(b[0], b[1] - h); g.closePath(); g.fill();
+      // fugi
+      g.strokeStyle = dark; g.lineWidth = 0.7;
+      for (let z = 7; z < h; z += 7) { g.beginPath(); g.moveTo(d[0], d[1] - z); g.lineTo(a[0], a[1] - z); g.lineTo(b[0], b[1] - z); g.lineTo(c[0], c[1] - z); g.stroke(); }
+      g.fillStyle = stoneT; g.beginPath(); g.moveTo(a[0], a[1] - h); g.lineTo(b[0], b[1] - h); g.lineTo(c[0], c[1] - h); g.lineTo(d[0], d[1] - h); g.closePath(); g.fill();
+      if (merlons) {
+        const edges: [[number, number], [number, number]][] = [[d, a], [a, b], [b, c]];
+        for (const [p, q] of edges) {
+          const L = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.max(2, Math.round(L / 9));
+          for (let i = 0; i < k; i += 2) {
+            const f0 = i / k, f1 = (i + 1) / k;
+            const x0b = p[0] + (q[0] - p[0]) * f0, y0b = p[1] + (q[1] - p[1]) * f0, x1b = p[0] + (q[0] - p[0]) * f1, y1b = p[1] + (q[1] - p[1]) * f1;
+            g.fillStyle = q === b || p === b ? stoneR : stoneL;
+            g.beginPath(); g.moveTo(x0b, y0b - h); g.lineTo(x1b, y1b - h); g.lineTo(x1b, y1b - h - 6); g.lineTo(x0b, y0b - h - 6); g.closePath(); g.fill();
+          }
+        }
+      }
+      return { a, b, c, d };
+    };
+    const slit = (p: [number, number], z: number) => { g.fillStyle = '#2a2118'; g.fillRect(p[0] - 1.2, p[1] - z - 7, 2.4, 7); };
+    const banner = (p: [number, number], z: number, s = 1) => {
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(p[0], p[1] - z); g.lineTo(p[0], p[1] - z - 22 * s); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.moveTo(p[0], p[1] - z - 22 * s); g.lineTo(p[0] + 14 * s, p[1] - z - 18 * s); g.lineTo(p[0], p[1] - z - 13 * s); g.closePath(); g.fill();
+    };
+    const cone = (cx: number, cy: number, r: number, z: number, h: number) => {
+      const [x, y] = P(cx, cy, z);
+      g.fillStyle = colD; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x, y - h); g.lineTo(x + r, y); g.quadraticCurveTo(x, y + r * 0.5, x - r, y); g.fill();
+      g.fillStyle = col; g.beginPath(); g.moveTo(x - r, y); g.lineTo(x, y - h); g.lineTo(x - r * 0.1, y + r * 0.45); g.quadraticCurveTo(x - r * 0.6, y + r * 0.35, x - r, y); g.fill();
+    };
+    // cień
+    g.fillStyle = 'rgba(20,14,6,0.25)'; g.beginPath(); g.ellipse(ox + n * 8, oy + n * 16 + n * 10, n * 34, n * 15, 0, 0, Math.PI * 2); g.fill();
+    if (kind === 'baszta') {
+      const t = block(0.35, 0.35, 1.65, 1.65, 86);
+      slit(P(1.0, 1.65), 40); slit(P(1.65, 1.0), 40); slit(P(1.0, 1.65), 66);
+      g.fillStyle = '#3a2716'; const dd = P(0.6, 1.65); g.fillRect(dd[0] - 5, dd[1] - 16, 10, 16);
+      cone(1.0, 1.0, 30, 92, 40);
+      void t; banner(P(1.0, 1.0, 0), 132, 1);
+    } else if (kind === 'warownia') {
+      // mur obwodowy z blankami i dziedziniec, z tyłu wieża bramna
+      block(0.15, 0.15, 2.85, 0.65, 34);
+      block(0.15, 0.65, 0.65, 2.85, 34);
+      block(2.35, 0.65, 2.85, 2.85, 34);
+      block(0.6, 0.6, 1.8, 1.8, 74);
+      cone(1.2, 1.2, 26, 80, 30);
+      block(0.15, 2.35, 2.85, 2.85, 34);
+      const gate = P(1.5, 2.85); g.fillStyle = '#3a2716'; g.beginPath(); g.moveTo(gate[0] - 10, gate[1] + 2); g.lineTo(gate[0] - 10, gate[1] - 16); g.quadraticCurveTo(gate[0], gate[1] - 26, gate[0] + 10, gate[1] - 20); g.lineTo(gate[0] + 10, gate[1] - 4); g.closePath(); g.fill();
+      slit(P(0.6, 2.85), 22); slit(P(2.4, 2.85), 22); slit(P(2.85, 1.5), 22);
+      banner(P(1.2, 1.2), 110, 1.1); banner(P(2.6, 2.6), 40, 0.8);
+    } else {
+      // forteca: tylne baszty, donżon, mury, przednie baszty
+      const tower = (x: number, y: number, h: number) => { block(x - 0.5, y - 0.5, x + 0.5, y + 0.5, h); cone(x, y, 22, h + 6, 28); };
+      tower(0.55, 0.55, 64); tower(3.45, 0.55, 64);
+      block(0.9, 0.2, 3.1, 0.7, 40); block(0.2, 0.9, 0.7, 3.1, 40); block(3.3, 0.9, 3.8, 3.1, 40);
+      block(1.3, 1.3, 2.7, 2.7, 100);
+      cone(2.0, 2.0, 32, 106, 44);
+      banner(P(2.0, 2.0), 150, 1.3);
+      tower(0.55, 3.45, 64);
+      block(0.9, 3.3, 3.1, 3.8, 40);
+      const gate = P(2.0, 3.8); g.fillStyle = '#3a2716'; g.beginPath(); g.moveTo(gate[0] - 12, gate[1] + 2); g.lineTo(gate[0] - 12, gate[1] - 20); g.quadraticCurveTo(gate[0], gate[1] - 32, gate[0] + 12, gate[1] - 26); g.lineTo(gate[0] + 12, gate[1] - 4); g.closePath(); g.fill();
+      tower(3.45, 3.45, 64);
+      slit(P(1.4, 3.8), 26); slit(P(2.6, 3.8), 26); slit(P(3.8, 2.0), 26);
+      banner(P(0.55, 3.45), 100, 0.9); banner(P(3.45, 3.45), 100, 0.9);
+    }
+  });
+}
+
 /** Nekropolia: ciemna kamienna świątynia z dwiema iglicami i zielonym blaskiem. */
 function necropolis(team: number): Sprite {
   const n = 4;
@@ -756,6 +838,9 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),
     nekropolia: make2(necropolis),
+    baszta: make2(t => fortSprite(2, t, 'baszta')),
+    warownia: make2(t => fortSprite(3, t, 'warownia')),
+    forteca: make2(t => fortSprite(4, t, 'forteca')),
     // przystań: drewniana szopa na łodzie z sieciami, beczkami i żurawiem
     przystan: make2(t => house(3, t, {
       wallH: 22, roofH: 28, wallL: '#8a6a42', wallR: '#64492a', lines: 'plank',

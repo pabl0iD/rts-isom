@@ -19,7 +19,7 @@ export interface Decision {
 export interface TimedFx { team: number; name: string; until: number; atk?: number; gather?: number; }
 /** Wydarzenie widoczne na całej mapie (kometa na niebie, zaćmienie, jarmark). */
 export interface WorldEvent { kind: EventKind; until: number; }
-interface Raid { team: number; ids: number[]; size: number; from: [number, number]; until: number; retreat: boolean; }
+interface Raid { team: number; ids: number[]; size: number; from: [number, number]; until: number; retreat: boolean; sea?: boolean; }
 
 const RAIDERS = [
   { name: 'Waregowie', units: [['swordsman', 0.55], ['crossbowman', 0.3], ['knight', 0.15]] as [UnitType, number][] },
@@ -110,15 +110,15 @@ export class Director {
       const alive = r.ids.map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
       if (!alive.length) {
         this.s.raids.splice(this.s.raids.indexOf(r), 1);
-        const loot = r.size * 15;
+        const loot = r.size * (r.sea ? 60 : 15);
         if (g.players[r.team]) g.players[r.team].res.gold += loot;
-        g.story(r.team, `Najazd odparty! ${this.raidersName} uciekli, zostawiając łupy: ${loot} złota.`, -1, 'story');
+        g.story(r.team, r.sea ? `Piraci zatopieni! Z wraków wyłowiono skrzynie: ${loot} złota.` : `Najazd odparty! ${this.raidersName} uciekli, zostawiając łupy: ${loot} złota.`, -1, 'story');
         continue;
       }
       if (!r.retreat && (alive.length < r.size * 0.35 || t > r.until)) {
         r.retreat = true;
         g.command(this.team, { t: 'move', ids: alive.map(u => u.id), x: r.from[0], y: r.from[1] });
-        g.story(r.team, `${this.raidersName} wycofują się!`, -1, 'story');
+        g.story(r.team, r.sea ? 'Piraci odpływają na pełne morze!' : `${this.raidersName} wycofują się!`, -1, 'story');
       }
       if (r.retreat) {
         for (const u of alive) if (Math.hypot(u.x - r.from[0], u.y - r.from[1]) < 4) g.vanish(u);
@@ -126,7 +126,15 @@ export class Director {
       } else {
         // bezczynni napastnicy idą na kolejny budynek celu
         const idle = alive.filter(u => u.order.k === 'idle');
-        if (idle.length) {
+        if (idle.length && r.sea) {
+          // piraci: najbliższa łódź albo statek drużyny, potem jej przystań; nic nie zostało: odwrót
+          const ships = g.units.filter(u => u.team === r.team && UNITS[u.type].ship && u.hp > 0);
+          const tgt = ships.sort((a, b) => Math.hypot(a.x - idle[0].x, a.y - idle[0].y) - Math.hypot(b.x - idle[0].x, b.y - idle[0].y))[0];
+          const port = g.buildings.find(b => b.team === r.team && b.kind === 'przystan');
+          if (tgt) g.command(this.team, { t: 'attack', ids: idle.map(u => u.id), unit: tgt.id });
+          else if (port) g.command(this.team, { t: 'attack', ids: idle.map(u => u.id), bld: port.id });
+          else r.retreat = true;
+        } else if (idle.length) {
           const b = g.buildings.filter(x => x.team === r.team).sort((a, b) => Math.hypot(a.x - idle[0].x, a.y - idle[0].y) - Math.hypot(b.x - idle[0].x, b.y - idle[0].y))[0];
           if (b) g.command(this.team, { t: 'amove', ids: idle.map(u => u.id), x: b.x, y: b.y + b.size });
           else r.retreat = true;
@@ -135,9 +143,35 @@ export class Director {
     }
   }
 
+  /**
+   * Piraci: okręty z morza na przystań i łodzie drużyny, która ma flotę. Zamiast co trzeciego najazdu,
+   * gdy drużyna ma przystań, a w pobliżu jest otwarte morze.
+   */
+  private pirates(g: Game, team: number): boolean {
+    const port = g.buildings.find(b => b.team === team && b.kind === 'przystan' && b.done);
+    if (!port || this.rng.next() > 0.4) return false;
+    const from = g.seaSpotNear(port.x + 1, port.y + 1, 28, 46);
+    if (!from) return false;
+    const done = this.s.count?.[team] ?? 0;
+    const list: [UnitType, number][] = [['galera', Math.min(3, 1 + Math.floor(done / 2))]];
+    if (done >= 4 && g.maxEpoch() >= 2) list.push(['okret', 1]);
+    const units = g.spawnUnits(this.team, from[0], from[1], list);
+    if (!units.length) return false;
+    this.s.threat[team] = 0;
+    this.s.count![team] = done + 1;
+    this.s.raidAt[team] = g.time + (g.pace === 'umiarkowane' ? 200 : 450) + this.rng.next() * 120;
+    this.s.raids.push({ team, ids: units.map(u => u.id), size: units.length, from, until: g.time + 220, retreat: false, sea: true });
+    g.command(this.team, { t: 'amove', ids: units.map(u => u.id), x: port.x + 1, y: port.y + 1 });
+    const home = g.homeOf(team) ?? [port.x, port.y];
+    g.story(team, `Piraci! ${units.length === 1 ? 'Okręt' : `${units.length} okręty`} pod czarną banderą płyną ${compass(home[0] - from[0], home[1] - from[1])} na twoją przystań i łodzie. Galery i strzelcy na brzegu mogą ich odpędzić.`, -1, 'alert', from);
+    return true;
+  }
+
   private launchRaid(g: Game, team: number, m: ReturnType<Director['measure']>) {
     const home = g.homeOf(team);
     if (!home) return;
+    (this.s.count ??= Array(g.players.length).fill(0));
+    if (this.pirates(g, team)) return;
     const from = g.spotNear(home[0], home[1], 30, 42);
     if (!from) { this.s.raidAt[team] = g.time + 30; return; }
     const calm = g.pace !== 'umiarkowane';

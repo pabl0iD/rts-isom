@@ -926,6 +926,11 @@ import { GameAudio } from './audio';
         };
       });
       crusadeCell(b, cells);
+      // umocnienie: wypuszczenie załogi
+      if (def.crew) {
+        const n = crewOf(b);
+        cells[11] = { label: `Załoga (${n})`, tip: `Załoga: ${n} / ${def.crew}. Żołnierze w środku dokładają strzały (strzelec: 1, wojownik: pół) i leczą rany. Wejście: zaznacz wojsko i kliknij PPM na umocnienie. Kliknij tu, by wypuścić załogę`, poor: !n, icon: () => svgIcon('army'), act: () => { if (n) send({ t: 'ungarrison', bld: b.id }); } };
+      }
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
       // z epok pokazujemy tylko następną; badania z późniejszych epok są widoczne, ale zablokowane
       const techs = (def.research || []).filter(t => !game.player.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1));
@@ -1072,7 +1077,7 @@ import { GameAudio } from './audio';
         cells[2] = { label: 'Przejmij', tip: 'Przejmij wrogi budynek: wskaż go. Oddział osłabia go do 1/3 życia (nie burzy), potem zajmuje, gdy w pobliżu nie ma obrońców. Im więcej żołnierzy przy murach, tym szybciej. Zdobyte koszary szkolą też jednostki frakcji wroga', active: mode.k === 'capture', icon: () => svgIcon('flaga'), act: () => { mode = { k: 'capture' }; cmdSig = ''; } };
       }
     }
-    if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
+    if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil)) {
       cells[10] = { label: 'Atak', tip: 'Atak w marszu: idź i walcz po drodze ze wszystkim, co napotkasz', active: mode.k === 'amove', icon: () => svgIcon('amove'), act: () => { mode = { k: 'amove' }; cmdSig = ''; } };
     }
     // transportowce: wysadzenie tu, gdzie stoją (na najbliższy brzeg do 3 kafelków)
@@ -1364,7 +1369,7 @@ import { GameAudio } from './audio';
     // wartości zmieniające się co chwilę: bez przebudowy panelu
     if (b) {
       if (hpFill) { hpFill.style.width = `${Math.max(0, Math.min(100, b.hp / b.maxHp * 100))}%`; hpFill.style.background = b.hp / b.maxHp > 0.5 ? '' : '#d6402e'; }
-      if (metaLine) metaLine.innerHTML = (b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`)
+      if (metaLine) metaLine.innerHTML = (b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>${BUILDINGS[b.kind].crew ? ` · załoga <b>${crewOf(b)} / ${BUILDINGS[b.kind].crew}</b>` : ""}` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`)
         + (b.cap && b.capTeam !== undefined ? ` · <b style="color:#ff8a6a">przejmuje: ${game.names[b.capTeam] ?? '?'} ${Math.floor(b.cap * 100)}%</b>` : '')
         + (b.fac && b.team === game.me ? ` · zdobyty: szkoli też jednostki (${FACTIONS[b.fac].name})` : '')
         + (b.done && b.team !== game.me && game.enemy(b.team, game.me) && b.hp <= b.maxHp / 3 + 0.5 ? ' · <b>można przejąć</b>' : '');
@@ -1601,6 +1606,8 @@ import { GameAudio } from './audio';
     if (markers.length > 8) markers.shift();
   }
 
+  /** Załoga umocnienia (w grze sieciowej liczba przychodzi w migawce). */
+  const crewOf = (b: Game['buildings'][number]) => b.crew ? b.crew.length : (b as { crewN?: number }).crewN ?? 0;
   /** Ile jednostek wiezie statek (w grze sieciowej liczba przychodzi w polu ładunku). */
   const cargoOf = (u: Unit) => u.cargo ? u.cargo.length : UNITS[u.type].capacity ? u.carryN : 0;
 
@@ -1637,6 +1644,14 @@ import { GameAudio } from './audio';
     if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
     const b = renderer.pickBuilding(wx, wy);
     if (b && game.enemy(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
+    // własne gotowe umocnienie: wojsko wchodzi do załogi (chłopi dalej naprawiają)
+    const crewIds = selUnits().filter(u => !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].ship && !UNITS[u.type].animal).map(u => u.id);
+    if (b && b.team === game.me && b.done && BUILDINGS[b.kind].crew && crewIds.length) {
+      send({ t: 'garrison', ids: crewIds, bld: b.id });
+      const rest = selUnits().filter(u => !crewIds.includes(u.id));
+      if (rest.some(u => UNITS[u.type].gatherer) && b.hp < b.maxHp) send({ t: 'help', ids: rest.map(u => u.id), bld: b.id });
+      return;
+    }
     if (b && (!b.done || (b.hp < b.maxHp && selUnits().some(u => UNITS[u.type].gatherer))) && b.team === game.me) {
       send({ t: 'help', ids, bld: b.id });
       const others = selUnits().filter(u => !UNITS[u.type].gatherer).map(u => u.id);

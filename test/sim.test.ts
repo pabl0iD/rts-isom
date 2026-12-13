@@ -1398,5 +1398,59 @@ for (const pace of ['spokojne', 'brak'] as const) {
   g.command(1, { t: 'continue' });
 }
 
+// ---------- 0.28: umocnienia, piraci, blokada, desant komputera ----------
+{
+  const t0 = Date.now();
+  // umocnienia: baszta sama strzela, załoga dokłada strzały i wychodzi cała
+  const res: number[] = [];
+  for (const crew of [0, 4]) {
+    const { g, cx, cy } = arena();
+    const b = g.addBuilding('baszta', 0, cx - 9, cy - 1, true);
+    const guards = Array.from({ length: crew }, (_, i) => g.createUnit(i % 2 ? 'archer' : 'swordsman', 0, cx - 12 + (i % 3), cy + 3 + Math.floor(i / 3)));
+    g.step(1 / 30);
+    if (crew) { g.command(0, { t: 'garrison', ids: guards.map(u => u.id), bld: b.id }); for (let i = 0; i < 30 * 8; i++) g.step(1 / 30); }
+    if (crew) check(b.crew?.length === 4 && g.players[0].pop >= 4, `załoga w baszcie (${b.crew?.length ?? 0})`);
+    const foes = Array.from({ length: 10 }, (_, i) => g.createUnit('swordsman', 1, cx + 6 + (i % 3), cy - 2 + Math.floor(i / 3)));
+    g.step(1 / 30);
+    g.command(1, { t: 'amove', ids: foes.map(u => u.id), x: cx - 4, y: cy });
+    for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+    res.push(10 - foes.filter(u => u.hp > 0).length);
+    if (crew) { g.command(0, { t: 'ungarrison', bld: b.id }); g.step(1 / 30); check(guards.every(u => g.units.includes(u)), 'załoga wychodzi z baszty'); }
+  }
+  check(res[0] >= 1 && res[1] > res[0], `baszta strzela, załoga pomaga (zabici: ${res.join(' → ')})`);
+  // piraci i blokada przystani
+  const g = new Game({ seed: 'flota-1', size: 256, type: 'wyspy' }, { mode: 'podboj', players: 2, beasts: false, nations: false, missions: false, nawia: false });
+  const [sx, sy] = g.spawns[0];
+  let spot: [number, number] | null = null;
+  for (let r = 4; r < 40 && !spot; r++) for (let a = 0; a < 48 && !spot; a++) {
+    const x = Math.round(sx + Math.cos(a / 48 * 6.283) * r), y = Math.round(sy + Math.sin(a / 48 * 6.283) * r);
+    if (g.canPlace('przystan', x, y, 0) && g.reachableFrom([sx + 2, sy + 4], [x + 1, y + 1])) spot = [x, y];
+  }
+  const port = g.addBuilding('przystan', 0, spot![0], spot![1], true);
+  const D = g.director!;
+  (D.s.count ??= Array(g.players.length).fill(0));
+  let came = false;
+  for (let k = 0; k < 20 && !came; k++) came = (D as unknown as { pirates(g: Game, t: number): boolean }).pirates(g, 0);
+  const pir = g.units.filter(u => u.team === D.team && u.type === 'galera');
+  check(came && pir.length >= 1, `piraci przypływają (${pir.length})`);
+  for (let i = 0; i < 30 * 90 && !g.blockaded(port); i++) g.step(1 / 30);
+  check(g.blockaded(port), 'piracki okręt blokuje przystań');
+  Object.assign(g.players[0].res, { wood: 500, food: 500 });
+  g.command(0, { t: 'train', bld: port.id, unit: 'lodz' });
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(port.stalled && g.messages.some(m => m.team === 0 && m.text.startsWith('Przystań zablokowana')), 'zablokowana przystań nie wodują statków');
+  // desant: komputer z innego lądu buduje kogi i przypływa
+  const h = new Game({ seed: 'wiec-1', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'trudny', pace: 'umiarkowane', nawia: false });
+  const b1 = h.bots[0].team;
+  check(!h.landReach([h.spawns[b1][0] + 2, h.spawns[b1][1] + 4], [h.spawns[0][0] + 2, h.spawns[0][1] + 5]), 'komputer 1 na innym lądzie niż gracz');
+  let landed = false;
+  for (let i = 0; i < 30 * 60 * 16 && !landed && !h.over; i++) {
+    h.step(1 / 30);
+    if (i % 300 === 0) landed = h.units.some(u => u.team === b1 && !UNITS[u.type].ship && Math.hypot(u.x - h.spawns[0][0], u.y - h.spawns[0][1]) < 30);
+  }
+  check(landed || h.units.some(u => u.team === b1 && u.type === 'kog'), `komputer zza wody: desant (${landed ? 'wylądował' : 'kogi gotowe'}, ${Math.round(h.time / 60)} min)`);
+  console.log(`0.28: ${Date.now() - t0} ms (baszta ${res.join('→')}, piraci ${pir.length}, desant ${landed} po ${Math.round(h.time / 60)} min)`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);
