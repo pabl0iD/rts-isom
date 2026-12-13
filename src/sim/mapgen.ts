@@ -326,7 +326,11 @@ export class MapGen {
     const r = hash2(x, y, s);
     let obj: number = O.NONE;
     const t = b.terrain;
-    if (t === T.FOREST) {
+    if (t === T.DEEP || t === T.SHALLOW) {
+      // ławice ryb: plamy w głębszej wodzie z dala od lądu (nie w wąskich rzekach)
+      const f = this.gN.noise(x / 13 + 900, y / 13 - 400);
+      if (f > 0.62 && b.m !== 1 && b.e < SEA - 0.03 && r < 0.3) obj = O.FISH;
+    } else if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
     } else if (t === T.SNOWFIELD) {
       // tajga: gęste świerki tam, gdzie był las, pojedyncze na śniegu, trochę kamienia i żelaza

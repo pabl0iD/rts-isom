@@ -22,7 +22,7 @@ import {
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { deleteSave, listSaves, readSave, writeSave } from './saves';
-import { OBJECT_NAMES, T, TERRAIN } from '../sim/terrain';
+import { OBJECT_NAMES, T, TERRAIN, isSea } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
 import { HH, HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
@@ -418,6 +418,7 @@ import { GameAudio } from './audio';
   $('menuHelp').addEventListener('click', () => modal(helpBox, true));
   $('endBtn').addEventListener('click', () => { modal(endBox, false); renderMenu(); modal(menu, true); });
   $('endWatch').addEventListener('click', () => modal(endBox, false));
+  $('endGoOn').addEventListener('click', () => { send({ t: 'continue' }); modal(endBox, false); });
   for (const m of [menu, helpBox]) m.addEventListener('pointerdown', e => { if (e.target === m && game) modal(m, false); });
 
   // dźwięk: przyciski i odblokowanie po pierwszym geście
@@ -1074,6 +1075,12 @@ import { GameAudio } from './audio';
     if (us.some(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal)) {
       cells[10] = { label: 'Atak', tip: 'Atak w marszu: idź i walcz po drodze ze wszystkim, co napotkasz', active: mode.k === 'amove', icon: () => svgIcon('amove'), act: () => { mode = { k: 'amove' }; cmdSig = ''; } };
     }
+    // transportowce: wysadzenie tu, gdzie stoją (na najbliższy brzeg do 3 kafelków)
+    const ships = us.filter(u => UNITS[u.type].capacity);
+    if (ships.length) {
+      const n = ships.reduce((s, u) => s + cargoOf(u), 0);
+      cells[3] = { label: `Wysadź (${n})`, tip: `Wysadź wojsko z pokładu na najbliższy brzeg (do 3 kafelków). Wsiadanie: zaznacz oddział i kliknij PPM na kogę. Rejs z wysadzeniem: zaznacz kogę z wojskiem i kliknij PPM na ląd`, icon: () => svgIcon('flaga'), act: () => send({ t: 'unload', ids: ships.map(u => u.id), x: -1, y: -1 }) };
+    }
     cells[11] = { label: 'Stój', tip: 'Przerwij rozkaz', icon: () => svgIcon('stop'), act: () => send({ t: 'stop', ids: us.map(u => u.id) }) };
     return cells;
   }
@@ -1379,7 +1386,8 @@ import { GameAudio } from './audio';
           + (hi ? ` · mana <b>${Math.floor(hi.mana)} / ${hi.maxMana}</b>` + (u.lvl < HERO_MAX_LEVEL ? ` · doświadczenie <b>${hi.xp}</b>/${HERO_XP[u.lvl]}` : '') : '')
           + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
-          + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '');
+          + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '')
+          + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity}</b>` : '');
       }
     } else if (us.length > 1 && metaLine) {
       const hp = us.reduce((s, u) => s + u.hp, 0), max = us.reduce((s, u) => s + (u.maxHp || UNITS[u.type].hp), 0);
@@ -1593,6 +1601,9 @@ import { GameAudio } from './audio';
     if (markers.length > 8) markers.shift();
   }
 
+  /** Ile jednostek wiezie statek (w grze sieciowej liczba przychodzi w polu ładunku). */
+  const cargoOf = (u: Unit) => u.cargo ? u.cargo.length : UNITS[u.type].capacity ? u.carryN : 0;
+
   /** Rozkaz zależny od tego, co jest pod kursorem (PPM albo stuknięcie). */
   function contextOrder(px: number, py: number) {
     if (mode.k !== 'normal') { mode = { k: 'normal' }; cmdSig = ''; return; }
@@ -1608,6 +1619,19 @@ import { GameAudio } from './audio';
     audio.play('order', 0.6);
     const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.enemy(u.team, game.me)));
     if (eu) { send({ t: 'attack', ids, unit: eu.id }); return; }
+    // własny transportowiec pod kursorem: piechota wsiada na pokład
+    const tr = renderer.pickUnit(wx, wy, game.units.filter(u => u.team === game.me && UNITS[u.type].capacity));
+    const landIds = selUnits().filter(u => !UNITS[u.type].ship && !UNITS[u.type].animal).map(u => u.id);
+    if (tr && landIds.length) { send({ t: 'board', ids: landIds, ship: tr.id }); addMarker(Math.floor(tr.x), Math.floor(tr.y)); return; }
+    // statki z wojskiem na pokładzie, wskazany ląd: płyną do brzegu i wysadzają
+    const loaded = selUnits().filter(u => UNITS[u.type].capacity && cargoOf(u) > 0);
+    if (loaded.length && tile && TERRAIN[game.world.terrain(tile[0], tile[1])].cost > 0 && !isSea(game.world.terrain(tile[0], tile[1]))) {
+      send({ t: 'unload', ids: loaded.map(u => u.id), x: tile[0], y: tile[1] });
+      const rest = selUnits().filter(u => !loaded.includes(u)).map(u => u.id);
+      if (rest.length) send({ t: 'move', ids: rest, x: tile[0], y: tile[1] });
+      addMarker(tile[0], tile[1]);
+      return;
+    }
     // własne dorosłe zwierzę: chłopi idą na ubój
     const an = renderer.pickUnit(wx, wy, game.units.filter(u => u.team === game.me && UNITS[u.type].animal));
     if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
@@ -2048,6 +2072,8 @@ import { GameAudio } from './audio';
           else if (camp) text = `${camp.title}: twoje państwo upadło. Spróbuj jeszcze raz z menu kampanii.`;
           else text = win ? `Pokonałeś wszystkich rywali po ${t}.` : game.winnerName ? `Mecz wygrywa ${game.winnerName}.` : 'Twoje państwo upadło.';
           $('endText').textContent = text;
+          // po wygranym Podboju można grać dalej na spokojnie
+          $('endGoOn').hidden = !(win && game.mode === 'podboj' && !camp);
           modal(endBox, true);
           }
         }

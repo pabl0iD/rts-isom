@@ -2,6 +2,7 @@
 // albo ustawia liczby, a zarządca sam kieruje bezczynnych i nadwyżki tam, gdzie brakuje rąk.
 import type { Building, Game, Unit } from './game';
 import { OBJECT_RES, RES_LIST, RES_NAMES, Res, UNITS } from './rules';
+import { O } from './terrain';
 
 /**
  * Ustawienia zarządcy: włączony, ilu chłopów ma pracować przy każdym surowcu
@@ -73,8 +74,8 @@ function nearestRes(g: Game, team: number, res: Res, x0: number, y0: number, R: 
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = x0 + dx, y = y0 + dy;
       if (!w.inBounds(x, y)) continue;
-      const o = OBJECT_RES[w.obj(x, y)];
-      if (!o || o.res !== res || g.resourceLeft(x, y) <= 0 || (v && !v.isExplored(x, y))) continue;
+      const ob = w.obj(x, y), o = OBJECT_RES[ob];
+      if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0 || (v && !v.isExplored(x, y))) continue;
       const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = [x, y]; }
     }

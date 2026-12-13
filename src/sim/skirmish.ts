@@ -6,6 +6,7 @@ import {
   BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
 import { Rng } from './rng';
+import { O } from './terrain';
 import { BOT_PATH_ORDER, ERA_TECHS, PATH_LIST, epochOf, eraNeeds, pathCap } from './dev';
 
 export type Difficulty = 'latwy' | 'sredni' | 'trudny';
@@ -46,6 +47,8 @@ const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 export interface BotState {
   rng: number;
   next: number;
+  /** Czy przy osadzie jest woda z rybami (liczone raz). */
+  coast?: boolean;
   /** Kiedy najwcześniej ruszy kolejna fala i ile już ich było. */
   attackAt: number;
   /** Jednostki wysłane w bieżącej fali (od wersji 0.10; bez tego idzie cała armia). */
@@ -93,13 +96,15 @@ export class SkirmishAI {
     const blds = g.buildings.filter(b => b.team === me);
     const peasants = mine.filter(u => UNITS[u.type].gatherer);
     const king = mine.find(u => u.type === 'king');
-    const army = mine.filter(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== 'king' && u.life <= 0);
+    // flota osobno: lądowe fale nie ciągną za sobą łodzi rybackich ani okrętów
+    const army = mine.filter(u => !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].ship && u.type !== 'king' && u.life <= 0);
     const th = blds.find(b => b.kind === 'townhall' && b.done) ?? blds.find(b => b.kind === 'townhall');
     const home: [number, number] = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants[0] ? [peasants[0].x, peasants[0].y] : army[0] ? [army[0].x, army[0].y] : g.spawns[me];
     const battle = g.mode === 'bitwa';
     const saving = battle ? {} : this.economy(g, home, th, peasants, blds, army.length);
     this.military(g, home, blds, army, battle, saving);
     if (!battle) this.repairs(g, blds, peasants);
+    if (!battle) this.navy(g, home, mine, blds);
     if (!this.keeper && this.diff !== 'latwy') this.captures(g, army);
     if (!battle && !this.keeper) this.adventures(g, home, army, peasants);
     if (!battle && !this.keeper) this.missions(g, home, army);
@@ -113,6 +118,57 @@ export class SkirmishAI {
     }
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+
+  // ---------- flota ----------
+
+  /** Czy przy osadzie jest woda z rybami (przystań się opłaci). Liczone raz. */
+  private coastal(g: Game, home: [number, number]): boolean {
+    if (this.s.coast !== undefined) return this.s.coast;
+    const w = g.world;
+    let sea = 0, fish = false;
+    for (let dy = -22; dy <= 22; dy += 2) for (let dx = -22; dx <= 22; dx += 2) {
+      const x = Math.floor(home[0]) + dx, y = Math.floor(home[1]) + dy;
+      if (!w.inBounds(x, y)) continue;
+      if (w.sailCost(x, y) > 0) sea++;
+      if (w.obj(x, y) === O.FISH || w.obj(x + 1, y) === O.FISH) fish = true;
+    }
+    return (this.s.coast = sea >= 20 && fish);
+  }
+
+  /** Łodzie rybackie łowią, galery pilnują wód przy przystani. */
+  private navy(g: Game, home: [number, number], mine: Unit[], blds: Building[]) {
+    const port = blds.find(b => b.kind === 'przystan' && b.done);
+    if (!port) return;
+    const me = this.team, P = g.players[me], era = epochOf(P);
+    const boats = mine.filter(u => u.type === 'lodz'), galleys = mine.filter(u => u.type === 'galera');
+    const wantBoats = this.diff === 'latwy' ? 2 : 4, wantGalleys = era < 1 ? 0 : this.diff === 'latwy' ? 1 : this.diff === 'sredni' ? 2 : 3;
+    const queued = (k: string) => port.queue.filter(q => q === k).length;
+    if (port.queue.length < 2) {
+      if (boats.length + queued('lodz') < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'lodz' });
+      else if (galleys.length + queued('galera') < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: 'train', bld: port.id, unit: 'galera' });
+    }
+    // bezczynne łodzie na najbliższą ławicę
+    for (const b of boats) {
+      if (b.order.k !== 'idle') continue;
+      const f = this.findFish(g, b.x, b.y, 30);
+      if (f) g.command(me, { t: 'gather', ids: [b.id], x: f[0], y: f[1] });
+    }
+    // galery: wróg na wodzie albo przy brzegu w pobliżu przystani, inaczej postój przy przystani
+    const px = port.x + 1, py = port.y + 1;
+    const threat = g.units.find(u => u.hp > 0 && g.isEnemy(u.team, me) && !UNITS[u.type].animal && Math.hypot(u.x - px, u.y - py) < 26 && (UNITS[u.type].ship || g.world.sailCost(Math.floor(u.x) + 1, Math.floor(u.y)) > 0));
+    const idle = galleys.filter(u => u.order.k === 'idle');
+    if (threat && idle.length) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
+    else for (const u of idle) if (Math.hypot(u.x - px, u.y - py) > 12) g.command(me, { t: 'move', ids: [u.id], x: px, y: py });
+  }
+
+  private findFish(g: Game, cx: number, cy: number, R: number): [number, number] | null {
+    const w = g.world, x0 = Math.floor(cx), y0 = Math.floor(cy);
+    for (let r = 1; r <= R; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      if (w.inBounds(x0 + dx, y0 + dy) && w.obj(x0 + dx, y0 + dy) === O.FISH) return [x0 + dx, y0 + dy];
+    }
+    return null;
   }
 
   // ---------- naprawy i przejmowanie ----------
@@ -282,6 +338,8 @@ export class SkirmishAI {
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
         [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
         [era >= 2 && this.diff !== 'latwy' && count('warsztat') === 0 && t > 900, 'warsztat'],
+        // flota dopiero po pierwszej wyprawie lądowej: wcześniej drewno i złoto idą na wojsko
+        [count('przystan') === 0 && (this.s.waves >= 1 || t > 1000) && count('barracks') > 0 && this.coastal(g, home), 'przystan'],
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -365,7 +423,7 @@ export class SkirmishAI {
         if (!g.canPlace(kind, x, y, this.team)) continue;
         if (g.buildings.some(b => x - pad < b.x + b.size && b.x < x + n + pad && y - pad < b.y + b.size && b.y < y + n + pad)) continue;
         // nie zasłaniaj złóż i drzew tuż przy wejściu
-        if (kind !== 'farm' && kind !== 'storehouse' && this.touchesResource(g, x, y, n)) continue;
+        if (kind !== 'farm' && kind !== 'storehouse' && kind !== 'przystan' && this.touchesResource(g, x, y, n)) continue;
         return [x, y];
       }
     }
@@ -390,8 +448,8 @@ export class SkirmishAI {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const x = x0 + dx, y = y0 + dy;
         if (!w.inBounds(x, y)) continue;
-        const o = OBJECT_RES[w.obj(x, y)];
-        if (!o || o.res !== res || g.resourceLeft(x, y) <= 0) continue;
+        const ob = w.obj(x, y), o = OBJECT_RES[ob];
+        if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = [x, y]; }
       }
@@ -615,11 +673,13 @@ export class SkirmishAI {
     const mx = (from[0] + tg[0]) / 2, my = (from[1] + tg[1]) / 2;
     let px = -(tg[1] - from[1]) / L, py = (tg[0] - from[0]) / L;
     if ((mx - N.x) * px + (my - N.y) * py < 0) { px = -px; py = -py; }
+    // już przy punkcie obejścia (albo tuż obok): dalej prosto na cel, inaczej oddział krążyłby w miejscu
+    const ok = (x: number, y: number) => g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !gen.inNawia(x, y, 4) && Math.hypot(x - from[0], y - from[1]) > 10;
     for (const extra of [14, 24, 36]) {
       const x = Math.round(N.x + px * (N.r + extra)), y = Math.round(N.y + py * (N.r + extra));
-      if (g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !gen.inNawia(x, y, 4)) return [x, y];
+      if (ok(x, y)) return [x, y];
       const x2 = Math.round(N.x - px * (N.r + extra)), y2 = Math.round(N.y - py * (N.r + extra));
-      if (g.world.inBounds(x2, y2) && g.world.walkCost(x2, y2) > 0 && !gen.inNawia(x2, y2, 4)) return [x2, y2];
+      if (ok(x2, y2)) return [x2, y2];
     }
     return tg;
   }

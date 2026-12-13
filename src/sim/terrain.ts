@@ -47,12 +47,15 @@ export function isWaterLevel(t: number): boolean {
   return t === T.DEEP || t === T.SHALLOW || t === T.FORD || t === T.ICE;
 }
 
-export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6, SPRUCE: 7, DEAD: 8 } as const;
+export const O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6, SPRUCE: 7, DEAD: 8, FISH: 9 } as const;
 export type MapObject = (typeof O)[keyof typeof O];
 
-export const OBJECT_NAMES = ['', 'Dąb', 'Sosna', 'Krzew jagodowy', 'Złoże kamienia', 'Złoże złota', 'Złoże żelaza', 'Ośnieżony świerk', 'Martwe drzewo'];
+export const OBJECT_NAMES = ['', 'Dąb', 'Sosna', 'Krzew jagodowy', 'Złoże kamienia', 'Złoże złota', 'Złoże żelaza', 'Ośnieżony świerk', 'Martwe drzewo', 'Ławica ryb'];
 /** Drzewo (do wyrębu, kołysania i gniewu Liśćca). */
 export const isTree = (o: number) => o === O.OAK || o === O.PINE || o === O.SPRUCE || o === O.DEAD;
+
+/** Woda, po której pływają statki (bród też: płytko, ale łódź przejdzie). */
+export const isSea = (t: number) => t === T.DEEP || t === T.SHALLOW || t === T.FORD;
 
 /** Czy obiekt blokuje ruch jednostek. Krzewy nie blokują. */
 export function objectBlocks(o: number): boolean {

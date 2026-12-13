@@ -1,8 +1,12 @@
 // Świat gry: dane kafelków trzymane w chunkach 32×32, generowanych dopiero przy pierwszym użyciu.
 import { MapGen, MapParams } from './mapgen';
-import { O, TERRAIN, objectBlocks, isWaterLevel } from './terrain';
+import { O, T, TERRAIN, objectBlocks, isWaterLevel } from './terrain';
 
 export const CHUNK = 32;
+/** Bit w masce przejścia: liczymy drogę statku (po wodzie) zamiast pieszej. */
+export const NAVAL = 1 << 30;
+/** Bit w masce przejścia: droga omija Nawię (martwa ziemia i zgnilizna liczą się trzy razy drożej). */
+export const AVOID = 1 << 29;
 const CHUNK_AREA = CHUNK * CHUNK;
 const CW = CHUNK + 1;
 
@@ -191,15 +195,27 @@ export class World {
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
   walkCost(x: number, y: number, pass = 0): number {
+    if (pass & NAVAL) return this.sailCost(x, y);
     if (!this.inBounds(x, y)) return 0;
     const [c, i] = this.at(x, y);
     const b = c.block[i];
     if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i])) return 0;
-    return TERRAIN[c.terrain[i]].cost;
+    const t = c.terrain[i];
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : TERRAIN[t].cost;
+  }
+
+  /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
+  sailCost(x: number, y: number): number {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    const t = c.terrain[i];
+    if ((t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD) || c.block[i] || objectBlocks(c.obj[i])) return 0;
+    return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
 
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
   canStep(x0: number, y0: number, x1: number, y1: number, pass = 0): boolean {
+    if (pass & NAVAL) return this.sailCost(x1, y1) > 0;
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];

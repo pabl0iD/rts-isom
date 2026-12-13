@@ -315,6 +315,7 @@ export class NetSession implements Session {
       // o kafelek szerzej niż na serwerze: wróg na skraju widoku nie miga
       for (const u of this.um.values()) if (this.friendly(u.team, this.me)) src.push({ x: u.tx, y: u.ty, r: UNITS[u.type].sight + 1 });
       for (const b of this.bm.values()) if (this.friendly(b.team, this.me)) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: (b.done ? 4 + b.size : 2) + 1 });
+      for (const t of this.dev?.pl?.scenes ?? []) if (this.friendly(t.team, this.me)) { src.push({ x: t.x - 4, y: t.y, r: 7 }); src.push({ x: t.x + 4, y: t.y, r: 7 }); }
       this.fog.update(src);
     }
   }

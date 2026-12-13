@@ -43,7 +43,8 @@ export type UnitType =
   | 'czarodziej'
   | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta'
   | 'pielgrzym'
-  | 'licz' | 'waz';
+  | 'licz' | 'waz'
+  | 'lodz' | 'kog' | 'galera' | 'okret';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -93,6 +94,14 @@ export interface UnitDef {
   civil?: boolean;
   /** Lata: w powietrzu sięgają go tylko strzelcy i czary. */
   flier?: boolean;
+  /** Statek: pływa tylko po wodzie; wręcz go nie dosięgną. */
+  ship?: boolean;
+  /** Łódź rybacka: łowi ryby z ławic i oddaje je w przystani. */
+  fisher?: boolean;
+  /** Ile jednostek zabierze na pokład (transportowiec). */
+  capacity?: number;
+  /** Ile niesie naraz (zamiast zwykłego CARRY). */
+  carry?: number;
   /** Cios spowalnia trafionego (s). */
   slowHit?: number;
   /** Samoleczenie (zdrowie na sekundę) w swoim żywiole: las, woda, legowisko. */
@@ -160,6 +169,11 @@ export const UNITS: Record<UnitType, UnitDef> = {
   // ---------- wersja 0.26: Nawia ----------
   waz: { name: 'Wąż błotny', hp: 85, atk: 10, armor: 1, range: 1.15, cooldown: 1.4, speed: 2.4, sight: 6, cost: {}, time: 0, horde: true, slowHit: 1.5, radius: 0.55, info: 'Czai się w polach zgnilizny Nawii: jadowite ukąszenie spowalnia, w mazi szybko się leczy' },
   licz: { name: 'Licz, władca Nawii', hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: 'Nieumarły czarnoksiężnik z nekropolii: ciska zarazą i podnosi poległych jako szkielety' },
+  // ---------- wersja 0.27: flota ----------
+  lodz: { name: 'Łódź rybacka', hp: 110, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 2.4, sight: 7, cost: { wood: 60 }, time: 15, ship: true, fisher: true, civil: true, carry: 25, radius: 0.8, info: 'Łowi ryby z ławic (niewyczerpana żywność blisko brzegu) i oddaje je w przystani' },
+  kog: { name: 'Koga', epoch: 1, hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: 'Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu' },
+  galera: { name: 'Galera', epoch: 1, hp: 520, atk: 13, armor: 3, range: 6.5, cooldown: 1.8, speed: 2.7, sight: 9, cost: { wood: 160, gold: 60 }, time: 26, ship: true, ranged: true, proj: 2, radius: 1, info: 'Okręt wojenny z łucznikami: walczy z innymi statkami i ostrzeliwuje brzeg' },
+  okret: { name: 'Okręt z katapultą', epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2.0, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: 'Ciężki okręt: z daleka burzy budowle na brzegu i rani skupiska wojska' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -168,7 +182,7 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia' | 'wieza'
   | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor' | 'warsztat'
-  | 'nekropolia' | 'krypta';
+  | 'nekropolia' | 'krypta' | 'przystan';
 
 export interface BuildingDef {
   name: string;
@@ -219,10 +233,11 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
   nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
   krypta: { name: 'Krypta', size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Grobowiec, z którego co jakiś czas wychodzą szkielety. Zburzona daje łup' },
+  przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'galera', 'okret'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi i okręty; tu łodzie oddają ryby' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate', 'warsztat'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate', 'warsztat', 'przystan'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 
@@ -419,6 +434,7 @@ export const OBJECT_RES: Record<number, { res: Res; amount: number }> = {
   [O.PINE]: { res: 'wood', amount: 100 },
   [O.SPRUCE]: { res: 'wood', amount: 120 },
   [O.DEAD]: { res: 'wood', amount: 60 },
+  [O.FISH]: { res: 'food', amount: 400 },
   [O.BUSH]: { res: 'food', amount: 120 },
   [O.STONE]: { res: 'stone', amount: 250 },
   [O.GOLD]: { res: 'gold', amount: 250 },

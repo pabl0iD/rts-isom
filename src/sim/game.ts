@@ -26,7 +26,7 @@ import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
-import { World } from './world';
+import { AVOID, NAVAL, World } from './world';
 
 export const HUMAN = 0;
 export const ENEMY = 1;
@@ -44,7 +44,11 @@ export type Order =
   /** Patrol: atak w marszu do (x, y), potem z powrotem do (bx, by) i tak w kółko. */
   | { k: 'patrol'; x: number; y: number; bx: number; by: number }
   /** Straż: trzyma się jednostki albo budynku i bije wrogów w pobliżu. */
-  | { k: 'guard'; unit?: number; bld?: number };
+  | { k: 'guard'; unit?: number; bld?: number }
+  /** Wejście na pokład statku (transportowca). */
+  | { k: 'board'; ship: number }
+  /** Statek płynie do brzegu przy (x, y) i wysadza wojsko. */
+  | { k: 'unload'; x: number; y: number };
 
 /** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
 export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
@@ -101,6 +105,8 @@ export interface Unit {
   form?: Formation; fok?: boolean;
   /** Nieumarły z pochodu Nawii (nie wraca do krypty). */
   raid?: boolean;
+  /** Transportowiec: jednostki na pokładzie (poza mapą, wracają przy wysadzeniu). */
+  cargo?: Unit[];
   /** Kiedy ostatnio pokazano cios z flanki (żeby nie migało przy każdym ciosie). */
   fl?: number;
   lastY: number;
@@ -285,6 +291,12 @@ export const maxSides = (size: number) => (size <= 128 ? 4 : size <= 256 ? 6 : 8
 export const playerColor = (team: number) => (team < 4 ? team : 10 + ((team - 4) % 4));
 
 export type Command =
+  /** Po zwycięstwie: graj dalej (bez końca meczu). */
+  | { t: 'continue' }
+  /** Wejście oddziału na pokład własnego transportowca. */
+  | { t: 'board'; ids: number[]; ship: number }
+  /** Transportowiec płynie do brzegu i wysadza wojsko (x < 0: tu, gdzie stoi). */
+  | { t: 'unload'; ids: number[]; x: number; y: number }
   | { t: 'move'; ids: number[]; x: number; y: number; form?: Formation }
   | { t: 'amove'; ids: number[]; x: number; y: number; form?: Formation }
   | { t: 'attack'; ids: number[]; unit?: number; bld?: number }
@@ -405,6 +417,15 @@ export function canPlaceAt(w: World, buildings: Building[], units: Unit[], kind:
       return false;
     }
   }
+  // przystań: na brzegu, co najmniej trzy kafelki wody wokół
+  if (kind === 'przystan') {
+    let wet = 0;
+    for (let dy = -1; dy <= n; dy++) for (let dx = -1; dx <= n; dx++) {
+      if (dx >= 0 && dy >= 0 && dx < n && dy < n) continue;
+      if (w.sailCost(x + dx, y + dy) > 0) wet++;
+    }
+    if (wet < 3) return false;
+  }
   // mury można stawiać pod nogami jednostek (zejdą z nich), inne budynki nie
   if (n > 1) for (const u of units) {
     const ux = Math.floor(u.x), uy = Math.floor(u.y);
@@ -431,6 +452,8 @@ export class Game {
   defeated: boolean[] = [];
   /** Zwycięskie drużyny (null: gra trwa). */
   winners: number[] | null = null;
+  /** Gra po zwycięstwie: zwycięzcy grają dalej spokojnie (eksploracja, Nawia, bestie i potwory), bez nowego końca. */
+  endless = false;
   spawns: [number, number][] = [];
   enemySpawn: [number, number] | null = null;
   /** Widok drużyn ludzi (indeks: drużyna); sojusznicy widzą to samo. */
@@ -584,7 +607,7 @@ export class Game {
     this.world.gen.dropCache();
     this.preparing = false; this.dropLabels();
     // wielkie mapy: zgrubna siatka bloków dla dalekich marszów (liczona raz, przy przygotowaniu gry)
-    if (this.world.size >= 512) this.coarse = new Coarse(this.world);
+    if (this.world.size >= 256) this.coarse = new Coarse(this.world);
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -639,6 +662,12 @@ export class Game {
   relationsChanged() { this.relRev++; }
   relRev = 0;
   /** Maska drużyn, przez których bramy przejdą jednostki tej drużyny. */
+  /** Maska przejścia jednostki: statki liczą drogę po wodzie. */
+  passOf(u: Unit): number {
+    // komputer omija Nawię (póki stoi nekropolia), chyba że to jego własne nieumarłe wojsko
+    const avoid = !!this.nawia?.alive && !!this.players[u.team]?.bot;
+    return this.passMask(u.team) | (UNITS[u.type].ship ? NAVAL : 0) | (avoid ? AVOID : 0);
+  }
   passMask(team: number): number { let m = 0; for (let t = 0; t < this.players.length; t++) if (this.friends(team, t)) m |= 1 << t; return m; }
   /** Zgodność wstecz: numer grupy startowej. */
   allyOf(team: number): number { return this.players[team]?.ally ?? -1; }
@@ -647,6 +676,7 @@ export class Game {
 
   /** Wynik z punktu widzenia drużyny. */
   outcomeFor(team: number): 'win' | 'lose' | null {
+    if (this.endless) return this.defeated[team] ? 'lose' : null;
     if (this.winners) return this.winners.includes(team) ? 'win' : 'lose';
     if (this.defeated[team]) return 'lose';
     return null;
@@ -661,6 +691,7 @@ export class Game {
   }
 
   get over(): boolean {
+    if (this.endless) return this.humanTeams().every(t => this.defeated[t]);
     return this.winners !== null || this.players.every((p, t) => p.ai || !this.active[t] || this.defeated[t]);
   }
 
@@ -1078,7 +1109,10 @@ export class Game {
 
   private recountPop() {
     const pop = this.players.map(() => 0), cap = this.players.map(() => 0);
-    for (const u of this.units) if (!UNITS[u.type].animal && u.life <= 0) pop[u.team]++;
+    for (const u of this.units) {
+      if (!UNITS[u.type].animal && u.life <= 0) pop[u.team]++;
+      if (u.cargo) pop[u.team] += u.cargo.length;
+    }
     for (const b of this.buildings) if (b.done) cap[b.team] += BUILDINGS[b.kind].pop;
     this.players.forEach((p, t) => { if (cap[t] > 0) cap[t] += p.mods.pop; });
     this.players.forEach((p, t) => { p.pop = pop[t]; p.popCap = Math.min(POP_LIMIT, cap[t]); });
@@ -1087,11 +1121,35 @@ export class Game {
   // ---------- komendy ----------
 
   command(team: number, c: Command) {
+    // po zwycięstwie: zwycięzca może grać dalej na spokojnie
+    if (c.t === 'continue') {
+      if (this.winners?.includes(team) && !this.endless && this.mode !== 'najazd' && !this.missions?.mission) {
+        this.endless = true;
+        this.msg(-1, 'Gra toczy się dalej bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo. Zapis działa jak zwykle.', 'story');
+      }
+      return;
+    }
     if (this.over || team < 0 || team >= this.players.length || this.defeated[team]) return;
     const own = (ids: number[]) => ids.map(id => this.unitById.get(id)).filter((u): u is Unit => !!u && u.team === team);
     switch (c.t) {
       case 'move': case 'amove': this.groupMove(own(c.ids), c.x, c.y, c.t, c.form); break;
       case 'stop': for (const u of own(c.ids)) this.setOrder(u, IDLE); break;
+      case 'board': {
+        const ship = this.unitById.get(c.ship);
+        if (!ship || ship.team !== team || !UNITS[ship.type].capacity) break;
+        for (const u of own(c.ids)) if (!UNITS[u.type].ship && !UNITS[u.type].animal && u !== ship) this.setOrder(u, { k: 'board', ship: ship.id });
+        break;
+      }
+      case 'unload':
+        for (const u of own(c.ids)) if (UNITS[u.type].capacity) {
+          if (c.x < 0) { this.unload(u); continue; }
+          // ci, co jeszcze idą na pokład, zostają na brzegu
+          for (const v of this.units) if (v.order.k === 'board' && v.order.ship === u.id) this.setOrder(v, IDLE);
+          const [x, y] = this.landingSpot(u.team, c.x, c.y) ?? [c.x, c.y];
+          this.setOrder(u, { k: 'unload', x, y });
+          this.pathTo(u, x, y);
+        }
+        break;
       case 'attack': {
         const tu = c.unit !== undefined ? this.unitById.get(c.unit) : undefined;
         const tb = c.bld !== undefined ? this.bldById.get(c.bld) : undefined;
@@ -1160,8 +1218,10 @@ export class Game {
       }
       case 'gather': {
         const us = own(c.ids);
-        const gatherers = us.filter(u => UNITS[u.type].gatherer);
-        const others = us.filter(u => !UNITS[u.type].gatherer);
+        // ryby łowią łodzie, wszystko inne chłopi
+        const fish = this.world.obj(c.x, c.y) === O.FISH;
+        const gatherers = us.filter(u => fish ? UNITS[u.type].fisher : UNITS[u.type].gatherer);
+        const others = us.filter(u => !gatherers.includes(u));
         const an = c.animal !== undefined ? this.unitById.get(c.animal) : undefined;
         if (an && (an.team === team || (an.team === this.beastTeam && an.team >= 0)) && UNITS[an.type].animal) {
           if (an.age < UNITS[an.type].animal!.grow) { this.msg(team, `${UNITS[an.type].name} jeszcze nie dorosła`, 'warn'); break; }
@@ -1637,7 +1697,11 @@ export class Game {
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
   /** Komputerowy gracz drużyny (stan ataku: dla pogłosek). */
   botOf(team: number): { target: number; attackAt: number } | undefined { const b = this.bots.find(x => x.team === team); return b ? { target: b.targetTeam, attackAt: b.nextAttack } : undefined; }
-  canHit(u: Unit, v: Unit): boolean { const d = UNITS[u.type]; return !d.siegeOnly && (!v.air || !!d.ranged); }
+  canHit(u: Unit, v: Unit): boolean {
+    const d = UNITS[u.type];
+    // statek dosięgną tylko strzelcy i inne statki; okręt nie walczy wręcz na lądzie
+    return !d.siegeOnly && (!v.air || !!d.ranged) && (!UNITS[v.type].ship || !!d.ranged || !!d.ship);
+  }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
   maxEpoch(): number { return Math.max(0, ...this.players.filter((_, t) => this.contender(t)).map(p => epochOf(p))); }
   /** Cel dla ognia smoka: najbliższy wrogi budynek, a gdy go brak, jednostka. */
@@ -1795,7 +1859,7 @@ export class Game {
         break;
       }
       case 'golem': {
-        const [x, y] = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 1, 4, this.passMask(u.team))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
+        const [x, y] = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 1, 4, this.passOf(u))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
         const gl = this.createUnit('golem', u.team, x, y);
         gl.life = 40; gl.home = u.id;
         this.fx(EFFECT.przyzwanie, x + 0.5, y + 0.5, 1.5);
@@ -1812,7 +1876,7 @@ export class Game {
         break;
       }
       case 'wilki': {
-        const spots = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 2, 4, this.passMask(u.team));
+        const spots = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 2, 4, this.passOf(u));
         for (const [x, y] of spots) {
           const w = this.createUnit('wolf', u.team, x, y);
           w.life = 45; w.home = u.id;
@@ -1918,7 +1982,14 @@ export class Game {
 
   private groupMove(us: Unit[], tx: number, ty: number, k: 'move' | 'amove', form?: Formation) {
     if (!us.length) return;
-    const ally = this.passMask(us[0].team);
+    // statki i piechota osobno: każde po swojemu (woda / ląd)
+    const ships = us.filter(u => UNITS[u.type].ship);
+    if (ships.length && ships.length < us.length) {
+      this.groupMove(us.filter(u => !UNITS[u.type].ship), tx, ty, k, form);
+      this.groupMove(ships, tx, ty, k);
+      return;
+    }
+    const ally = this.passOf(us[0]);
     const targets = reachableTilesAround(this.world, tx, ty, us.length, Math.max(12, Math.ceil(Math.sqrt(us.length)) + 4), ally);
     const free = us.slice();
     const assigned: [Unit, number, number][] = [];
@@ -1984,7 +2055,7 @@ export class Game {
     const sx = Math.floor(u.x), sy = Math.floor(u.y);
     let gx = tx, gy = ty;
     // daleki marsz na wielkiej mapie: najpierw do punktu na trasie po blokach (dookoła jezior i gór), potem dalej
-    const far = !!this.coarse && Math.abs(tx - sx) + Math.abs(ty - sy) > 140;
+    const far = !!this.coarse && !UNITS[u.type].ship && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
     if (far) {
       // cel na innym lądzie: nie przeszukujemy pół mapy, idziemy nad brzeg najbliżej celu (krótkie A*)
       if (this.coarse!.reach(sx, sy, tx, ty) === false) budget = 4000;
@@ -1994,14 +2065,66 @@ export class Game {
       }
     } else budget = Math.min(budget, 4000 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
     // do punktu trasy wystarczy mniejszy budżet: leży ok. 90 kafelków dalej, a płaty gwarantują przejście
-    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12000), this.passMask(u.team));
+    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12000), this.passOf(u));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
 
+  // ---------- transport ----------
+
+  /** Wsiadanie: oddział idzie na brzeg przy statku; kto jest dość blisko, wchodzi na pokład (gdy jest miejsce). */
+  private updateBoard(u: Unit, o: Extract<Order, { k: 'board' }>, dt: number) {
+    const s = this.unitById.get(o.ship);
+    if (!s || s.hp <= 0 || s.team !== u.team) { this.setOrder(u, IDLE); return; }
+    const cap = UNITS[s.type].capacity ?? 0, load = s.cargo?.length ?? 0;
+    if (load >= cap) { this.setOrder(u, IDLE); if (!this.players[u.team].ai) this.msg(u.team, `${UNITS[s.type].name}: brak miejsca na pokładzie (${cap})`, 'warn'); return; }
+    if (Math.hypot(s.x - u.x, s.y - u.y) <= 3.2) {
+      (s.cargo ??= []).push(u);
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined;
+      this.units = this.units.filter(v => v !== u);
+      this.unitById.delete(u.id);
+      return;
+    }
+    if (u.think <= 0 || (u.pathIndex >= u.path.length && !u.pathWait)) {
+      u.think = 0.6; u.goal = -1;
+      // statek stoi daleko od brzegu: podpływa do najbliższego lądu, gdzie czeka oddział
+      if (s.order.k === 'idle' && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
+        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y));
+        if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: 'move', x: spot[0], y: spot[1] });
+      }
+      this.pathTo(u, Math.floor(s.x), Math.floor(s.y));
+    }
+    this.follow(u, dt);
+  }
+
+  /** Miejsce lądowania: kafelek wody najbliżej (x, y), przy którym jest wolny ląd (do 2 kafelków). */
+  private landingSpot(team: number, x: number, y: number): [number, number] | null {
+    const w = this.world, pass = this.passMask(team);
+    for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) return [wx, wy];
+    }
+    return null;
+  }
+
+  /** Wysadzenie: jednostki z pokładu na najbliższe wolne kafelki lądu (do 3 kafelków od statku). */
+  unload(s: Unit): number {
+    const cargo = s.cargo ?? [];
+    if (!cargo.length) return 0;
+    const spots = freeTilesAround(this.world, Math.floor(s.x), Math.floor(s.y), cargo.length, 3, this.passMask(s.team));
+    let n = 0;
+    while (cargo.length && n < spots.length) {
+      const u = cargo.shift()!, [x, y] = spots[n++];
+      u.x = x + 0.5; u.y = y + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y;
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1;
+      this.units.push(u); this.unitById.set(u.id, u);
+    }
+    if (!n && !this.players[s.team].ai) this.msg(s.team, `${UNITS[s.type].name}: za daleko od brzegu, żeby wysadzić wojsko`, 'warn', [Math.floor(s.x), Math.floor(s.y)]);
+    return n;
+  }
+
   /** Ścieżka do najbliższego wolnego kafelka przy prostokącie (budynek, drzewo, złoże). */
   private pathNear(u: Unit, x0: number, y0: number, x1: number, y1: number) {
-    const w = this.world, ally = this.passMask(u.team);
+    const w = this.world, ally = this.passOf(u);
     let best: [number, number] | null = null, bd = Infinity;
     for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {
       if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
@@ -2033,20 +2156,20 @@ export class Game {
       u.stuck = 0;
       // przeskok punktu trasy tylko wtedy, gdy prosta droga do następnego nie przecina wody ani skał
       const nx = u.path[u.pathIndex + 2], ny = u.path[u.pathIndex + 3];
-      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passMask(u.team))) u.pathIndex += 2;
+      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passOf(u))) u.pathIndex += 2;
       else { u.path = []; u.pathIndex = 0; u.goal = -1; u.moving = false; return true; }
     }
     const tx = u.path[u.pathIndex] + 0.5, ty = u.path[u.pathIndex + 1] + 0.5;
     const dx = tx - u.x, dy = ty - u.y;
     const dist = Math.hypot(dx, dy);
-    const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passMask(u.team)) || 1;
+    const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passOf(u) & ~AVOID) || 1;
     const spd = this.speedOf(u);
     const step = (cost < 1 ? spd / cost : spd / Math.max(1, cost * 0.8)) * dt;
     if (dist > 1e-4) u.dir = screenDir(dx, dy);
     if (dist <= step) {
       u.x = tx; u.y = ty; u.pathIndex += 2;
       // coś stanęło na drodze (np. nowy budynek): wyznacz trasę od nowa
-      if (u.pathIndex < u.path.length && this.world.walkCost(u.path[u.pathIndex], u.path[u.pathIndex + 1], this.passMask(u.team)) === 0) {
+      if (u.pathIndex < u.path.length && this.world.walkCost(u.path[u.pathIndex], u.path[u.pathIndex + 1], this.passOf(u)) === 0) {
         u.path = []; u.pathIndex = 0; u.goal = -1;
       }
     } else {
@@ -2095,14 +2218,14 @@ export class Game {
     return bb ? { bld: bb.id } : null;
   }
 
-  private findResource(res: Res, x: number, y: number, r: number): [number, number] | null {
+  private findResource(res: Res, x: number, y: number, r: number, fish = false): [number, number] | null {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best: [number, number] | null = null, bd = Infinity;
       for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
-        const def = OBJECT_RES[w.obj(x + dx, y + dy)];
-        if (def && def.res === res) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [x + dx, y + dy]; } }
+        const ob = w.obj(x + dx, y + dy), def = OBJECT_RES[ob];
+        if (def && def.res === res && (ob === O.FISH) === fish) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [x + dx, y + dy]; } }
       }
       if (best) return best;
     }
@@ -2113,6 +2236,7 @@ export class Game {
     let best: Building | null = null, bd = Infinity;
     for (const b of this.buildings) {
       if (b.team !== u.team || !b.done || !BUILDINGS[b.kind].dropoff) continue;
+      if (UNITS[u.type].ship && b.kind !== 'przystan') continue;
       const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
       if (d < bd) { bd = d; best = b; }
     }
@@ -2168,6 +2292,8 @@ export class Game {
       const src: SightSource[] = [];
       for (const u of this.units) if (this.friends(team, u.team)) src.push({ x: u.x, y: u.y, r: Math.max(2, UNITS[u.type].sight * night) });
       for (const b of this.buildings) if (this.friends(team, b.team)) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: b.done ? 4 + b.size : 2 });
+      // turniej: widzowie i rycerze widzą szranki
+      for (const t of this.places?.s.tourneys ?? []) if (t.x !== undefined && this.friends(team, t.team)) { src.push({ x: t.x - 4, y: t.y!, r: 6 }); src.push({ x: t.x + 4, y: t.y!, r: 6 }); }
       v.update(src);
       for (const b of this.buildings) if (!this.friends(team, b.team) && v.visibleRect(b.x, b.y, b.size)) v.seenBuildings.add(b.id);
     });
@@ -2216,14 +2342,16 @@ export class Game {
     b.queue.shift(); b.qt = 0;
     const [ax, ay] = b.rally ?? [b.x + b.size, b.y + b.size];
     const animal = isAnimal(type);
-    const spot = animal ? [b.x + 1, b.y + 1] : freeTilesAround(this.world, Math.max(b.x - 1, Math.min(b.x + b.size, ax)), Math.max(b.y - 1, Math.min(b.y + b.size, ay)), 1, 6, this.passMask(b.team))[0];
+    const ship = !!UNITS[type].ship;
+    const spot = animal ? [b.x + 1, b.y + 1] : freeTilesAround(this.world, Math.max(b.x - 1, Math.min(b.x + b.size, ax)), Math.max(b.y - 1, Math.min(b.y + b.size, ay)), 1, ship ? 8 : 6, this.passMask(b.team) | (ship ? NAVAL : 0))[0];
     if (!spot) return;
     const u = this.createUnit(type, b.team, spot[0], spot[1]);
     if (animal) { u.home = b.id; return; }
     p.pop++;
     if (b.rally) {
       const [rx, ry] = b.rally;
-      if (UNITS[type].gatherer && (OBJECT_RES[this.world.obj(rx, ry)] || this.buildings.some(f => f.kind === 'farm' && f.team === b.team && rx >= f.x && ry >= f.y && rx < f.x + 3 && ry < f.y + 3))) {
+      if (UNITS[type].fisher && this.world.obj(rx, ry) === O.FISH) this.command(b.team, { t: 'gather', ids: [u.id], x: rx, y: ry });
+      else if (UNITS[type].gatherer && (OBJECT_RES[this.world.obj(rx, ry)] || this.buildings.some(f => f.kind === 'farm' && f.team === b.team && rx >= f.x && ry >= f.y && rx < f.x + 3 && ry < f.y + 3))) {
         this.command(b.team, { t: 'gather', ids: [u.id], x: rx, y: ry });
       } else this.setOrder(u, { k: 'move', x: rx, y: ry });
     }
@@ -2309,6 +2437,10 @@ export class Game {
         break;
       case 'attack': this.updateAttack(u, o, dt); break;
       case 'gather': this.updateGather(u, o, dt); break;
+      case 'board': this.updateBoard(u, o, dt); break;
+      case 'unload':
+        if (this.follow(u, dt)) { this.unload(u); this.setOrder(u, IDLE); }
+        break;
       case 'build': this.updateBuild(u, o, dt); break;
       case 'cast': this.updateCast(u, o, dt); break;
     }
@@ -2568,7 +2700,7 @@ export class Game {
       const d = this.nearestDropoff(u);
       if (!d) {
         u.moving = false;
-        if (u.think <= 0) { u.think = 4; this.msg(u.team, 'Chłopi nie mają gdzie oddać surowców: zbuduj magazyn', 'warn'); }
+        if (u.think <= 0) { u.think = 4; this.msg(u.team, UNITS[u.type].ship ? 'Łodzie nie mają gdzie oddać ryb: zbuduj przystań' : 'Chłopi nie mają gdzie oddać surowców: zbuduj magazyn', 'warn'); }
         return;
       }
       if (distRect(u.x, u.y, d.x, d.y, d.x + d.size, d.y + d.size) <= 1.25) {
@@ -2592,7 +2724,7 @@ export class Game {
     const exists = o.farm !== undefined ? !!farm && farm.done && farm.hp > 0 : !!def && def.res === o.res;
     if (!exists) {
       if (o.farm === undefined) {
-        const n = this.findResource(o.res, o.x, o.y, 10);
+        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher);
         if (n) { o.x = n[0]; o.y = n[1]; o.phase = 'go'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; return; }
       }
       if (u.carryN > 0) { o.phase = 'return'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; }
@@ -2600,7 +2732,7 @@ export class Game {
       return;
     }
     if (u.carry !== o.res) { u.carry = o.res; u.carryN = 0; }
-    if (u.carryN >= CARRY + this.players[u.team].mods.carry) { o.phase = 'return'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; return; }
+    if (u.carryN >= (UNITS[u.type].carry ?? CARRY + this.players[u.team].mods.carry)) { o.phase = 'return'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; return; }
     const blocks = !farm && objectBlocks(w.obj(o.x, o.y));
     const near = blocks ? distRect(u.x, u.y, o.x, o.y, o.x + 1, o.y + 1) <= 1.25 : distRect(u.x, u.y, o.x, o.y, o.x + 1, o.y + 1) <= 0.15;
     if (near) {
@@ -2901,7 +3033,7 @@ export class Game {
         for (let j = head[(gy * size + gx) & (SEP_TABLE - 1)]; j >= 0; j = next[j]) {
           if (j <= i) continue;
           const v = units[j];
-          if (u.air || v.air) continue;
+          if (u.air || v.air || !UNITS[u.type].ship !== !UNITS[v.type].ship) continue;
           if (Math.floor(v.x) !== gx || Math.floor(v.y) !== gy) continue;
           if (u.moving && v.moving) continue;
           const R = ru + (UNITS[v.type].radius ?? 0.55) / 2;
@@ -2935,7 +3067,7 @@ export class Game {
     const nx = u.x + dx, ny = u.y + dy;
     const ox = Math.floor(u.x), oy = Math.floor(u.y), tx = Math.floor(nx), ty = Math.floor(ny);
     if (tx !== ox || ty !== oy) {
-      const ally = this.passMask(u.team), w = this.world;
+      const ally = this.passOf(u), w = this.world;
       if (!w.canStep(ox, oy, tx, ty, ally)) return;
       // po skosie tylko, gdy obie sąsiednie drogi są wolne (nie przez szczelinę w murze)
       if (tx !== ox && ty !== oy && (!w.canStep(ox, oy, tx, oy, ally) || !w.canStep(ox, oy, ox, ty, ally))) return;
@@ -3104,6 +3236,7 @@ export class Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        if (u.cargo?.length) { if (!this.players[u.team].ai) this.msg(u.team, `Zatonęła ${UNITS[u.type].name.toLowerCase()}: na dno poszło ${u.cargo.length} jednostek`, 'alert', [Math.floor(u.x), Math.floor(u.y)]); u.cargo = []; }
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, 'król poległ – koniec panowania');
@@ -3290,7 +3423,7 @@ export class Game {
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,
-      allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners,
+      allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
       kings: [...this.kings], relics: this.relics.map(r => ({ ...r })),
       units: this.units.map(u => ({ ...u, path: [...u.path] })),
@@ -3341,7 +3474,7 @@ export class Game {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
     d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; });
     this.unity = d.unity ?? null;
-    this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners;
+    this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
     Object.assign(this.horde, d.horde); Object.assign(this.ai, d.ai);
     this.kings = d.kings; this.relics = d.relics;
@@ -3391,7 +3524,7 @@ export interface SaveData {
   time: number; steps: number; nextId: number; rng: number;
   players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean }[];
   unity?: UnityState | null;
-  allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null;
+  allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   spawns: [number, number][]; enemySpawn: [number, number] | null;
   horde: { wave: number; total: number; next: number; team: number; spawns: [number, number][]; warned?: boolean };
   ai: { next: number; wave: number };

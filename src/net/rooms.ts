@@ -193,10 +193,11 @@ export class RoomServer {
       const players = room.players.map(p => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1000) }));
       room.players.forEach(p => this.send(p.conn, { t: 'presence', players }));
     }
+    if (!g.over) room.endT = undefined;
     if (g.over && room.timer) {
-      // po końcu meczu jeszcze kilka sekund rozsyłamy stan, potem zatrzymujemy pętlę
+      // po końcu meczu jeszcze minutę rozsyłamy stan (zwycięzca może wybrać „Graj dalej”), potem zatrzymujemy pętlę
       room.endT ??= now;
-      if (now - room.endT > 5000) {
+      if (now - room.endT > 60000) {
         const keys = g.world.dirty; g.world.dirty = [];
         room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
         clearInterval(room.timer); room.timer = null;

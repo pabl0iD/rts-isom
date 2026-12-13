@@ -257,7 +257,27 @@ export function buildObjectSprites(): ObjectSprites {
     4: [rocks(3, false), rocks(4, false)],
     5: [rocks(8, true), rocks(9, true)],
     8: [deadTree(41), deadTree(42), deadTree(43)],
+    9: [fish(51), fish(52), fish(53)],
   };
+}
+
+/** Ławica ryb: kręgi na wodzie, grzbiety ryb i jedna wyskakująca. */
+function fish(seed: number): Sprite {
+  return make(48, 34, 24, 24, g => {
+    const r = mulberry32(seed);
+    g.strokeStyle = 'rgba(230,245,250,0.55)'; g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(24 + (r() - 0.5) * 10, 24 + (r() - 0.5) * 4, 6 + i * 5, 3 + i * 2.4, 0, 0, 7); g.stroke(); }
+    for (let i = 0; i < 4; i++) {
+      const x = 12 + r() * 24, y = 20 + r() * 8;
+      g.fillStyle = 'rgba(40,60,70,0.75)'; g.beginPath(); g.ellipse(x, y, 4, 1.4, (r() - 0.5) * 0.8, 0, 7); g.fill();
+      g.fillStyle = 'rgba(200,215,220,0.9)'; g.beginPath(); g.moveTo(x - 1, y - 1); g.lineTo(x + 1, y - 4); g.lineTo(x + 2, y - 0.5); g.closePath(); g.fill();
+    }
+    // ryba w skoku: srebrny łuk nad wodą
+    const x = 20 + r() * 8;
+    g.fillStyle = '#c8d4d8'; g.beginPath(); g.ellipse(x, 11, 5, 2, -0.6, 0, 7); g.fill();
+    g.fillStyle = '#8aa0a8'; g.beginPath(); g.moveTo(x - 4, 14); g.lineTo(x - 7, 15); g.lineTo(x - 6, 12); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(230,245,250,0.7)'; g.fillRect(x + 4, 17, 1.5, 1.5); g.fillRect(x - 6, 19, 1.5, 1.5);
+  });
 }
 
 /** Martwe drzewo z Nawii: szary, poskręcany pień i nagie gałęzie. */
@@ -736,6 +756,19 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),
     nekropolia: make2(necropolis),
+    // przystań: drewniana szopa na łodzie z sieciami, beczkami i żurawiem
+    przystan: make2(t => house(3, t, {
+      wallH: 22, roofH: 28, wallL: '#8a6a42', wallR: '#64492a', lines: 'plank',
+      roofL: '#6f5a46', roofR: '#4c3d30', roofBack: '#3f3328', roofLines: 'rgba(20,14,8,0.45)', door: 20, windows: 0, flag: true, overhang: 8,
+    }, (g, ox, oy) => {
+      // pomost z desek, beczki i rozwieszona sieć
+      g.fillStyle = '#7a5836'; g.strokeStyle = '#4e3620'; g.lineWidth = 1;
+      for (let k = 0; k < 6; k++) { const x = ox + 40 + k * 7, y = oy + 70 + k * 3.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y - 13); g.lineTo(x + 32, y - 10); g.lineTo(x + 6, y + 3); g.closePath(); g.fill(); g.stroke(); }
+      for (const [x, y] of [[-46, 66], [-36, 72]]) { g.fillStyle = '#6a4a28'; g.fillRect(ox + x - 5, oy + y - 10, 10, 10); g.fillStyle = '#3a2816'; g.fillRect(ox + x - 5, oy + y - 7, 10, 1.5); }
+      g.strokeStyle = 'rgba(80,70,50,0.8)'; g.lineWidth = 0.6;
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(ox - 76 + i * 4, oy + 40); g.lineTo(ox - 74 + i * 4, oy + 58); g.stroke(); }
+      for (let j = 0; j < 4; j++) { g.beginPath(); g.moveTo(ox - 77, oy + 42 + j * 4.5); g.lineTo(ox - 53, oy + 43 + j * 4.5); g.stroke(); }
+    })),
     krypta: make2(t => house(2, t, {
       wallH: 14, roofH: 16, wallL: '#7d7880', wallR: '#5a5660', lines: 'brick',
       roofL: '#56664a', roofR: '#3c4a33', roofBack: '#2e3a28', roofLines: 'rgba(20,30,16,0.45)', door: 12, windows: 0, flag: false, overhang: 3,

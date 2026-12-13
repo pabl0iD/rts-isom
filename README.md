@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.26)
+# Korona: izometryczny RTS (wersja 0.27)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,18 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.27: **flota i turniej na mapie.** Przystań stawiana na brzegu buduje łodzie rybackie (łowią z ławic ryb
+na głębszej wodzie i oddają je w przystani), kogi (transport 10 jednostek: oddział wsiada PPM na kogę, a koga z wojskiem
+po PPM na ląd płynie do najbliższego brzegu i robi desant), galery z łucznikami i okręty z katapultą, które burzą
+budowle na brzegu. Statki pływają po głębinach, płyciznach i brodach, wręcz ich nie dosięgnąć; zatopiona koga idzie na
+dno z ładunkiem. Komputer stawia przystań nad wodą z rybami, łowi i trzyma galery przy przystani. Turniej rycerski
+widać teraz na mapie: przy zamku wycina się plac, stają szranki w barwach dworu, pasiaste namioty i chorągwie, widzowie
+wiwatują falami, a dwaj rycerze z kopiami co kilka sekund ruszają na siebie (trzask kopii na środku). Nowe modele
+statków i ładniejsze, obłe zwierzęta hodowlane (krowa łaciata, różowa świnia z ogonkiem, kłębiasta owca).
+Po wygranym Podboju przycisk „Graj dalej”: gra toczy się bez rywali (eksploracja krain, Nawia, bestie, smoki i inne
+potwory), z zapisem jak zwykle. Komputer omija Nawię w drodze na wroga, a od mapy 256 długie marsze prowadzi zgrubna
+siatka dróg.
 
 W wersji 0.26: **taktyka i Nawia.** Liczy się, skąd pada cios: z boku +25%, od tyłu +50% (strzały połowę tego),
 nad trafionym miga „z boku!” / „od tyłu!”. Pięć szyków z premiami, póki żołnierz ma w szyku dwóch sąsiadów: szyk zwarty

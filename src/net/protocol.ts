@@ -146,7 +146,7 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const a = (Math.round(u.x * 16) & 0xffff) | ((Math.round(u.y * 16) & 0xffff) << 16);
   const b = (Math.min(255, Math.round(u.z * 25)) & 0xff) | (flags << 8) | ((Math.max(0, Math.ceil(u.hp)) & 0xffff) << 16);
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
-  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
+  const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.cargo ? u.cargo.length : u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
   const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0)
     | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | ((u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10)
@@ -193,7 +193,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     time: g.time, b, p, d, o,
     res: RES_LIST.map(r => Math.floor(P.res[r])), pop: [P.pop, P.popCap],
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
-    def: g.defeated.map(x => (x ? 1 : 0)), win: g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
+    def: g.defeated.map(x => (x ? 1 : 0)), win: g.endless ? null : g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),
     tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_KEYS.indexOf(r)),
     rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_KEYS.indexOf(r.kind), r.x, r.y]),

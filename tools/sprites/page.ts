@@ -283,7 +283,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake' | 'boat' | 'cog' | 'galley' | 'warship';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[];
   /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void;
   /** Wąż: cała poza (pełzanie i ukąszenie) z własnej funkcji. */ slither?: (t: number | null, a: number | null) => void; }
@@ -439,6 +439,42 @@ function quadruped(o: { len: number; w: number; h: number; y: number; leg: numbe
   return { root, body, head, legs, arms: [], biped: false, teamNames: [] };
 }
 
+/** Zaokrąglona bryła (kula przeskalowana do wymiarów) w miejscu (x, y, z). */
+function blob(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, detail = 2): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, detail), mat);
+  m.scale.set(w, h, d); m.position.set(x, y, z);
+  return m;
+}
+
+/**
+ * Zwierzę hodowlane w łagodniejszym stylu: obły tułów, zwężające się nogi z kopytami, okrągły łeb z oczami.
+ * Zwraca te same części co quadruped (nogi do animacji marszu, łeb do pasienia się).
+ */
+function softQuadruped(o: { len: number; w: number; h: number; y: number; leg: number; legW: number; coat: number; hoof: number; head: [number, number, number]; neck?: number; headDrop?: number }): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const coat = flat(o.coat, 0.9), hoof = flat(o.hoof, 0.7);
+  body.add(blob(o.w, o.h, o.len, coat, 0, o.y, 0, 2));
+  // kark: łagodne przejście tułowia w łeb
+  body.add(blob(o.w * 0.7, o.h * 0.75, o.len * 0.35, coat, 0, o.y + o.h * 0.12 + (o.neck ?? 0) * 0.5, o.len * 0.38, 1));
+  const head = new THREE.Group(); head.position.set(0, o.y + o.h * 0.2 + (o.neck ?? 0) - (o.headDrop ?? 0), o.len / 2 + o.head[2] * 0.3); body.add(head);
+  head.add(blob(o.head[0], o.head[1], o.head[2], coat, 0, 0, o.head[2] * 0.25, 2));
+  const eye = flat(0x141010, 0.3), shine = flat(0xffffff, 0.2);
+  for (const sd of [-1, 1]) {
+    head.add(blob(0.028, 0.03, 0.02, eye, sd * o.head[0] * 0.42, o.head[1] * 0.15, o.head[2] * 0.45, 1));
+    head.add(blob(0.009, 0.009, 0.006, shine, sd * o.head[0] * 0.44, o.head[1] * 0.2, o.head[2] * 0.5, 0));
+  }
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const pv = new THREE.Group(); pv.position.set(x * (o.w / 2 - o.legW * 0.7), o.y - o.h * 0.3, z * (o.len / 2 - o.legW * 1.6)); 
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(o.legW * 0.55, o.legW * 0.4, o.leg, 8), coat);
+    leg.position.y = -o.leg / 2; pv.add(leg);
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(o.legW * 0.42, o.legW * 0.5, 0.04, 8), hoof);
+    h.position.y = -o.leg - 0.005; pv.add(h);
+    body.add(pv); legs.push(pv);
+  }
+  return { root, body, head, legs, arms: [], biped: false, teamNames: [] };
+}
+
 /** Wóz kupiecki: koń w dyszlu, skrzynia na kołach i plandeka (w barwach ludu). */
 function makeWagon(): Creature {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -462,6 +498,92 @@ function makeWagon(): Creature {
   }
   body.add(box(0.04, 0.04, 0.6, woodD, -0.14, 0.42, 0.3), box(0.04, 0.04, 0.6, woodD, 0.14, 0.42, 0.3));
   return { root, body, head: new THREE.Group(), legs: h.legs, arms: [], biped: false, teamNames: [...h.teamNames, 'Canopy'] };
+}
+
+/**
+ * Statki: kadłub z klepek zwężony na dziobie i rufie, maszt z żaglem w barwach drużyny (czerwień = maska),
+ * łódź rybacka z rybakiem i siecią, koga z kasztelami, galera z wiosłami i tarczami, okręt z katapultą.
+ * Kołysanie na fali w marszu; wiosła galery wiosłują.
+ */
+function makeShip(kind: 'boat' | 'cog' | 'galley' | 'warship'): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const wood = flat(0x8a5c34), woodD = flat(0x5a3a20), woodL = flat(0xa8784a), rope = flat(0xcdb27a, 1), team = flat(0xff1a1a, 0.95);
+  const cloth = (m: THREE.Mesh) => { (m.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; return m; };
+  const L = kind === 'boat' ? 0.9 : kind === 'galley' ? 1.9 : kind === 'cog' ? 1.6 : 2.0;
+  const W = kind === 'boat' ? 0.34 : kind === 'galley' ? 0.46 : kind === 'cog' ? 0.62 : 0.66;
+  const H = kind === 'boat' ? 0.16 : kind === 'galley' ? 0.2 : 0.3;
+  // kadłub: deski warstwami, każda węższa ku dołowi; dziób i rufa ze zwężających się klinów
+  for (let i = 0; i < 3; i++) {
+    const k = 1 - i * 0.18;
+    body.add(box(W * k, H / 3, L * (0.78 - i * 0.06), i % 2 ? woodD : wood, 0, H - (i + 0.5) * (H / 3), 0));
+  }
+  for (const sd of [1, -1]) {
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(W * 0.5, L * 0.24, 4, 1), sd > 0 ? wood : woodD);
+    bow.rotation.x = sd * Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1, 1, H / W * 1.6);
+    bow.position.set(0, H * 0.62, sd * L * 0.47); body.add(bow);
+  }
+  body.add(box(W * 1.04, 0.03, L * 0.8, woodL, 0, H + 0.01, 0)); // pokład
+  for (const sd of [-1, 1]) body.add(box(0.03, 0.05, L * 0.8, woodD, sd * W * 0.52, H + 0.03, 0)); // burty
+  const mast = (z: number, h: number, sw: number, sh: number, square: boolean) => {
+    body.add(box(0.04, h, 0.04, woodD, 0, H + h / 2, z));
+    body.add(box(sw * 1.05, 0.025, 0.025, woodD, 0, H + h - 0.04, z));
+    const sail = cloth(box(sw, sh, 0.02, team, 0, H + h - 0.06 - sh / 2, z + 0.03, 'Sail'));
+    if (!square) { sail.scale.x = 0.8; sail.rotation.y = 0.25; }
+    body.add(sail);
+    body.add(box(0.01, h * 0.9, 0.01, rope, 0, H + h * 0.45, z - 0.25));
+  };
+  let oars: THREE.Object3D[] = [], arm: THREE.Object3D | null = null;
+  if (kind === 'boat') {
+    mast(0.1, 0.55, 0.3, 0.32, false);
+    // rybak i sieć
+    body.add(box(0.1, 0.16, 0.09, flat(0x8c6a43), 0, H + 0.08, -0.22), box(0.08, 0.08, 0.08, flat(0xe0b890), 0, H + 0.2, -0.22));
+    body.add(box(0.11, 0.03, 0.11, flat(0xb89a5a, 1), 0, H + 0.25, -0.22));
+    const net = new THREE.Group(); net.position.set(0.16, H + 0.08, -0.25); body.add(net);
+    net.add(box(0.2, 0.01, 0.16, flat(0x6a6a52, 1), 0.08, 0, 0));
+    arm = net;
+  } else if (kind === 'cog') {
+    mast(0, 1.0, 0.62, 0.55, true);
+    // kasztele na dziobie i rufie
+    body.add(box(W * 0.95, 0.18, 0.36, woodL, 0, H + 0.09, -L * 0.3), box(W * 0.9, 0.14, 0.26, woodL, 0, H + 0.07, L * 0.32));
+    for (const z of [-L * 0.3, L * 0.32]) for (const sd of [-1, 1]) body.add(box(0.03, 0.06, 0.3, woodD, sd * W * 0.48, H + 0.2, z));
+    body.add(box(0.12, 0.1, 0.12, flat(0x8a6a40), 0.1, H + 0.05, 0.05), box(0.1, 0.12, 0.1, flat(0x7a5530), -0.1, H + 0.06, -0.08)); // ładunek
+  } else if (kind === 'galley') {
+    mast(0.05, 0.75, 0.44, 0.36, true);
+    body.add(box(W * 0.9, 0.12, 0.3, woodL, 0, H + 0.06, -L * 0.34));
+    // taran na dziobie i tarcze na burtach
+    const ram = box(0.06, 0.06, 0.22, flat(0x6a6a70, 0.4, 0.6), 0, H * 0.3, L * 0.56); body.add(ram);
+    for (let i = 0; i < 6; i++) for (const sd of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 10), i % 2 ? team : flat(0xd8c8a0));
+      sh.rotation.z = Math.PI / 2; sh.position.set(sd * W * 0.55, H + 0.05, -0.5 + i * 0.2); if (i % 2) sh.name = 'Sail';
+      body.add(sh);
+    }
+    for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) {
+      const o = new THREE.Group(); o.position.set(sd * W * 0.5, H * 0.7, -0.45 + i * 0.22);
+      const blade = box(0.42, 0.02, 0.04, woodL, sd * 0.21, -0.05, 0); blade.rotation.z = sd * 0.35; o.add(blade);
+      body.add(o); oars.push(o);
+    }
+  } else {
+    mast(-0.35, 1.0, 0.6, 0.5, true); mast(0.45, 0.75, 0.42, 0.36, true);
+    body.add(box(W * 0.95, 0.2, 0.38, woodL, 0, H + 0.1, -L * 0.36));
+    // katapulta na śródokręciu
+    const cat = new THREE.Group(); cat.position.set(0, H + 0.02, 0.05); body.add(cat);
+    cat.add(box(0.32, 0.05, 0.36, woodD, 0, 0.03, 0), box(0.04, 0.2, 0.04, woodD, -0.12, 0.14, 0), box(0.04, 0.2, 0.04, woodD, 0.12, 0.14, 0));
+    const a = new THREE.Group(); a.position.set(0, 0.2, 0); cat.add(a);
+    a.add(box(0.04, 0.04, 0.42, wood, 0, 0, -0.14), box(0.1, 0.05, 0.1, rope, 0, 0.03, -0.34));
+    arm = a;
+    for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) body.add(box(0.03, 0.06, 0.08, flat(0x2a2a2e, 0.5, 0.4), sd * W * 0.53, H - 0.02, -0.4 + i * 0.4)); // otwory działowe
+  }
+  const pose = (t: number | null, a: number | null) => {
+    const ph = t === null ? 0 : t * Math.PI * 2;
+    body.rotation.z = Math.sin(ph) * 0.05; body.rotation.x = Math.cos(ph) * 0.025;
+    body.position.y = t === null ? 0 : Math.abs(Math.sin(ph)) * 0.01;
+    oars.forEach((o, i) => { o.rotation.y = (t === null ? 0 : Math.sin(ph + (i % 2) * 0.1) * 0.45) * (o.position.x > 0 ? 1 : -1); o.rotation.z = (t === null ? 0 : Math.cos(ph)) * 0.2 * (o.position.x > 0 ? 1 : -1); });
+    if (arm) {
+      if (kind === 'warship') arm.rotation.x = a === null ? 0.5 : a < 0.3 ? 0.5 + a * 2 : 1.1 - Math.min(1, (a - 0.3) / 0.2) * 2.2;
+      else arm.rotation.z = a === null ? 0 : -Math.sin(a * Math.PI) * 0.9;
+    }
+  };
+  return { root, body, head: new THREE.Group(), legs: [], arms: [], biped: false, teamNames: ['Sail'], slither: pose };
 }
 
 /** Wąż błotny z Nawii: grube, oślizgłe cielsko w pręgi, uniesiony łeb, żółte ślepia, kapiące błoto. */
@@ -533,6 +655,7 @@ function makeCreature(kind: ProcKind): Creature {
     case 'ram': return makeRam();
     case 'catapult': return makeCatapult();
     case 'mudsnake': return makeMudSnake();
+    case 'boat': case 'cog': case 'galley': case 'warship': return makeShip(kind);
     case 'snowwolf': {
       // wilk śnieżny: większy, biało-srebrny, z niebieskimi oczami
       const c = quadruped({ len: 0.56, w: 0.19, h: 0.21, y: 0.38, leg: 0.28, legW: 0.06, coat: 0xe9edf2, dark: 0x9aa6b4, head: [0.15, 0.15, 0.22], neck: 0.07 });
@@ -614,33 +737,56 @@ function makeCreature(kind: ProcKind): Creature {
       return c;
     }
     case 'cow': {
-      const c = quadruped({ len: 0.56, w: 0.26, h: 0.26, y: 0.42, leg: 0.3, legW: 0.07, coat: 0xf4f1ea, dark: 0x2a2420, head: [0.16, 0.16, 0.2], neck: 0.04 });
-      const black = flat(0x26221f), pink = flat(0xe9a3a0);
-      // łaty, pysk, rogi, wymię
-      c.body.add(box(0.27, 0.14, 0.16, black, 0, 0.47, -0.08), box(0.2, 0.1, 0.12, black, 0.04, 0.46, 0.16));
-      c.head.add(box(0.13, 0.08, 0.06, pink, 0, -0.04, 0.17), box(0.25, 0.025, 0.025, flat(0xe8dcc2), 0, 0.08, 0.04));
-      c.body.add(box(0.1, 0.06, 0.1, pink, 0, 0.27, -0.1));
-      c.body.add(box(0.03, 0.2, 0.03, black, 0, 0.4, -0.3));
+      // krowa łaciata: obły tułów, czarne łaty, różowy pysk z nozdrzami, zakręcone rogi, uszy, wymię i ogon z kitą
+      const c = softQuadruped({ len: 0.62, w: 0.3, h: 0.3, y: 0.44, leg: 0.3, legW: 0.075, coat: 0xf6f2ea, hoof: 0x3a302a, head: [0.17, 0.17, 0.22], neck: 0.06 });
+      const black = flat(0x2a2522, 0.9), pink = flat(0xeaa6a0, 0.8), horn = flat(0xe8dcc2, 0.6), dark = flat(0x7a4a40, 0.8);
+      for (const [w, h, d, x, y, z] of [[0.2, 0.17, 0.22, 0.07, 0.5, -0.1], [0.16, 0.13, 0.15, -0.09, 0.47, 0.13], [0.12, 0.1, 0.12, 0.1, 0.4, 0.2], [0.14, 0.12, 0.12, -0.11, 0.42, -0.22]] as number[][])
+        c.body.add(blob(w, h, d, black, x, y, z, 1));
+      c.head.add(blob(0.07, 0.07, 0.07, black, 0.05, 0.05, 0.08, 1));
+      c.head.add(blob(0.15, 0.1, 0.1, pink, 0, -0.045, 0.16, 2));
+      for (const sd of [-1, 1]) {
+        c.head.add(blob(0.022, 0.018, 0.01, dark, sd * 0.03, -0.04, 0.21, 0));
+        const ear = blob(0.09, 0.035, 0.05, flat(0xf0e6da), sd * 0.12, 0.04, 0.02, 1); ear.rotation.z = sd * -0.3; c.head.add(ear);
+        const h1 = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.1, 6), horn);
+        h1.position.set(sd * 0.075, 0.1, 0.01); h1.rotation.z = sd * -0.9; h1.rotation.x = -0.3; c.head.add(h1);
+      }
+      c.body.add(blob(0.12, 0.08, 0.13, pink, 0, 0.29, -0.12, 1));
+      for (const [x, z] of [[-0.03, -0.09], [0.03, -0.09], [-0.03, -0.15], [0.03, -0.15]]) c.body.add(blob(0.02, 0.05, 0.02, pink, x, 0.25, z, 0));
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 5), flat(0xf0eadf)); tail.position.set(0, 0.42, -0.33); tail.rotation.x = 0.15; c.body.add(tail);
+      c.body.add(blob(0.04, 0.07, 0.04, black, 0, 0.29, -0.35, 1));
       return c;
     }
     case 'pig': {
-      const c = quadruped({ len: 0.44, w: 0.24, h: 0.22, y: 0.27, leg: 0.15, legW: 0.07, coat: 0xeda7a2, dark: 0x8a5a55, head: [0.17, 0.16, 0.14] });
-      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8), flat(0xd98580));
-      snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.02, 0.13); c.head.add(snout);
-      for (const x of [-0.06, 0.06]) { const e = box(0.05, 0.05, 0.02, flat(0xd98580), x, 0.1, 0.02); e.rotation.x = -0.5; c.head.add(e); }
+      // świnia: pulchna, różowa, z ryjkiem i nozdrzami, oklapniętymi uszami i zakręconym ogonkiem
+      const c = softQuadruped({ len: 0.5, w: 0.3, h: 0.27, y: 0.29, leg: 0.15, legW: 0.07, coat: 0xf2b0aa, hoof: 0x8a5a55, head: [0.2, 0.19, 0.18], neck: 0.01, headDrop: 0.03 });
+      const snoutM = flat(0xe08e88, 0.7), dark = flat(0x7a3a36, 0.8);
+      const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.06, 12), snoutM);
+      snout.rotation.x = Math.PI / 2; snout.position.set(0, -0.025, 0.15); c.head.add(snout);
+      for (const sd of [-1, 1]) {
+        c.head.add(blob(0.018, 0.026, 0.01, dark, sd * 0.02, -0.025, 0.182, 0));
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 4), flat(0xe89a94));
+        ear.position.set(sd * 0.07, 0.1, 0.04); ear.rotation.set(0.9, 0, sd * -0.5); c.head.add(ear);
+      }
+      // ogonek-sprężynka
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 5, 10, Math.PI * 1.6), snoutM);
+      tail.position.set(0, 0.34, -0.26); tail.rotation.y = Math.PI / 2; c.body.add(tail);
+      c.body.add(blob(0.2, 0.08, 0.3, flat(0xf7c4be, 0.9), 0, 0.39, 0, 1)); // jaśniejszy grzbiet
       return c;
     }
     case 'sheep': {
-      const c = quadruped({ len: 0.4, w: 0.22, h: 0.2, y: 0.32, leg: 0.2, legW: 0.05, coat: 0x2e2b2a, dark: 0x1a1817, head: [0.11, 0.13, 0.14], neck: 0.02 });
-      // runo: kępki wełny wokół tułowia
-      const wool = flat(0xf3efe4, 1);
-      c.body.children[0].visible = false;
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), wool);
-        b.position.set(Math.cos(a) * 0.09, 0.34 + Math.sin(a * 2) * 0.05 + (i % 3) * 0.02, -0.16 + (i / 14) * 0.34);
-        c.body.add(b);
+      // owca: gęste, kłębiaste runo z wielu kul różnej wielkości, ciemny pyszczek z odstającymi uszami i czapeczką wełny
+      const c = softQuadruped({ len: 0.42, w: 0.24, h: 0.22, y: 0.34, leg: 0.2, legW: 0.05, coat: 0x2e2b2a, hoof: 0x141210, head: [0.12, 0.14, 0.15], neck: 0.04 });
+      const wool = flat(0xf5f1e6, 1), woolS = flat(0xe6dfcf, 1);
+      c.body.children[0].visible = false; c.body.children[1].visible = false;
+      let s = 7;
+      const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+      for (let i = 0; i < 30; i++) {
+        const a = rnd() * Math.PI * 2, z = -0.2 + rnd() * 0.42, r = 0.07 + rnd() * 0.05;
+        c.body.add(blob(r * 2, r * 1.8, r * 2, i % 4 ? wool : woolS, Math.cos(a) * 0.1, 0.36 + Math.sin(a) * 0.08 + 0.03, z, 1));
       }
+      c.head.add(blob(0.13, 0.08, 0.1, wool, 0, 0.07, 0.0, 1));
+      for (const sd of [-1, 1]) { const ear = blob(0.08, 0.03, 0.04, flat(0x3a3634), sd * 0.09, 0.03, 0.0, 1); ear.rotation.z = sd * 0.25; c.head.add(ear); }
+      c.body.add(blob(0.07, 0.07, 0.07, wool, 0, 0.38, -0.25, 1));
       return c;
     }
     case 'wolf': {
@@ -958,7 +1104,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const c = makeCreature(spec.proc);
       const holder = new THREE.Group(); holder.add(c.root);
       poseCreature(c, null, null);
-      place(c.root, { yaw: spec.yaw, height: spec.height ?? 0.5, maxRadius: 0.9 });
+      place(c.root, { yaw: spec.yaw, height: spec.height ?? 0.5, maxRadius: (spec as { maxRadius?: number }).maxRadius ?? 0.9 });
       const [bw, bh, bax, bay] = spec.box ?? [48, 44, 24, 34];
       const teamNames = new Set(c.teamNames);
       const frames: unknown[] = [];

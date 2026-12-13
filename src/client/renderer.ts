@@ -73,6 +73,11 @@ export const RES_COLOR = ['#d8b24a', '#8a5a2b', '#a9a49a', '#f2cf4e', '#7d8a96']
 /** Tempo animacji akcji (klatek na sekundę); domyślnie 6. */
 const ACTION_RATE: Partial<Record<string, number>> = { peasant: 5, crossbowman: 2.5, skrogue: 2.5, sorcerer: 2.2, skmage: 2.2, skgiant: 3.5 };
 
+/** Element scenki turnieju (rysowany jak obiekt na mapie). */
+interface TourneyPart { k: 'post' | 'tent' | 'banner' | 'fan' | 'knight'; x: number; y: number; host: number; i: number; dir?: number; moving?: boolean; hit?: boolean; }
+/** Przyciemniona barwa (#rrggbb, k < 1). */
+const s2 = (hex: string, k: number) => `rgb(${Math.round(parseInt(hex.slice(1, 3), 16) * k)},${Math.round(parseInt(hex.slice(3, 5), 16) * k)},${Math.round(parseInt(hex.slice(5, 7), 16) * k)})`;
+
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: 0, y: 0, zoom: 1 };
@@ -528,6 +533,8 @@ export class Renderer {
     if (pl) {
       for (const s of pl.sites) entities.push({ d: s.x + s.y + 0.4, k: 7, x: s.x, y: s.y, ref: s as unknown as Loot });
       if (pl.treasure) entities.push({ d: pl.treasure.x + pl.treasure.y + 0.3, k: 8, x: pl.treasure.x, y: pl.treasure.y, ref: pl.treasure as unknown as Loot });
+      // turniej: każdy element scenki osobno, żeby jednostki chodzące obok zasłaniały go poprawnie
+      for (const sc of pl.scenes ?? []) for (const part of this.tourneyParts(sc)) entities.push({ d: part.x + part.y + 0.2, k: 11, x: part.x, y: part.y, ref: part as unknown as Loot });
     }
     const mi = this.game.dev?.mi;
     if (mi) {
@@ -545,6 +552,7 @@ export class Renderer {
       else if (e.k === 8) this.drawTreasure(g, e.x, e.y, time);
       else if (e.k === 9) this.drawPoint(g, e.ref as unknown as MissionsView['points'][number], time);
       else if (e.k === 10) this.drawOracle(g, e.x, e.y, time);
+      else if (e.k === 11) this.drawTourney(g, e.ref as unknown as TourneyPart, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -857,6 +865,100 @@ export class Renderer {
   }
 
   /** Krzyżyk na mapie skarbów. */
+  // ---------- turniej rycerski: scenka przy zamku ----------
+
+  /** Części scenki: szranki (bariera), namioty, chorągwie, widzowie po obu stronach i dwaj rycerze w gonitwie. */
+  private tourneyParts(sc: NonNullable<PlacesView['scenes']>[number]): TourneyPart[] {
+    const t = this.game.time - sc.t0, out: TourneyPart[] = [];
+    if (t < 0 || this.game.time > sc.until + 1) return out;
+    const host = this.game.color(sc.team), guest = [0, 1, 2, 3, 10, 11, 12, 13].filter(c => c !== host)[sc.team % 7];
+    const { x, y } = sc;
+    for (let i = -6; i <= 6; i++) out.push({ k: 'post', x: x + i, y: y, host, i });
+    for (const [dx, dy, c] of [[-8.5, -1.5, host], [8.5, 1.5, guest], [-8.5, 2.2, guest], [8.5, -2.2, host]] as const) out.push({ k: 'tent', x: x + dx, y: y + dy, host: c, i: dx > 0 ? 1 : 0 });
+    for (const [dx, dy] of [[-7, -3.4], [7, -3.4], [-7, 3.4], [7, 3.4], [0, -3.6]]) out.push({ k: 'banner', x: x + dx, y: y + dy, host, i: dx });
+    // widzowie: rząd za barierą i przed nią, wiwatują falami
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 9; i++) {
+      const jx = hash2(i, row, 77) - 0.5, jy = hash2(i, row, 78) - 0.5;
+      out.push({ k: 'fan', x: x - 5 + i * 1.25 + jx * 0.4, y: y + (row ? 2.6 : -2.6) + jy * 0.3, host, i: i + row * 9, dir: row ? 7 : 3 });
+    }
+    // gonitwa: co 7 s rycerze ruszają z przeciwnych końców, mijają się na środku i zamieniają strony
+    const P = 7, cyc = Math.floor(t / P), ph = (t % P) / P;
+    const run = Math.max(0, Math.min(1, (ph - 0.12) / 0.7));
+    const ease = run * run * (3 - 2 * run);
+    for (const side of [0, 1]) {
+      const from = (side === 0) === (cyc % 2 === 0) ? -6 : 6, to = -from;
+      const kx = x + from + (to - from) * ease;
+      out.push({ k: 'knight', x: kx, y: y + (side ? 0.7 : -0.7), host: side ? guest : host, i: side, dir: to > from ? 1 : 5, moving: run > 0 && run < 1, hit: Math.abs(ease - 0.5) < 0.05 });
+    }
+    return out;
+  }
+
+  private drawTourney(g: CanvasRenderingContext2D, p: TourneyPart, time: number) {
+    const w = this.world, z = w.height(Math.floor(p.x), Math.floor(p.y));
+    const [sx, sy] = toScreen(p.x, p.y, z);
+    const col = TEAM_COLORS[p.host] ?? '#c0392b';
+    if (p.k === 'post') {
+      // słupek bariery i belka do następnego słupka, obwieszona suknem w barwach gospodarza
+      g.fillStyle = '#5a3e24'; g.fillRect(sx - 1.5, sy - 16, 3, 16);
+      if (p.i < 6) {
+        const [nx, ny] = toScreen(p.x + 1, p.y, z);
+        g.strokeStyle = '#7a5634'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(sx, sy - 14); g.lineTo(nx, ny - 14); g.stroke();
+        g.fillStyle = (p.i & 1) ? col : '#efe6d0';
+        g.beginPath(); g.moveTo(sx, sy - 13); g.lineTo(nx, ny - 13); g.lineTo(nx, ny - 6); g.lineTo(sx, sy - 6); g.closePath(); g.fill();
+      }
+    } else if (p.k === 'tent') {
+      // pawilon: pasiasty stożek z proporcem
+      const R = 15, H = 30;
+      g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.ellipse(sx + 3, sy + 2, R + 3, R * 0.45, 0, 0, Math.PI * 2); g.fill();
+      for (let s = 0; s < 8; s++) {
+        const a0 = Math.PI * (s / 8), a1 = Math.PI * ((s + 1) / 8);
+        g.fillStyle = s % 2 ? col : '#f3ecda';
+        g.beginPath(); g.moveTo(sx, sy - H - 6);
+        g.lineTo(sx - Math.cos(a0) * R, sy - 6 + Math.sin(a0) * R * 0.45); g.lineTo(sx - Math.cos(a1) * R, sy - 6 + Math.sin(a1) * R * 0.45); g.closePath(); g.fill();
+      }
+      g.fillStyle = s2(col, 0.7); g.fillRect(sx - R, sy - 8, R * 2, 3);
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(sx, sy - H - 6); g.lineTo(sx, sy - H - 16); g.stroke();
+      const wv = Math.sin(time * 4 + p.x) * 2;
+      g.fillStyle = col; g.beginPath(); g.moveTo(sx, sy - H - 16); g.lineTo(sx + 10, sy - H - 13 + wv); g.lineTo(sx, sy - H - 10); g.closePath(); g.fill();
+      g.fillStyle = '#2a1c10'; g.beginPath(); g.moveTo(sx - 3, sy - 1); g.lineTo(sx, sy - 12); g.lineTo(sx + 3, sy - 1); g.closePath(); g.fill();
+    } else if (p.k === 'banner') {
+      g.strokeStyle = '#4a3420'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy - 34); g.stroke();
+      g.beginPath();
+      for (let k = 0; k <= 6; k++) { const yy = sy - 33 + k * 3.2, xx = sx + 1 + Math.sin(time * 5 + k * 0.7 + p.i) * 2.2; if (k) g.lineTo(xx + 11, yy); else g.moveTo(xx + 11, yy); }
+      for (let k = 6; k >= 0; k--) g.lineTo(sx + 1 + Math.sin(time * 5 + k * 0.4 + p.i) * 0.6, sy - 33 + k * 3.2);
+      g.closePath(); g.fillStyle = col; g.fill();
+      g.fillStyle = '#f2e3b0'; g.beginPath(); g.arc(sx + 6.5, sy - 23, 2.2, 0, Math.PI * 2); g.fill();
+    } else if (p.k === 'fan') {
+      // widz: chłop w barwach gospodarza; co chwilę fala wiwatów (klatki akcji)
+      const set = this.unitSet('peasant', 0)[p.host] ?? this.unitSet('peasant', 0)[0];
+      const cheer = Math.sin(time * 3 - p.i * 0.6) > 0.55;
+      const fr = cheer ? 5 + (Math.floor(time * 8 + p.i) % 3) : 4;
+      const sp = set[(p.dir ?? 2) * UNIT_FRAMES + fr] ?? set[0];
+      g.drawImage(sp.img, sx - sp.ax * 0.9, sy - sp.ay * 0.9 - (cheer ? Math.abs(Math.sin(time * 9 + p.i)) * 2 : 0), sp.w * 0.9, sp.h * 0.9);
+    } else if (p.k === 'knight') {
+      const set = this.unitSet('knight', 0)[p.host] ?? this.unitSet('knight', 0)[0];
+      const fr = p.moving ? Math.floor(time * 10) & 3 : 4;
+      const sp = set[(p.dir ?? 0) * UNIT_FRAMES + fr] ?? set[0];
+      g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
+      // kopia z proporcem skierowana w stronę jazdy, opuszczona w biegu
+      const dirx = p.dir === 1 ? 1 : -1, [ex, ey] = [dirx * HW, dirx * HH];
+      const lift = p.moving ? 0.15 : 0.9;
+      g.strokeStyle = '#d8c8a0'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(sx, sy - 26); g.lineTo(sx + ex * 1.15, sy - 26 + ey * 1.15 - 22 * lift); g.stroke();
+      g.fillStyle = col; g.beginPath(); g.moveTo(sx + ex * 0.4, sy - 26 + ey * 0.4 - 8 * lift); g.lineTo(sx + ex * 0.55, sy - 22 + ey * 0.55 - 10 * lift); g.lineTo(sx + ex * 0.3, sy - 22 + ey * 0.3 - 6 * lift); g.closePath(); g.fill();
+      // starcie na środku szranków: trzask kopii, drzazgi i błysk
+      if (p.hit && p.i === 0) {
+        const [mx, my] = toScreen(p.x, p.y + 0.7, z);
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const gr = g.createRadialGradient(mx, my - 26, 0, mx, my - 26, 18);
+        gr.addColorStop(0, 'rgba(255,250,220,0.9)'); gr.addColorStop(1, 'rgba(255,220,150,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(mx, my - 26, 18, 0, Math.PI * 2); g.fill(); g.restore();
+        g.strokeStyle = '#c8a870'; g.lineWidth = 1.5;
+        for (let k = 0; k < 7; k++) { const a = k * 0.9 + time * 3, r = 6 + (k % 3) * 4; g.beginPath(); g.moveTo(mx + Math.cos(a) * r, my - 26 + Math.sin(a) * r); g.lineTo(mx + Math.cos(a) * (r + 5), my - 26 + Math.sin(a) * (r + 5)); g.stroke(); }
+      }
+    }
+  }
+
   private drawTreasure(g: CanvasRenderingContext2D, x: number, y: number, time: number) {
     const h = this.world.footprint(x, y, 1).h;
     const [sx, sy] = toScreen(x + 0.5, y + 0.5, h);

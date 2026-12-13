@@ -9,7 +9,8 @@ import { econView } from '../src/sim/steward';
 import { CAMPAIGN, missionsView } from '../src/sim/missions';
 import { FIGHTERS, arena, matrix } from '../tools/balance';
 import { MapType } from '../src/sim/mapgen';
-import { T, TERRAIN } from '../src/sim/terrain';
+import { O, T, TERRAIN } from '../src/sim/terrain';
+import { placesView } from '../src/sim/places';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } };
@@ -271,8 +272,9 @@ for (const players of [1, 3]) {
 }
 
 // ---------- komputerowy przeciwnik ----------
+// (bez Nawii: tu sprawdzamy samego przeciwnika; Nawia i omijanie jej przez komputer mają osobny test)
 for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], ['trudny', 'wiec-1']] as const) {
-  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: diff, beasts: true, pace: 'umiarkowane' });
+  const g = new Game({ seed, size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: diff, beasts: true, pace: 'umiarkowane', nawia: false });
   check(g.bots.length === 2 && g.contenders().length === 3, `${diff}: dwóch komputerowych rywali`);
   let attacked = -1;
   const hpHome = () => g.buildings.filter(b => b.team === 0).reduce((s, b) => s + b.hp, 0) + g.units.filter(u => u.team === 0).length * 100;
@@ -1329,6 +1331,71 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
   check(nv.s.cleansed === 0 && g.players[0].res.gold - gold >= 600 && g.relics.length > relics, 'zburzona nekropolia: skarb i artefakt');
   console.log(`Nawia: ${Date.now() - t0} ms (martwej ziemi ${ash}, zgnilizny ${rot}, najbliższa osada ${minD.toFixed(0)}, pochód po ${Math.round(g.time)} s)`);
+}
+
+// ---------- flota: przystań, połów, transport, galery; turniej na mapie ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'flota-1', size: 256, type: 'wyspy' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false, nawia: false });
+  (g as unknown as { peaceUntil: number }).peaceUntil = 0;
+  const [sx, sy] = g.spawns[0];
+  let spot: [number, number] | null = null;
+  for (let r = 4; r < 40 && !spot; r++) for (let a = 0; a < 48 && !spot; a++) {
+    const x = Math.round(sx + Math.cos(a / 48 * 6.283) * r), y = Math.round(sy + Math.sin(a / 48 * 6.283) * r);
+    if (g.canPlace('przystan', x, y, 0) && g.reachableFrom([sx + 2, sy + 4], [x + 1, y + 1])) spot = [x, y];
+  }
+  check(!!spot && !g.canPlace('przystan', sx + 4, sy + 4, 0), 'przystań tylko na brzegu');
+  const port = g.addBuilding('przystan', 0, spot![0], spot![1], true);
+  const P = g.players[0]; Object.assign(P.res, { wood: 2000, gold: 1000, food: 1000, iron: 500 }); P.techs.push('epoka1', 'epoka2'); g.applyMods(0);
+  for (const u of ['lodz', 'kog', 'galera'] as const) g.command(0, { t: 'train', bld: port.id, unit: u });
+  for (let i = 0; i < 30 * 70; i++) g.step(1 / 30);
+  const ships = g.units.filter(u => UNITS[u.type].ship);
+  check(ships.length === 3 && ships.every(u => g.world.sailCost(Math.floor(u.x), Math.floor(u.y)) > 0), `statki zwodowane na wodzie (${ships.length})`);
+  const boat = ships.find(u => u.type === 'lodz')!;
+  let fish: [number, number] | null = null, fd = 1e9;
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) if (g.world.obj(x, y) === O.FISH) { const d = Math.hypot(x - boat.x, y - boat.y); if (d < fd) { fd = d; fish = [x, y]; } }
+  const food0 = P.res.food;
+  g.command(0, { t: 'gather', ids: [boat.id], x: fish![0], y: fish![1] });
+  for (let i = 0; i < 30 * 120; i++) g.step(1 / 30);
+  const caught = P.res.food - food0;
+  check(caught >= 50, `połów ryb: +${caught} żywności`);
+  const kog = ships.find(u => u.type === 'kog')!;
+  const sw = [0, 1, 2, 3, 4].map(i => g.createUnit('swordsman', 0, sx + 3 + i % 3, sy + 5 + Math.floor(i / 3)));
+  g.step(1 / 30);
+  g.command(0, { t: 'board', ids: sw.map(u => u.id), ship: kog.id });
+  for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+  check(kog.cargo?.length === 5 && sw.every(u => !g.units.includes(u)), `wsiadanie na kogę (${kog.cargo?.length ?? 0}/5)`);
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.units.find(u => u.id === kog.id)?.cargo?.length === 5, 'zapis z wojskiem na pokładzie');
+  const [ex, ey] = g.spawns[1];
+  g.command(0, { t: 'unload', ids: [kog.id], x: ex, y: ey });
+  for (let i = 0; i < 30 * 300 && (kog.cargo?.length ?? 0) > 0; i++) g.step(1 / 30);
+  check((kog.cargo?.length ?? 0) === 0 && sw.every(u => g.units.includes(u)) && Math.hypot(sw[0].x - ex, sw[0].y - ey) < 20, `rejs i desant przy wrogu (${Math.round(Math.hypot(sw[0].x - ex, sw[0].y - ey))} kafelków od jego zamku)`);
+  const gal = ships.find(u => u.type === 'galera')!;
+  check(!g.canHit(g.createUnit('swordsman', 1, 2, 2), gal) && g.canHit(g.createUnit('archer', 1, 3, 3), gal), 'statek bije tylko strzelec albo statek');
+  // turniej: scenka na mapie przy zamku, plac oczyszczony z drzew
+  P.res.gold = 1000; P.res.food = 1000;
+  g.command(0, { t: 'tournament' });
+  const tn = g.places!.s.tourneys[0];
+  check(!!tn && tn.x !== undefined && Math.hypot(tn.x! - sx, tn.y! - sy) < 30, 'turniej ma szranki przy zamku');
+  check(!!placesView(g, 0)?.scenes?.length, 'scenka turnieju w widoku gracza');
+  console.log(`flota: ${Date.now() - t0} ms (połów ${caught}, desant ${Math.round(Math.hypot(sw[0].x - ex, sw[0].y - ey))})`);
+}
+
+// ---------- gra po zwycięstwie ----------
+{
+  const g = new Game({ seed: 'dalej', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, nawia: false });
+  for (const b of g.buildings.filter(b => b.team === 1)) b.hp = 0;
+  for (const u of g.units.filter(u => u.team === 1)) u.hp = 0;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(g.over && g.outcomeFor(0) === 'win', 'zwycięstwo nad komputerem');
+  g.command(0, { t: 'continue' });
+  const t1 = g.time;
+  for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
+  check(!g.over && g.outcomeFor(0) === null && g.time > t1 + 4, 'po zwycięstwie gra toczy się dalej');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.endless && !copy.over, 'zapis gry po zwycięstwie');
+  g.command(1, { t: 'continue' });
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

@@ -3895,7 +3895,7 @@ var TERRAIN = [
 function isWaterLevel(t) {
   return t === T.DEEP || t === T.SHALLOW || t === T.FORD || t === T.ICE;
 }
-var O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6, SPRUCE: 7, DEAD: 8 };
+var O = { NONE: 0, OAK: 1, PINE: 2, BUSH: 3, STONE: 4, GOLD: 5, IRON: 6, SPRUCE: 7, DEAD: 8, FISH: 9 };
 var isTree = (o) => o === O.OAK || o === O.PINE || o === O.SPRUCE || o === O.DEAD;
 function objectBlocks(o) {
   return o !== O.NONE && o !== O.BUSH;
@@ -3970,7 +3970,12 @@ var UNITS = {
   pielgrzym: { name: "Pielgrzym", hp: 45, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.7, sight: 5, cost: {}, time: 0, nation: true, civil: true, info: "W\u0119druje do \u015Bwi\u0105tyni z darami; bezbronny" },
   // ---------- wersja 0.26: Nawia ----------
   waz: { name: "W\u0105\u017C b\u0142otny", hp: 85, atk: 10, armor: 1, range: 1.15, cooldown: 1.4, speed: 2.4, sight: 6, cost: {}, time: 0, horde: true, slowHit: 1.5, radius: 0.55, info: "Czai si\u0119 w polach zgnilizny Nawii: jadowite uk\u0105szenie spowalnia, w mazi szybko si\u0119 leczy" },
-  licz: { name: "Licz, w\u0142adca Nawii", hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: "Nieumar\u0142y czarnoksi\u0119\u017Cnik z nekropolii: ciska zaraz\u0105 i podnosi poleg\u0142ych jako szkielety" }
+  licz: { name: "Licz, w\u0142adca Nawii", hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: "Nieumar\u0142y czarnoksi\u0119\u017Cnik z nekropolii: ciska zaraz\u0105 i podnosi poleg\u0142ych jako szkielety" },
+  // ---------- wersja 0.27: flota ----------
+  lodz: { name: "\u0141\xF3d\u017A rybacka", hp: 110, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 2.4, sight: 7, cost: { wood: 60 }, time: 15, ship: true, fisher: true, civil: true, carry: 25, radius: 0.8, info: "\u0141owi ryby z \u0142awic (niewyczerpana \u017Cywno\u015B\u0107 blisko brzegu) i oddaje je w przystani" },
+  kog: { name: "Koga", epoch: 1, hp: 450, atk: 0, armor: 2, range: 1, cooldown: 2, speed: 2.3, sight: 7, cost: { wood: 140, gold: 30 }, time: 22, ship: true, civil: true, capacity: 10, radius: 1, info: "Transportowiec: zabiera 10 jednostek i wysadza je na innym brzegu" },
+  galera: { name: "Galera", epoch: 1, hp: 520, atk: 13, armor: 3, range: 6.5, cooldown: 1.8, speed: 2.7, sight: 9, cost: { wood: 160, gold: 60 }, time: 26, ship: true, ranged: true, proj: 2, radius: 1, info: "Okr\u0119t wojenny z \u0142ucznikami: walczy z innymi statkami i ostrzeliwuje brzeg" },
+  okret: { name: "Okr\u0119t z katapult\u0105", epoch: 2, hp: 620, atk: 34, armor: 3, range: 10, cooldown: 4.6, speed: 2, sight: 10, cost: { wood: 260, gold: 120, iron: 60 }, time: 34, ship: true, ranged: true, splash: 1.4, siege: 2.5, proj: 3, minRange: 3, radius: 1.1, info: "Ci\u0119\u017Cki okr\u0119t: z daleka burzy budowle na brzegu i rani skupiska wojska" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
 var BUILDINGS = {
@@ -3996,7 +4001,8 @@ var BUILDINGS = {
   gate: { epoch: 1, name: "Brama", size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: "Przepuszcza tylko twoje i sojusznicze wojska; mo\u017Cna j\u0105 postawi\u0107 na murze" },
   warsztat: { epoch: 2, name: "Warsztat obl\u0119\u017Cniczy", size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ["taran", "katapulta"], info: "Buduje tarany (epoka Ksi\u0119stwo) i katapulty (epoka Kr\xF3lestwo)" },
   nekropolia: { name: "Nekropolia", size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Serce Nawii: p\xF3ki stoi, umarli wstaj\u0105, a pochody szkielet\xF3w wychodz\u0105 na osady. Zburz j\u0105, a kraina zostanie oczyszczona" },
-  krypta: { name: "Krypta", size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Grobowiec, z kt\xF3rego co jaki\u015B czas wychodz\u0105 szkielety. Zburzona daje \u0142up" }
+  krypta: { name: "Krypta", size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Grobowiec, z kt\xF3rego co jaki\u015B czas wychodz\u0105 szkielety. Zburzona daje \u0142up" },
+  przystan: { name: "Przysta\u0144", size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ["lodz", "kog", "galera", "okret"], info: "Stawiana na brzegu: buduje \u0142odzie rybackie, kogi i okr\u0119ty; tu \u0142odzie oddaj\u0105 ryby" }
 };
 var BUILDING_LIST = Object.keys(BUILDINGS);
 var PEN_CAPACITY = 6;
@@ -4202,6 +4208,7 @@ var OBJECT_RES = {
   [O.PINE]: { res: "wood", amount: 100 },
   [O.SPRUCE]: { res: "wood", amount: 120 },
   [O.DEAD]: { res: "wood", amount: 60 },
+  [O.FISH]: { res: "food", amount: 400 },
   [O.BUSH]: { res: "food", amount: 120 },
   [O.STONE]: { res: "stone", amount: 250 },
   [O.GOLD]: { res: "gold", amount: 250 },
@@ -6633,10 +6640,39 @@ var Places = class {
     }
     P.res.gold -= TOURNEY_COST.gold;
     P.res.food -= TOURNEY_COST.food;
-    this.s.tourneys.push({ team, until: g.time + TOURNEY_TIME });
+    const [ax, ay] = this.arena(g, team);
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -10; dx <= 10; dx++) {
+      const o = g.world.obj(ax + dx, ay + dy);
+      if (isTree(o) || o === O.BUSH) g.world.setObj(ax + dx, ay + dy, O.NONE);
+    }
+    this.s.tourneys.push({ team, until: g.time + TOURNEY_TIME, x: ax, y: ay, t0: g.time });
     this.s.nextTourney[team] = g.time + TOURNEY_EVERY;
     g.story(team, "Og\u0142aszasz turniej rycerski! Heroldowie jad\u0105 do wszystkich lud\xF3w krainy, rycerze ostrz\u0105 kopie. Turniej potrwa minut\u0119.", -1);
     for (const t of g.contenders()) if (t !== team && !g.players[t].bot) g.msg(t, `${g.names[team]} wyprawia turniej rycerski`, "info");
+  }
+  /** Plac na szranki: równy, wolny prostokąt 15×6 w pobliżu zamku (scenka jest tylko na pokaz, nie blokuje drogi). */
+  arena(g, team) {
+    const th = g.buildings.find((b) => b.team === team && b.kind === "townhall");
+    const cx = th ? th.x + th.size / 2 : g.spawns[team]?.[0] ?? 0, cy = th ? th.y + th.size / 2 : g.spawns[team]?.[1] ?? 0;
+    const w = g.world;
+    let best = null, bestBad = 1e9;
+    for (let r = 11; r <= 26 && bestBad > 0; r += 1.5) for (let k = 0; k < 24 && bestBad > 0; k++) {
+      const a = k / 24 * Math.PI * 2, x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+      if (!w.inBounds(x - 10, y - 4) || !w.inBounds(x + 10, y + 4)) continue;
+      const h0 = w.height(x, y);
+      let bad = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -9; dx <= 9; dx++) {
+        const ob = w.obj(x + dx, y + dy), clear = ob === O.NONE || ob === O.BUSH || isTree(ob);
+        if (!clear || TERRAIN[w.terrain(x + dx, y + dy)].cost <= 0 || Math.abs(w.height(x + dx, y + dy) - h0) > 0.6 || w.blockAt(x + dx, y + dy)) bad++;
+        else if (g.buildings.some((b) => x + dx >= b.x - 2 && y + dy >= b.y - 2 && x + dx < b.x + b.size + 2 && y + dy < b.y + b.size + 2)) bad += 3;
+      }
+      bad += r / 30;
+      if (bad < bestBad) {
+        bestBad = bad;
+        best = [x, y];
+      }
+    }
+    return best ?? [Math.round(cx), Math.round(cy + 6)];
   }
   endTourney(g, team) {
     const P = g.players[team];
@@ -6723,7 +6759,8 @@ function placesView(g, team) {
     treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
     tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,
     nextTourney: Math.max(0, Math.ceil((P.s.nextTourney[team] ?? 0) - g.time)),
-    away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null
+    away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null,
+    scenes: P.s.tourneys.filter((t) => t.x !== void 0 && (!vis || t.team === team || vis.isExplored(t.x, t.y))).map((t) => ({ x: t.x, y: t.y, team: t.team, t0: Math.round(t.t0 * 10) / 10, until: t.until }))
   };
 }
 
@@ -6893,13 +6930,14 @@ var SkirmishAI = class {
     const blds = g.buildings.filter((b) => b.team === me);
     const peasants2 = mine.filter((u) => UNITS[u.type].gatherer);
     const king = mine.find((u) => u.type === "king");
-    const army2 = mine.filter((u) => !UNITS[u.type].gatherer && !UNITS[u.type].animal && u.type !== "king" && u.life <= 0);
+    const army2 = mine.filter((u) => !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].ship && u.type !== "king" && u.life <= 0);
     const th = blds.find((b) => b.kind === "townhall" && b.done) ?? blds.find((b) => b.kind === "townhall");
     const home = th ? [th.x + 1.5, th.y + 1.5] : king ? [king.x, king.y] : peasants2[0] ? [peasants2[0].x, peasants2[0].y] : army2[0] ? [army2[0].x, army2[0].y] : g.spawns[me];
     const battle = g.mode === "bitwa";
     const saving = battle ? {} : this.economy(g, home, th, peasants2, blds, army2.length);
     this.military(g, home, blds, army2, battle, saving);
     if (!battle) this.repairs(g, blds, peasants2);
+    if (!battle) this.navy(g, home, mine, blds);
     if (!this.keeper && this.diff !== "latwy") this.captures(g, army2);
     if (!battle && !this.keeper) this.adventures(g, home, army2, peasants2);
     if (!battle && !this.keeper) this.missions(g, home, army2);
@@ -6912,6 +6950,51 @@ var SkirmishAI = class {
     }
     const hero = army2.find((u) => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
+  }
+  // ---------- flota ----------
+  /** Czy przy osadzie jest woda z rybami (przystań się opłaci). Liczone raz. */
+  coastal(g, home) {
+    if (this.s.coast !== void 0) return this.s.coast;
+    const w = g.world;
+    let sea = 0, fish = false;
+    for (let dy = -22; dy <= 22; dy += 2) for (let dx = -22; dx <= 22; dx += 2) {
+      const x = Math.floor(home[0]) + dx, y = Math.floor(home[1]) + dy;
+      if (!w.inBounds(x, y)) continue;
+      if (w.sailCost(x, y) > 0) sea++;
+      if (w.obj(x, y) === O.FISH || w.obj(x + 1, y) === O.FISH) fish = true;
+    }
+    return this.s.coast = sea >= 20 && fish;
+  }
+  /** Łodzie rybackie łowią, galery pilnują wód przy przystani. */
+  navy(g, home, mine, blds) {
+    const port = blds.find((b) => b.kind === "przystan" && b.done);
+    if (!port) return;
+    const me = this.team, P = g.players[me], era = epochOf(P);
+    const boats = mine.filter((u) => u.type === "lodz"), galleys = mine.filter((u) => u.type === "galera");
+    const wantBoats = this.diff === "latwy" ? 2 : 4, wantGalleys = era < 1 ? 0 : this.diff === "latwy" ? 1 : this.diff === "sredni" ? 2 : 3;
+    const queued = (k) => port.queue.filter((q) => q === k).length;
+    if (port.queue.length < 2) {
+      if (boats.length + queued("lodz") < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: "train", bld: port.id, unit: "lodz" });
+      else if (galleys.length + queued("galera") < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: "train", bld: port.id, unit: "galera" });
+    }
+    for (const b of boats) {
+      if (b.order.k !== "idle") continue;
+      const f = this.findFish(g, b.x, b.y, 30);
+      if (f) g.command(me, { t: "gather", ids: [b.id], x: f[0], y: f[1] });
+    }
+    const px = port.x + 1, py = port.y + 1;
+    const threat = g.units.find((u) => u.hp > 0 && g.isEnemy(u.team, me) && !UNITS[u.type].animal && Math.hypot(u.x - px, u.y - py) < 26 && (UNITS[u.type].ship || g.world.sailCost(Math.floor(u.x) + 1, Math.floor(u.y)) > 0));
+    const idle = galleys.filter((u) => u.order.k === "idle");
+    if (threat && idle.length) g.command(me, { t: "amove", ids: idle.map((u) => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
+    else for (const u of idle) if (Math.hypot(u.x - px, u.y - py) > 12) g.command(me, { t: "move", ids: [u.id], x: px, y: py });
+  }
+  findFish(g, cx, cy, R) {
+    const w = g.world, x0 = Math.floor(cx), y0 = Math.floor(cy);
+    for (let r = 1; r <= R; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      if (w.inBounds(x0 + dx, y0 + dy) && w.obj(x0 + dx, y0 + dy) === O.FISH) return [x0 + dx, y0 + dy];
+    }
+    return null;
   }
   // ---------- naprawy i przejmowanie ----------
   /** Uszkodzony budynek bez wroga w pobliżu: dwóch najbliższych chłopów idzie go naprawić. */
@@ -7066,7 +7149,9 @@ var SkirmishAI = class {
         [era >= 1 && this.p.market && count("market") === 0 && t > 540, "market"],
         [era >= 1 && this.diff !== "latwy" && count("swiatynia") === 0 && t > 600, "swiatynia"],
         [era >= 2 && this.diff !== "latwy" && count("wieza") === 0 && t > 780, "wieza"],
-        [era >= 2 && this.diff !== "latwy" && count("warsztat") === 0 && t > 900, "warsztat"]
+        [era >= 2 && this.diff !== "latwy" && count("warsztat") === 0 && t > 900, "warsztat"],
+        // flota dopiero po pierwszej wyprawie lądowej: wcześniej drewno i złoto idą na wojsko
+        [count("przystan") === 0 && (this.s.waves >= 1 || t > 1e3) && count("barracks") > 0 && this.coastal(g, home), "przystan"]
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -7138,7 +7223,7 @@ var SkirmishAI = class {
         const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
         if (!g.canPlace(kind, x, y, this.team)) continue;
         if (g.buildings.some((b) => x - pad < b.x + b.size && b.x < x + n + pad && y - pad < b.y + b.size && b.y < y + n + pad)) continue;
-        if (kind !== "farm" && kind !== "storehouse" && this.touchesResource(g, x, y, n)) continue;
+        if (kind !== "farm" && kind !== "storehouse" && kind !== "przystan" && this.touchesResource(g, x, y, n)) continue;
         return [x, y];
       }
     }
@@ -7161,8 +7246,8 @@ var SkirmishAI = class {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const x = x0 + dx, y = y0 + dy;
         if (!w.inBounds(x, y)) continue;
-        const o = OBJECT_RES[w.obj(x, y)];
-        if (!o || o.res !== res2 || g.resourceLeft(x, y) <= 0) continue;
+        const ob = w.obj(x, y), o = OBJECT_RES[ob];
+        if (!o || o.res !== res2 || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) {
           bd = d;
@@ -7381,11 +7466,12 @@ var SkirmishAI = class {
       px = -px;
       py = -py;
     }
+    const ok = (x, y) => g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !gen2.inNawia(x, y, 4) && Math.hypot(x - from[0], y - from[1]) > 10;
     for (const extra of [14, 24, 36]) {
       const x = Math.round(N.x + px * (N.r + extra)), y = Math.round(N.y + py * (N.r + extra));
-      if (g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !gen2.inNawia(x, y, 4)) return [x, y];
+      if (ok(x, y)) return [x, y];
       const x2 = Math.round(N.x - px * (N.r + extra)), y2 = Math.round(N.y - py * (N.r + extra));
-      if (g.world.inBounds(x2, y2) && g.world.walkCost(x2, y2) > 0 && !gen2.inNawia(x2, y2, 4)) return [x2, y2];
+      if (ok(x2, y2)) return [x2, y2];
     }
     return tg;
   }
@@ -8667,8 +8753,8 @@ function nearestRes(g, team, res2, x0, y0, R) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = x0 + dx, y = y0 + dy;
       if (!w.inBounds(x, y)) continue;
-      const o = OBJECT_RES[w.obj(x, y)];
-      if (!o || o.res !== res2 || g.resourceLeft(x, y) <= 0 || v && !v.isExplored(x, y)) continue;
+      const ob = w.obj(x, y), o = OBJECT_RES[ob];
+      if (!o || o.res !== res2 || ob === O.FISH || g.resourceLeft(x, y) <= 0 || v && !v.isExplored(x, y)) continue;
       const d = dx * dx + dy * dy;
       if (d < bd) {
         bd = d;
@@ -9309,7 +9395,10 @@ var MapGen = class {
     const r = hash2(x, y, s);
     let obj = O.NONE;
     const t = b.terrain;
-    if (t === T.FOREST) {
+    if (t === T.DEEP || t === T.SHALLOW) {
+      const f = this.gN.noise(x / 13 + 900, y / 13 - 400);
+      if (f > 0.62 && b.m !== 1 && b.e < SEA - 0.03 && r < 0.3) obj = O.FISH;
+    } else if (t === T.FOREST) {
       if (r < 0.78) obj = b.height >= 2 || hash2(x, y, s + 9) < 0.25 ? O.PINE : O.OAK;
     } else if (t === T.SNOWFIELD) {
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
@@ -9344,6 +9433,8 @@ var MapGen = class {
 
 // src/sim/world.ts
 var CHUNK = 32;
+var NAVAL = 1 << 30;
+var AVOID = 1 << 29;
 var CHUNK_AREA = CHUNK * CHUNK;
 var CW = CHUNK + 1;
 var World = class {
@@ -9520,14 +9611,25 @@ var World = class {
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
   walkCost(x, y, pass = 0) {
+    if (pass & NAVAL) return this.sailCost(x, y);
     if (!this.inBounds(x, y)) return 0;
     const [c, i] = this.at(x, y);
     const b = c.block[i];
     if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
-    return TERRAIN[c.terrain[i]].cost;
+    const t = c.terrain[i];
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : TERRAIN[t].cost;
+  }
+  /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
+  sailCost(x, y) {
+    if (!this.inBounds(x, y)) return 0;
+    const [c, i] = this.at(x, y);
+    const t = c.terrain[i];
+    if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD || c.block[i] || objectBlocks(c.obj[i])) return 0;
+    return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
   canStep(x0, y0, x1, y1, pass = 0) {
+    if (pass & NAVAL) return this.sailCost(x1, y1) > 0;
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
@@ -9603,6 +9705,14 @@ function canPlaceAt(w, buildings, units, kind, x, y, team = -1) {
       return false;
     }
   }
+  if (kind === "przystan") {
+    let wet = 0;
+    for (let dy = -1; dy <= n; dy++) for (let dx = -1; dx <= n; dx++) {
+      if (dx >= 0 && dy >= 0 && dx < n && dy < n) continue;
+      if (w.sailCost(x + dx, y + dy) > 0) wet++;
+    }
+    if (wet < 3) return false;
+  }
   if (n > 1) for (const u of units) {
     const ux = Math.floor(u.x), uy = Math.floor(u.y);
     if (ux >= x && uy >= y && ux < x + n && uy < y + n) return false;
@@ -9627,6 +9737,8 @@ var Game = class _Game {
   defeated = [];
   /** Zwycięskie drużyny (null: gra trwa). */
   winners = null;
+  /** Gra po zwycięstwie: zwycięzcy grają dalej spokojnie (eksploracja, Nawia, bestie i potwory), bez nowego końca. */
+  endless = false;
   spawns = [];
   enemySpawn = null;
   /** Widok drużyn ludzi (indeks: drużyna); sojusznicy widzą to samo. */
@@ -9799,7 +9911,7 @@ var Game = class _Game {
     this.world.gen.dropCache();
     this.preparing = false;
     this.dropLabels();
-    if (this.world.size >= 512) this.coarse = new Coarse(this.world);
+    if (this.world.size >= 256) this.coarse = new Coarse(this.world);
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);
@@ -9857,6 +9969,11 @@ var Game = class _Game {
   }
   relRev = 0;
   /** Maska drużyn, przez których bramy przejdą jednostki tej drużyny. */
+  /** Maska przejścia jednostki: statki liczą drogę po wodzie. */
+  passOf(u) {
+    const avoid = !!this.nawia?.alive && !!this.players[u.team]?.bot;
+    return this.passMask(u.team) | (UNITS[u.type].ship ? NAVAL : 0) | (avoid ? AVOID : 0);
+  }
   passMask(team) {
     let m = 0;
     for (let t = 0; t < this.players.length; t++) if (this.friends(team, t)) m |= 1 << t;
@@ -9875,6 +9992,7 @@ var Game = class _Game {
   }
   /** Wynik z punktu widzenia drużyny. */
   outcomeFor(team) {
+    if (this.endless) return this.defeated[team] ? "lose" : null;
     if (this.winners) return this.winners.includes(team) ? "win" : "lose";
     if (this.defeated[team]) return "lose";
     return null;
@@ -9887,6 +10005,7 @@ var Game = class _Game {
     return w.map((t) => this.names[t]).join(" i ");
   }
   get over() {
+    if (this.endless) return this.humanTeams().every((t) => this.defeated[t]);
     return this.winners !== null || this.players.every((p, t) => p.ai || !this.active[t] || this.defeated[t]);
   }
   /** Zmiany obiektów mapy od początku gry (klucz kafelka → obiekt), do wysłania nowym klientom. */
@@ -10356,7 +10475,10 @@ var Game = class _Game {
   }
   recountPop() {
     const pop = this.players.map(() => 0), cap = this.players.map(() => 0);
-    for (const u of this.units) if (!UNITS[u.type].animal && u.life <= 0) pop[u.team]++;
+    for (const u of this.units) {
+      if (!UNITS[u.type].animal && u.life <= 0) pop[u.team]++;
+      if (u.cargo) pop[u.team] += u.cargo.length;
+    }
     for (const b of this.buildings) if (b.done) cap[b.team] += BUILDINGS[b.kind].pop;
     this.players.forEach((p, t) => {
       if (cap[t] > 0) cap[t] += p.mods.pop;
@@ -10368,6 +10490,13 @@ var Game = class _Game {
   }
   // ---------- komendy ----------
   command(team, c) {
+    if (c.t === "continue") {
+      if (this.winners?.includes(team) && !this.endless && this.mode !== "najazd" && !this.missions?.mission) {
+        this.endless = true;
+        this.msg(-1, "Gra toczy si\u0119 dalej bez rywali: zwiedzaj krainy, oczy\u015B\u0107 Nawi\u0119, poluj na bestie i potwory, rozbudowuj kr\xF3lestwo. Zapis dzia\u0142a jak zwykle.", "story");
+      }
+      return;
+    }
     if (this.over || team < 0 || team >= this.players.length || this.defeated[team]) return;
     const own = (ids) => ids.map((id) => this.unitById.get(id)).filter((u) => !!u && u.team === team);
     switch (c.t) {
@@ -10377,6 +10506,24 @@ var Game = class _Game {
         break;
       case "stop":
         for (const u of own(c.ids)) this.setOrder(u, IDLE);
+        break;
+      case "board": {
+        const ship = this.unitById.get(c.ship);
+        if (!ship || ship.team !== team || !UNITS[ship.type].capacity) break;
+        for (const u of own(c.ids)) if (!UNITS[u.type].ship && !UNITS[u.type].animal && u !== ship) this.setOrder(u, { k: "board", ship: ship.id });
+        break;
+      }
+      case "unload":
+        for (const u of own(c.ids)) if (UNITS[u.type].capacity) {
+          if (c.x < 0) {
+            this.unload(u);
+            continue;
+          }
+          for (const v of this.units) if (v.order.k === "board" && v.order.ship === u.id) this.setOrder(v, IDLE);
+          const [x, y] = this.landingSpot(u.team, c.x, c.y) ?? [c.x, c.y];
+          this.setOrder(u, { k: "unload", x, y });
+          this.pathTo(u, x, y);
+        }
         break;
       case "attack": {
         const tu = c.unit !== void 0 ? this.unitById.get(c.unit) : void 0;
@@ -10474,8 +10621,9 @@ var Game = class _Game {
       }
       case "gather": {
         const us = own(c.ids);
-        const gatherers = us.filter((u) => UNITS[u.type].gatherer);
-        const others = us.filter((u) => !UNITS[u.type].gatherer);
+        const fish = this.world.obj(c.x, c.y) === O.FISH;
+        const gatherers = us.filter((u) => fish ? UNITS[u.type].fisher : UNITS[u.type].gatherer);
+        const others = us.filter((u) => !gatherers.includes(u));
         const an = c.animal !== void 0 ? this.unitById.get(c.animal) : void 0;
         if (an && (an.team === team || an.team === this.beastTeam && an.team >= 0) && UNITS[an.type].animal) {
           if (an.age < UNITS[an.type].animal.grow) {
@@ -11139,7 +11287,7 @@ var Game = class _Game {
   }
   canHit(u, v) {
     const d = UNITS[u.type];
-    return !d.siegeOnly && (!v.air || !!d.ranged);
+    return !d.siegeOnly && (!v.air || !!d.ranged) && (!UNITS[v.type].ship || !!d.ranged || !!d.ship);
   }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
   maxEpoch() {
@@ -11325,7 +11473,7 @@ var Game = class _Game {
         break;
       }
       case "golem": {
-        const [x, y] = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 1, 4, this.passMask(u.team))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
+        const [x, y] = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 1, 4, this.passOf(u))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
         const gl = this.createUnit("golem", u.team, x, y);
         gl.life = 40;
         gl.home = u.id;
@@ -11346,7 +11494,7 @@ var Game = class _Game {
         break;
       }
       case "wilki": {
-        const spots = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 2, 4, this.passMask(u.team));
+        const spots = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 2, 4, this.passOf(u));
         for (const [x, y] of spots) {
           const w = this.createUnit("wolf", u.team, x, y);
           w.life = 45;
@@ -11489,7 +11637,13 @@ var Game = class _Game {
   }
   groupMove(us, tx, ty, k, form) {
     if (!us.length) return;
-    const ally = this.passMask(us[0].team);
+    const ships = us.filter((u) => UNITS[u.type].ship);
+    if (ships.length && ships.length < us.length) {
+      this.groupMove(us.filter((u) => !UNITS[u.type].ship), tx, ty, k, form);
+      this.groupMove(ships, tx, ty, k);
+      return;
+    }
+    const ally = this.passOf(us[0]);
     const targets2 = reachableTilesAround(this.world, tx, ty, us.length, Math.max(12, Math.ceil(Math.sqrt(us.length)) + 4), ally);
     const free = us.slice();
     const assigned = [];
@@ -11563,7 +11717,7 @@ var Game = class _Game {
     const before = pathStats.expanded;
     const sx = Math.floor(u.x), sy = Math.floor(u.y);
     let gx = tx, gy = ty;
-    const far = !!this.coarse && Math.abs(tx - sx) + Math.abs(ty - sy) > 140;
+    const far = !!this.coarse && !UNITS[u.type].ship && Math.abs(tx - sx) + Math.abs(ty - sy) > (this.world.size >= 512 ? 140 : 70);
     if (far) {
       if (this.coarse.reach(sx, sy, tx, ty) === false) budget = 4e3;
       else {
@@ -11574,13 +11728,80 @@ var Game = class _Game {
         }
       }
     } else budget = Math.min(budget, 4e3 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
-    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12e3), this.passMask(u.team));
+    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12e3), this.passOf(u));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
+  // ---------- transport ----------
+  /** Wsiadanie: oddział idzie na brzeg przy statku; kto jest dość blisko, wchodzi na pokład (gdy jest miejsce). */
+  updateBoard(u, o, dt) {
+    const s = this.unitById.get(o.ship);
+    if (!s || s.hp <= 0 || s.team !== u.team) {
+      this.setOrder(u, IDLE);
+      return;
+    }
+    const cap = UNITS[s.type].capacity ?? 0, load = s.cargo?.length ?? 0;
+    if (load >= cap) {
+      this.setOrder(u, IDLE);
+      if (!this.players[u.team].ai) this.msg(u.team, `${UNITS[s.type].name}: brak miejsca na pok\u0142adzie (${cap})`, "warn");
+      return;
+    }
+    if (Math.hypot(s.x - u.x, s.y - u.y) <= 3.2) {
+      (s.cargo ??= []).push(u);
+      u.order = IDLE;
+      u.path = [];
+      u.pathIndex = 0;
+      u.moving = false;
+      u.form = void 0;
+      this.units = this.units.filter((v) => v !== u);
+      this.unitById.delete(u.id);
+      return;
+    }
+    if (u.think <= 0 || u.pathIndex >= u.path.length && !u.pathWait) {
+      u.think = 0.6;
+      u.goal = -1;
+      if (s.order.k === "idle" && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
+        const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y));
+        if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: "move", x: spot[0], y: spot[1] });
+      }
+      this.pathTo(u, Math.floor(s.x), Math.floor(s.y));
+    }
+    this.follow(u, dt);
+  }
+  /** Miejsce lądowania: kafelek wody najbliżej (x, y), przy którym jest wolny ląd (do 2 kafelków). */
+  landingSpot(team, x, y) {
+    const w = this.world, pass = this.passMask(team);
+    for (const [wx, wy] of freeTilesAround(w, x, y, 400, 24, NAVAL)) {
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (w.walkCost(wx + dx, wy + dy, pass) > 0) return [wx, wy];
+    }
+    return null;
+  }
+  /** Wysadzenie: jednostki z pokładu na najbliższe wolne kafelki lądu (do 3 kafelków od statku). */
+  unload(s) {
+    const cargo = s.cargo ?? [];
+    if (!cargo.length) return 0;
+    const spots = freeTilesAround(this.world, Math.floor(s.x), Math.floor(s.y), cargo.length, 3, this.passMask(s.team));
+    let n = 0;
+    while (cargo.length && n < spots.length) {
+      const u = cargo.shift(), [x, y] = spots[n++];
+      u.x = x + 0.5;
+      u.y = y + 0.5;
+      u.z = this.world.surface(u.x, u.y);
+      u.lastX = u.x;
+      u.lastY = u.y;
+      u.order = IDLE;
+      u.path = [];
+      u.pathIndex = 0;
+      u.goal = -1;
+      this.units.push(u);
+      this.unitById.set(u.id, u);
+    }
+    if (!n && !this.players[s.team].ai) this.msg(s.team, `${UNITS[s.type].name}: za daleko od brzegu, \u017Ceby wysadzi\u0107 wojsko`, "warn", [Math.floor(s.x), Math.floor(s.y)]);
+    return n;
+  }
   /** Ścieżka do najbliższego wolnego kafelka przy prostokącie (budynek, drzewo, złoże). */
   pathNear(u, x0, y0, x1, y1) {
-    const w = this.world, ally = this.passMask(u.team);
+    const w = this.world, ally = this.passOf(u);
     let best = null, bd = Infinity;
     for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {
       if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
@@ -11623,7 +11844,7 @@ var Game = class _Game {
     if (u.stuck > 1.2) {
       u.stuck = 0;
       const nx = u.path[u.pathIndex + 2], ny = u.path[u.pathIndex + 3];
-      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passMask(u.team))) u.pathIndex += 2;
+      if (u.path.length - u.pathIndex > 2 && this.straightWalk(u.x, u.y, nx + 0.5, ny + 0.5, this.passOf(u))) u.pathIndex += 2;
       else {
         u.path = [];
         u.pathIndex = 0;
@@ -11635,7 +11856,7 @@ var Game = class _Game {
     const tx = u.path[u.pathIndex] + 0.5, ty = u.path[u.pathIndex + 1] + 0.5;
     const dx = tx - u.x, dy = ty - u.y;
     const dist = Math.hypot(dx, dy);
-    const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passMask(u.team)) || 1;
+    const cost = this.world.walkCost(Math.floor(u.x), Math.floor(u.y), this.passOf(u) & ~AVOID) || 1;
     const spd = this.speedOf(u);
     const step = (cost < 1 ? spd / cost : spd / Math.max(1, cost * 0.8)) * dt;
     if (dist > 1e-4) u.dir = screenDir(dx, dy);
@@ -11643,7 +11864,7 @@ var Game = class _Game {
       u.x = tx;
       u.y = ty;
       u.pathIndex += 2;
-      if (u.pathIndex < u.path.length && this.world.walkCost(u.path[u.pathIndex], u.path[u.pathIndex + 1], this.passMask(u.team)) === 0) {
+      if (u.pathIndex < u.path.length && this.world.walkCost(u.path[u.pathIndex], u.path[u.pathIndex + 1], this.passOf(u)) === 0) {
         u.path = [];
         u.pathIndex = 0;
         u.goal = -1;
@@ -11697,14 +11918,14 @@ var Game = class _Game {
     }
     return bb ? { bld: bb.id } : null;
   }
-  findResource(res2, x, y, r) {
+  findResource(res2, x, y, r, fish = false) {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best = null, bd = Infinity;
       for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
-        const def = OBJECT_RES[w.obj(x + dx, y + dy)];
-        if (def && def.res === res2) {
+        const ob = w.obj(x + dx, y + dy), def = OBJECT_RES[ob];
+        if (def && def.res === res2 && ob === O.FISH === fish) {
           const d = dx * dx + dy * dy;
           if (d < bd) {
             bd = d;
@@ -11720,6 +11941,7 @@ var Game = class _Game {
     let best = null, bd = Infinity;
     for (const b of this.buildings) {
       if (b.team !== u.team || !b.done || !BUILDINGS[b.kind].dropoff) continue;
+      if (UNITS[u.type].ship && b.kind !== "przystan") continue;
       const d = distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size);
       if (d < bd) {
         bd = d;
@@ -11775,6 +11997,10 @@ var Game = class _Game {
       const src = [];
       for (const u of this.units) if (this.friends(team, u.team)) src.push({ x: u.x, y: u.y, r: Math.max(2, UNITS[u.type].sight * night) });
       for (const b of this.buildings) if (this.friends(team, b.team)) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: b.done ? 4 + b.size : 2 });
+      for (const t of this.places?.s.tourneys ?? []) if (t.x !== void 0 && this.friends(team, t.team)) {
+        src.push({ x: t.x - 4, y: t.y, r: 6 });
+        src.push({ x: t.x + 4, y: t.y, r: 6 });
+      }
       v.update(src);
       for (const b of this.buildings) if (!this.friends(team, b.team) && v.visibleRect(b.x, b.y, b.size)) v.seenBuildings.add(b.id);
     });
@@ -11823,7 +12049,8 @@ var Game = class _Game {
     b.qt = 0;
     const [ax, ay] = b.rally ?? [b.x + b.size, b.y + b.size];
     const animal = isAnimal(type);
-    const spot = animal ? [b.x + 1, b.y + 1] : freeTilesAround(this.world, Math.max(b.x - 1, Math.min(b.x + b.size, ax)), Math.max(b.y - 1, Math.min(b.y + b.size, ay)), 1, 6, this.passMask(b.team))[0];
+    const ship = !!UNITS[type].ship;
+    const spot = animal ? [b.x + 1, b.y + 1] : freeTilesAround(this.world, Math.max(b.x - 1, Math.min(b.x + b.size, ax)), Math.max(b.y - 1, Math.min(b.y + b.size, ay)), 1, ship ? 8 : 6, this.passMask(b.team) | (ship ? NAVAL : 0))[0];
     if (!spot) return;
     const u = this.createUnit(type, b.team, spot[0], spot[1]);
     if (animal) {
@@ -11833,7 +12060,8 @@ var Game = class _Game {
     p.pop++;
     if (b.rally) {
       const [rx, ry] = b.rally;
-      if (UNITS[type].gatherer && (OBJECT_RES[this.world.obj(rx, ry)] || this.buildings.some((f) => f.kind === "farm" && f.team === b.team && rx >= f.x && ry >= f.y && rx < f.x + 3 && ry < f.y + 3))) {
+      if (UNITS[type].fisher && this.world.obj(rx, ry) === O.FISH) this.command(b.team, { t: "gather", ids: [u.id], x: rx, y: ry });
+      else if (UNITS[type].gatherer && (OBJECT_RES[this.world.obj(rx, ry)] || this.buildings.some((f) => f.kind === "farm" && f.team === b.team && rx >= f.x && ry >= f.y && rx < f.x + 3 && ry < f.y + 3))) {
         this.command(b.team, { t: "gather", ids: [u.id], x: rx, y: ry });
       } else this.setOrder(u, { k: "move", x: rx, y: ry });
     }
@@ -11944,6 +12172,15 @@ var Game = class _Game {
         break;
       case "gather":
         this.updateGather(u, o, dt);
+        break;
+      case "board":
+        this.updateBoard(u, o, dt);
+        break;
+      case "unload":
+        if (this.follow(u, dt)) {
+          this.unload(u);
+          this.setOrder(u, IDLE);
+        }
         break;
       case "build":
         this.updateBuild(u, o, dt);
@@ -12253,7 +12490,7 @@ var Game = class _Game {
         u.moving = false;
         if (u.think <= 0) {
           u.think = 4;
-          this.msg(u.team, "Ch\u0142opi nie maj\u0105 gdzie odda\u0107 surowc\xF3w: zbuduj magazyn", "warn");
+          this.msg(u.team, UNITS[u.type].ship ? "\u0141odzie nie maj\u0105 gdzie odda\u0107 ryb: zbuduj przysta\u0144" : "Ch\u0142opi nie maj\u0105 gdzie odda\u0107 surowc\xF3w: zbuduj magazyn", "warn");
         }
         return;
       }
@@ -12290,7 +12527,7 @@ var Game = class _Game {
     const exists = o.farm !== void 0 ? !!farm && farm.done && farm.hp > 0 : !!def && def.res === o.res;
     if (!exists) {
       if (o.farm === void 0) {
-        const n = this.findResource(o.res, o.x, o.y, 10);
+        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher);
         if (n) {
           o.x = n[0];
           o.y = n[1];
@@ -12315,7 +12552,7 @@ var Game = class _Game {
       u.carry = o.res;
       u.carryN = 0;
     }
-    if (u.carryN >= CARRY + this.players[u.team].mods.carry) {
+    if (u.carryN >= (UNITS[u.type].carry ?? CARRY + this.players[u.team].mods.carry)) {
       o.phase = "return";
       u.goal = -1;
       u.path = [];
@@ -12721,7 +12958,7 @@ var Game = class _Game {
         for (let j = head[gy * size + gx & SEP_TABLE - 1]; j >= 0; j = next[j]) {
           if (j <= i) continue;
           const v = units[j];
-          if (u.air || v.air) continue;
+          if (u.air || v.air || !UNITS[u.type].ship !== !UNITS[v.type].ship) continue;
           if (Math.floor(v.x) !== gx || Math.floor(v.y) !== gy) continue;
           if (u.moving && v.moving) continue;
           const R = ru + (UNITS[v.type].radius ?? 0.55) / 2;
@@ -12756,7 +12993,7 @@ var Game = class _Game {
     const nx = u.x + dx, ny = u.y + dy;
     const ox = Math.floor(u.x), oy = Math.floor(u.y), tx = Math.floor(nx), ty = Math.floor(ny);
     if (tx !== ox || ty !== oy) {
-      const ally = this.passMask(u.team), w = this.world;
+      const ally = this.passOf(u), w = this.world;
       if (!w.canStep(ox, oy, tx, ty, ally)) return;
       if (tx !== ox && ty !== oy && (!w.canStep(ox, oy, tx, oy, ally) || !w.canStep(ox, oy, ox, ty, ally))) return;
     }
@@ -12919,6 +13156,10 @@ var Game = class _Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        if (u.cargo?.length) {
+          if (!this.players[u.team].ai) this.msg(u.team, `Zaton\u0119\u0142a ${UNITS[u.type].name.toLowerCase()}: na dno posz\u0142o ${u.cargo.length} jednostek`, "alert", [Math.floor(u.x), Math.floor(u.y)]);
+          u.cargo = [];
+        }
         if (u.type === "king" && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, "kr\xF3l poleg\u0142 \u2013 koniec panowania");
@@ -13112,6 +13353,7 @@ var Game = class _Game {
       active: [...this.active],
       defeated: [...this.defeated],
       winners: this.winners,
+      endless: this.endless || void 0,
       spawns: this.spawns,
       enemySpawn: this.enemySpawn,
       horde: { ...this.horde, spawns: this.horde.spawns },
@@ -13190,6 +13432,7 @@ var Game = class _Game {
     this.active = d.active;
     this.defeated = d.defeated;
     this.winners = d.winners;
+    this.endless = !!d.endless;
     this.spawns = d.spawns;
     this.enemySpawn = d.enemySpawn;
     Object.assign(this.horde, d.horde);
@@ -13262,7 +13505,7 @@ function packUnit(u) {
   const a = Math.round(u.x * 16) & 65535 | (Math.round(u.y * 16) & 65535) << 16;
   const b = Math.min(255, Math.round(u.z * 25)) & 255 | flags << 8 | (Math.max(0, Math.ceil(u.hp)) & 65535) << 16;
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal.grow ? 4 : 0;
-  const c = UNIT_TYPE_LIST.indexOf(u.type) | u.team << 8 | Math.min(255, u.carryN) << 16 | (u.rank | mature | Math.min(15, u.lvl) << 3) << 24;
+  const c = UNIT_TYPE_LIST.indexOf(u.type) | u.team << 8 | Math.min(255, u.cargo ? u.cargo.length : u.carryN) << 16 | (u.rank | mature | Math.min(15, u.lvl) << 3) << 24;
   const d = Math.min(65535, Math.round(u.maxHp));
   const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0) | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | (u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10 | (u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13 | (u.fok ? 1 << 16 : 0);
   return [a | 0, b | 0, c | 0, d, e];
@@ -13327,7 +13570,7 @@ function encodeSnapshot(g, team, since, objKeys, view) {
     pop: [P.pop, P.popCap],
     m: g.messages.filter((x) => x.t > since && (x.team === team || x.team === -1)).map((x) => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map((x) => x ? 1 : 0),
-    win: g.winners,
+    win: g.endless ? null : g.winners,
     wave: g.nextWaveIn ?? -1,
     wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b2) => g.wantsAlly(a, b2) ? m | 1 << b2 : m, 0)),
@@ -13606,9 +13849,10 @@ var RoomServer = class {
       const players = room.players.map((p) => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1e3) }));
       room.players.forEach((p) => this.send(p.conn, { t: "presence", players }));
     }
+    if (!g.over) room.endT = void 0;
     if (g.over && room.timer) {
       room.endT ??= now;
-      if (now - room.endT > 5e3) {
+      if (now - room.endT > 6e4) {
         const keys = g.world.dirty;
         g.world.dirty = [];
         room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));

@@ -1,5 +1,6 @@
 // Miejsca na mapie (ruiny, jaskinie, święte gaje), mapy skarbów, turniej rycerski i wyprawy bohatera w tle.
 import type { Game, Unit } from './game';
+import { O, TERRAIN, isTree } from './terrain';
 import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType } from './rules';
 import { Rng } from './rng';
 
@@ -15,7 +16,8 @@ export interface Site { id: number; kind: SiteKind; x: number; y: number; guards
 /** Skarb z mapy: miejsce i postęp kopania (s). */
 export interface Treasure { team: number; x: number; y: number; dig: number; }
 /** Turniej: koniec i kiedy wolno zorganizować następny. */
-export interface Tourney { team: number; until: number; }
+/** Turniej: kto wyprawia, do kiedy, i gdzie stoją szranki (scenka na mapie: x, y środek, t0 początek). */
+export interface Tourney { team: number; until: number; x?: number; y?: number; t0?: number; }
 /** Wyprawa w tle: kto poszedł, dokąd, kiedy wraca. */
 export interface Expedition { team: number; dest: number; until: number; units: Unit[]; }
 
@@ -176,10 +178,38 @@ export class Places {
     if (!g.buildings.some(b => b.team === team && b.kind === 'townhall' && b.done)) return;
     if (P.res.gold < TOURNEY_COST.gold || P.res.food < TOURNEY_COST.food) { g.msg(team, `Turniej kosztuje ${TOURNEY_COST.gold} złota i ${TOURNEY_COST.food} żywności`, 'warn'); return; }
     P.res.gold -= TOURNEY_COST.gold; P.res.food -= TOURNEY_COST.food;
-    this.s.tourneys.push({ team, until: g.time + TOURNEY_TIME });
+    const [ax, ay] = this.arena(g, team);
+    // plac pod szranki: drzewa i krzaki wycięte (złoża zostają)
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -10; dx <= 10; dx++) {
+      const o = g.world.obj(ax + dx, ay + dy);
+      if (isTree(o) || o === O.BUSH) g.world.setObj(ax + dx, ay + dy, O.NONE);
+    }
+    this.s.tourneys.push({ team, until: g.time + TOURNEY_TIME, x: ax, y: ay, t0: g.time });
     this.s.nextTourney[team] = g.time + TOURNEY_EVERY;
     g.story(team, 'Ogłaszasz turniej rycerski! Heroldowie jadą do wszystkich ludów krainy, rycerze ostrzą kopie. Turniej potrwa minutę.', -1);
     for (const t of g.contenders()) if (t !== team && !g.players[t].bot) g.msg(t, `${g.names[team]} wyprawia turniej rycerski`, 'info');
+  }
+
+  /** Plac na szranki: równy, wolny prostokąt 15×6 w pobliżu zamku (scenka jest tylko na pokaz, nie blokuje drogi). */
+  private arena(g: Game, team: number): [number, number] {
+    const th = g.buildings.find(b => b.team === team && b.kind === 'townhall');
+    const cx = th ? th.x + th.size / 2 : g.spawns[team]?.[0] ?? 0, cy = th ? th.y + th.size / 2 : g.spawns[team]?.[1] ?? 0;
+    const w = g.world;
+    let best: [number, number] | null = null, bestBad = 1e9;
+    for (let r = 11; r <= 26 && bestBad > 0; r += 1.5) for (let k = 0; k < 24 && bestBad > 0; k++) {
+      const a = (k / 24) * Math.PI * 2, x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+      if (!w.inBounds(x - 10, y - 4) || !w.inBounds(x + 10, y + 4)) continue;
+      const h0 = w.height(x, y);
+      let bad = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -9; dx <= 9; dx++) {
+        const ob = w.obj(x + dx, y + dy), clear = ob === O.NONE || ob === O.BUSH || isTree(ob);
+        if (!clear || TERRAIN[w.terrain(x + dx, y + dy)].cost <= 0 || Math.abs(w.height(x + dx, y + dy) - h0) > 0.6 || w.blockAt(x + dx, y + dy)) bad++;
+        else if (g.buildings.some(b => x + dx >= b.x - 2 && y + dy >= b.y - 2 && x + dx < b.x + b.size + 2 && y + dy < b.y + b.size + 2)) bad += 3;
+      }
+      bad += r / 30; // bliżej zamku lepiej
+      if (bad < bestBad) { bestBad = bad; best = [x, y]; }
+    }
+    return best ?? [Math.round(cx), Math.round(cy + 6)];
   }
 
   private endTourney(g: Game, team: number) {
@@ -252,6 +282,8 @@ export interface PlacesView {
   tourney: number;
   nextTourney: number;
   away: { dest: number; left: number; n: number } | null;
+  /** Turnieje widoczne dla tej drużyny (scenka na mapie). */
+  scenes?: { x: number; y: number; team: number; t0: number; until: number }[];
 }
 export function placesView(g: Game, team: number): PlacesView | null {
   const P = g.places;
@@ -266,5 +298,7 @@ export function placesView(g: Game, team: number): PlacesView | null {
     tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,
     nextTourney: Math.max(0, Math.ceil((P.s.nextTourney[team] ?? 0) - g.time)),
     away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null,
+    scenes: P.s.tourneys.filter(t => t.x !== undefined && (!vis || t.team === team || vis.isExplored(t.x, t.y!)))
+      .map(t => ({ x: t.x!, y: t.y!, team: t.team, t0: Math.round(t.t0! * 10) / 10, until: t.until })),
   };
 }
