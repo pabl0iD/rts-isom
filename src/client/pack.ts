@@ -34,13 +34,30 @@ export function spriteScale(): number {
 }
 
 
-export async function loadSpritePack(): Promise<SpritePack | null> {
+/** Postęp wczytywania: ułamek 0..1 i opis etapu. */
+export type Progress = (frac: number, label: string) => void;
+
+export async function loadSpritePack(progress: Progress = () => {}): Promise<SpritePack | null> {
   const p = window.__SPRITES__;
   if (!p) return null;
   const S = spriteScale();
-  // arkusze dekodujemy po kolei i od razu w docelowej skali: na telefonie to 1/4 pamięci pełnych 4096×4096
+  // arkusze dekodujemy w osobnym wątku (Web Worker) i od razu w docelowej skali: główny wątek zostaje wolny,
+  // a na telefonie to 1/4 pamięci pełnych 4096×4096
   const imgs = new Map<string, { src: CanvasImageSource; k: number; free(): void }>();
-  for (const name of p.json.sheets) imgs.set(name, await decodeSheet(p.images[name], S));
+  const sheets = p.json.sheets;
+  const total = Object.keys(p.json.units).length + Object.keys(p.json.buildings).length + Object.keys(p.json.objects).length + 1;
+  let done = 0;
+  progress(0, 'Wczytuję grafikę');
+  const decoded = await Promise.all(sheets.map(name => decodeSheet(p.images[name], S).then(r => { done++; progress(0.55 * done / sheets.length, 'Wczytuję grafikę'); return r; })));
+  sheets.forEach((name, i) => imgs.set(name, decoded[i]));
+  if (worker) { worker.terminate(); worker = undefined; }
+  performance.mark('k:decoded');
+  // krojenie arkuszy porcjami: co ok. 25 ms oddajemy wątek przeglądarce (przewijanie, pasek postępu)
+  let slice = performance.now(), item = 0;
+  const step = async () => {
+    item++;
+    if (performance.now() - slice > 25) { progress(0.55 + 0.45 * item / total, 'Przygotowuję postacie i budynki'); await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
+  };
   const cut = (r: Rect, kind: 'color' | 'mask') => {
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r[3] * S)); c.height = Math.max(1, Math.round(r[4] * S));
     const im = imgs.get(`${kind}-${r[0]}.png`)!, k = im.k;
@@ -64,11 +81,13 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
   };
   const pack: SpritePack = { units: {}, buildings: {}, objects: {}, walls: null, count: 0 };
   for (const [type, u] of Object.entries(p.json.units)) {
+    await step();
     const frames = u.frames.map(f => ({ base: cut(f.c, 'color'), mask: f.m ? cut(f.m, 'mask') : null }));
     pack.units[type as UnitType] = lazyArray(TEAM_COLORS.length, ci => frames.map(f => ({ img: tinted(f.base, f.mask, TEAM_COLORS[ci]), ax: u.ax, ay: u.ay, w: u.w, h: u.h })));
     pack.count++;
   }
   for (const [kind, b] of Object.entries(p.json.buildings)) {
+    await step();
     if (b.teams) {
       // gotowe warianty kolorystyczne z modelu (np. niebieski, czerwony, zielony, żółty)
       // cięte od razu: po wczytaniu duże arkusze są zwalniane
@@ -81,6 +100,7 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
     pack.count++;
   }
   for (const [id, list] of Object.entries(p.json.objects)) {
+    await step();
     pack.objects[Number(id)] = list.map(o => ({ img: cut(o.c, 'color'), ax: o.ax, ay: o.ay, w: o.w, h: o.h }));
     pack.count++;
   }
@@ -98,11 +118,57 @@ export async function loadSpritePack(): Promise<SpritePack | null> {
   for (const im of imgs.values()) im.free();
   imgs.clear();
   p.images = {}; // napisy base64 (kilka MB) nie są już potrzebne
+  progress(1, 'Gotowe');
   return pack;
 }
 
-/** Dekoduje arkusz z adresu data: w skali S (createImageBitmap z resize), a gdy się nie da, zwykłym obrazem. */
+/** Kod wątku dekodującego: base64 → Blob → ImageBitmap w docelowej skali (bez blokowania strony). */
+const WORKER_SRC = `const imageSize = ${'${imageSizeSrc}'};
+self.onmessage = async (e) => {
+  const { id, url, S } = e.data;
+  try {
+    const comma = url.indexOf(','), type = (/^data:([^;,]+)/.exec(url) || [])[1] || 'application/octet-stream';
+    const bin = atob(url.slice(comma + 1)), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type });
+    let size = S < 1 ? imageSize(bytes.subarray(0, 32)) : null;
+    if (S < 1 && !size) { const full = await createImageBitmap(blob); size = [full.width, full.height]; full.close(); }
+    const opts = size ? { resizeWidth: Math.round(size[0] * S), resizeHeight: Math.round(size[1] * S), resizeQuality: 'high' } : {};
+    const bm = await createImageBitmap(blob, opts);
+    self.postMessage({ id, bm, k: size ? S : 1 }, [bm]);
+  } catch (err) { self.postMessage({ id, err: String(err) }); }
+};`;
+let worker: Worker | null | undefined;
+let workerSeq = 0;
+function decodeWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    const src = WORKER_SRC.replace('${imageSizeSrc}', imageSize.toString());
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  } catch { worker = null; }
+  return worker;
+}
+function decodeInWorker(url: string, S: number): Promise<{ bm: ImageBitmap; k: number }> {
+  const w = decodeWorker();
+  if (!w) return Promise.reject(new Error('brak wątku'));
+  const id = ++workerSeq;
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => { w.removeEventListener('message', on); rej(new Error('wątek nie odpowiada')); }, 20000);
+    const on = (e: MessageEvent) => {
+      if (e.data?.id !== id) return;
+      clearTimeout(timer); w.removeEventListener('message', on);
+      if (e.data.err) rej(new Error(e.data.err)); else res({ bm: e.data.bm, k: e.data.k });
+    };
+    w.addEventListener('message', on);
+    w.addEventListener('error', () => { clearTimeout(timer); rej(new Error('błąd wątku')); }, { once: true });
+    w.postMessage({ id, url, S });
+  });
+}
+
+/** Dekoduje arkusz z adresu data: w skali S: najpierw w osobnym wątku, potem na stronie (createImageBitmap z resize), na końcu zwykłym obrazem. */
 async function decodeSheet(url: string, S: number): Promise<{ src: CanvasImageSource; k: number; free(): void }> {
+  try { const { bm, k } = await decodeInWorker(url, S); return { src: bm, k, free: () => bm.close() }; }
+  catch (e) { console.warn('Arkusz bez wątku:', e); }
   if (typeof createImageBitmap === 'function') {
     try {
       const blob = dataUrlBlob(url);

@@ -8002,9 +8002,22 @@ var MapGen = class {
   }
   /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
   base(x, y) {
+    const key = y * 65536 + x;
+    const hit = this.baseCache?.get(key);
+    if (hit) return hit;
     const b = this.raw(x, y);
     if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    if (this.baseCache) {
+      if (this.baseCache.size > 2e5) this.baseCache.clear();
+      this.baseCache.set(key, b);
+    }
     return b;
+  }
+  /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
+  baseCache = /* @__PURE__ */ new Map();
+  /** Koniec przygotowań: zwalnia pamięć podręczną kafelków. */
+  dropCache() {
+    this.baseCache = null;
   }
   /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
   riverFord(x, y) {
@@ -8586,6 +8599,7 @@ var Game = class _Game {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
     }
+    this.world.gen.dropCache();
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);

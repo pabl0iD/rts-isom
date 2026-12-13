@@ -88,10 +88,19 @@ export class MapGen {
 
   /** Teren i wysokość bez obiektów: wystarczy do minimapy. Woda jest nieprzechodnia poza brodami. */
   base(x: number, y: number): { terrain: number; height: number; e: number; m: number; wood?: boolean } {
+    // przy przygotowaniu gry te same kafelki sprawdza się wiele razy (miejsca na osady, legowiska, złoża): pamięć podręczna
+    const key = y * 65536 + x;
+    const hit = this.baseCache?.get(key);
+    if (hit) return hit;
     const b = this.raw(x, y);
     if (b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y))) b.terrain = T.FORD;
+    if (this.baseCache) { if (this.baseCache.size > 200000) this.baseCache.clear(); this.baseCache.set(key, b); }
     return b;
   }
+  /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
+  private baseCache: Map<number, { terrain: number; height: number; e: number; m: number; wood?: boolean }> | null = new Map();
+  /** Koniec przygotowań: zwalnia pamięć podręczną kafelków. */
+  dropCache() { this.baseCache = null; }
 
   /** Brody na rzekach co kawałek (plamy szumu kilka kafelków szerokie, więc przecinają koryto). */
   private riverFord(x: number, y: number): boolean {

@@ -28,6 +28,8 @@ export interface Session {
   readonly player: Player;
   /** Komunikaty dla tego gracza (najnowsze na końcu). */
   readonly messages: GameMessage[];
+  /** Krótka wiadomość dla gracza na ekranie (podpowiedź, ostrzeżenie). */
+  note(text: string, kind?: GameMessage['kind']): void;
   readonly spawn: [number, number];
   readonly nextWaveIn: number | null;
   /** Fala: [numer, ile wszystkich] (0 = bez końca). */
@@ -92,6 +94,7 @@ export class LocalSession implements Session {
   get time() { return this.game.time; }
   get player() { return this.game.players[this.me]; }
   get messages() { return this.game.messages.filter(m => m.team === this.me || m.team === -1); }
+  note(text: string, kind: GameMessage['kind'] = 'warn') { this.game.messages.push({ text, kind, t: this.game.time, team: this.me }); }
   get spawn() { return this.game.spawns[this.me]; }
   get nextWaveIn() { return this.game.nextWaveIn; }
   get waveInfo() { return this.game.waveInfo; }
@@ -163,6 +166,7 @@ export class NetSession implements Session {
   time = 0;
   player: Player;
   messages: GameMessage[] = [];
+  note(text: string, kind: GameMessage['kind'] = 'warn') { this.messages.push({ text, kind, t: this.time, team: this.me }); }
   nextWaveIn: number | null = null;
   waveInfo: [number, number] | null = null;
   readonly hasEnemy = true;

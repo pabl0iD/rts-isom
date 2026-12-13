@@ -45,6 +45,12 @@ import { GameAudio } from './audio';
   const canvas = $<HTMLCanvasElement>('view');
   const seedIn = $<HTMLInputElement>('seed'), sizeIn = $<HTMLSelectElement>('size'), typeIn = $<HTMLSelectElement>('type');
   const loading = $('loading'), genStat = $('genStat');
+  /** Napis i pasek wczytywania (frac: 0..1, brak: pasek „czeka”, sam się przesuwa). */
+  function setLoad(text: string, frac?: number) {
+    $('loadText').textContent = text;
+    $('lbar').classList.toggle('wait', frac === undefined);
+    $('loadBar').style.width = frac === undefined ? '' : `${Math.round(frac * 100)}%`;
+  }
   const resBar = $('res'), msgBox = $('msgs'), cmdBox = $('cmds'), selBox = $('sel'), tip = $('tip');
   resBar.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest('[data-act=pop]')) { popOpen = !popOpen; updatePopBox(); } });
   $('popBox').addEventListener('click', () => { popOpen = false; updatePopBox(); });
@@ -59,12 +65,17 @@ import { GameAudio } from './audio';
   const ground = $<HTMLCanvasElement>('ground');
   let terrain: TerrainGL;
   try { terrain = new TerrainGL(ground); } catch (e) {
-    loading.textContent = e instanceof Error ? e.message : 'Nie udało się uruchomić WebGL2.';
+    setLoad(e instanceof Error ? e.message : 'Nie udało się uruchomić WebGL2.');
     throw e;
   }
+  performance.mark('k:terrain');
   const renderer = new Renderer(canvas, terrain, buildObjectSprites(), buildUnitSprites(), buildBuildingSprites(), buildDecorSprites());
-  // sprite'y z modeli 3D (jeśli build je osadził) zastępują grafikę rysowaną kodem
-  loadSpritePack().then(p => { if (p) { renderer.useSprites(p); cmdSig = ''; selSig = ''; } }).catch(e => console.warn('Arkusze sprite\'ów:', e));
+  performance.mark('k:renderer');
+  // sprite'y z modeli 3D (jeśli build je osadził) zastępują grafikę rysowaną kodem; pasek postępu na ekranie startowym
+  setLoad('Wczytuję grafikę', 0.02);
+  const packReady = loadSpritePack((f, label) => setLoad(label, f * 0.9))
+    .then(p => { performance.mark('k:pack'); if (p) { renderer.useSprites(p); cmdSig = ''; selSig = ''; } })
+    .catch(e => console.warn('Arkusze sprite\'ów:', e));
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
   const audio = new GameAudio();
 
@@ -84,7 +95,7 @@ import { GameAudio } from './audio';
   function saveGroup(n: number) {
     if (!sel.units.size) { groups.delete(n); grpSig = ''; return; }
     groups.set(n, [...sel.units]);
-    game.messages.push({ text: `Oddział ${n}: ${sel.units.size} jednostek`, kind: 'info', t: game.time, team: game.me });
+    game.note(`Oddział ${n}: ${sel.units.size} jednostek`, 'info');
     grpSig = '';
   }
   /** Przywołanie oddziału; drugi raz w krótkim czasie pokazuje go na mapie. */
@@ -163,6 +174,8 @@ import { GameAudio } from './audio';
   let gfx: Gfx = (['auto', 'pelna', 'oszczedna'] as Gfx[]).includes(prefs.gfx!) ? prefs.gfx! : 'auto';
   /** Auto: grafika obniżona po pomiarze (do końca wizyty). */
   let gfxLow = false;
+  /** Bieżąca gra to tło menu ze startu (nie zapisujemy jej, dopóki gracz w nią nie wejdzie). */
+  let preview = false;
   const lowPower = () => gfx === 'oszczedna' || (gfx === 'auto' && gfxLow);
   let netTab = false;
   const savePrefs = () => {
@@ -232,6 +245,7 @@ import { GameAudio } from './audio';
   let pendingLoad: SaveData | null = null;
   function startSession(s: Session, keepMenu = false) {
     game = s;
+    preview = false;
     endShown = false;
     renderer.setGame(s);
     minimap.build(s.world);
@@ -253,10 +267,11 @@ import { GameAudio } from './audio';
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
   }
 
-  function newGame(keepMenu = false) {
-    const p = params();
-    seedIn.value = p.seed;
-    savePrefs();
+  /** Nowa gra; boot: tło menu przy starcie (mała mapa 128×128, żeby menu było gotowe szybko). */
+  function newGame(keepMenu = false, boot = false) {
+    const p = boot ? { ...params(), size: 128 } : params();
+    if (!boot) { seedIn.value = p.seed; savePrefs(); }
+    if (boot) setLoad('Wznoszę świat…', 0.95); else setLoad('Wznoszę świat…');
     loading.classList.add('on');
     // dwie klatki: najpierw przeglądarka pokaże napis „Wznoszę świat…”, potem liczymy mapę
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -267,9 +282,12 @@ import { GameAudio } from './audio';
         mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
-      genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
+      performance.mark('k:world');
+      if (!boot) genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
       if (localMode === 'obrona' && !game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
+      if (boot) { preview = true; finishBoot(); }
+      else clearLive();
     }));
   }
 
@@ -293,6 +311,8 @@ import { GameAudio } from './audio';
   }
   function startCampaign(i: number) {
     const m = CAMPAIGN[i];
+    clearLive();
+    setLoad('Wznoszę świat…');
     loading.classList.add('on');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       net.close();
@@ -512,7 +532,7 @@ import { GameAudio } from './audio';
     closed() {
       genStat.textContent = viaNow === 'p2p' ? 'Połączenie z gospodarzem zostało przerwane.' : 'Połączenie z serwerem zostało przerwane.';
       modal(lobbyBox, false);
-      if (game?.online) game.messages.push({ text: 'Rozłączono z serwerem. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', kind: 'alert', t: game.time, team: game.me });
+      if (game?.online) game.note('Rozłączono z serwerem. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', 'alert');
     },
   });
 
@@ -600,7 +620,7 @@ import { GameAudio } from './audio';
   /** Szyk dla marszu oddziału (null: bez szyku, jak dotąd). */
   let formation: Formation | null = null;
   /** Krótka podpowiedź na pasku komunikatów (tylko u mnie). */
-  const flashTip = (text: string) => { game.messages.push({ text, kind: 'warn', t: game.time, team: game.me }); };
+  const flashTip = (text: string) => { game.note(text, 'warn'); };
   const send = (c: Command) => {
     if ((c.t === 'move' || c.t === 'amove') && formation && c.ids.length >= 2) c = { ...c, form: formation };
     game.send(c);
@@ -1478,7 +1498,7 @@ import { GameAudio } from './audio';
         const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
         const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.enemy(u.team, game.me) && !UNITS[u.type].animal));
         if (eu) { send({ t: 'cast', id: mode.id, spell: mode.spell, unit: eu.id, ids: mode.ids, x: Math.floor(eu.x), y: Math.floor(eu.y) }); audio.play('order', 0.6); }
-        else { game.messages.push({ text: `${sp.name}: wskaż wroga`, kind: 'warn', t: game.time, team: game.me }); return true; }
+        else { game.note(`${sp.name}: wskaż wroga`, 'warn'); return true; }
       } else if (hover) { send({ t: 'cast', id: mode.id, spell: mode.spell, x: hover[0], y: hover[1], ids: mode.ids }); audio.play('order', 0.6); }
       mode = { k: 'normal' }; cmdSig = '';
       return true;
@@ -1733,9 +1753,12 @@ import { GameAudio } from './audio';
   const perf = { n: 0, sum: 0, slow: 0 };
   let lastDraw = 0;
   function frame(now: number) {
-    // tryb oszczędny: najwyżej 30 klatek na sekundę (mniej pracy i baterii)
-    if (lowPower() && now - lastDraw < 30) { requestAnimationFrame(frame); return; }
+    // limit klatek: ekrany 90/120 Hz nie rysują częściej niż 60 razy na sekundę (połowa pracy i ciepła telefonu),
+    // tryb oszczędny 30, a za otwartym menu wystarczy jedna klatka na sekundę (przewijanie menu zostaje płynne)
+    const gap = isOpen(menu) ? 1000 : lowPower() ? 30 : 14;
+    if (now - lastDraw < gap) { requestAnimationFrame(frame); return; }
     lastDraw = now;
+    if (preview && game && !isOpen(menu)) preview = false;
     if (gfx === 'auto' && !gfxLow && game && !document.hidden && !isOpen(menu)) {
       const d = now - last;
       if (d < 250) { perf.n++; perf.sum += d; }
@@ -1762,7 +1785,8 @@ import { GameAudio } from './audio';
       }
       if (vx || vy) { c.x += vx * sp; c.y += vy * sp; clampCam(); }
 
-      game.update(dt);
+      // gra z komputerem stoi, gdy menu jest otwarte (przez sieć toczy się dalej)
+      if (!(isOpen(menu) && game instanceof LocalSession)) game.update(dt);
       // zaznaczenie nie może wskazywać poległych ani tego, co skryła mgła
       let lost = false;
       for (const id of sel.units) if (!game.unit(id)) { sel.units.delete(id); lost = true; }
@@ -1793,6 +1817,7 @@ import { GameAudio } from './audio';
         updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
+          clearLive();
           const win = game.outcome === 'win';
           const camp = game.dev.mi?.camp;
           if (camp && win) { campWon(camp.n); showCampCard(camp.n, true); } else {
@@ -2410,7 +2435,7 @@ import { GameAudio } from './audio';
     // kamera na pierwszy własny budynek lub jednostkę
     const b = g.buildings.find(x => x.team === 0), u = g.units.find(x => x.team === 0);
     if (b) centerAt(b.x + 1, b.y + 1, g.world.height(b.x, b.y)); else if (u) centerAt(u.x, u.y, u.z);
-    game.messages.push({ text: `Wczytano grę: ${fmtTime(g.time)}`, kind: 'info', t: g.time, team: 0 });
+    game.note(`Wczytano grę: ${fmtTime(g.time)}`, 'info');
   }
   async function loadSlot(slot: string) {
     try {
@@ -2420,8 +2445,31 @@ import { GameAudio } from './audio';
   }
   async function autosave() {
     const lg = local();
-    if (!lg || lg.over || lg.time < 10) return;
-    try { await writeSave('auto', saveTitle(lg), lg.toSave()); } catch (e) { console.warn('Autozapis', e); }
+    // tło menu przy starcie to nie twoja gra: nie nadpisuje autozapisu
+    if (!lg || lg.over || lg.time < 10 || preview) return;
+    try {
+      await writeSave('auto', saveTitle(lg), lg.toSave());
+      try { localStorage.setItem('korona-live', String(Date.now())); } catch { /* bez pamięci */ }
+    } catch (e) { console.warn('Autozapis', e); }
+  }
+  const clearLive = () => { try { localStorage.removeItem('korona-live'); } catch { /* bez pamięci */ } };
+  /**
+   * Po starcie: jeśli poprzednia gra z komputerem została przerwana (telefon zamknął aplikację albo kartę),
+   * wracamy do niej od razu z autozapisu, bez szukania w menu.
+   */
+  function finishBoot() { setLoad('Gotowe', 1); loading.classList.remove('on'); setTimeout(() => loading.classList.remove('boot'), 400); }
+  async function tryResume(): Promise<boolean> {
+    let at = 0;
+    try { at = Number(localStorage.getItem('korona-live')) || 0; } catch { /* bez pamięci */ }
+    if (!at || Date.now() - at > 6 * 3600e3) return false;
+    const d = await readSave('auto').catch(() => null);
+    if (!d) return false;
+    setLoad('Wracam do przerwanej gry…', 0.95);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    try { startFromSave(d); } catch (e) { console.warn('Wznowienie', e); clearLive(); return false; }
+    const ago = Math.max(0, Math.round((Date.now() - at) / 60000));
+    game.note(`Wznowiono przerwaną grę (autozapis sprzed ${ago ? ago + ' min' : 'chwili'})`, 'info');
+    return true;
   }
   $('continueBtn').addEventListener('click', () => void loadSlot('auto'));
   $('saveBtn').addEventListener('click', async () => {
@@ -2468,15 +2516,15 @@ import { GameAudio } from './audio';
   ground.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     void autosave();
-    loading.textContent = 'Przywracam obraz…';
+    setLoad('Przywracam obraz…');
     loading.classList.add('on');
     clearTimeout(lostTimer);
-    lostTimer = window.setTimeout(() => { loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'; }, 8000);
+    lostTimer = window.setTimeout(() => { setLoad('Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'); }, 8000);
   });
   ground.addEventListener('webglcontextrestored', () => {
     clearTimeout(lostTimer);
     try { terrain.restore(); loading.classList.remove('on'); }
-    catch (err) { loading.textContent = 'Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'; console.warn(err); }
+    catch (err) { setLoad('Karta graficzna zgubiła obraz. Odśwież stronę i wybierz „Kontynuuj”.'); console.warn(err); }
   });
 
   // ekran nie gaśnie w trakcie gry (ważne zwłaszcza u gospodarza gry przez przeglądarkę)
@@ -2548,8 +2596,12 @@ import { GameAudio } from './audio';
     screenOf: (x: number, y: number) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
   };
   $('ver').textContent = `· wersja ${__VERSION__}`;
+  performance.mark('k:ui');
   renderMenu();
-  newGame(true);
+  performance.mark('k:menu');
   requestAnimationFrame(frame);
+  // start: najpierw grafika (w tle, z paskiem), potem mały świat za menu; dopiero wtedy znika ekran wczytywania
+  // jeśli poprzednia gra została przerwana (telefon zamknął aplikację), wracamy prosto do niej
+  void packReady.then(async () => { if (await tryResume()) finishBoot(); else newGame(true, true); });
   void HH;
 }

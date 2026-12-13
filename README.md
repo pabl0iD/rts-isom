@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.20)
+# Korona: izometryczny RTS (wersja 0.21)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,15 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.21: **szybszy start i stabilność na telefonie.** Ekran wczytywania z paskiem postępu; arkusze grafiki
+dekodowane w osobnym wątku (Web Worker) i krojone porcjami, więc strona nie zamiera; tło menu to mała mapa 128×128,
+a przygotowanie gry korzysta z pamięci podręcznej kafelków (mapa 128 trzy razy szybciej). Na telefonie z emulacją
+słabszego procesora gra jest gotowa po ok. 5 s zamiast ponad 20 s. Limit 60 klatek na sekundę (ekrany 90/120 Hz
+rysowały dwa razy więcej, niż trzeba), za otwartym menu jedna klatka na sekundę, a gra z komputerem stoi, gdy menu
+jest otwarte. Gdy telefon zamknie aplikację, przy następnym uruchomieniu gra wraca sama do przerwanej rozgrywki.
+Poprawki: tło menu potrafiło nadpisać autozapis twojej gry; krótkie podpowiedzi (np. „Nie masz chłopów do naprawy”)
+nie pojawiały się w grze z komputerem.
 
 W wersji 0.20: **telefon, muzyka i porządki.** W menu zostały dwa tryby: Podbój i Najazd Hord. Naprawiony błąd z 0.18:
 menu budowy chłopa miało 13 budynków na 12 polach i siatka rozkazów była pusta (teraz dwie strony: „Więcej” i „Wróć”).
