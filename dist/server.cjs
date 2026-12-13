@@ -20366,9 +20366,11 @@ var Game = class _Game {
   /** Powtórka: skąd gra wystartowała i rozkazy graczy (krok, drużyna, komenda). */
   replayBase;
   replayCmds = [];
+  /** Zapis rozkazów do powtórki (Korona go wyłącza: świat żyje tygodniami, a powtórki nie ma). */
+  recordReplay = true;
   /** Rozkaz gracza z zewnątrz (interfejs, sieć): zapisany do powtórki, potem wykonany. */
   external(team, c) {
-    if (this.replayCmds.length < 2e5) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
+    if (this.recordReplay && this.replayCmds.length < 2e5) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
     this.command(team, c);
   }
   /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
@@ -21289,6 +21291,8 @@ var KoronaServer = class {
   /** Nowa albo wczytana gra: ustawienia Korony, których nie ma w zapisie. */
   adopt(g) {
     this.game = g;
+    g.recordReplay = false;
+    g.replayCmds = [];
     if (g.war) {
       g.war.hold = this.cfg.holdHours * 3600;
       g.war.rules = { solo: true, share: this.cfg.share, reach: 24, decay: 0.25 };

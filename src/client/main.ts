@@ -751,6 +751,14 @@ import { GameAudio } from './audio';
       $('pauseBtn').textContent = on ? 'Wznów' : 'Pauza';
     },
     error(text) {
+      // Korona: inne urządzenie przejęło konto albo sezon się skończył — bez ponownego łączenia
+      // (inaczej dwa urządzenia wyrzucałyby się nawzajem w kółko)
+      if (lastJoin?.korona && /innego urządzenia|Koniec sezonu|przerwa między sezonami/.test(text)) {
+        stopReconnect(); lastJoin = null; net.close();
+        if (game?.online) game.note(text, 'alert');
+        genStat.textContent = text; koronaTab = true; renderMenu(); modal(menu, true); void fetchKorona();
+        return;
+      }
       if (reconnect) { reconnectNote(text); return; }
       genStat.textContent = text;
       if (isOpen(lobbyBox)) $('lobbyHint').textContent = text;
@@ -2435,8 +2443,14 @@ import { GameAudio } from './audio';
     const dk = decKeys.find(k => !cardLater.has(k));
     const q = game.quests.find(x => !cardLater.has(keyOf(x)));
     const key = dk ?? (q ? keyOf(q) : '');
-    if (key) { cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5); }
+    if (!key) return;
+    // nie w środku bitwy (alarm w ostatnich 20 s) i najwyżej raz na 45 s; do tego czasu czeka w Kronice (licznik na przycisku)
+    const fight = game.messages.some(m => m.kind === 'alert' && m.team === game.me && game.time - m.t < 20);
+    if (fight || performance.now() - lastCardAt < 45000) return;
+    lastCardAt = performance.now();
+    cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5);
   }
+  let lastCardAt = -1e9;
 
   let cardSig = '';
   function renderCard(key: string) {

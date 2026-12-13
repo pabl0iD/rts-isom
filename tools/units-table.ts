@@ -9,6 +9,6 @@ for (const t of LIST) {
   const cost = Object.entries(d.cost).filter(([, v]) => v).map(([r, v]) => `${v} ${RES[r]}`).join(', ');
   const who = d.faction ? `tylko ${FACTIONS[d.faction].name}; ` : '';
   const name = d.hero ? `${d.name} (bohater)` : d.name;
-  rows.push(`| ${name} | ${cost} | ${d.hp} | ${d.atk} | ${d.armor} | ${who}${d.info.replace(/\|/g, '/')} |`);
+  rows.push(`| ${name} | ${cost} | ${d.hp} | ${d.atk} | ${d.armor} | ${who}${(d.info ?? '').replace(/\|/g, '/')} |`);
 }
 console.log(rows.join('\n'));

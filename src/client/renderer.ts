@@ -100,6 +100,8 @@ export class Renderer {
   private floats: { id: number; x: number; y: number; n: number; life: number; color: string }[] = [];
   /** Pokazywać liczby obrażeń (ustawienie w menu). */
   showDamage = true;
+  /** Krążki w barwie drużyny pod jednostkami. */
+  teamDiscs = true;
   private lastHp = new Map<number, number>();
   private smokeT = new Map<number, number>();
   private lastTime = 0;
@@ -582,6 +584,11 @@ export class Renderer {
           const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 16 * rr);
           grd.addColorStop(0, `rgba(${col},${a})`); grd.addColorStop(1, `rgba(${col},0)`);
           g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, 16 * rr, 8 * rr, 0, 0, Math.PI * 2); g.fill();
+        }
+        // barwa drużyny pod stopami (w bitwie stroje frakcji przykrywały kolory i trudno było odróżnić strony)
+        if (!isSel && !UNITS[u.type].animal && !u.air && this.teamDiscs) {
+          g.globalAlpha = 0.5; g.fillStyle = TEAM_COLORS[this.game.color(u.team)] ?? '#888';
+          g.beginPath(); g.ellipse(sx, sy, 8 * rr, 4 * rr, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
         }
         if (isSel) {
           g.strokeStyle = '#8af06a'; g.lineWidth = 1.6;

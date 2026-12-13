@@ -159,6 +159,7 @@ export class KoronaServer {
   /** Nowa albo wczytana gra: ustawienia Korony, których nie ma w zapisie. */
   private adopt(g: Game) {
     this.game = g;
+    g.recordReplay = false; g.replayCmds = [];
     if (g.war) { g.war.hold = this.cfg.holdHours * 3600; g.war.rules = { solo: true, share: this.cfg.share, reach: 24, decay: 0.25 }; }
     this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);
     g.world.dirty = [];

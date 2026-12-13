@@ -4077,9 +4077,11 @@ export class Game {
   /** Powtórka: skąd gra wystartowała i rozkazy graczy (krok, drużyna, komenda). */
   replayBase: { save: SaveData } | { params: MapParams; opts: GameOptions };
   replayCmds: [number, number, Command][] = [];
+  /** Zapis rozkazów do powtórki (Korona go wyłącza: świat żyje tygodniami, a powtórki nie ma). */
+  recordReplay = true;
   /** Rozkaz gracza z zewnątrz (interfejs, sieć): zapisany do powtórki, potem wykonany. */
   external(team: number, c: Command) {
-    if (this.replayCmds.length < 200000) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
+    if (this.recordReplay && this.replayCmds.length < 200000) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
     this.command(team, c);
   }
   /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
