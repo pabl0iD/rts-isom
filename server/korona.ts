@@ -244,7 +244,10 @@ export class KoronaServer {
     this.acc += Math.min(0.25, (now - this.last) / 1000);
     this.last = now;
     if (!this.game) {
-      if (this.nextAt && this.cfg.now() >= this.nextAt && !this.ending) { this.nextAt = 0; void this.newSeason().catch(e => this.cfg.log('Korona: nowy sezon nieudany', e)); }
+      if (this.nextAt && this.cfg.now() >= this.nextAt && !this.ending) {
+        this.nextAt = 0;
+        void this.newSeason().catch(e => { this.cfg.log('Korona: nowy sezon nieudany, ponowię za minutę', e); this.nextAt = this.cfg.now() + 60e3; });
+      }
       this.acc = 0;
       return;
     }
@@ -273,8 +276,9 @@ export class KoronaServer {
     const due = this.season && this.cfg.now() >= this.season.ends;
     if (g.over || due) {
       // po rozstrzygnięciu jeszcze chwilę rozsyłamy stan (ekran zwycięstwa), potem podsumowanie sezonu
-      this.endT ||= g.time;
-      if (due || g.time - this.endT > 20) void this.endSeason();
+      // (liczone w krokach serwera: zakończona gra nie posuwa już swojego czasu)
+      this.endT ||= this.ticks;
+      if (due || this.ticks - this.endT > 20 * 30) void this.endSeason();
     }
   }
 

@@ -114,6 +114,11 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   w.s.prog = w.hold - 5;
   w.updateCrown(g(), team, 20, 31, true);
   check(!!g().winners && g().winners!.length === 1 && g().winners![0] === team, 'korona dla jednego rodu (bez sojuszników)');
+  // zakończona gra nie posuwa czasu: podsumowanie sezonu i tak przychodzi po ok. 20 s (tu sprawdzamy tylko, że krok serwera liczy dalej)
+  const kt = k as unknown as { ticks: number; endT: number };
+  k.advance(1);
+  check(kt.endT > 0, 'koniec gry zauważony przez serwer');
+  kt.endT = 0;
   (g() as unknown as { winners: number[] | null }).winners = null; w.s.holder = -1; w.s.prog = 0;
 
   // czat rodu: tylko sojusznicy
@@ -194,6 +199,16 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   const a4 = conn();
   await enter(k, a4, 'Ala', key);
   check(!!last(a4, 'kwelcome'), 'konto działa w nowym sezonie');
+  // korona zdobyta: gra stoi, a serwer po ok. 20 s kończy sezon (wcześniej czekał na czas gry, który już nie płynie)
+  const t4 = last(a4, 'kwelcome')!.house;
+  const w2 = g().war! as unknown as { s: { holder: number; prog?: number }; hold: number; updateCrown(g: Game, lead: number, n: number, total: number, holds: boolean): void };
+  w2.s.holder = t4; w2.s.prog = w2.hold - 5;
+  w2.updateCrown(g(), t4, 30, 31, true);
+  check(g().over, 'korona zdobyta: gra rozstrzygnięta');
+  k.advance(22);
+  for (let i = 0; i < 200 && k.game; i++) await settle();
+  info = await k.info();
+  check(!k.game && info.state === 'przerwa' && info.last?.why.includes('koronę') === true, `po koronie sezon się kończy: ${info.last?.winner} (${info.last?.why})`);
   await k.stop();
 }
 

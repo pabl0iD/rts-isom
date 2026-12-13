@@ -21388,7 +21388,10 @@ var KoronaServer = class {
     if (!this.game) {
       if (this.nextAt && this.cfg.now() >= this.nextAt && !this.ending) {
         this.nextAt = 0;
-        void this.newSeason().catch((e) => this.cfg.log("Korona: nowy sezon nieudany", e));
+        void this.newSeason().catch((e) => {
+          this.cfg.log("Korona: nowy sezon nieudany, ponowi\u0119 za minut\u0119", e);
+          this.nextAt = this.cfg.now() + 6e4;
+        });
       }
       this.acc = 0;
       return;
@@ -21430,8 +21433,8 @@ var KoronaServer = class {
     }
     const due = this.season && this.cfg.now() >= this.season.ends;
     if (g.over || due) {
-      this.endT ||= g.time;
-      if (due || g.time - this.endT > 20) void this.endSeason();
+      this.endT ||= this.ticks;
+      if (due || this.ticks - this.endT > 20 * 30) void this.endSeason();
     }
   }
   /** Co sekundę: kto rządzi rodami (gracze, namiestnik, komputer), tarcze, odrodzenia, milczące łącza. */
