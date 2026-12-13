@@ -39,7 +39,7 @@ const PROFILES: Record<Difficulty, Profile> = {
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
   trudny: { think: 0.9, workers: 30, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
-const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -226,6 +226,7 @@ export class SkirmishAI {
         [barracks > 0 && barracks < this.p.barracks && t > 400, 'barracks'],
         [era >= 1 && this.p.market && count('market') === 0 && t > 540, 'market'],
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
+        [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -414,6 +415,10 @@ export class SkirmishAI {
           if (!BUILDINGS.barracks.trains!.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = 'swordsman';
           if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
+        } else if (b.kind === 'wieza') {
+          // kilku czarodziejów do wojska, gdy znają już jakiś czar
+          const mages = army.filter(u => u.type === 'czarodziej').length;
+          if (g.spellsOf({ type: 'czarodziej', team: me } as Unit).length && mages < 2 + this.s.waves && this.afford(g, UNITS.czarodziej.cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: 'czarodziej' });
         } else if (b.kind === 'stable') {
           const pick: UnitType = uniq === 'knight' && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? 'knight' : 'horseman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });

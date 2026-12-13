@@ -9,7 +9,7 @@ import { DirectorView, directorView } from '../sim/director';
 import { DevView, devView } from '../sim/dev';
 import { EconView, econView } from '../sim/steward';
 import { MapParams } from '../sim/mapgen';
-import { ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
+import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
@@ -108,11 +108,11 @@ export interface SnapshotInfo {
   /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
   na?: { nations: NationInfo[]; quests: QuestInfo[] };
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
-  hr: [number, number, number, number, number[], number[]] | null;
+  hr: [number, number, number, number, number[], number[], number?] | null;
 }
 
 /** Szczegóły własnego bohatera (reszta jest w zwykłych danych jednostki). */
-export interface HeroInfo { id: number; mana: number; maxMana: number; xp: number; items: ItemId[]; scd: number[]; }
+export interface HeroInfo { id: number; mana: number; maxMana: number; xp: number; items: ItemId[]; scd: number[]; /** Czwarty czar wybrany na 5. poziomie. */ learn?: SpellId; }
 
 /** Odczytana migawka: jednostki zmienione od poprzedniej i te, które zniknęły (zginęły albo skryły się we mgle). */
 export interface Snapshot { info: SnapshotInfo; units: number[]; gone: number[]; }
@@ -120,9 +120,10 @@ export interface Snapshot { info: SnapshotInfo; units: number[]; gone: number[];
 const r100 = (v: number) => Math.round(v * 100);
 /**
  * Bajtów na jednostkę: id 4, typ 1, drużyna 1, x 2, y 2, z 1, kierunek i flagi 1, zdrowie 2, ładunek 1,
- * stopień 1 (bity 0–1 stopień, 2 dorosłe zwierzę, 3–6 poziom bohatera), zdrowie maks. 2, efekty 1 (szał, spowolnienie, pęd, przywołany).
+ * stopień 1 (bity 0–1 stopień, 2 dorosłe zwierzę, 3–6 poziom bohatera), zdrowie maks. 2, efekty 1 (szał, spowolnienie, pęd, przywołany),
+ * efekty 2: 1 (bit 0 kamień/ogłuszenie, 1 tarcza, 2–3 runa).
  */
-const UNIT_BYTES = 19;
+const UNIT_BYTES = 20;
 const UNIT_FIELDS = 14;
 
 /** Co serwer pamięta o kliencie: ostatnio wysłany stan każdej jednostki (do migawek różnicowych). */
@@ -142,7 +143,8 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const mature = UNITS[u.type].animal && u.age >= UNITS[u.type].animal!.grow ? 4 : 0;
   const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
-  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0);
+  const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0)
+    | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | ((u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10);
   return [a | 0, b | 0, c | 0, d, e];
 }
 
@@ -211,7 +213,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     if (key !== view.na) { view.na = key; info.na = nv; }
   }
   const h = g.heroOf(team);
-  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10))];
+  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10)), h.learn ? SPELL_LIST.indexOf(h.learn) : -1];
   const json = new TextEncoder().encode(JSON.stringify(info));
   const buf = new ArrayBuffer(4 + json.length + 2 + changed.length * UNIT_BYTES + 2 + gone.length * 4);
   const dv = new DataView(buf), bytes = new Uint8Array(buf);
@@ -229,6 +231,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     dv.setUint8(o2 + 15, (c >>> 24) & 0xff);
     dv.setUint16(o2 + 16, d4 & 0xffff, true);
     dv.setUint8(o2 + 18, e & 0xff);
+    dv.setUint8(o2 + 19, (e >> 8) & 0xff);
     o2 += UNIT_BYTES;
   }
   dv.setUint16(o2, gone.length, true); o2 += 2;
@@ -254,7 +257,7 @@ export function decodeSnapshot(raw: ArrayBuffer | ArrayBufferView): Snapshot {
       dv.getUint32(o, true), dv.getUint8(o + 4), dv.getUint8(o + 5),
       dv.getUint16(o + 6, true) / 16, dv.getUint16(o + 8, true) / 16, dv.getUint8(o + 10) / 25,
       flags & 7, dv.getUint16(o + 12, true), (flags >> 3) & 3, (flags >> 5) - 1, dv.getUint8(o + 14),
-      dv.getUint8(o + 15), dv.getUint16(o + 16, true), dv.getUint8(o + 18),
+      dv.getUint8(o + 15), dv.getUint16(o + 16, true), dv.getUint8(o + 18) | (dv.getUint8(o + 19) << 8),
     );
   }
   const m = dv.getUint16(o, true); o += 2;
@@ -270,7 +273,7 @@ export const decodeLoot = (a: number[][]): Loot[] => a.map(([id, k, x, y]) => ({
 export const decodeEffects = (a: number[][]): Effect[] => a.map(([k, x, y, r, t]) => ({ k, x: x / 100, y: y / 100, r: r / 10, t: t / 100 }));
 export function decodeHero(h: SnapshotInfo['hr']): HeroInfo | null {
   if (!h) return null;
-  return { id: h[0], mana: h[1], maxMana: h[2], xp: h[3], items: h[4].map(i => ITEM_LIST[i]), scd: h[5].map(x => x / 10) };
+  return { id: h[0], mana: h[1], maxMana: h[2], xp: h[3], items: h[4].map(i => ITEM_LIST[i]), scd: h[5].map(x => x / 10), learn: (h[6] ?? -1) >= 0 ? SPELL_LIST[h[6]!] : undefined };
 }
 
 /** Odtworzenie jednostki z migawki po stronie klienta (pozycję ustawia wołający, bo ją wygładza). */
@@ -292,6 +295,8 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   u.bAtk = e & 1 ? 1 : 0; u.bSlow = e & 2 ? 1 : 0; u.bHaste = e & 4 ? 1 : 0; u.life = e & 8 ? 1 : 0;
   u.stance = (e >> 4) & 3;
   u.air = (e >> 6) & 1;
+  u.bStun = e & 256 ? 1 : 0; u.bArm = e & 512 ? 1 : 0;
+  const rn = (e >> 10) & 3; u.rune = rn ? RUNE_LIST[rn - 1] : undefined;
   return u;
 }
 

@@ -19,6 +19,7 @@ import type { PlacesView, SiteKind } from '../sim/places';
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 /** Potwory rysowane większe od zwykłych jednostek. */
 const MONSTER_SCALE: Partial<Record<string, number>> = { smok: 2.4, golem: 1.45, skgiant: 1.45, bear: 1.2, snowwolf: 1.1, golembl: 1.45, lisciec: 1.9, grambuar: 1.9, eenhedver: 2.9 };
+const RUNE_COLOR: Record<string, string> = { ogien: '#ff7a3a', lod: '#8fd8ff', krew: '#ff4060' };
 /** Wysokość sylwetki do wskazywania myszą (px przy zoomie 1). */
 const PICK_TOP: Partial<Record<string, number>> = { smok: 120, eenhedver: 150, lisciec: 140, grambuar: 140, golem: 70, golembl: 70, skgiant: 70 };
 
@@ -555,6 +556,23 @@ export class Renderer {
           g.fillStyle = '#4fa8ff'; g.beginPath(); g.ellipse(sx, sy - sp.ay * k2 * 0.45, 9 * rr, sp.ay * k2 * 0.5, 0, 0, Math.PI * 2); g.fill();
           g.restore();
         }
+        if (u.bStun) {
+          // kamień: szara skorupa na postaci
+          g.save(); g.globalAlpha = 0.55; g.fillStyle = '#8a8a86';
+          g.beginPath(); g.ellipse(sx, sy - fly - sp.ay * k2 * 0.45, 8 * rr, sp.ay * k2 * 0.5, 0, 0, Math.PI * 2); g.fill();
+          g.restore();
+        }
+        if (u.bArm) {
+          // tarcza: złoty krąg u stóp
+          g.save(); g.strokeStyle = 'rgba(255,215,120,0.8)'; g.lineWidth = 1.6;
+          g.beginPath(); g.ellipse(sx, sy, 11 * rr, 5 * rr, 0, 0, Math.PI * 2); g.stroke(); g.restore();
+        }
+        if (u.rune) {
+          // runa: błysk na broni
+          const rc = RUNE_COLOR[u.rune], tw = 0.6 + 0.4 * Math.sin(time * 4 + u.id);
+          g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = tw; g.fillStyle = rc;
+          g.beginPath(); g.arc(sx + 7 * rr, sy - fly - sp.ay * k2 * 0.55, 2.2, 0, Math.PI * 2); g.fill(); g.restore();
+        }
         if (u.bHaste > 0 && u.moving) {
           g.fillStyle = 'rgba(200,180,140,0.5)';
           for (let i = 0; i < 3; i++) { const o = (time * 9 + i * 2.1) % 6; g.beginPath(); g.arc(sx - 6 + i * 6, sy + 1 - o * 0.3, 2 + o * 0.5, 0, Math.PI * 2); g.fill(); }
@@ -752,6 +770,7 @@ export class Renderer {
     const COLORS: Record<number, string> = {
       [EFFECT.okrzyk]: '255,170,60', [EFFECT.wir]: '235,240,255', [EFFECT.leczenie]: '110,255,140', [EFFECT.burza]: '130,200,255',
       [EFFECT.wybuch]: '255,120,30', [EFFECT.przyzwanie]: '170,140,100', [EFFECT.poziom]: '255,225,110', [EFFECT.szarza]: '220,190,140',
+      [EFFECT.tarcza]: '255,215,120', [EFFECT.grom]: '200,220,255', [EFFECT.kamien]: '190,190,180', [EFFECT.sidla]: '150,200,90', [EFFECT.runa]: '255,150,255',
     };
     for (const e of this.game.effects) {
       const age = now - e.t;
@@ -761,12 +780,25 @@ export class Renderer {
       const R = Math.max(0.8, e.r) * HW * 1.41;
       g.save();
       g.globalCompositeOperation = 'lighter';
-      if (e.k === EFFECT.poziom) {
+      if (e.k === EFFECT.grom && f < 0.5) {
+        // piorun z nieba: łamana linia i błysk
+        const k = 1 - f * 2;
+        g.strokeStyle = `rgba(${col},${k})`; g.lineWidth = 3;
+        for (let b = 0; b < 3; b++) {
+          let px = sx + (b - 1) * R * 0.4, py = sy - 140;
+          g.beginPath(); g.moveTo(px, py);
+          for (let i = 0; i < 7; i++) { px += ((i * 37 + b * 13 + Math.floor(e.t * 10)) % 9 - 4) * 3; py += 20; g.lineTo(px, Math.min(py, sy)); }
+          g.stroke();
+        }
+        const grd = g.createRadialGradient(sx, sy, 0, sx, sy, R);
+        grd.addColorStop(0, `rgba(255,255,255,${0.8 * k})`); grd.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill();
+      } else if (e.k === EFFECT.poziom) {
         // słup światła nad bohaterem
         const grd = g.createLinearGradient(sx, sy - 90, sx, sy);
         grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${0.7 * (1 - f)})`);
         g.fillStyle = grd; g.fillRect(sx - 10, sy - 90, 20, 90);
-      } else if (e.k === EFFECT.wybuch || e.k === EFFECT.burza || e.k === EFFECT.leczenie) {
+      } else if (e.k === EFFECT.wybuch || e.k === EFFECT.burza || e.k === EFFECT.leczenie || e.k === EFFECT.kamien || e.k === EFFECT.sidla || e.k === EFFECT.runa) {
         const r = R * (0.4 + 0.6 * Math.min(1, f * 3));
         const grd = g.createRadialGradient(sx, sy, 0, sx, sy, r);
         grd.addColorStop(0, `rgba(${col},${0.75 * (1 - f)})`); grd.addColorStop(0.7, `rgba(${col},${0.35 * (1 - f)})`); grd.addColorStop(1, `rgba(${col},0)`);

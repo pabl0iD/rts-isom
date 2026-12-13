@@ -108,7 +108,7 @@ export class LocalSession implements Session {
   get weather() { return weatherAt(this.game.time, this.game.world.gen.seedNum); }
   get hero(): HeroInfo | null {
     const h = this.game.heroOf(this.me);
-    return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd } : null;
+    return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd, learn: h.learn } : null;
   }
   friendly(a: number, b: number) { return this.game.friends(a, b); }
   wantsAlly(a: number, b: number) { return !!this.game.allied[a]?.[b]; }
@@ -175,7 +175,7 @@ export class NetSession implements Session {
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
-  econ: EconView = { jobs: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 }, st: newSteward(), got: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, t: 0, ret: false };
+  econ: EconView = { jobs: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 }, st: newSteward(), got: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, t: 0, ret: false, no: [] };
   dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null };
   private colors?: number[];
   private winners: number[] | null = null;

@@ -1,7 +1,7 @@
 // Gospodarka: przydział chłopów do zadań. Gracz przesuwa ich między surowcami ręcznie (+/−)
 // albo ustawia liczby, a zarządca sam kieruje bezczynnych i nadwyżki tam, gdzie brakuje rąk.
 import type { Building, Game, Unit } from './game';
-import { OBJECT_RES, RES_LIST, Res, UNITS } from './rules';
+import { OBJECT_RES, RES_LIST, RES_NAMES, Res, UNITS } from './rules';
 
 /**
  * Ustawienia zarządcy: włączony, ilu chłopów ma pracować przy każdym surowcu
@@ -41,11 +41,18 @@ function peasants(g: Game, team: number): Unit[] {
 }
 
 /** Najbliższe złoże surowca (albo wolne pole uprawne dla żywności) dla chłopa. */
-function workFor(g: Game, team: number, u: Unit, res: Res, busyFarms: Set<number>): { x: number; y: number; farm?: Building } | null {
+/** Ilu chłopów obrabia jedno pole uprawne. */
+export const FARM_WORKERS = 2;
+
+function workFor(g: Game, team: number, u: Unit, res: Res, busyFarms: Map<number, number>): { x: number; y: number; farm?: Building; animal?: Unit } | null {
   if (res === 'food') {
-    const farms = g.buildings.filter(b => b.team === team && b.kind === 'farm' && b.done && !busyFarms.has(b.id))
+    const farms = g.buildings.filter(b => b.team === team && b.kind === 'farm' && b.done && (busyFarms.get(b.id) ?? 0) < FARM_WORKERS)
       .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y));
     if (farms[0]) return { x: farms[0].x + 1, y: farms[0].y + 1, farm: farms[0] };
+    // dorosłe zwierzęta z własnej zagrody
+    const an = g.units.filter(a => a.team === team && a.hp > 0 && UNITS[a.type].animal && a.age >= UNITS[a.type].animal!.grow && a.stock > 0)
+      .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+    if (an && Math.hypot(an.x - u.x, an.y - u.y) < 40) return { x: Math.floor(an.x), y: Math.floor(an.y), animal: an };
   }
   // szukamy wokół chłopa i wokół najbliższego magazynu (przy magazynie krótsze noszenie)
   const drop = g.buildings.filter(b => b.team === team && b.done && (b.kind === 'townhall' || b.kind === 'storehouse'))
@@ -76,21 +83,43 @@ function nearestRes(g: Game, team: number, res: Res, x0: number, y0: number, R: 
   return null;
 }
 
-/** Zajęte pola uprawne (jeden chłop na pole). */
-function farmsInUse(g: Game, team: number): Set<number> {
-  const s = new Set<number>();
-  for (const u of peasants(g, team)) if (u.order.k === 'gather' && u.order.farm !== undefined) s.add(u.order.farm);
+/** Ilu chłopów pracuje na każdym polu. */
+function farmsInUse(g: Game, team: number): Map<number, number> {
+  const s = new Map<number, number>();
+  for (const u of peasants(g, team)) if (u.order.k === 'gather' && u.order.farm !== undefined) s.set(u.order.farm, (s.get(u.order.farm) ?? 0) + 1);
   return s;
 }
 
 /** Wysyła chłopa do pracy przy surowcu. Zwraca false, gdy nie ma gdzie pracować. */
-function send(g: Game, team: number, u: Unit, res: Res, busy: Set<number>): boolean {
+function send(g: Game, team: number, u: Unit, res: Res, busy: Map<number, number>): boolean {
   const w = workFor(g, team, u, res, busy);
-  if (!w) return false;
-  if (w.farm) { busy.add(w.farm.id); g.setOrderOf(u, { k: 'gather', x: w.x, y: w.y, res: 'food', farm: w.farm.id, phase: 'go' }); }
+  if (!w) { noWork(g, team, res); return false; }
+  if (w.farm) { busy.set(w.farm.id, (busy.get(w.farm.id) ?? 0) + 1); g.setOrderOf(u, { k: 'gather', x: w.x, y: w.y, res: 'food', farm: w.farm.id, phase: 'go' }); }
+  else if (w.animal) g.setOrderOf(u, { k: 'gather', x: w.x, y: w.y, res: 'food', animal: w.animal.id, phase: 'go' });
   else g.setOrderOf(u, { k: 'gather', x: w.x, y: w.y, res, phase: 'go' });
   return true;
 }
+
+/** Surowce, przy których zabrakło miejsca do pracy (drużyna → surowiec → czas gry). Interfejs pokazuje ostrzeżenie. */
+const blocked = new WeakMap<Game, Map<number, Partial<Record<Res, number>>>>();
+function noWork(g: Game, team: number, res: Res) {
+  let m = blocked.get(g);
+  if (!m) blocked.set(g, m = new Map());
+  const t = m.get(team) ?? {};
+  t[res] = g.time; m.set(team, t);
+}
+/** Przy czym ostatnio (w ciągu 10 s) zabrakło pracy. */
+export function blockedRes(g: Game, team: number): Res[] {
+  const t = blocked.get(g)?.get(team) ?? {};
+  return RES_LIST.filter(r => (t[r] ?? -99) > g.time - 10);
+}
+export const NO_WORK: Record<Res, string> = {
+  food: `brak wolnych pól (na farmie ${FARM_WORKERS} chłopów), krzewów i zwierząt w zasięgu: zbuduj farmę`,
+  wood: 'brak odkrytych drzew w zasięgu',
+  gold: 'brak odkrytych złóż złota w zasięgu',
+  stone: 'brak odkrytych złóż kamienia w zasięgu',
+  iron: 'brak odkrytych złóż żelaza w zasięgu',
+};
 
 /** Kogo oderwać od pracy: bezczynni, potem nadwyżka u zarządcy, potem najliczniejsze zajęcie (nie budowniczowie). */
 function pickFree(g: Game, team: number, not: Res, st: Steward | undefined): Unit | null {
@@ -117,10 +146,13 @@ export function assign(g: Game, team: number, res: Res, n: number) {
   let moved = 0;
   for (let i = 0; i < n; i++) {
     const u = pickFree(g, team, res, P.steward);
-    if (!u || !send(g, team, u, res, busy)) break;
+    if (!u) break;
+    // sprawdzamy pracę przed odebraniem chłopa innemu zajęciu
+    if (u.order.k !== 'idle' && !workFor(g, team, u, res, busy)) { noWork(g, team, res); break; }
+    if (!send(g, team, u, res, busy)) break;
     moved++;
   }
-  if (moved < n) g.msg(team, moved ? `Do pracy poszło ${moved} z ${n} chłopów` : res === 'food' ? 'Brak wolnych pól i krzewów w zasięgu: zbuduj farmę' : 'Nie ma wolnych chłopów albo złóż w zasięgu', 'warn');
+  if (moved < n) g.msg(team, `${moved ? `Do pracy poszło ${moved} z ${n} chłopów. ` : ''}${RES_NAMES[res]}: ${blockedRes(g, team).includes(res) ? NO_WORK[res] : 'nie ma wolnych chłopów'}`, 'warn');
 }
 
 /** Zarządca: co 2 s kieruje bezczynnych do braków i przesuwa po jednym z nadwyżki. */
@@ -140,30 +172,43 @@ export function updateStewards(g: Game) {
       return;
     }
     const idle = peasants(g, team).filter(u => u.order.k === 'idle');
+    let left = 0;
     for (const u of idle) {
-      const r = need.find(x => deficit(x) > 0);
-      if (!r) break;
-      if (send(g, team, u, r, busy)) c[r]++;
-      else need.splice(need.indexOf(r), 1);
+      let sent = false;
+      while (!sent) {
+        const r = need.find(x => deficit(x) > 0);
+        if (!r) break;
+        if (send(g, team, u, r, busy)) { c[r]++; sent = true; }
+        else need.splice(need.indexOf(r), 1);
+      }
+      if (!sent) left++;
+    }
+    // przy niczym z przydziału nie ma już pracy: zamiast stać, idą tam, gdzie praca jest (najpierw do wybranego surowca)
+    if (left) {
+      const order = [...(st.rest ? [st.rest] : []), 'wood', 'food', 'stone', 'gold', 'iron'] as Res[];
+      for (const u of peasants(g, team).filter(v => v.order.k === 'idle')) {
+        for (const r of order) if (send(g, team, u, r, busy)) { c[r]++; break; }
+      }
     }
     // bez bezczynnych: jeden chłop z nadwyżki tam, gdzie brakuje najbardziej
     if (idle.length) return;
     const r = need.find(x => deficit(x) > 0);
     if (!r || !over) return;
     const u = peasants(g, team).filter(v => v.order.k === 'gather' && v.order.res === over).sort((a, b) => a.carryN - b.carryN)[0];
-    if (u) send(g, team, u, r, busy);
+    // przesuwamy tylko, jeśli tam faktycznie jest praca (inaczej chłop zostałby bez zajęcia)
+    if (u && workFor(g, team, u, r, busy)) send(g, team, u, r, busy);
   });
 }
 
 const gotCache = new WeakMap<object, { t: number; got: Record<Res, number> }>();
 
 /** Widok gospodarki dla interfejsu: chłopi według zajęć i ustawienia zarządcy. */
-export interface EconView { jobs: Record<Job, number>; st: Steward; /** Zebrane od początku (tempo liczy interfejs). */ got: Record<Res, number>; t: number; /** Dowództwo: odwrót rannych włączony. */ ret: boolean; }
+export interface EconView { jobs: Record<Job, number>; st: Steward; /** Zebrane od początku (tempo liczy interfejs). */ got: Record<Res, number>; t: number; /** Dowództwo: odwrót rannych włączony. */ ret: boolean; /** Surowce bez miejsca do pracy. */ no: Res[]; }
 export function econView(g: Game, team: number): EconView {
   const P = g.players[team], t = Math.floor(g.time / 5) * 5;
   // zebrane surowce odświeżamy co 5 s, żeby migawka sieciowa nie zmieniała się przy każdym oddaniu urobku
   const cache = gotCache.get(P);
   const got = cache && cache.t === t ? cache.got : { ...(P.got ?? { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }) };
   if (!cache || cache.t !== t) gotCache.set(P, { t, got });
-  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t, ret: !!P.retreat };
+  return { jobs: jobCounts(g, team), st: P.steward ?? newSteward(), got, t, ret: !!P.retreat, no: blockedRes(g, team) };
 }

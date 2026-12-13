@@ -5,6 +5,7 @@ import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, ca
 import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
+import { econView } from '../src/sim/steward';
 import { MapType } from '../src/sim/mapgen';
 import { T, TERRAIN } from '../src/sim/terrain';
 
@@ -780,6 +781,15 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(extra.order.k === 'gather' && !jobs().idle && jobs().food === 1 + (n0 + 1 - 6), `chłopi ponad przydział idą do żywności: ${JSON.stringify(jobs())}`);
   const save = loadGame(JSON.parse(JSON.stringify(g.toSave())));
   check(save.players[0].steward?.on === true && save.players[0].steward?.rest === 'food', 'ustawienia zarządcy w zapisie');
+  // zgłoszenie testera: żywność ustawiona ponad możliwości (jedna farma, brak krzewów) – nikt nie może stać bez pracy
+  for (const x of [...Array(g.world.size).keys()]) for (const y of [...Array(g.world.size).keys()]) if (g.world.obj(x, y) === 3) g.world.setObj(x, y, 0);
+  const farm = g.addBuilding('farm', 0, sx + 6, sy - 6, true);
+  for (const u of g.units) if (u.team === 0 && UNITS[u.type].gatherer) g.setOrderOf(u, { k: 'idle' });
+  g.command(0, { t: 'steward', on: true, want: { food: 6, wood: 4, gold: 2, stone: 0, iron: 0 }, rest: 'iron' });
+  for (let i = 0; i < 30 * 8; i++) g.step(1 / 30);
+  const jt = jobs();
+  check(!jt.idle && jt.food === 2 && g.units.filter(u => u.team === 0 && u.order.k === 'gather' && u.order.farm === farm.id).length === 2, `brak pól: dwóch na farmie, reszta pracuje gdzie indziej, nikt nie stoi: ${JSON.stringify(jt)}`);
+  check(econView(g, 0).no.includes('food'), 'panel ostrzega, że przy żywności brak miejsca do pracy');
 }
 
 // ---------- dowództwo: odwrót rannych i odpoczynek ----------
@@ -809,6 +819,89 @@ for (const pace of ['spokojne', 'brak'] as const) {
   g.command(0, { t: 'attack', ids: [sw2.id], unit: foe.id });
   for (let i = 0; i < 40; i++) g.step(1 / 30);
   check(!sw2.ret && sw2.order.k === 'attack', 'bez odwrotu ranny walczy dalej');
+}
+
+// ---------- magia: wieża magów, czarodzieje, czary bohaterów, runy, mikstury ----------
+{
+  const g = new Game({ seed: 'gniezno-966', size: 128, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false });
+  (g as any).peaceUntil = 0;
+  const P = g.players[0], [sx, sy] = g.spawns[0];
+  P.res.gold = P.res.food = P.res.wood = P.res.stone = P.res.iron = 5000;
+  P.techs.push('epoka1', 'epoka2', 'epoka3');
+  const tower = g.addBuilding('wieza', 0, sx + 6, sy - 6, true);
+  g.command(0, { t: 'train', bld: tower.id, unit: 'czarodziej' });
+  check(tower.queue[0] === 'czarodziej', 'wieża magów szkoli czarodziejów');
+  g.command(0, { t: 'research', bld: tower.id, tech: 'cz_ogien' });
+  check(tower.research === 'cz_ogien', 'w wieży bada się czary');
+  P.techs.push('cz_ogien', 'cz_leczenie', 'cz_kamien', 'runy');
+  tower.research = null; tower.queue = [];
+  // czarodziej sam rzuca kulę ognia w skupisko wrogów
+  const mage = g.createUnit('czarodziej', 0, sx - 15, sy);
+  mage.mana = 100; mage.stance = 2;
+  // kościani wojownicy: słabsi niż próg petryfikacji, więc czarodziej wybiera ogień
+  const foes = [0, 1, 2, 3].map(i => g.createUnit('skwarrior', 1, sx - 10 + (i % 2) * 0.6, sy + (i >> 1) * 0.6));
+  for (const f of foes) f.stance = 2;
+  let fire = false;
+  for (let i = 0; i < 30 * 3 && !fire; i++) { g.step(1 / 30); fire = mage.mana < 60; }
+  check(fire && g.spellsOf(mage).includes('kula'), `czarodziej sam rzuca kulę ognia w skupisko (mana ${Math.round(mage.mana)})`);
+  for (let i = 0; i < 30; i++) g.step(1 / 30);
+  check(foes.filter(f => f.hp < f.maxHp - 30).length >= 3, `kula rani kilku wrogów (${foes.map(f => Math.round(f.hp)).join(', ')})`);
+  for (const f of foes) f.hp = 0;
+  // leczenie rannych sojuszników
+  const hurt = [0, 1, 2].map(i => g.createUnit('swordsman', 0, sx - 15 + i * 0.7, sy + 2));
+  for (const h of hurt) { h.hp = h.maxHp * 0.3; h.stance = 2; }
+  mage.mana = 100; mage.scd.fill(0);
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(hurt.every(h => h.hp > h.maxHp * 0.5), 'czarodziej leczy rannych w pobliżu');
+  // petryfikacja: silny wróg zamienia się w kamień
+  const brute = g.createUnit('skgiant', 1, sx - 11, sy + 4);
+  brute.stance = 2;
+  mage.mana = 100; mage.scd.fill(0);
+  let stoned = false;
+  for (let i = 0; i < 30 * 2 && !stoned; i++) { g.step(1 / 30); stoned = (brute.bStun ?? 0) > 0; }
+  const bx = brute.x;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(stoned && brute.x === bx && brute.cd >= 0, 'petryfikacja: olbrzym stoi jak posąg');
+  brute.hp = 0; g.step(1 / 30);
+  // bohater: czwarty czar na 5. poziomie
+  const hero = g.createUnit('hwarrior', 0, sx + 3, sy + 3);
+  g.command(0, { t: 'learn', id: hero.id, spell: 'tarcza' });
+  check(!hero.learn, 'przed 5. poziomem bohater nie wybiera czwartego czaru');
+  hero.lvl = 5;
+  g.command(0, { t: 'learn', id: hero.id, spell: 'grom' });
+  g.command(0, { t: 'learn', id: hero.id, spell: 'tarcza' });
+  check(hero.learn === 'grom' && g.spellsOf(hero).length === 4, `wybrany czar na całą grę: ${hero.learn}`);
+  hero.mana = 200;
+  const target = g.createUnit('swordsman', 1, sx + 6, sy + 3);
+  target.stance = 2;
+  g.command(0, { t: 'cast', id: hero.id, spell: 'grom', x: Math.floor(target.x), y: Math.floor(target.y) });
+  for (let i = 0; i < 30 * 2 && !target.bStun; i++) g.step(1 / 30);
+  check((target.bStun ?? 0) > 0 && target.hp < target.maxHp, 'Grom Peruna rani i ogłusza');
+  target.hp = 0;
+  // runy na broni żołnierzy przy wieży
+  const squad = [0, 1, 2].map(i => g.createUnit('swordsman', 0, tower.x + 3 + i, tower.y + 3));
+  g.step(1 / 30);
+  const atk0 = g.atkOf(squad[0]), gold0 = P.res.gold;
+  g.command(0, { t: 'rune', bld: tower.id, rune: 'ogien' });
+  check(squad.every(u => u.rune === 'ogien') && g.atkOf(squad[0]) === atk0 + 2 && P.res.gold === gold0 - 75, `runa ognia: +2 do ataku, ${gold0 - P.res.gold} złota za trzech`);
+  // mikstura z wieży dla bohatera
+  g.command(0, { t: 'buyitem', bld: tower.id, item: 'mikstura' });
+  check(hero.items.includes('mikstura'), 'wieża sprzedaje miksturę bohaterowi');
+  hero.hp = 50;
+  g.command(0, { t: 'useitem', id: hero.id, slot: hero.items.indexOf('mikstura') });
+  check(hero.hp >= 350 && !hero.items.includes('mikstura'), `mikstura zdrowia leczy i znika (${Math.round(hero.hp)})`);
+  // przywołany golem znika bez łupu
+  const mg = g.createUnit('hmage', 0, sx + 3, sy - 3);
+  mg.lvl = 5; mg.learn = 'golem'; mg.mana = 200;
+  const loot0 = g.loot.length;
+  g.command(0, { t: 'cast', id: mg.id, spell: 'golem' });
+  g.step(1 / 30);
+  const gol = g.units.find(u => u.type === 'golem' && u.team === 0);
+  check(!!gol && gol.life > 0, 'przyzwany golem walczy u boku maga');
+  for (let i = 0; i < 30 * 42; i++) g.step(1 / 30);
+  check(!g.unit(gol!.id) && g.loot.length === loot0, 'golem znika po czasie bez łupu');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.unit(squad[0].id)?.rune === 'ogien' && copy.unit(hero.id)?.learn === 'grom', 'runy i wybrany czar w zapisie');
 }
 
 // ---------- dzicz: mroźna północ, legowiska, potwory, smoki ----------

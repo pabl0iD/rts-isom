@@ -622,6 +622,10 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       wallH: 22, roofH: 34, wallL: '#7a5634', wallR: '#5a3e24', lines: 'plank',
       roofL: '#6f5a3a', roofR: '#4e3f28', roofBack: '#3f3320', roofLines: 'rgba(30,20,10,0.4)', door: 12, windows: 0, flag: false, overhang: 6,
     })),
+    wieza: make2(t => house(2, t, {
+      wallH: 46, roofH: 40, ...STONE, lines: 'brick',
+      roofL: '#5a4a8a', roofR: '#3a2f62', roofBack: '#2e2550', roofLines: 'rgba(20,10,40,0.4)', door: 12, windows: 2, flag: true, overhang: 5,
+    })),
     swiatynia: make2(t => house(2, t, {
       wallH: 22, roofH: 34, wallL: '#7a5634', wallR: '#5a3e24', lines: 'plank',
       roofL: '#6f5a3a', roofR: '#4e3f28', roofBack: '#3f3320', roofLines: 'rgba(30,20,10,0.4)', door: 12, windows: 0, flag: false, overhang: 6,

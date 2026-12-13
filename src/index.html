@@ -95,8 +95,20 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .econ .bar2{height:8px;background:#2a1d10;border-radius:4px;overflow:hidden}.econ .bar2 i{display:block;height:100%}
 .econ .ctl{display:flex;gap:4px}.econ .ctl button{min-width:34px;min-height:34px;padding:2px 6px}
 .econ .want{min-width:30px;text-align:center;font-weight:700}
+.econ .row small.nowork{color:#ffb07a}
+/* telefon: wąski ekran, pasek chowamy, opis w jednej kolumnie */
+@media (max-width:620px){
+  .econ .frame,.army .frame{max-width:100%;padding:12px 10px}
+  .econ .row{grid-template-columns:10px minmax(0,1fr) 28px auto;gap:4px 6px}
+  .econ .row .bar2{display:none}
+  .econ .ctl button{min-width:32px;min-height:32px;padding:2px 4px}
+  .econ .want{min-width:20px}
+  .army .urow,.army .urow.squad{grid-template-columns:minmax(0,1fr) 30px auto;gap:4px 6px}
+  .army .urow .bar2,.army .urow > small{display:none}
+  .army .urow .ctl{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}
+}
 .econ label.sw input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:#c9a24a}.econ label.sw span{flex:1}
-.econ select{min-height:34px;width:auto}
+.econ select{min-height:34px;width:auto;max-width:100%}
 .econ .presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.econ label.sw{display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-size:15px}
 .army .frame{max-width:620px}
 .army .acts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}.army .acts button{width:auto;min-height:36px;padding:4px 10px}
@@ -367,8 +379,10 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Zjednoczenie</dt><dd>w Podboju wygrywa też ten, kto ma po swojej stronie więcej niż połowę ludów niezależnych (sojusz albo hołd) i o 25% więcej ziem niż każdy rywal, i utrzyma to przez 4 minuty</dd>
       <dt>Postawa · Szyk</dt><dd>w siatce rozkazów wojska: postawa agresywna (goni), obronna (wraca na miejsce) albo w miejscu (nie rusza się); szyk linia, klin albo kolumna ustawia oddział przy marszu, strzelcy z tyłu</dd>
       <dt>Patrol · Straż</dt><dd>Patrol: wskaż punkt, oddział chodzi tam i z powrotem. Straż: wskaż swoją jednostkę albo budynek, oddział go pilnuje</dd>
-      <dt>Gospodarka (J)</dt><dd>ilu chłopów pracuje przy każdym surowcu, ile zbierają na minutę i przyciski +/− do przesuwania ich między zadaniami (najpierw idą bezczynni, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Zarządca pilnuje ustawionych liczb: bezczynnych i nowych chłopów kieruje tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym co 2 s. Szybkie układy: Rozwój, Budowa, Wojna, Po równo</dd>
+      <dt>Gospodarka (J)</dt><dd>na farmie pracuje dwóch chłopów; gdy przy surowcu nie ma już miejsca do pracy, panel to pokazuje, a zarządca wysyła chłopów gdzie indziej zamiast zostawiać ich bezczynnych. Ilu chłopów pracuje przy każdym surowcu, ile zbierają na minutę i przyciski +/− do przesuwania ich między zadaniami (najpierw idą bezczynni, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Zarządca pilnuje ustawionych liczb: bezczynnych i nowych chłopów kieruje tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym co 2 s. Szybkie układy: Rozwój, Budowa, Wojna, Po równo</dd>
       <dt>Dowództwo (K)</dt><dd>całe wojsko według rodzajów: ilu stoi bez zajęcia, ilu jest rannych; zaznaczanie jednym przyciskiem, zbiórka przy zamku, ranni na odpoczynek, postawa dla wszystkich. Oddziały 1–9 ze składem i zdrowiem. Posiłki: nowi żołnierze sami dołączają do wybranego oddziału. Odwrót rannych: poniżej 30% zdrowia żołnierz sam wraca pod zamek, koszary albo świątynię i czeka, aż wydobrzeje. Przy zamku, koszarach i stajni stojący powoli się leczą. Przecinek (,) zaznacza stojących bez zajęcia żołnierzy</dd>
+      <dt>Wieża magów</dt><dd>szkoli czarodziejów i bada ich czary: Kula ognia, Leczenie, Burza lodowa, Petryfikacja. Czarodzieje rzucają je sami, gdy jest okazja (skupisko wrogów, ranni sojusznicy, silny wróg), a z paska możesz rzucić czar ręcznie: rzuca ten, kto ma manę. Po zbadaniu Run wieża zaklina broń żołnierzy stojących obok (do 6 kafelków): runa ognia (+2 ataku, mocniej w budynki), lodu (spowalnia trafionych), krwi (leczy żołnierza). Sprzedaje też mikstury i zwoje dla bohatera</dd>
+      <dt>Czwarty czar</dt><dd>na 5. poziomie bohater wybiera jeden z dwóch czarów (w panelu bohatera): Wojownik – Tarcza Swaroga albo Grom Peruna, Mag – Petryfikacja albo Przyzwanie golema, Łowca – Sidła albo Deszcz strzał. Mikstury i zwoje używa się kliknięciem w przedmiot</dd>
       <dt>Naprawa</dt><dd>zaznacz chłopów i kliknij PPM uszkodzony budynek albo wybierz budynek i „Napraw” (idą trzej najbliżsi chłopi). Każde 10% życia kosztuje 4% ceny budowy (bez żywności)</dd>
       <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>

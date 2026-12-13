@@ -6,7 +6,7 @@ import { findPath, freeTilesAround, pathStats, reachableTilesAround } from './pa
 import { Rng } from './rng';
 import {
   FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
-  HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
+  HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, buyPrice, canCapture, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sellPrice, sightMul,
 } from './rules';
@@ -110,13 +110,20 @@ export interface Unit {
   by?: number;
   /** Wycofuje się ranny (1), dopóki nie wydobrzeje. */
   ret?: number;
+  /** Czwarty czar bohatera (wybrany na 5. poziomie). */
+  learn?: SpellId;
+  /** Kamień albo ogłuszenie (s): nie rusza się i nie walczy. Tarcza (s): +3 pancerza. */
+  bStun?: number;
+  bArm?: number;
+  /** Runa na broni (z wieży magów). */
+  rune?: RuneId;
 }
 
 /** Przedmiot leżący na ziemi (z bestii albo po poległym bohaterze). */
 export interface Loot { id: number; kind: ItemId; x: number; y: number; }
 /** Efekt wizualny czaru: rodzaj (EFFECT), miejsce, promień, czas. */
 export interface Effect { k: number; x: number; y: number; r: number; t: number; }
-export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7 } as const;
+export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12 } as const;
 
 /** Artefakt na mapie, strzeżony przez bestie; zdobywa go, kto pierwszy dotrze, gdy strażnicy padną. */
 export interface Relic { id: number; kind: ArtifactId; x: number; y: number; }
@@ -243,6 +250,10 @@ export type Command =
   | { t: 'steward'; on: boolean; want: Record<Res, number>; rest?: Res | null }
   /** Dowództwo: ranni sami wracają na odpoczynek. */
   | { t: 'retreat'; on: boolean }
+  /** Magia: czwarty czar bohatera, runy na broni żołnierzy przy wieży, użycie mikstury albo zwoju. */
+  | { t: 'learn'; id: number; spell: SpellId }
+  | { t: 'rune'; bld: number; rune: RuneId }
+  | { t: 'useitem'; id: number; slot: number }
   | { t: 'gather'; ids: number[]; x: number; y: number; animal?: number }
   | { t: 'build'; ids: number[]; kind: BuildingKind; x: number; y: number }
   | { t: 'wall'; ids: number[]; x0: number; y0: number; x1: number; y1: number }
@@ -258,7 +269,7 @@ export type Command =
   /** Trybut: przekazanie surowców innej drużynie. */
   | { t: 'tribute'; to: number; res: Res; amount: number }
   /** Czar bohatera: na siebie, w miejsce (x, y) albo we wroga (unit). */
-  | { t: 'cast'; id: number; spell: SpellId; x?: number; y?: number; unit?: number }
+  | { t: 'cast'; id: number; spell: SpellId; x?: number; y?: number; unit?: number; /** Czarodzieje: rzuca pierwszy gotowy z listy. */ ids?: number[] }
   /** Targ: kupno albo sprzedaż 100 jednostek surowca za złoto. */
   | { t: 'trade'; bld: number; res: TradeRes; buy: boolean }
   | { t: 'buyitem'; bld: number; item: ItemId }
@@ -814,7 +825,7 @@ export class Game {
       hp: UNITS[type].hp, cd: 0, order: IDLE, carry: null, carryN: 0, timer: 0, think: this.rnd() * 0.4, goal: -1,
       stuck: 0, blocked: 0, lastX: tx + 0.5, lastY: ty + 0.5,
       maxHp: UNITS[type].hp, xp: 0, rank: 0, age: 0, stock: UNITS[type].animal?.meat ?? 0, trickle: 0, home: -1, hx: tx, hy: ty,
-      lvl: UNITS[type].hero ? 1 : 0, mana: 0, items: [], scd: [0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
+      lvl: UNITS[type].hero ? 1 : 0, mana: UNITS[type].caster ? 50 : 0, items: [], scd: [0, 0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
     };
     if (u.lvl) u.mana = this.maxManaOf(u);
     u.maxHp = this.maxHpOf(u); u.hp = u.maxHp;
@@ -958,6 +969,46 @@ export class Game {
       }
       case 'assign': if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n)))); break;
       case 'retreat': this.players[team].retreat = !!c.on; break;
+      case 'learn': {
+        const u = this.unitById.get(c.id), ch = u ? HERO_CHOICE[u.type] : undefined;
+        if (!u || u.team !== team || !ch || !ch.includes(c.spell) || u.learn || u.lvl < HERO_CHOICE_LEVEL) break;
+        u.learn = c.spell;
+        this.msg(team, `${UNITS[u.type].name} poznaje czar: ${SPELLS[c.spell].name}`, 'info', [Math.floor(u.x), Math.floor(u.y)]);
+        break;
+      }
+      case 'rune': {
+        const b = this.bldById.get(c.bld), rn = RUNES[c.rune], P = this.players[team];
+        if (!b || b.team !== team || b.kind !== 'wieza' || !b.done || !rn) break;
+        if (!P.techs.includes('runy')) { this.msg(team, 'Runy: najpierw zbadaj je w wieży magów', 'warn'); break; }
+        const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+        const us = this.unitsNear(cx, cy, RUNE_RADIUS + 1).filter(u => u.team === team && u.hp > 0 && u.rune !== c.rune && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal
+          && !UNITS[u.type].caster && u.life <= 0 && Math.hypot(u.x - cx, u.y - cy) <= RUNE_RADIUS);
+        if (!us.length) { this.msg(team, `${rn.name}: przyprowadź żołnierzy pod wieżę (do ${RUNE_RADIUS} kafelków)`, 'warn'); break; }
+        let n = 0;
+        for (const u of us) {
+          if (!this.afford(team, rn.cost, true)) break;
+          this.pay(team, rn.cost); u.rune = c.rune; n++;
+          this.fx(EFFECT.runa, u.x, u.y, 0.6);
+        }
+        if (n) this.msg(team, `${rn.name} na broni: ${n} ${n === 1 ? 'żołnierz' : 'żołnierzy'}${n < us.length ? ` (na resztę zabrakło surowców: ${costText(rn.cost)} za każdego)` : ''}`, 'info');
+        else this.msg(team, `${rn.name}: za mało surowców (${costText(rn.cost)} za każdego żołnierza)`, 'warn');
+        break;
+      }
+      case 'useitem': {
+        const u = this.unitById.get(c.id);
+        if (!u || u.team !== team || !u.lvl || u.hp <= 0) break;
+        const it = u.items[c.slot];
+        if (!it || !ITEMS[it].use) break;
+        u.items.splice(c.slot, 1);
+        if (it === 'mikstura') { u.hp = Math.min(this.maxHpOf(u), u.hp + 350); this.fx(EFFECT.leczenie, u.x, u.y, 1); }
+        else if (it === 'eliksir') { u.mana = Math.min(this.maxManaOf(u), u.mana + 100); this.fx(EFFECT.poziom, u.x, u.y, 1); }
+        else if (it === 'zwoj') {
+          for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.hp > 0 && this.isEnemy(v.team, team) && !UNITS[v.type].animal && Math.hypot(v.x - u.x, v.y - u.y) <= 3.5) { this.hitUnit(v, damage(90, this.armorOf(v)), u); this.stun(v, 2); }
+          this.fx(EFFECT.grom, u.x, u.y, 3.5);
+        }
+        this.heroStats(u);
+        break;
+      }
       case 'steward': {
         const want = {} as Record<Res, number>;
         for (const r of RES_LIST) want[r] = Math.max(0, Math.min(500, Math.round(Number(c.want?.[r]) || 0)));
@@ -1123,8 +1174,16 @@ export class Game {
         break;
       }
       case 'cast': {
-        const u = this.unitById.get(c.id);
-        const spells = u && u.team === team ? UNITS[u.type].hero : undefined;
+        // z kilku zaznaczonych czarodziejów rzuca ten, kto ma manę i czar gotowy
+        let u = this.unitById.get(c.id);
+        if (c.ids?.length) {
+          const tx = Number(c.x ?? u?.x ?? 0), ty = Number(c.y ?? u?.y ?? 0);
+          const ok = c.ids.map(id => this.unitById.get(id)).filter((v): v is Unit => !!v && v.team === team && v.hp > 0 && this.spellsOf(v).includes(c.spell))
+            .filter(v => v.mana >= SPELLS[c.spell].mana && v.scd[this.spellsOf(v).indexOf(c.spell)] <= 0)
+            .sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty));
+          if (ok[0]) u = ok[0];
+        }
+        const spells = u && u.team === team ? this.spellsOf(u) : undefined;
         const idx = spells ? spells.indexOf(c.spell) : -1;
         if (!u || idx < 0) break;
         const sp = SPELLS[c.spell];
@@ -1161,7 +1220,8 @@ export class Game {
       }
       case 'buyitem': {
         const b = this.bldById.get(c.bld), it = ITEMS[c.item];
-        if (!b || b.team !== team || b.kind !== 'market' || !b.done || !it || !MARKET_ITEMS.includes(c.item)) break;
+        const shop = b && (b.kind === 'market' ? MARKET_ITEMS : b.kind === 'wieza' ? TOWER_ITEMS : []);
+        if (!b || b.team !== team || !b.done || !it || !shop?.includes(c.item)) break;
         const h = this.heroOf(team);
         if (!h) { this.msg(team, 'Przedmiot może nosić tylko bohater: wyszkol go w zamku', 'warn'); break; }
         if (h.items.length >= HERO_SLOTS) { this.msg(team, `Bohater ma już ${HERO_SLOTS} przedmioty`, 'warn'); break; }
@@ -1355,6 +1415,58 @@ export class Game {
       this.story(team, `Na mapie: ${ARTIFACTS[r.kind].name} (${r.x}, ${r.y})`, -1, 'story', [r.x, r.y]);
     }
   }
+  /** Czary jednostki: bohater (trzy własne i czwarty z wyboru), czarodziej (zbadane w wieży magów). */
+  spellsOf(u: Unit): SpellId[] {
+    const d = UNITS[u.type];
+    if (d.hero) return u.learn ? [...d.hero, u.learn] : d.hero;
+    if (d.caster) { const T = this.players[u.team].techs; return TOWER_SPELLS.filter(([t]) => T.includes(t)).map(([, sp]) => sp); }
+    return [];
+  }
+  /** Ogłuszenie albo kamień; bossy otrząsają się trzy razy szybciej. */
+  stun(v: Unit, s: number) {
+    if (UNITS[v.type].boss) s /= 3;
+    v.bStun = Math.max(v.bStun ?? 0, s); v.moving = false; v.path = []; v.pathIndex = 0;
+  }
+  /** Czarodziej sam rzuca czar, gdy jest okazja (leczenie rannych, ogień w skupisko, kamień na silnego wroga). */
+  private autoCast(u: Unit) {
+    const o = u.order;
+    if (o.k === 'move' || o.k === 'cast' || u.bStun) return;
+    const spells = this.spellsOf(u);
+    if (!spells.length) return;
+    const ready = (sp: SpellId) => u.mana >= SPELLS[sp].mana && u.scd[spells.indexOf(sp)] <= 0;
+    const near = this.unitsNear(u.x, u.y, 9).filter(v => v.hp > 0 && !UNITS[v.type].animal);
+    const foes = near.filter(v => this.isEnemy(v.team, u.team) && !(this.time < this.peaceUntil && this.contender(v.team) && this.contender(u.team)));
+    const pick = (sp: SpellId): [number, number, number?] | null => {
+      const S = SPELLS[sp], inR = (v: Unit) => Math.hypot(v.x - u.x, v.y - u.y) <= S.range;
+      if (sp === 'leczenie') {
+        const hurt = near.filter(v => this.friends(v.team, u.team) && v.hp < v.maxHp * 0.6 && inR(v));
+        let best: Unit | null = null, bn = 0;
+        for (const v of hurt) { const n = hurt.filter(w => Math.hypot(w.x - v.x, w.y - v.y) <= S.radius).length; if (n > bn) { bn = n; best = v; } }
+        return best && (bn >= 2 || (best.lvl > 0 && best.hp < best.maxHp * 0.4)) ? [best.x, best.y] : null;
+      }
+      if (sp === 'kula' || sp === 'burza') {
+        let best: Unit | null = null, bn = 0;
+        for (const v of foes) { if (!inR(v)) continue; const n = foes.filter(w => Math.hypot(w.x - v.x, w.y - v.y) <= S.radius).length; if (n > bn) { bn = n; best = v; } }
+        return best && bn >= 3 ? [best.x, best.y] : null;
+      }
+      if (sp === 'kamien') {
+        const t = foes.filter(v => inR(v) && !v.bStun && !v.air && (v.maxHp >= 300 || v.lvl > 0)).sort((a, b) => b.maxHp - a.maxHp)[0];
+        return t ? [t.x, t.y, t.id] : null;
+      }
+      return null;
+    };
+    for (const sp of ['leczenie', 'kamien', 'burza', 'kula'] as SpellId[]) {
+      if (!spells.includes(sp) || !ready(sp)) continue;
+      const t = pick(sp);
+      if (!t) continue;
+      const prev = o;
+      this.castNow(u, sp, t[0], t[1], t[2]);
+      // po czarze wraca do tego, co robił (marsz z atakiem, patrol, straż)
+      if (prev.k !== 'idle' && prev.k !== 'attack') this.setOrder(u, prev);
+      return;
+    }
+  }
+
   /** Miejsca odpoczynku: zamek, koszary, stajnia i świątynia (leczą stojących w pobliżu). */
   static readonly REST = new Set<BuildingKind>(['townhall', 'barracks', 'stable', 'swiatynia']);
   /** Odwrót rannych: poniżej 30% zdrowia żołnierz wraca do najbliższego miejsca odpoczynku i czeka do 85%. */
@@ -1475,11 +1587,11 @@ export class Game {
 
   /** Rzucenie czaru (bohater jest już w zasięgu). */
   private castNow(u: Unit, spell: SpellId, tx: number, ty: number, unit?: number) {
-    const spells = UNITS[u.type].hero!, idx = spells.indexOf(spell), sp = SPELLS[spell];
+    const spells = this.spellsOf(u), idx = spells.indexOf(spell), sp = SPELLS[spell];
     if (idx < 0 || u.scd[idx] > 0 || u.mana < sp.mana) { this.setOrder(u, IDLE); return; }
     u.mana -= sp.mana; u.scd[idx] = sp.cd;
     u.dir = screenDir(tx - u.x, ty - u.y); u.working = true; u.cd = Math.max(u.cd, 0.6);
-    const lv = u.lvl - 1;
+    const lv = Math.max(0, u.lvl - 1);
     const enemiesAt = (x: number, y: number, r: number) => this.unitsNear(x, y, r + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - x, v.y - y) <= r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     const bolt = (t: Unit, dmg: number, kind = 0, delay = 0) => {
       const d = Math.hypot(t.x - u.x, t.y - u.y);
@@ -1523,6 +1635,37 @@ export class Game {
       case 'celny': {
         const t = unit !== undefined ? this.unitById.get(unit) : undefined;
         if (t) bolt(t, damage(110 + 10 * lv, this.armorOf(t)));
+        break;
+      }
+      case 'tarcza':
+        for (const v of this.unitsNear(u.x, u.y, sp.radius + 1)) if (v.hp > 0 && this.friends(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - u.x, v.y - u.y) <= sp.radius) v.bArm = 15;
+        this.fx(EFFECT.tarcza, u.x, u.y, sp.radius);
+        break;
+      case 'grom':
+        for (const v of enemiesAt(tx, ty, sp.radius)) { this.hitUnit(v, damage(110 + 5 * lv, this.armorOf(v)), u); this.stun(v, 3); }
+        for (const b of this.buildingsNear(tx, ty, sp.radius + 1)) if (this.isEnemy(b.team, u.team) && b.hp > 0 && distRect(tx, ty, b.x, b.y, b.x + b.size, b.y + b.size) <= sp.radius) this.hitBuilding(b, 60, u);
+        this.fx(EFFECT.grom, tx, ty, sp.radius);
+        break;
+      case 'kamien': {
+        const t = unit !== undefined ? this.unitById.get(unit) : undefined;
+        if (t) { this.stun(t, 8); this.fx(EFFECT.kamien, t.x, t.y, 0.8); }
+        break;
+      }
+      case 'golem': {
+        const [x, y] = freeTilesAround(this.world, Math.floor(u.x), Math.floor(u.y), 1, 4, this.passMask(u.team))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
+        const gl = this.createUnit('golem', u.team, x, y);
+        gl.life = 40; gl.home = u.id;
+        this.fx(EFFECT.przyzwanie, x + 0.5, y + 0.5, 1.5);
+        this.recountPop();
+        break;
+      }
+      case 'sidla':
+        for (const v of enemiesAt(tx, ty, sp.radius)) this.stun(v, 4);
+        this.fx(EFFECT.sidla, tx, ty, sp.radius);
+        break;
+      case 'deszcz': {
+        const es = enemiesAt(tx, ty, sp.radius).slice(0, 16);
+        if (es.length) for (let i = 0; i < 16; i++) { const t = es[i % es.length]; bolt(t, damage(24 + 2 * lv, this.armorOf(t)), 0, i * 0.05); }
         break;
       }
       case 'wilki': {
@@ -1918,10 +2061,25 @@ export class Game {
     if (u.bSlow > 0) u.bSlow = Math.max(0, u.bSlow - dt);
     if (u.bHaste > 0) u.bHaste = Math.max(0, u.bHaste - dt);
     if (u.air) return;
+    if (u.bArm) u.bArm = Math.max(0, u.bArm - dt);
+    if (u.bStun) {
+      // kamień: stoi jak posąg
+      u.bStun = Math.max(0, u.bStun - dt); u.moving = false; u.working = false;
+      return;
+    }
+    if (def.caster) {
+      u.mana = Math.min(100, u.mana + dt * 1.2);
+      for (let i = 0; i < u.scd.length; i++) if (u.scd[i] > 0) u.scd[i] = Math.max(0, u.scd[i] - dt);
+      if ((this.steps + u.id) % 15 === 0) this.autoCast(u);
+    }
+    if (u.lvl && !u.learn && u.lvl >= HERO_CHOICE_LEVEL && (this.players[u.team].bot || this.players[u.team].ai)) {
+      const ch = HERO_CHOICE[u.type];
+      if (ch) u.learn = ch[(u.id + this.world.gen.seedNum) % 2];
+    }
     if (u.lvl) {
       const regen = 1 + u.items.reduce((s, i) => s + (ITEMS[i].regen ?? 0), 0);
       u.mana = Math.min(this.maxManaOf(u), u.mana + dt * regen);
-      for (let i = 0; i < 3; i++) if (u.scd[i] > 0) u.scd[i] = Math.max(0, u.scd[i] - dt);
+      for (let i = 0; i < u.scd.length; i++) if (u.scd[i] > 0) u.scd[i] = Math.max(0, u.scd[i] - dt);
     }
     if (u.life > 0) {
       // przywołany wilk: znika po czasie, trzyma się bohatera
@@ -2129,8 +2287,10 @@ export class Game {
       if (t.type === 'smok') this.director?.hit(t, from.team);
       if (t.type === 'eenhedver') this.wilds?.hit(t, from.team);
       t.by = from.team;
-      const sh = UNITS[from.type].slowHit;
+      const sh = UNITS[from.type].slowHit ?? (from.rune === 'lod' ? 1.5 : 0);
       if (sh && t.hp > 0) t.bSlow = Math.max(t.bSlow, sh);
+      // runa krwi: żołnierz pije siłę z ran wroga
+      if (from.rune === 'krew' && from.hp > 0) from.hp = Math.min(from.maxHp, from.hp + dmg * 0.2);
     }
     if (from && was > 0 && t.hp <= 0) this.gainXp(from, t);
     if (!from || t.hp <= 0) return;
@@ -2140,6 +2300,7 @@ export class Game {
   }
 
   private hitBuilding(b: Building, dmg: number, from: Unit | null) {
+    if (from?.rune === 'ogien') dmg *= 1.5;
     // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
     const floor = from && from.order.k === 'attack' && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
@@ -2302,12 +2463,13 @@ export class Game {
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
+    if (u.rune === 'ogien') a += 2;
     return Math.round(a);
   }
 
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
-    return d.armor + (d.gatherer || d.animal ? 0 : this.players[u.team].mods.armor) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0);
+    return d.armor + (d.gatherer || d.animal ? 0 : this.players[u.team].mods.armor) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -2763,7 +2925,7 @@ export class Game {
   private dropLoot(u: Unit) {
     const drops: ItemId[] = [...u.items];
     const d = UNITS[u.type];
-    if (d.beast && u.life <= 0) {
+    if (d.beast && u.life <= 0 && u.home < 0) {
       const chance = u.type === 'golem' ? 1 : u.type === 'bear' ? 0.5 : 0.15;
       if (this.rnd() < chance) drops.push(ITEM_LIST[Math.floor(this.rnd() * ITEM_LIST.length)]);
     }

@@ -39,7 +39,8 @@ export type UnitType =
   | 'skeleton' | 'skwarrior' | 'skrogue' | 'skmage' | 'skgiant'
   | 'cow' | 'pig' | 'sheep'
   | 'wolf' | 'bear' | 'golem'
-  | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver';
+  | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver'
+  | 'czarodziej';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -87,6 +88,8 @@ export interface UnitDef {
   regen?: number;
   /** Potwór legendarny: pasek zdrowia u góry ekranu i wielka nagroda. */
   boss?: boolean;
+  /** Rzuca czary zbadane w wieży magów (sam, gdy jest okazja). */
+  caster?: boolean;
   /** Leczy pobliskich sojuszników (hp/s). */
   heals?: number;
   /** Bohater: poziomy, mana, czary i przedmioty (jeden naraz na gracza). */
@@ -133,6 +136,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   golembl: { name: 'Golem błotny', hp: 950, atk: 24, armor: 3, range: 1.2, cooldown: 1.7, speed: 1.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, slowHit: 3, regen: 6, info: 'Wyłazi z bagnistych brzegów: jego cios oblepia błotem i spowalnia, przy wodzie się zrasta' },
   lisciec: { name: 'Liściec', hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2.0, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: 'Ogromny ent, pan puszczy: w lesie się leczy, a mści się na tych, którzy wycinają jego drzewa' },
   grambuar: { name: 'Grambuar', hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: 'Ogromny maruder: włóczy się po krainie, łupi spichlerze i karawany, a łup nosi przy sobie' },
+  czarodziej: { name: 'Czarodziej', epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 110 }, time: 26, ranged: true, caster: true, info: 'Uczeń wieży magów: słaby w walce, ale sam rzuca czary zbadane w wieży (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja' },
   eenhedver: { name: 'Eenhedver', hp: 7000, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: 'Czarny Smok z mroźnej północy: śpi na skarbie w swojej jamie i co jakiś czas wylatuje palić osady' },
 };
 
@@ -140,7 +144,7 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 
 // ---------- budynki ----------
 
-export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia'
+export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia' | 'wieza'
   | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor';
 
 export interface BuildingDef {
@@ -186,12 +190,13 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   klasztor: { name: 'Klasztor', size: 3, hp: 1000, armor: 3, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Mnisi leczą tu rannych i spisują dzieje krainy' },
   market: { epoch: 1, name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
+  wieza: { epoch: 1, name: 'Wieża magów', size: 2, hp: 800, armor: 3, cost: { wood: 100, stone: 200, gold: 100 }, buildTime: 40, pop: 0, trains: ['czarodziej'], research: ['cz_ogien', 'cz_lod', 'cz_leczenie', 'cz_kamien', 'runy'], info: 'Szkoli czarodziejów i bada ich czary; zaklina broń oddziałów runami; sprzedaje mikstury i zwoje bohaterom' },
   swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
   gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'townhall', 'wall', 'gate'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 
@@ -199,7 +204,8 @@ export const PEN_CAPACITY = 6;
 
 export type TechId = 'ostrza1' | 'ostrza2' | 'pancerz1' | 'pancerz2' | 'belty' | 'podkowy' | 'ciezkajazda' | 'gwardia'
   | 'narzedzia' | 'taczki' | 'murarstwo' | 'medycyna' | 'hodowla'
-  | 'epoka1' | 'epoka2' | 'epoka3' | 'epoka4';
+  | 'epoka1' | 'epoka2' | 'epoka3' | 'epoka4'
+  | 'cz_ogien' | 'cz_lod' | 'cz_leczenie' | 'cz_kamien' | 'runy';
 
 /** Modyfikatory drużyny z technologii i artefaktów (jedno miejsce, z którego czyta cała symulacja). */
 export interface Mods {
@@ -233,6 +239,11 @@ export const TECHS: Record<TechId, TechDef> = {
   taczki: { epoch: 1, name: 'Taczki', info: 'chłop niesie 15 zamiast 10', cost: { wood: 200, gold: 50 }, time: 45, req: 'narzedzia', apply: m => { m.carry += 5; } },
   murarstwo: { epoch: 2, name: 'Murarstwo', info: 'mury i bramy o 50% wytrzymalsze', cost: { stone: 200, gold: 100 }, time: 50, apply: m => { m.wallHp *= 1.5; } },
   medycyna: { epoch: 2, name: 'Medycyna', info: 'ranni powoli wracają do zdrowia poza walką', cost: { gold: 200, food: 100 }, time: 60, apply: m => { m.heal += 0.5; } },
+  cz_ogien: { epoch: 1, name: 'Czar: Kula ognia', info: 'czarodzieje rzucają kulę ognia w skupiska wrogów', cost: { gold: 150, wood: 50 }, time: 40, apply: () => {} },
+  cz_leczenie: { epoch: 1, name: 'Czar: Leczenie', info: 'czarodzieje leczą rannych sojuszników', cost: { gold: 150, food: 100 }, time: 40, apply: () => {} },
+  cz_lod: { epoch: 2, name: 'Czar: Burza lodowa', info: 'czarodzieje ranią i spowalniają skupiska wrogów', cost: { gold: 220, stone: 80 }, time: 55, apply: () => {} },
+  cz_kamien: { epoch: 3, name: 'Czar: Petryfikacja', info: 'czarodzieje zamieniają w kamień najsilniejszego wroga w pobliżu (8 s)', cost: { gold: 300, stone: 150 }, time: 70, req: 'cz_ogien', apply: () => {} },
+  runy: { epoch: 2, name: 'Runy', info: 'wieża zaklina broń żołnierzy stojących obok: runa ognia, lodu albo krwi', cost: { gold: 250, iron: 100 }, time: 60, apply: () => {} },
   hodowla: { name: 'Selekcja hodowlana', info: 'zwierzęta rosną dwa razy szybciej i dają o 25% więcej', cost: { food: 100, gold: 100 }, time: 40, apply: m => { m.animalGrow *= 2; m.animalYield *= 1.25; } },
   epoka1: { era: 1, name: 'Epoka: Gród', info: 'stajnia, kuźnia, targ, świątynia, brama i bohaterowie; +2 punkty ścieżek', cost: { food: 400, wood: 250 }, time: 60, apply: () => {} },
   epoka2: { era: 2, name: 'Epoka: Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo; +2 punkty ścieżek', cost: { food: 1000, gold: 400, stone: 300 }, time: 100, apply: () => {} },
@@ -275,7 +286,8 @@ export const HERO_MAX_LEVEL = HERO_XP.length;
 export const heroMul = (lvl: number) => 1 + 0.08 * Math.max(0, lvl - 1);
 export const HERO_SLOTS = 4;
 
-export type SpellId = 'okrzyk' | 'wir' | 'szarza' | 'kula' | 'leczenie' | 'burza' | 'salwa' | 'celny' | 'wilki';
+export type SpellId = 'okrzyk' | 'wir' | 'szarza' | 'kula' | 'leczenie' | 'burza' | 'salwa' | 'celny' | 'wilki'
+  | 'tarcza' | 'grom' | 'kamien' | 'golem' | 'sidla' | 'deszcz';
 /** Czar: koszt many, odnowienie (s), cel (sam rzucający, miejsce albo wroga), zasięg i promień działania. */
 export interface SpellDef { name: string; info: string; mana: number; cd: number; target: 'self' | 'point' | 'unit'; range: number; radius: number; }
 export const SPELLS: Record<SpellId, SpellDef> = {
@@ -288,11 +300,33 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   salwa: { name: 'Salwa', info: 'grad strzał: do 8 trafień po 28 obrażeń w promieniu 3 kafelków', mana: 40, cd: 12, target: 'point', range: 9, radius: 3.2 },
   celny: { name: 'Celny strzał', info: 'jeden strzał za 110 obrażeń (+10 na poziom)', mana: 35, cd: 14, target: 'unit', range: 11, radius: 0 },
   wilki: { name: 'Zew watahy', info: 'przywołuje dwa wilki na 45 s', mana: 70, cd: 60, target: 'self', range: 0, radius: 0 },
+  tarcza: { name: 'Tarcza Swaroga', info: 'sojusznicy w pobliżu dostają +3 pancerza na 15 s', mana: 50, cd: 35, target: 'self', range: 0, radius: 5 },
+  grom: { name: 'Grom Peruna', info: 'piorun: 110 obrażeń i ogłuszenie na 3 s w małym promieniu', mana: 60, cd: 22, target: 'point', range: 8, radius: 1.6 },
+  kamien: { name: 'Petryfikacja', info: 'wróg zamienia się w kamień na 8 s: nie rusza się i nie walczy', mana: 60, cd: 30, target: 'unit', range: 7, radius: 0 },
+  golem: { name: 'Przyzwanie golema', info: 'z ziemi wstaje kamienny golem i walczy przez 40 s', mana: 90, cd: 75, target: 'self', range: 0, radius: 0 },
+  sidla: { name: 'Sidła', info: 'wrogowie w promieniu 2,5 kafelka unieruchomieni na 4 s', mana: 45, cd: 25, target: 'point', range: 8, radius: 2.5 },
+  deszcz: { name: 'Deszcz strzał', info: 'do 16 trafień po 24 obrażenia w promieniu 4 kafelków', mana: 70, cd: 30, target: 'point', range: 10, radius: 4 },
 };
+/** Czwarty czar bohatera: na 5. poziomie wybiera jeden z dwóch. */
+export const HERO_CHOICE_LEVEL = 5;
+export const HERO_CHOICE: Partial<Record<UnitType, [SpellId, SpellId]>> = { hwarrior: ['tarcza', 'grom'], hmage: ['kamien', 'golem'], hhunter: ['sidla', 'deszcz'] };
+/** Czary czarodziejów z wieży magów: badanie → czar. */
+export const TOWER_SPELLS: [TechId, SpellId][] = [['cz_ogien', 'kula'], ['cz_lod', 'burza'], ['cz_leczenie', 'leczenie'], ['cz_kamien', 'kamien']];
+
+/** Runy na broni żołnierzy (zaklinane w wieży magów, koszt za jednego żołnierza). */
+export type RuneId = 'ogien' | 'lod' | 'krew';
+export const RUNES: Record<RuneId, { name: string; info: string; color: string; cost: Cost }> = {
+  ogien: { name: 'Runa ognia', info: '+2 do ataku, budynki płoną: o połowę większe obrażenia', color: '#ff7a3a', cost: { gold: 25, iron: 10 } },
+  lod: { name: 'Runa lodu', info: 'trafiony wróg zwalnia na 1,5 s', color: '#8fd8ff', cost: { gold: 25, stone: 10 } },
+  krew: { name: 'Runa krwi', info: 'żołnierz leczy się o 20% zadanych obrażeń', color: '#e0405a', cost: { gold: 40 } },
+};
+export const RUNE_LIST = Object.keys(RUNES) as RuneId[];
+/** Ilu żołnierzy wokół wieży zaklina jedno polecenie (i w jakim promieniu). */
+export const RUNE_RADIUS = 6;
 export const SPELL_LIST = Object.keys(SPELLS) as SpellId[];
 
-export type ItemId = 'miecz' | 'zbroja' | 'amulet' | 'buty' | 'pierscien';
-export interface ItemDef { name: string; info: string; color: string; cost?: Cost; atk?: number; armor?: number; mana?: number; regen?: number; speed?: number; hp?: number; }
+export type ItemId = 'miecz' | 'zbroja' | 'amulet' | 'buty' | 'pierscien' | 'mikstura' | 'eliksir' | 'zwoj';
+export interface ItemDef { name: string; info: string; color: string; cost?: Cost; atk?: number; armor?: number; mana?: number; regen?: number; speed?: number; hp?: number; /** Jednorazowy: zużywa się po użyciu. */ use?: boolean; }
 /** Przedmioty bohatera: z targu albo z bestii (Pierścień Życia tylko z bestii). */
 export const ITEMS: Record<ItemId, ItemDef> = {
   miecz: { name: 'Miecz runiczny', info: '+6 do ataku', color: '#ff8a4c', cost: { gold: 200, iron: 100 }, atk: 6 },
@@ -300,9 +334,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   amulet: { name: 'Amulet many', info: '+60 many, mana odnawia się o 60% szybciej', color: '#7aa8ff', cost: { gold: 250 }, mana: 60, regen: 0.6 },
   buty: { name: 'Buty siedmiomilowe', info: 'bohater o 25% szybszy', color: '#d8b26a', cost: { gold: 150, wood: 50 }, speed: 0.25 },
   pierscien: { name: 'Pierścień Życia', info: '+200 zdrowia, rany goją się same', color: '#6dff9a', hp: 200 },
+  mikstura: { name: 'Mikstura zdrowia', info: 'jednorazowa: przywraca 350 zdrowia', color: '#ff5a6a', cost: { gold: 60, food: 40 }, use: true },
+  eliksir: { name: 'Eliksir many', info: 'jednorazowy: przywraca 100 many', color: '#5a8aff', cost: { gold: 80 }, use: true },
+  zwoj: { name: 'Zwój gromu', info: 'jednorazowy: pioruny wokół bohatera, 90 obrażeń i ogłuszenie na 2 s w promieniu 3,5', color: '#ffe36a', cost: { gold: 120 }, use: true },
 };
 export const ITEM_LIST = Object.keys(ITEMS) as ItemId[];
 export const MARKET_ITEMS: ItemId[] = ['miecz', 'zbroja', 'amulet', 'buty'];
+/** Wieża magów sprzedaje mikstury i zwoje. */
+export const TOWER_ITEMS: ItemId[] = ['mikstura', 'eliksir', 'zwoj'];
 
 /** Targ: cena 100 jednostek surowca w złocie. Kupno drożej, sprzedaż taniej; każda transakcja przesuwa cenę. */
 export type TradeRes = 'food' | 'wood' | 'stone' | 'iron';

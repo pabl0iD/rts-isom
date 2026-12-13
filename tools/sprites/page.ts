@@ -32,7 +32,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot'; props?: string[]; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza'; props?: string[]; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -46,7 +46,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3 };
+const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6, spruce: 7 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
@@ -639,6 +639,26 @@ function makeGontyna(): THREE.Group {
   return g;
 }
 
+/** Wieża magów 2×2: okrągła kamienna wieża, fioletowy stożkowy dach, świecące okna i chorągiew w barwach drużyny. */
+function makeWieza(): THREE.Group {
+  const g = new THREE.Group(), stone = flat(0x9a9284), stoneD = flat(0x7a7366), roof = flat(0x4a3a7a, 0.8), trim = flat(0xc9a24a, 0.5, 0.4);
+  const glow = flat(0x9fd8ff, 0.3); (glow as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x3a8aff);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.5, 12), stoneD); base.position.set(1, 0.25, 1); g.add(base);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.62, 2.1, 12), stone); tower.position.set(1, 1.5, 1); g.add(tower);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 12), trim); ring.position.set(1, 2.6, 1); g.add(ring);
+  const r = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.15, 12), roof); r.position.set(1, 3.22, 1); g.add(r);
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 1), glow); orb.position.set(1, 3.86, 1); g.add(orb);
+  // okna od strony widza i drzwi
+  for (const [y, a] of [[1.2, 0.5], [1.9, -0.3], [2.3, 0.9]] as [number, number][]) g.add(box(0.12, 0.22, 0.04, glow, 1 + Math.sin(a) * 0.55, y, 1 + Math.cos(a) * 0.55));
+  g.add(box(0.26, 0.42, 0.05, flat(0x3a2412), 1, 0.45, 1.79));
+  // kamienie runiczne u stóp
+  for (const [x, z] of [[0.2, 1.7], [1.8, 1.75], [1.75, 0.25]]) { const st = box(0.12, 0.3, 0.08, stoneD, x, 0.15, z); g.add(st); g.add(box(0.06, 0.06, 0.01, glow, x, 0.2, z + 0.045)); }
+  // chorągiew w czystej czerwieni: maska zamieni ją na barwy drużyny
+  g.add(box(0.025, 0.6, 0.025, flat(0x4a3420), 1.45, 2.95, 1));
+  g.add(box(0.26, 0.16, 0.02, flat(0xff1a1a, 0.95), 1.6, 3.15, 1));
+  return g;
+}
+
 /** Zagroda 3×3: drewniany płot z furtką, stóg siana i koryto. */
 function makePen(): THREE.Group {
   const g = new THREE.Group(), wood = flat(0x8a5f36), woodD = flat(0x6b4526), hay = flat(0xd9b44a, 1);
@@ -847,13 +867,14 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
-    if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot') {
+    if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot' || spec.proc === 'wieza') {
       const n = BUILDING_SIZE[kind] ?? 3;
       let g: THREE.Group;
       if (spec.proc === 'dwor') g = makeDwor();
       else if (spec.proc === 'gontyna') g = makeGontyna();
       else if (spec.proc === 'chata') g = makeChata();
       else if (spec.proc === 'namiot') g = makeNamiot(false);
+      else if (spec.proc === 'wieza') g = makeWieza();
       else {
         // obóz szejka: duży namiot, chorągiew i skrzynie z kadzidłem
         g = makeNamiot(true);
@@ -867,7 +888,8 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const bb = new THREE.Box3().setFromObject(g);
       const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
       const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
-      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: null };
+      const tm = spec.proc === 'wieza' ? teamMask(sp, DEFAULT_TEAM).mask : null;
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: tm ? mask.add(tm) : null };
       log.push(`budynek ${kind}: z kodu (${spec.proc})`);
       continue;
     }

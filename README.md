@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.17)
+# Korona: izometryczny RTS (wersja 0.18)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,13 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.18: **magia.** Wieża magów szkoli czarodziejów i bada ich czary (kula ognia, leczenie, burza lodowa,
+petryfikacja); czarodzieje rzucają je sami, gdy jest okazja, albo na rozkaz. Runy ognia, lodu i krwi na broni żołnierzy.
+Bohater na 5. poziomie wybiera czwarty czar (Tarcza Swaroga albo Grom Peruna, Petryfikacja albo Przyzwanie golema,
+Sidła albo Deszcz strzał). Mikstury zdrowia, eliksiry many i zwoje gromu z wieży. Poprawki zarządcy po zgłoszeniu testera:
+farma mieści dwóch chłopów, żywność także z zagrody, chłopi bez miejsca do pracy idą gdzie indziej, a panel mówi dlaczego;
+panele Gospodarka i Dowództwo czytelne na telefonie.
 
 W wersji 0.17: **dowództwo.** Panel „Dowództwo” (klawisz K): wojsko według rodzajów (ilu stoi bez zajęcia, ilu
 rannych, średnie zdrowie), zaznaczanie jednym przyciskiem, zbiórka i odpoczynek pod zamkiem, postawa dla całego wojska,

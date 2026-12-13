@@ -8,10 +8,11 @@ import { EVENT_NAMES } from '../sim/director';
 import { STORIES, fillText } from '../sim/stories';
 import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
+import { NO_WORK } from '../sim/steward';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
-  ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS,
+  ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
   OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
   UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
@@ -70,7 +71,7 @@ import { GameAudio } from './audio';
   const sel: Selection = { units: new Set<number>(), building: null };
   const markers: Marker[] = [];
   let hover: [number, number] | null = null;
-  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId };
+  type UiMode = { k: 'normal' } | { k: 'place'; kind: BuildingKind } | { k: 'amove' } | { k: 'patrol' } | { k: 'guard' } | { k: 'capture' } | { k: 'wall'; start: [number, number] | null } | { k: 'cast'; id: number; spell: SpellId; ids?: number[] };
   let mode: UiMode = { k: 'normal' };
   let clock = 0;
   let lastAlert: [number, number] | null = null;
@@ -586,6 +587,12 @@ import { GameAudio } from './audio';
     okrzyk: '<path d="M4 10v4h3l6 4V6L7 10zM16 9c1.5 1.5 1.5 4.5 0 6M19 6c3 3 3 9 0 12"/>',
     wir: '<path d="M12 12m-2 0a2 2 0 104 0 2 2 0 10-4 0M12 4a8 8 0 018 8M20 12a8 8 0 01-8 8M12 20a8 8 0 01-8-8M4 12a8 8 0 018-8"/>',
     szarza: '<path d="M3 12h12M11 7l5 5-5 5M17 6l4 6-4 6"/>',
+    tarcza: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+    grom: '<path d="M13 2L5 13h6l-2 9 9-12h-6z"/>',
+    kamien: '<path d="M6 20l-2-6 3-7 6-3 6 4 1 7-4 5z"/><path d="M8 12l4 2 4-3"/>',
+    golem: '<path d="M8 4h8v5H8zM6 10h12v6H6zM8 16v5M16 16v5M4 11v5M20 11v5"/>',
+    sidla: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    deszcz: '<path d="M5 3l3 6M10 3l3 6M15 3l3 6M7 12l3 6M12 12l3 6M17 12l3 6"/>',
     kula: '<path d="M12 21a6 6 0 01-6-6c0-4 6-12 6-12s6 8 6 12a6 6 0 01-6 6zM12 18a2.5 2.5 0 01-2.5-2.5c0-1.7 2.5-5 2.5-5s2.5 3.3 2.5 5A2.5 2.5 0 0112 18z"/>',
     leczenie: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
     burza: '<path d="M12 2v20M4 7l16 10M20 7L4 17M9 3l3 3 3-3M9 21l3-3 3 3"/>',
@@ -676,6 +683,24 @@ import { GameAudio } from './audio';
           icon: () => svgIcon('tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
       });
+      if (b.kind === 'wieza' && b.done && b.team === game.me) {
+        // mikstury i zwoje dla bohatera, runy na broń żołnierzy stojących przy wieży
+        const hero = game.hero;
+        TOWER_ITEMS.forEach((it, i) => {
+          const d = ITEMS[it];
+          cells[1 + i] = {
+            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}; użyjesz go z jego paska przedmiotów`, cost: d.cost, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(d.cost ?? {}),
+            icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
+          };
+        });
+        if (game.player.techs.includes('runy')) RUNE_LIST.forEach((r, i) => {
+          const d = RUNES[r];
+          cells[8 + i] = {
+            label: d.name, tip: `${d.info} · zaklina broń wszystkim żołnierzom w promieniu ${RUNE_RADIUS} kafelków od wieży (${costText(d.cost)} za każdego); żołnierz nosi jedną runę`, cost: d.cost, poor: !affordable(d.cost),
+            icon: () => svgIcon('tech', d.color), act: () => { send({ t: 'rune', bld: b.id, rune: r }); audio.play('order', 0.6); },
+          };
+        });
+      }
       if (b.done && b.hp < b.maxHp && b.team === game.me) {
         const rc = repairCostOf(b.kind);
         cells[10] = {
@@ -710,7 +735,8 @@ import { GameAudio } from './audio';
     const h = us.find(u => u.team === game.me && UNITS[u.type].hero);
     if (h && !us.some(u => u.type === 'peasant')) {
       const info = game.hero && game.hero.id === h.id ? game.hero : null;
-      UNITS[h.type].hero!.forEach((sp, i) => {
+      const hs = info?.learn ? [...UNITS[h.type].hero!, info.learn] : UNITS[h.type].hero!;
+      hs.forEach((sp, i) => {
         const d = SPELLS[sp], cd = info ? info.scd[i] : 0, mana = info ? info.mana : 0;
         cells[i] = {
           label: d.name + (cd > 0 ? ` ${Math.ceil(cd)} s` : ''), tip: `${d.info} · ${d.mana} many, odnowienie ${d.cd} s${d.target === 'point' ? ' · wskaż miejsce' : d.target === 'unit' ? ' · wskaż wroga' : ''}`,
@@ -723,8 +749,29 @@ import { GameAudio } from './audio';
         };
       });
       (info?.items ?? []).forEach((it, i) => {
-        cells[4 + i] = { label: ITEMS[it].name, tip: `${ITEMS[it].info} · kliknij, by upuścić`, icon: () => svgIcon('item', ITEMS[it].color), act: () => send({ t: 'dropitem', id: h.id, slot: i }) };
+        const use = ITEMS[it].use;
+        cells[4 + i] = {
+          label: ITEMS[it].name, tip: `${ITEMS[it].info} · ${use ? 'kliknij, by użyć' : 'kliknij, by upuścić'}`, icon: () => svgIcon('item', ITEMS[it].color),
+          act: () => { send(use ? { t: 'useitem', id: h.id, slot: i } : { t: 'dropitem', id: h.id, slot: i }); if (use) audio.play('order', 0.6); },
+        };
       });
+    }
+    // czarodzieje: czary zbadane w wieży (rzucają też sami); z kilku rzuca ten, kto ma manę
+    const casters = us.filter(u => u.team === game.me && UNITS[u.type].caster);
+    if (casters.length && !h) {
+      const known = TOWER_SPELLS.filter(([t]) => game.player.techs.includes(t)).map(([, sp]) => sp);
+      const lg = game instanceof LocalSession ? game.game : null;
+      known.forEach((sp, i) => {
+        const d = SPELLS[sp];
+        const ready = lg ? casters.filter(u => u.mana >= d.mana && u.scd[i] <= 0).length : null;
+        // drugi rząd (A S D F): pierwszy zajmują patrol, straż i przejęcie
+        cells[4 + i] = {
+          label: d.name + (ready !== null ? ` (${ready})` : ''), tip: `${d.info} · ${d.mana} many, odnowienie ${d.cd} s · rzuca czarodziej, który ma manę${d.target === 'point' ? ' · wskaż miejsce' : d.target === 'unit' ? ' · wskaż wroga' : ''}. Czarodzieje rzucają też sami, gdy jest okazja`,
+          poor: ready === 0, active: mode.k === 'cast' && mode.spell === sp, icon: () => svgIcon(sp, '#c9a4ff'),
+          act: () => { mode = { k: 'cast', id: casters[0].id, spell: sp, ids: casters.map(u => u.id) }; cmdSig = ''; },
+        };
+      });
+      if (!known.length) cells[4] = { label: 'Brak czarów', tip: 'Czary czarodziejów bada się w wieży magów', poor: true, icon: () => svgIcon('tech'), act: () => flashTip('Czary czarodziejów zbadasz w wieży magów') };
     }
     const soldiers = us.filter(u => u.team === game.me && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil);
     if (soldiers.length) {
@@ -882,7 +929,7 @@ import { GameAudio } from './audio';
     const lu = look?.k === 'unit' ? game.unit(look.id) : undefined;
     if (look && (look.k === 'unit' && !lu || look.k === 'loot' && !game.loot.some(l => l.id === look.id) || look.k === 'relic' && !game.relics.some(r => r.id === look.id) || look.k === 'site' && !game.dev.pl?.sites.some(s => s.id === look.id))) sel.look = null;
     const lookSig = look ? [look, lu ? Math.ceil(lu.hp) : 0, lu?.rank, look.k === 'tile' ? [game.world.obj(look.x, look.y), game.resourceLeft(look.x, look.y), game.world.terrain(look.x, look.y)] : 0] : 0;
-    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join()] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length, lookSig]);
+    const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join(), game.hero?.learn, us[0].rune] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length, lookSig]);
     if (sig !== selSig) {
       selSig = sig;
       qbar = hpFill = metaLine = rbar = manaFill = null;
@@ -921,6 +968,21 @@ import { GameAudio } from './audio';
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
         const items = d.hero && game.hero?.id === u.id ? game.hero.items : [];
         if (items.length) kids.push(el('div', { className: 'items' }, ...items.map(it => el('span', { title: ITEMS[it].info, style: `--c:${ITEMS[it].color}` }, ITEMS[it].name))));
+        // 5. poziom: bohater wybiera czwarty czar
+        const choice = HERO_CHOICE[u.type];
+        if (choice && u.team === game.me && game.hero?.id === u.id && !game.hero.learn) {
+          if (u.lvl >= HERO_CHOICE_LEVEL) {
+            const f = el('div', { className: 'filters' });
+            f.append(el('span', { className: 'hint', textContent: 'Nowy czar do wyboru: ' }));
+            for (const sp of choice) {
+              const bt = el('button', { type: 'button', textContent: SPELLS[sp].name, title: `${SPELLS[sp].info} · ${SPELLS[sp].mana} many, odnowienie ${SPELLS[sp].cd} s · wybór na całą grę` });
+              bt.addEventListener('click', () => { send({ t: 'learn', id: u.id, spell: sp }); selSig = ''; });
+              f.append(bt);
+            }
+            kids.push(f);
+          } else kids.push(el('div', { className: 'hint', textContent: `Na ${HERO_CHOICE_LEVEL}. poziomie wybierze czwarty czar: ${choice.map(sp => SPELLS[sp].name).join(' albo ')}` }));
+        }
+        if (u.rune) kids.push(el('div', { className: 'hint', textContent: `${RUNES[u.rune].name}: ${RUNES[u.rune].info}` }));
         if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') }));
         const same = game.units.filter(v => v.team === game.me && v.type === u.type).length;
         if (same > 1 && u.team === game.me) {
@@ -1315,9 +1377,9 @@ import { GameAudio } from './audio';
       if (sp.target === 'unit') {
         const [wx, wy] = renderer.screenToWorld(mouse.x, mouse.y);
         const eu = renderer.pickUnit(wx, wy, game.units.filter(u => game.enemy(u.team, game.me) && !UNITS[u.type].animal));
-        if (eu) { send({ t: 'cast', id: mode.id, spell: mode.spell, unit: eu.id }); audio.play('order', 0.6); }
+        if (eu) { send({ t: 'cast', id: mode.id, spell: mode.spell, unit: eu.id, ids: mode.ids, x: Math.floor(eu.x), y: Math.floor(eu.y) }); audio.play('order', 0.6); }
         else { game.messages.push({ text: `${sp.name}: wskaż wroga`, kind: 'warn', t: game.time, team: game.me }); return true; }
-      } else if (hover) { send({ t: 'cast', id: mode.id, spell: mode.spell, x: hover[0], y: hover[1] }); audio.play('order', 0.6); }
+      } else if (hover) { send({ t: 'cast', id: mode.id, spell: mode.spell, x: hover[0], y: hover[1], ids: mode.ids }); audio.play('order', 0.6); }
       mode = { k: 'normal' }; cmdSig = '';
       return true;
     }
@@ -1906,7 +1968,7 @@ import { GameAudio } from './audio';
     const rates = econRates();
     if (!force && !isOpen(econBox)) return;
     const e = game.econ, st = e.st, j = e.jobs;
-    const sig = JSON.stringify([e.jobs, st, rates]);
+    const sig = JSON.stringify([e.jobs, st, rates, e.no]);
     if (sig === econSig && !force) return;
     econSig = sig;
     const total = RES_LIST.reduce((s, r) => s + j[r], 0) + j.build + j.idle + j.other;
@@ -1944,7 +2006,8 @@ import { GameAudio } from './audio';
       const cls = st.on ? (n < want ? 'n lack' : n === want ? 'n ok' : 'n') : 'n';
       kids.push(el('div', { className: 'row' },
         el('span', { className: 'dot', style: `background:${RES_COLOR[RES_LIST.indexOf(r)]}` }),
-        el('div', {}, el('b', { textContent: RES_NAMES[r] }), el('small', { textContent: `${rate} · w skarbcu ${Math.floor(game.player.res[r])}${st.on && n !== want ? ` · ${n < want ? `brakuje ${want - n}` : `nadwyżka ${n - want}`}` : ''}` })),
+        el('div', {}, el('b', { textContent: RES_NAMES[r] }), el('small', { textContent: `${rate} · w skarbcu ${Math.floor(game.player.res[r])}${st.on && n !== want ? ` · ${n < want ? `brakuje ${want - n}` : `nadwyżka ${n - want}`}` : ''}` }),
+          ...(e.no.includes(r) ? [el('small', { className: 'nowork', textContent: `⚠ ${NO_WORK[r]}` })] : [])),
         el('span', { className: cls, textContent: String(n), title: st.on ? `${n} z ${want}` : `${n} chłopów` }),
         bar, ctl));
     }
