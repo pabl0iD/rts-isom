@@ -1,0 +1,10 @@
+.git
+node_modules
+deploy/.env
+.deployed
+.failed
+korona.json
+assets/models/kaykit
+test/.*.mjs
+tools/.*.mjs
+*.log

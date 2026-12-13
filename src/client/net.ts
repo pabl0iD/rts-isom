@@ -1,7 +1,7 @@
 // Połączenie z serwerem meczowym przez WebSocket.
 import { Command, Mode } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
-import { ChatMsg, ClientMsg, KoronaInfo, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
+import { ChatMsg, ClientMsg, KoronaInfo, KoronaMe, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
 import type { ReplayData, SaveData } from '../sim/game';
 
 export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; }
@@ -24,6 +24,7 @@ export interface NetHandlers {
   /** Korona: wejście przyjęte i stan świata. */
   kwelcome?(m: Extract<ServerMsg, { t: 'kwelcome' }>): void;
   kinfo?(info: KoronaInfo): void;
+  kme?(me: KoronaMe): void;
 }
 
 /** Domyślny adres serwera: ten sam host, z którego otwarto grę, albo lokalny serwer. */
@@ -111,6 +112,7 @@ export class NetClient {
     else if (m.t === 'presence') this.h.presence?.(m.players);
     else if (m.t === 'kwelcome') this.h.kwelcome?.(m);
     else if (m.t === 'kinfo') this.h.kinfo?.(m.info);
+    else if (m.t === 'kme') this.h.kme?.(m.me);
     else if (m.t === 'replaypart') {
       if (m.i === 0 || this.rparts.length !== m.n) this.rparts = Array(m.n).fill(null);
       this.rparts[m.i] = m.part;

@@ -31,9 +31,9 @@ import { Minimap } from './minimap';
 import { Ghost, Look, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, ReplaySession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
-import { KoronaAccount, dur, koronaApi, koronaChip, loadAccount, renderKorona, saveAccount } from './korona';
+import { KoronaAccount, dur, koronaApi, koronaChip, loadAccount, renderKorona, renderMe, saveAccount } from './korona';
 import { holdText } from '../sim/war';
-import type { KoronaInfo } from '../net/protocol';
+import type { KoronaInfo, KoronaMe } from '../net/protocol';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
@@ -71,6 +71,8 @@ import { GameAudio } from './audio';
   const chron: GameMessage[] = [];
   let seenMsgs = new WeakSet<GameMessage>();
   const cardLater = new Set<string>();
+  /** Kiedy pokazano ostatnią kartę zadania (najwyżej jedna na 45 s, nie zaraz po starcie). */
+  let lastCardAt = -1e9;
 
   const ground = $<HTMLCanvasElement>('ground');
   let terrain: TerrainGL;
@@ -342,6 +344,8 @@ import { GameAudio } from './audio';
     $('kronikaBtn').classList.remove('hidden');
     $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
+    // pierwsza karta zadania najwcześniej po chwili (zaraz po wejściu gracz musi się rozejrzeć; karty czekają w Kronice)
+    lastCardAt = performance.now();
     showWatchBar(s);
   }
 
@@ -710,6 +714,7 @@ import { GameAudio } from './audio';
       koronaWelcome = m.text;
       if (lastJoin) lastJoin.name = m.name;
     },
+    kme(me) { koronaMe = me; koronaUi(); },
     kinfo(info) {
       koronaInfo = info;
       const acc = loadAccount(lastJoin?.url ?? koronaWs());
@@ -854,7 +859,7 @@ import { GameAudio } from './audio';
     net.send(msg);
   }
   // ---------- Korona: trwały świat na serwerze ----------
-  let koronaInfo: KoronaInfo | null = null, koronaWelcome = '', koronaPick = -1;
+  let koronaInfo: KoronaInfo | null = null, koronaWelcome = '', koronaPick = -1, koronaMe: KoronaMe | null = null;
   /** Serwer Korony: ten, z którego otwarto grę, albo wpisany w „Przez sieć” (strona na GitHub Pages). */
   const koronaWs = () => serverIn.value.trim() || defaultServerUrl();
   const inKoronaNow = () => !!(game instanceof NetSession && game.opts.korona && !game.outcome);
@@ -890,6 +895,11 @@ import { GameAudio } from './audio';
     if (isOpen($('koronaBox'))) {
       const acc = loadAccount(lastJoin?.url ?? koronaWs());
       renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession ? game.me : -1, pick: -1, me: acc?.name, colors: TEAM_COLORS, onPick: null });
+      renderMe($('koronaMe'), inKoronaNow() ? koronaMe : null, {
+        invite: () => net.send({ t: 'khouse', newInvite: true }),
+        kick: name => { if (confirm(`Wyrzucić ${name} z rodu? Stary kod zaproszenia przestanie działać.`)) net.send({ t: 'khouse', kick: name }); },
+        copy: code => void navigator.clipboard?.writeText(code).then(() => flashTip('Kod zaproszenia skopiowany'), () => {}),
+      });
     }
     if (koronaTab && isOpen(menu)) renderKoronaPane();
   }
@@ -911,7 +921,8 @@ import { GameAudio } from './audio';
     if (!net.connected || url !== serverUrl) { serverUrl = url; net.connect(url); }
     lastJoin = { via: 'server', code: 'KORONA', name, faction, url, korona: true };
     genStat.textContent = 'Wchodzę do świata Korony…';
-    net.send({ t: 'kenter', name, key, house: !member && koronaPick >= 0 ? koronaPick : undefined });
+    const invite = $<HTMLInputElement>('kinvite').value.trim().toUpperCase() || undefined;
+    net.send({ t: 'kenter', name, key, house: !member && koronaPick >= 0 ? koronaPick : undefined, invite: member ? undefined : invite });
   });
   setInterval(() => { if (isOpen(menu) && koronaTab && !inKoronaNow()) void fetchKorona(); }, 15000);
   void fetchKorona();
@@ -2450,7 +2461,6 @@ import { GameAudio } from './audio';
     lastCardAt = performance.now();
     cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5);
   }
-  let lastCardAt = -1e9;
 
   let cardSig = '';
   function renderCard(key: string) {

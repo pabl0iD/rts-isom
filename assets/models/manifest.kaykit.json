@@ -58,7 +58,7 @@
       }
     },
     "ninja": {
-      "file": "Rogue.glb",
+      "file": "Rogue_Hooded.glb",
       "height": 0.68,
       "hide": [
         "1H_Crossbow",
@@ -72,6 +72,14 @@
         "walk": "Running_A",
         "idle": "Idle",
         "action": "Dualwield_Melee_Attack_Slice"
+      },
+      "paint": {
+        "Rogue_Body": "#25262e",
+        "Rogue_ArmLeft": "#25262e",
+        "Rogue_ArmRight": "#25262e"
+      },
+      "tint": {
+        "Rogue_Head_Hooded": "#3c3c48"
       }
     },
     "sorcerer": {
@@ -80,7 +88,8 @@
       "hide": [
         "Spellbook",
         "Spellbook_open",
-        "1H_Wand"
+        "1H_Wand",
+        "Mage_Hat"
       ],
       "teamMeshes": [
         "Mage_Cape"
@@ -89,6 +98,15 @@
         "walk": "Walking_A",
         "idle": "Idle",
         "action": "Spellcast_Shoot"
+      },
+      "tint": {
+        "Mage_Body": "#c8463a",
+        "Mage_ArmLeft": "#c8463a",
+        "Mage_ArmRight": "#c8463a"
+      },
+      "hat": {
+        "kind": "turban",
+        "color": "#f0e6d0"
       }
     },
     "king": {
@@ -243,12 +261,12 @@
     },
     "treant": {
       "proc": "treant",
-      "height": 1.05,
+      "height": 1.3,
       "box": [
-        56,
-        72,
-        28,
-        62
+        66,
+        88,
+        33,
+        78
       ]
     },
     "cow": {
@@ -567,12 +585,12 @@
     },
     "smok": {
       "proc": "dragon",
-      "height": 1.1,
+      "height": 1.35,
       "box": [
-        96,
-        90,
-        48,
-        70
+        116,
+        108,
+        58,
+        84
       ]
     },
     "snowwolf": {
@@ -705,7 +723,8 @@
         "Round_Shield",
         "Spike_Shield",
         "1H_Sword",
-        "2H_Sword"
+        "2H_Sword",
+        "Knight_Helmet"
       ],
       "props": [
         {
@@ -716,10 +735,13 @@
         "walk": "Walking_A",
         "idle": "Idle",
         "action": "1H_Melee_Attack_Stab"
+      },
+      "hat": {
+        "kind": "kapalin"
       }
     },
     "archer": {
-      "file": "Rogue_Hooded.glb",
+      "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
         "Rogue_Cape"
@@ -737,6 +759,9 @@
           "bone": "handslot.l"
         }
       ],
+      "tint": {
+        "Rogue_Body": "#b89a6a"
+      },
       "clips": {
         "walk": "Walking_A",
         "idle": "2H_Ranged_Aiming",
@@ -771,7 +796,7 @@
     },
     "kaplan": {
       "file": "Mage.glb",
-      "height": 0.68,
+      "height": 0.92,
       "hide": [
         "Spellbook",
         "Spellbook_open",
@@ -2130,7 +2155,7 @@
     },
     "berserker": {
       "file": "Barbarian.glb",
-      "height": 0.7,
+      "height": 0.76,
       "teamMeshes": [
         "Barbarian_Cape"
       ],
@@ -2151,7 +2176,11 @@
         "walk": "Running_A",
         "idle": "2H_Melee_Idle",
         "action": "2H_Melee_Attack_Chop"
-      }
+      },
+      "squash": [
+        1.12,
+        1.0
+      ]
     },
     "drakkar": {
       "proc": "longship",

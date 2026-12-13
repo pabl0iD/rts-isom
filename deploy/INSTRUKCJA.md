@@ -10,7 +10,8 @@ założy bazę danych, włączy HTTPS i będzie się sam aktualizował po każde
 - opcjonalnie własna domena (bez niej gra dostanie darmowy adres `<numer-IP>.sslip.io`).
 
 Wystarczy najmniejszy serwer z 2 rdzeniami i 4 GB pamięci (u Hetznera typ „CX22” albo jego obecny odpowiednik
-z rodziny „Cost-Optimized”/„Shared vCPU”). Świat 1024×1024 z ośmioma rodami zajmuje jeden rdzeń w kilkunastu procentach.
+z rodziny „Cost-Optimized”/„Shared vCPU”). Świat 1024×1024 z ośmioma rodami zajmuje na początku kilka procent
+jednego rdzenia, a po rozwinięciu się rodów i wojen 35–60% rdzenia; drugi rdzeń zostaje na zwykłe mecze i bazę.
 
 ## Krok 1: konto
 
@@ -23,19 +24,20 @@ z rodziny „Cost-Optimized”/„Shared vCPU”). Świat 1024×1024 z ośmioma 
 2. **Location:** dowolna w Europie (np. Falkenstein albo Nuremberg).
 3. **Image:** Ubuntu 24.04.
 4. **Type:** najmniejszy z 2 vCPU i 4 GB RAM.
-5. **SSH key:** można pominąć (Hetzner wyśle hasło roota e-mailem; do gry nie będzie potrzebne).
+5. **SSH key:** najlepiej dodać (bezpieczniej niż hasło). Na telefonie można pominąć: Hetzner wyśle hasło roota
+   e-mailem, a zapora ogranicza liczbę prób logowania. Do gry SSH nie jest potrzebne (awaryjnie jest **>_ Console** w panelu).
 6. Rozwiń **Cloud config** i wklej dokładnie (trzy linijki):
 
    ```
    #cloud-config
    runcmd:
-     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/main/deploy/install.sh | bash
+     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/release/deploy/install.sh | bash
    ```
 
    Z własną domeną (musi już wskazywać rekordem A na adres serwera) ostatnia linijka wygląda tak:
 
    ```
-     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/main/deploy/install.sh | DOMAIN=gra.twojadomena.pl bash
+     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/release/deploy/install.sh | DOMAIN=gra.twojadomena.pl bash
    ```
 
 7. **Create & Buy now.**
@@ -46,7 +48,8 @@ Instalacja trwa ok. 5–10 minut (system, Docker, zbudowanie gry, baza, certyfik
 
 1. Skopiuj z panelu Hetznera adres IPv4 serwera, np. `91.98.12.34`.
 2. Otwórz w telefonie **https://91-98-12-34.sslip.io** (kropki zamieniasz na myślniki).
-   Jeśli strona jeszcze nie działa, odczekaj parę minut; awaryjnie gra jest też pod **http://91.98.12.34**.
+   Jeśli strona jeszcze nie działa, odczekaj parę minut (pierwszy certyfikat HTTPS bywa opóźniony).
+   Adres http://91.98.12.34 przekierowuje na ten właściwy.
 3. W menu gry pojawi się zakładka **Korona**: wpisz imię i „Wejdź do świata”. Gotowe.
 4. Na telefonie: menu przeglądarki → „Dodaj do ekranu głównego”, a gra działa jak aplikacja.
 
@@ -54,11 +57,15 @@ Gra pod GitHub Pages może też łączyć się z tym serwerem: link `https://pab
 
 ## Co serwer robi sam
 
-- **Aktualizacje:** co 5 minut sprawdza GitHuba; nowa wersja = przebudowa gry. Świat zapisuje się przed restartem,
-  gracze tracą najwyżej kilkanaście sekund połączenia (gra sama się łączy ponownie).
+- **Aktualizacje:** co 5 minut sprawdza gałąź `release` na GitHubie (zwykłe zmiany na `main` nie ruszają serwera).
+  Nowa wersja najpierw się buduje; dopiero gdy budowanie się uda, gra jest podmieniana. Świat zapisuje się przed
+  restartem, gracze tracą najwyżej kilkanaście sekund połączenia (gra sama łączy się ponownie). Gdyby nowa wersja
+  nie wczytała zapisu świata, Korona się wstrzymuje (dane zostają), a zwykłe mecze działają dalej.
 - **Zapis świata:** co 2 minuty do bazy PostgreSQL i przy każdym zatrzymaniu.
-- **Kopie zapasowe:** codziennie o 4:17 cała baza do `/opt/korona-kopie` (14 ostatnich dni).
-- **Zapora:** otwarte tylko porty 22 (SSH), 80 i 443.
+- **Kopie zapasowe:** codziennie o 4:17 cała baza do `/opt/korona-kopie` (14 ostatnich dni). To ten sam dysk:
+  raz na jakiś czas warto pobrać plik kopii na własne urządzenie albo włączyć w panelu Hetznera „Backups”.
+- **Zapora:** otwarte tylko porty 22 (SSH, z limitem prób), 80 (przekierowanie) i 443.
+- **Dzienniki:** z limitem rozmiaru (kontenery) i rotacją (skrypty), żeby nie zapełniły dysku.
 
 ## Ustawienia (opcjonalnie)
 

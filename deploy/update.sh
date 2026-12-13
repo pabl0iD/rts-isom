@@ -1,13 +1,30 @@
 #!/usr/bin/env bash
-# Co 5 minut (cron): gdy na GitHubie jest nowa wersja, pobiera ją i przebudowuje grę.
+# Co 5 minut (cron): gdy na gałęzi release jest nowa wersja, buduje ją i dopiero po udanym budowaniu podmienia grę.
+# Zwykłe wypchnięcia na main nie ruszają serwera (świat i mecze nie są przerywane przy każdej zmianie).
 # Świat Korony zapisuje się przy zatrzymaniu, więc gracze tracą najwyżej chwilę połączenia.
 set -euo pipefail
+exec 9>/var/lock/korona-update
+flock -n 9 || exit 0
+BRANCH=${KORONA_BRANCH:-release}
 cd /opt/korona
-git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && exit 0
-echo "$(date -Is) aktualizacja $(git rev-parse --short HEAD) -> $(git rev-parse --short origin/main)"
-git reset -q --hard origin/main
+git fetch -q origin "$BRANCH"
+NEW=$(git rev-parse "origin/$BRANCH")
+OLD=$(cat .deployed 2>/dev/null || git rev-parse HEAD)
+[ "$NEW" = "$OLD" ] && exit 0
+# ta wersja już raz się nie zbudowała: czekamy na następną
+[ -f .failed ] && [ "$(cat .failed)" = "$NEW" ] && exit 0
+echo "$(date -Is) aktualizacja ${OLD:0:7} -> ${NEW:0:7}"
+git checkout -q --force "$NEW"
 cd deploy
-docker compose build -q app
-docker compose up -d app caddy
-docker image prune -f >/dev/null
+if docker compose build -q app; then
+  docker compose up -d
+  echo "$NEW" > ../.deployed
+  docker image prune -f >/dev/null
+  docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
+  echo "$(date -Is) gotowe"
+else
+  echo "$(date -Is) BŁĄD budowania: zostaje ${OLD:0:7}"
+  cd .. && git checkout -q --force "$OLD"
+  # następna próba dopiero przy kolejnej wersji (bez pętli budowania co 5 minut)
+  echo "$NEW" > .failed
+fi

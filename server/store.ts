@@ -12,7 +12,7 @@ export interface SeasonSummary {
   houses: { name: string; faction: string; lands: number; members: number; place: number }[];
   top: { name: string; glory: number; house: string }[];
 }
-export interface MemberRow { season: number; account: number; team: number; glory: number; /** Sekundy aktywnej gry w sezonie. */ active: number; joined: number; }
+export interface MemberRow { season: number; account: number; team: number; glory: number; /** Sekundy aktywnej gry w sezonie. */ active: number; joined: number; /** Ostatnia obecność (ms); brak: jak joined. */ seen?: number; }
 export interface RankRow { name: string; glory: number; crowns: number; }
 
 export interface KoronaStore {
@@ -26,6 +26,13 @@ export interface KoronaStore {
   endSeason(id: number, ended: number, summary: SeasonSummary, crowns: number[]): Promise<void>;
   members(season: number): Promise<(MemberRow & { name: string })[]>;
   setMember(m: MemberRow): Promise<void>;
+  /** Członek opuszcza ród (wyrzucony przez starszego albo nieobecny od dawna). */
+  removeMember(season: number, account: number): Promise<void>;
+  /** Ostatnia obecność członka (wygasanie miejsc w rodach). */
+  memberSeen(season: number, account: number, now: number): Promise<void>;
+  /** Kody zaproszeń rodów w sezonie. */
+  invites(season: number): Promise<Record<number, string>>;
+  setInvite(season: number, team: number, code: string): Promise<void>;
   /** Przyrost chwały i czasu aktywności (sezon i konto razem). */
   award(season: number, list: { account: number; glory: number; active: number }[]): Promise<void>;
   saveSnapshot(season: number, time: number, data: Buffer): Promise<void>;
@@ -36,9 +43,9 @@ export interface KoronaStore {
 
 /** Wpisy w pamięci; z plikiem: zapis po każdej zmianie (atomowo, przez plik tymczasowy). */
 export class MemStore implements KoronaStore {
-  private d = { accounts: [] as AccountRow[], seasons: [] as SeasonRow[], members: [] as MemberRow[], snaps: {} as Record<number, { time: number; data: string }> };
+  private d = { accounts: [] as AccountRow[], seasons: [] as SeasonRow[], members: [] as MemberRow[], snaps: {} as Record<number, { time: number; data: string }>, invites: {} as Record<string, string> };
   constructor(private readonly file?: string) {}
-  async init() { if (this.file && existsSync(this.file)) this.d = JSON.parse(readFileSync(this.file, 'utf8')); }
+  async init() { if (this.file && existsSync(this.file)) this.d = { ...this.d, ...JSON.parse(readFileSync(this.file, 'utf8')) }; this.d.invites ??= {}; }
   private flush() {
     if (!this.file) return;
     writeFileSync(this.file + '.tmp', JSON.stringify(this.d));
@@ -74,6 +81,14 @@ export class MemStore implements KoronaStore {
     if (i >= 0) this.d.members[i] = { ...m }; else this.d.members.push({ ...m });
     this.flush();
   }
+  async removeMember(season: number, account: number) { this.d.members = this.d.members.filter(m => !(m.season === season && m.account === account)); this.flush(); }
+  async memberSeen(season: number, account: number, now: number) { const m = this.d.members.find(x => x.season === season && x.account === account); if (m) { m.seen = now; this.flush(); } }
+  async invites(season: number) {
+    const out: Record<number, string> = {};
+    for (const [k, v] of Object.entries(this.d.invites)) { const [s2, t] = k.split(':').map(Number); if (s2 === season) out[t] = v; }
+    return out;
+  }
+  async setInvite(season: number, team: number, code: string) { this.d.invites[`${season}:${team}`] = code; this.flush(); }
   async award(season: number, list: { account: number; glory: number; active: number }[]) {
     for (const e of list) {
       const m = this.d.members.find(x => x.season === season && x.account === e.account);
@@ -128,6 +143,13 @@ CREATE TABLE IF NOT EXISTS snapshots (
   data BYTEA NOT NULL
 );
 CREATE INDEX IF NOT EXISTS snapshots_season ON snapshots (season, id DESC);
+ALTER TABLE members ADD COLUMN IF NOT EXISTS seen TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS invites (
+  season INT NOT NULL REFERENCES seasons(id),
+  team INT NOT NULL,
+  code TEXT NOT NULL,
+  PRIMARY KEY (season, team)
+);
 `;
 /** Ile ostatnich migawek świata trzymać (co 2 minuty: ostatnie pół godziny). */
 const KEEP_SNAPSHOTS = 15;
@@ -185,13 +207,22 @@ export class PgStore implements KoronaStore {
   }
   async members(season: number) {
     const r = await this.pool.query('SELECT m.*, a.name FROM members m JOIN accounts a ON a.id = m.account WHERE m.season = $1', [season]);
-    return r.rows.map(x => ({ season: x.season, account: x.account, team: x.team, glory: Number(x.glory), active: x.active, joined: ms(x.joined)!, name: x.name }));
+    return r.rows.map(x => ({ season: x.season, account: x.account, team: x.team, glory: Number(x.glory), active: x.active, joined: ms(x.joined)!, seen: ms(x.seen) ?? undefined, name: x.name }));
   }
   async setMember(m: MemberRow) {
     await this.pool.query(
       `INSERT INTO members (season, account, team, glory, active, joined) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (season, account) DO UPDATE SET team = EXCLUDED.team`,
       [m.season, m.account, m.team, m.glory, m.active, new Date(m.joined)]);
+  }
+  async removeMember(season: number, account: number) { await this.pool.query('DELETE FROM members WHERE season = $1 AND account = $2', [season, account]); }
+  async memberSeen(season: number, account: number, now: number) { await this.pool.query('UPDATE members SET seen = $3 WHERE season = $1 AND account = $2', [season, account, new Date(now)]); }
+  async invites(season: number) {
+    const r = await this.pool.query('SELECT team, code FROM invites WHERE season = $1', [season]);
+    return Object.fromEntries(r.rows.map(x => [x.team as number, x.code as string])) as Record<number, string>;
+  }
+  async setInvite(season: number, team: number, code: string) {
+    await this.pool.query('INSERT INTO invites (season, team, code) VALUES ($1, $2, $3) ON CONFLICT (season, team) DO UPDATE SET code = EXCLUDED.code', [season, team, code]);
   }
   async award(season: number, list: { account: number; glory: number; active: number }[]) {
     if (!list.length) return;

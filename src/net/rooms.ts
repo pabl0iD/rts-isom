@@ -12,6 +12,8 @@ export interface Conn {
   isOpen(): boolean;
   /** Ile bajtów czeka w buforze wysyłki (do pomijania migawek, gdy łącze nie nadąża). */
   buffered(): number;
+  /** Adres gracza (serwer WebSocket; limity zakładania kont w Koronie). */
+  ip?: string;
 }
 
 const TICK = 1 / 30;

@@ -19,6 +19,8 @@ export interface WarState {
   evening: number;
   /** Korona: zebrany postęp do korony (sekundy utrzymania; rośnie, gdy ród trzyma przewagę, maleje powoli, gdy ją traci). */
   prog?: number;
+  /** Korona: ziemia przejmowana — [ziemia, kto ma przewagę, od kiedy]; właściciel zmienia się po `claim` sekundach. */
+  pend?: [number, number, number][];
 }
 
 /**
@@ -27,7 +29,7 @@ export interface WarState {
  * share — część ziem do utrzymania, reach — zwykłe budynki liczą się tylko tyle kafelków od własnego grodu
  * albo warowni (bez tego ziemie zajmowało się rozsianymi domami), decay — jak szybko postęp maleje po utracie przewagi.
  */
-export interface WarRules { solo: boolean; share: number; reach: number; decay: number; }
+export interface WarRules { solo: boolean; share: number; reach: number; decay: number; /** Ile sekund przewagi, zanim ziemia zmieni właściciela (0: od razu). */ claim?: number; }
 
 export interface WarView {
   /** [drużyna, krainy] dla drużyn, które coś mają. */
@@ -98,25 +100,45 @@ export class GreatWar {
     const score = new Map<number, Float32Array>();
     // Korona: kotwice (grody i warownie) każdej strony; zwykłe budynki liczą się tylko w ich zasięgu
     const reach = this.rules?.reach ?? 0, anchors = new Map<number, [number, number][]>();
-    if (reach) for (const b of g.buildings) if (b.done && b.hp > 0 && (b.kind === 'townhall' || BUILDINGS[b.kind].fort)) { let a = anchors.get(b.team); if (!a) anchors.set(b.team, a = []); a.push([b.x + b.size / 2, b.y + b.size / 2]); }
+    // kotwice: gród, warownia, forteca (baszta nie: dziewięć baszt w środkach krain zajmowało koronę za grosze)
+    const anchor = (k: keyof typeof BUILDINGS) => k === 'townhall' || k === 'warownia' || k === 'forteca';
+    if (reach) for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let a = anchors.get(b.team); if (!a) anchors.set(b.team, a = []); a.push([b.x + b.size / 2, b.y + b.size / 2]); }
     for (const b of g.buildings) {
       if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
-      const w = weight(b.kind);
+      let w = weight(b.kind);
       if (!w) continue;
-      if (reach && w === 1 && !(anchors.get(b.team) ?? []).some(([ax, ay]) => (ax - b.x - 1) ** 2 + (ay - b.y - 1) ** 2 <= reach * reach)) continue;
+      if (reach && b.kind === 'baszta') w = 2;
+      if (reach && !anchor(b.kind) && !(anchors.get(b.team) ?? []).some(([ax, ay]) => (ax - b.x - 1) ** 2 + (ay - b.y - 1) ** 2 <= reach * reach)) continue;
       const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);
       if (!row) { row = new Float32Array(n); score.set(r, row); }
       row[b.team] += w;
     }
     this.lands(g);
-    this.s.owner = Array.from({ length: R.regions.length * 4 }, (_, id) => {
+    const now = Array.from({ length: R.regions.length * 4 }, (_, id) => {
       const row = score.get(id);
       if (!row) return -1;
       let best = -1, bv = 0, second = 0;
       for (let t = 0; t < n; t++) { if (row[t] > bv) { second = bv; bv = row[t]; best = t; } else if (row[t] > second) second = row[t]; }
       return bv > second ? best : -1;
     });
+    const claim = this.rules?.claim ?? 0;
+    if (!claim) this.s.owner = now;
+    else {
+      // Korona: nowy pan ziemi dopiero po `claim` sekundach przewagi
+      const pend = new Map((this.s.pend ?? []).map(([id, t, since]) => [id, [t, since] as [number, number]]));
+      const next: [number, number, number][] = [];
+      this.s.owner = now.map((t, id) => {
+        const cur = this.s.owner[id] ?? -1;
+        // budowle pana ziemi zniknęły całkiem: ziemia od razu niczyja; remis i nowy pan dopiero po czasie przewagi
+        if (t === cur || (t < 0 && !score.has(id))) return t;
+        const p = pend.get(id), since = p && p[0] === t ? p[1] : g.time;
+        if (g.time - since >= claim) return t;
+        next.push([id, t, since]);
+        return cur;
+      });
+      this.s.pend = next;
+    }
     // sojusz z największą liczbą ziem
     const lands = this.lands(g), total = lands.length;
     const counted = new Map<number, number>();

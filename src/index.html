@@ -213,7 +213,11 @@ body.watching .cmds{visibility:hidden}
 .korona .ranks h4{margin:2px 0 4px;font-size:13px;color:var(--brass)}.korona .ranks ol{margin:0;padding-left:20px}.korona .ranks li{margin:1px 0}
 .korona .ranks li span{color:var(--muted)}.korona .ranks .me{color:#7ec850}
 .korona .kh{margin:8px 0 3px;font-size:13px;color:var(--brass)}.korona .knews{margin:0;padding-left:16px;font-size:12px;line-height:1.4;max-height:120px;overflow:auto}.korona .knews span{color:var(--muted)}
-.kkey{margin-top:8px;font-size:13px}.kkey summary{cursor:pointer;color:var(--muted)}
+.kkey{margin-top:8px;font-size:13px}
+.kinv{margin-top:4px}.kinv input{width:100%;text-transform:uppercase;letter-spacing:.08em;font-size:13px}
+.korona .kme{background:#2a1d10;border:1px solid #5a4325;border-radius:6px;padding:6px 8px;margin:0 0 8px;font-size:13px;line-height:1.45}
+.korona .kme .code{font:600 16px/1 ui-monospace,monospace;letter-spacing:.12em;color:#fff1cc;margin:0 6px}
+.korona .kme p{margin:2px 0}.korona .kme button{min-height:26px;padding:0 8px;font-size:12px;margin:2px 4px 2px 0}.korona .kme ul{margin:4px 0 0;padding-left:16px}.kkey summary{cursor:pointer;color:var(--muted)}
 @media (max-width:560px){.korona .house{padding:4px 6px}.korona .house b{font-size:12px}.korona .house small{font-size:11px}.korona .ranks{grid-template-columns:1fr}#paneKorona>.sub{font-size:12px}}
 #menu .kgo{grid-template-columns:1fr auto!important}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -295,6 +299,12 @@ body.watching .cmds{visibility:hidden}
 @media (max-width:760px),(max-height:520px){:root{--bar:128px}.mini canvas{width:170px;height:96px}.cmds{grid-template-columns:repeat(4,52px);grid-auto-rows:38px;gap:3px}.cmds button canvas{width:26px;height:26px}.cmds button svg{width:20px;height:20px;top:2px}.cmds button .lb{font-size:10px}.sel h2{font-size:15px}.sel h2 canvas{width:30px;height:33px}.group button{width:30px;height:34px}.group button canvas{width:28px;height:32px}.cards{grid-template-columns:1fr}.cards button{min-height:0}}
 @media (max-width:560px){:root{--bar:150px}.bar{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;padding-top:6px}.mini{display:none}.bar.showmap .mini{display:block;position:fixed;right:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px)}.sel .hint{display:none}.cmds{grid-template-columns:repeat(4,46px);grid-auto-rows:42px}.grid2{grid-template-columns:1fr 1fr}.msgs div{font-size:13px}}
 @media (pointer:coarse){.cmds button kbd{display:none}}
+/* węższy ekran (np. laptop 1366): surowce nie chowają się pod przyciskami, przyciski przewijane obok */
+@media (max-width:1500px) and (min-width:561px){
+  .res{flex:0 0 auto;max-width:58vw}
+  .tbs{display:flex;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;justify-content:flex-end}
+  .tbs .tb{flex:0 0 auto}
+}
 /* telefon w poziomie: surowce zawsze widoczne, przyciski paska przewijane obok, niższy dolny pasek (rozkazy w dwóch rzędach) */
 @media (max-height:520px) and (min-width:561px){
   :root{--top:38px;--bar:100px}
@@ -379,6 +389,7 @@ body.watching .cmds{visibility:hidden}
         <div><label for="kname">Imię w Koronie</label><input id="kname" maxlength="20" autocomplete="nickname"></div>
         <button id="kenter" class="primary" type="button" style="margin:0">Wejdź do świata</button>
       </div>
+      <div class="kinv"><input id="kinvite" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="kod zaproszenia (do rodu znajomych)" aria-label="Kod zaproszenia do rodu"></div>
       <div id="koronaInfo" class="korona"></div>
       <details class="kkey"><summary>Konto na innym urządzeniu</summary>
         <p class="sub">Imię w Koronie należy do przeglądarki, w której je założono (ma ona klucz konta). Żeby grać na innym urządzeniu, skopiuj klucz tutaj i wklej go tam.</p>
@@ -543,7 +554,7 @@ body.watching .cmds{visibility:hidden}
       <dt>Samouczek</dt><dd>Menu → „Samouczek i kampania”: cztery krótkie lekcje (osada, wojsko, walka, flota) z instrukcją na początku i celami z podpowiedziami w panelu misji</dd>
       <dt>Wikingowie</dt><dd>szósta frakcja. Berserker (koszary, od Księstwa) bije tym mocniej, im bardziej jest ranny, i nie zna strachu. Drakkar (przystań) zabiera 8 jednostek, jest szybszy od kogi, a jego załoga miota toporki; wszystkie statki wikingów pływają o 20% szybciej. Wojsko wysadzone z łodzi wikingów wpada w szał (+30% ataku przez 12 s)</dd>
       <dt>Pory roku</dt><dd>wiosna, lato, jesień i zima trwają po dobie gry (pora i czas do następnej są na górnym pasku). Zimą śnieg spowalnia marsz poza traktami, a płycizny, brody i jeziora (na mapach do 512) zamarzają: wojsko (także wroga) przechodzi po lodzie, statki stoją. Gra ostrzega przed zimą i przed odwilżą; kto przy odwilży stoi na lodzie, wychodzi na brzeg. Można je wyłączyć w ustawieniach</dd>
-      <dt>Korona</dt><dd>trwały świat na serwerze (zakładka „Korona” w menu, gdy grę serwuje serwer z Koroną): mapa 1024 z ośmioma rodami żyje przez cały sezon, wchodzisz i wychodzisz kiedy chcesz. Konto to imię i klucz w przeglądarce (klucz przeniesiesz na inne urządzenie w menu Korony). Przy pierwszym wejściu w sezonie wybierasz ród albo trafiasz do najmniej licznego; kilku graczy dowodzi jednym rodem razem, a skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu. Pod nieobecność rodem rządzi namiestnik, a po kwadransie bez ataków budowle chroni tarcza (25% obrażeń). Pokonany ród odradza się po 20 minutach w innym miejscu. Koronę zdobywa jeden ród, który utrzyma 45% ziem łącznie przez 12 godzin (liczą się grody, warownie i budowle w ich pobliżu); po czasie sezonu wygrywa ten z największą liczbą ziem. Chwała: 1 + liczba ziem rodu za każde 5 minut gry z rozkazami, punkty za wygrane bitwy i premia za miejsce rodu na koniec sezonu</dd>
+      <dt>Korona</dt><dd>trwały świat na serwerze (zakładka „Korona” w menu, gdy grę serwuje serwer z Koroną): mapa 1024 z ośmioma rodami żyje przez cały sezon, wchodzisz i wychodzisz kiedy chcesz. Konto to imię i klucz w przeglądarce (klucz przeniesiesz na inne urządzenie w menu Korony). Przy pierwszym wejściu w sezonie obejmujesz wolny ród prowadzony przez komputer (z 10 minutami rozejmu na start) albo wchodzisz do rodu znajomych z kodem zaproszenia od jego starszego (kod, lista członków i wyrzucanie są w oknie „Korona” w grze). Kilku graczy dowodzi jednym rodem razem, a skarbiec, dyplomację, wiarę, zarządcę i decyzje prowadzi starszy rodu (założyciel). Pod nieobecność rodem rządzi namiestnik, a po kwadransie bez ataków budowle chroni tarcza (25% obrażeń). Pokonany ród odradza się po 20 minutach w innym miejscu, z rozejmem. Miejsce w rodzie wygasa po dwóch dobach nieobecności. Koronę zdobywa jeden ród, który utrzyma 45% ziem łącznie przez 12 godzin (liczą się grody, warownie i fortece oraz budowle w ich pobliżu; ziemia zmienia pana po 10 minutach przewagi); po czasie sezonu wygrywa ten z największą liczbą ziem. Chwała: 1 + liczba ziem rodu za każde 5 minut gry z rozkazami (najwyżej 3 godziny dziennie), punkty za bitwy wygrane z innymi rodami i premia za miejsce rodu na koniec sezonu</dd>
       <dt>Pokój na starcie</dt><dd>w Podboju przez pierwsze minuty (spokojne tempo: 15) obowiązuje rozejm: gracze i komputerowi rywale nie mogą się ranić ani atakować na rozkaz. Bestie, Nawię i najeźdźców atakować wolno. Czas pokoju jest na górnym pasku</dd>
       <dt>Wielka Wojna</dt><dd>opcja Podboju na mapach od 512×512, na kilka wieczorów. Każda kraina dzieli się na cztery ziemie; ziemia należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Chorągiewki właścicieli są na minimapie, a stan ziem w panelu misji. Sojusz, który utrzyma 60% ziem przez 5 minut, zdobywa koronę. „Zakończ wieczór” (Menu → Zapisy) zapisuje raport w kronice i grę (w grze sieciowej u wszystkich, z pauzą). Następnym razem gospodarz wczytuje zapis w poczekalni, każdy dołącza pod swoim imieniem; nieobecnych prowadzi namiestnik</dd>
       <dt>Powtórki</dt><dd>„Pobierz powtórkę” (Menu → Zapisy albo ekran końca gry) zapisuje całą partię w małym pliku .korona: gra pamięta tylko rozkazy graczy, a resztę liczy od nowa. „Wczytaj z pliku” odtwarza powtórkę: na pasku u góry pauza, tempo 1–8×, czyimi oczami patrzysz i czy z mgłą wojny</dd>
@@ -655,6 +666,7 @@ body.watching .cmds{visibility:hidden}
 <div class="modal hidden kronika" id="koronaBox">
   <div class="frame">
     <h2>Korona</h2>
+    <div id="koronaMe" class="korona"></div>
     <div id="koronaBoxInfo" class="korona"></div>
     <button class="primary" id="koronaClose" type="button">Zamknij</button>
   </div>

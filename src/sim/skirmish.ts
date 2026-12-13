@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
 import { freeTilesAround } from './pathfinding';
@@ -412,12 +412,18 @@ export class SkirmishAI {
     // targ: nadwyżki na złoto, złoto na braki
     const market = blds.find(b => b.kind === 'market' && b.done);
     if (market && t >= this.s.tradeAt) {
-      this.s.tradeAt = t + 8;
-      const rich = TRADE_RES.filter(r => P.res[r] > 900).sort((a, b) => P.res[b] - P.res[a])[0];
-      const poor = TRADE_RES.filter(r => P.res[r] < 60).sort((a, b) => P.res[a] - P.res[b])[0];
-      if (rich && P.res.gold < 400) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
+      // pełny skarbiec (zapasy leżały po kilkanaście tysięcy przy braku żelaza): handluje częściej i kupuje braki
+      const bank = RES_LIST.reduce((sum, r) => sum + P.res[r], 0), flush = bank > 3000 && this.diff !== 'latwy';
+      this.s.tradeAt = t + (flush ? 3 : 8);
+      const rich = TRADE_RES.filter(r => P.res[r] > (flush ? 600 : 900)).sort((a, b) => P.res[b] - P.res[a])[0];
+      const poor = TRADE_RES.filter(r => P.res[r] < (flush ? 250 : 60)).sort((a, b) => P.res[a] - P.res[b])[0];
+      // odkłada na epokę albo budowlę, a brakuje surowca, którego ma mało: dokupuje go za złoto (wcześniej złoto rosło do
+      // kilku tysięcy, a szkolenie stało, bo cały czas „oszczędzał”)
+      const lack = (Object.keys(saving) as (keyof Cost)[]).find(r => r !== 'gold' && (TRADE_RES as string[]).includes(r) && P.res[r] < (saving[r] ?? 0)) as TradeRes | undefined;
+      if (lack && P.res.gold >= buyPrice(g.market[lack]) + (saving.gold ?? 0) + 100) g.command(me, { t: 'trade', bld: market.id, res: lack, buy: true });
+      else if (rich && P.res.gold < 400) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
       else if (poor && P.res.gold >= buyPrice(g.market[poor]) + 150) g.command(me, { t: 'trade', bld: market.id, res: poor, buy: true });
-      else if (rich && sellPrice(g.market[rich]) > 60 && P.res.gold < 900) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
+      else if (rich && sellPrice(g.market[rich]) > 60 && (P.res.gold < 900 || flush)) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
     }
 
     this.assignWorkers(g, home, peasants, blds);
@@ -599,7 +605,8 @@ export class SkirmishAI {
           const foeHorse = g.units.some(v => v.hp > 0 && g.isEnemy(v.team, me) && g.contender(v.team) && UNITS[v.type].mounted);
           let pick: UnitType = roll < 0.3 ? 'swordsman' : roll < (foeHorse ? 0.5 : 0.4) ? 'spearman' : roll < 0.58 ? 'crossbowman' : roll < 0.76 ? 'archer' : uniq;
           if (!BUILDINGS.barracks.trains!.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = 'swordsman';
-          if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
+          // bez żelaza: łucznicy i włócznicy (inaczej szkolenie stało, a drewno i żywność leżały w skarbcu)
+          if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : P.res.iron < 40 ? (roll < 0.5 ? 'archer' : 'spearman') : 'swordsman';
           // chorąży przy wojsku (średni i trudny): jeden, przy dużej armii dwóch
           const banners = army.filter(u => u.type === 'chorazy').length + blds.reduce((s, x) => s + x.queue.filter(q => q === 'chorazy').length, 0);
           if (this.diff !== 'latwy' && g.epochOk(me, 1) && army.length >= 8 && banners < (army.length >= 30 ? 2 : 1) && this.afford(g, UNITS.chorazy.cost, reserve)) pick = 'chorazy';

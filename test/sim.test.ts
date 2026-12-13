@@ -298,8 +298,9 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   check(alive.length >= 1 && alive.some(k => pe[k] >= 10) && alive.every(k => pe[k] >= 3) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
   check(alive.length >= 1 && alive.some(k => bl[k] >= 5) && alive.every(k => bl[k] >= 3) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
   // komputery biją człowieka albo siebie nawzajem (każdy na każdego)
-  const botWar = bots.filter(t => { const r = g.raidedBy[t]; return !!r && bots.includes(r[0]); }).length;
-  check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length || botWar > 0, `${diff}: komputer atakuje (pierwsze straty gracza po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length}, komputerów napadniętych przez komputer: ${botWar})`);
+  const botWar = bots.filter(t => { const r = g.raidedBy[t]; return !!r && bots.includes(r[0]); }).length
+    + g.chronicle.entries.filter(e => e.k === 'battle' && (e.tm ?? []).filter(t => bots.includes(t)).length >= 2).length;
+  check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length || botWar > 0, `${diff}: komputer atakuje (pierwsze straty gracza po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length}, napaści i bitew komputer–komputer: ${botWar})`);
   check(attacked < 0 || attacked >= g.peaceUntil, `${diff}: pierwszy atak dopiero po czasie pokoju (${g.peaceUntil} s)`);
   console.log(`komputer ${diff}: chłopi ${pe.join('/')}, budynki ${bl.join('/')}, pierwszy atak ${Math.round(attacked)} s, ${g.over ? `bezczynny gracz pokonany po ${Math.round(g.time / 60)} min` : 'gracz przetrwał 14 min'}`);
   // zapis z komputerem odtwarza ten sam przebieg
@@ -811,7 +812,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
 
 // ---------- dowództwo: odwrót rannych i odpoczynek ----------
 {
-  const g = new Game({ seed: 'gniezno-966', size: 128, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false });
+  const g = new Game({ seed: 'gniezno-966', size: 128, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false, nawia: false });
   (g as any).peaceUntil = 0;
   const [sx, sy] = g.spawns[0];
   const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;

@@ -726,6 +726,8 @@ export class Game {
   /** Zgodność wstecz: numer grupy startowej. */
   allyOf(team: number): number { return this.players[team]?.ally ?? -1; }
   visionFor(team: number): Vision | null { return this.visions[team] ?? null; }
+  /** Czy jednostka o tym numerze należy do drużyny (Korona: rozkaz liczy się jako aktywność tylko dla własnego wojska). */
+  ownsUnit(team: number, id: number): boolean { return this.unitById.get(id)?.team === team; }
   kingOf(team: number): Unit | undefined { const id = this.kings[team]; return id !== null ? this.unitById.get(id) : undefined; }
 
   /** Wynik z punktu widzenia drużyny. */
@@ -945,14 +947,27 @@ export class Game {
     const near = N ? Math.min(40, Math.max(18, w.size * 0.09)) : 0;
     const unfair = (f: [number, number][]) => { const d = f.map(edge); return Math.max(0, near - Math.min(...d)) * 4 + (Math.max(...d) - Math.min(...d)); };
     let bestScore = Infinity;
-    for (let attempt = 0; attempt < (fair ? 16 : 8) && (fair || best.length < n); attempt++) {
+    // środki okręgu osad: środek mapy, a przy Nawii także jej środek i punkt pośredni (Nawia rzadko leży w środku mapy,
+    // więc okrąg wokół środka mapy dawał przy 4–8 stronach odległości od Nawii różne nawet dziesięciokrotnie)
+    const S = w.size, centers: [number, number, number][] = [[c, c, R]];
+    if (fair) {
+      const fit = (x: number, y: number) => Math.min(R, x - 14, y - 14, S - 14 - x, S - 14 - y);
+      const rn = fit(N!.x, N!.y), mx = (c + N!.x) / 2, my = (c + N!.y) / 2, rm = fit(mx, my);
+      if (rn >= N!.r + near + 8) centers.push([N!.x, N!.y, rn]);
+      if (rm >= N!.r + near + 8 - Math.hypot(mx - N!.x, my - N!.y)) centers.push([mx, my, rm]);
+    }
+    for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n); attempt++) {
       const rot = this.rnd() * Math.PI * 2;
-      const r = R * (attempt % 8 < 4 ? 1 : 0.75);
+      const [cx, cy, R0] = centers[attempt % centers.length];
+      const k = Math.floor(attempt / centers.length);
+      const r = fair ? Math.max(N!.r + near + 6 - Math.hypot(cx - N!.x, cy - N!.y), R0 * [1, 0.85, 0.7, 0.58][k % 4]) : R0 * (k % 8 < 4 ? 1 : 0.75);
       const found: [number, number][] = [];
       for (let i = 0; i < n; i++) {
         const a = rot + (i / n) * Math.PI * 2;
-        const p = this.findSpawn(Math.round(c + Math.cos(a) * r), Math.round(c + Math.sin(a) * r), Math.round(Math.max(12, R * 0.45)), 3);
-        if (!p || found.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < minGap)) break;
+        const p = this.findSpawn(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), Math.round(Math.max(12, R * 0.45)), 3);
+        // przy okręgu wokół Nawii odstęp między osadami dopasowany do okręgu (80% cięciwy), nie mniejszy niż 40% zwykłego
+        const gap = fair ? Math.min(minGap, Math.max(minGap * 0.4, 1.6 * r * Math.sin(Math.PI / n))) : minGap;
+        if (!p || found.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) break;
         if (found.length && !this.reachable(found[0][0], found[0][1], p[0], p[1])) break;
         found.push(p);
       }
@@ -1266,7 +1281,7 @@ export class Game {
         const tu = c.unit !== undefined ? this.unitById.get(c.unit) : undefined;
         const tb = c.bld !== undefined ? this.bldById.get(c.bld) : undefined;
         if ((tu && !this.isEnemy(tu.team, team)) || (tb && !this.isEnemy(tb.team, team)) || (!tu && !tb)) break;
-        if (this.truce(team, (tu ?? tb)!.team)) { this.truceNote(team); break; }
+        if (this.truce(team, (tu ?? tb)!.team)) { this.truceNote(team, (tu ?? tb)!.team); break; }
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
         break;
       }
@@ -1323,7 +1338,7 @@ export class Game {
       case 'capture': {
         const tb = this.bldById.get(c.bld);
         if (!tb || !this.isEnemy(tb.team, team)) break;
-        if (this.truce(team, tb.team)) { this.truceNote(team); break; }
+        if (this.truce(team, tb.team)) { this.truceNote(team, tb.team); break; }
         if (!this.capturable(tb, team)) { this.msg(team, tb.done ? 'Tego budynku nie da się przejąć' : 'Budowy nie da się przejąć, tylko zburzyć', 'warn'); break; }
         const us = own(c.ids).filter(u => canCapture(u.type));
         if (!us.length) { this.msg(team, 'Budynki przejmuje wojsko (nie chłopi, mnisi ani zwierzęta)', 'warn'); break; }
@@ -1715,6 +1730,7 @@ export class Game {
   wards = new Set<number>();
   /** Kiedy (czas gry) wróg ostatnio uderzył w budowle drużyny: tarcza nie włącza się w trakcie walki. */
   hurtAt: number[] = [];
+  shieldUntil: number[] = [];
   /** Kto ostatnio uderzył w budowle drużyny i kiedy (komputer mści się na nim w pierwszej kolejności). */
   raidedBy: ([number, number] | undefined)[] = [];
   /** Namiestnicy rozłączonych graczy (gra sieciowa; nie trafiają do zapisu). */
@@ -3213,10 +3229,20 @@ export class Game {
    * ani atakować na rozkaz (wcześniej rozkaz ataku działał, a zaatakowany komputer stał bezczynnie).
    */
   truce(a: number, b: number): boolean {
-    return this.time < this.peaceUntil && a !== b && this.contender(a) && this.contender(b) && !this.friends(a, b);
+    if (a === b || !this.contender(a) || !this.contender(b) || this.friends(a, b)) return false;
+    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time;
   }
-  private truceNote(team: number) {
-    if (!this.players[team]?.ai) this.msg(team, `Trwa pokój jeszcze ${Math.ceil((this.peaceUntil - this.time) / 60)} min: rywali nie można atakować (bestie, Nawię i najeźdźców tak)`, 'warn');
+  /**
+   * Korona: nowy władca rodu (gracz obejmuje ród po komputerze albo ród się odradza) ma rozejm ze wszystkimi
+   * rodami przez `sec` sekund (wcześniej wchodził w środek oblężenia i po kilku minutach był pokonany).
+   */
+  shield(team: number, sec: number) { this.shieldUntil[team] = Math.max(this.shieldUntil[team] ?? -1, this.time + sec); }
+  /** Do kiedy drużyna ma rozejm ze wszystkimi (−1: nie ma). */
+  shieldOf(team: number): number { return (this.shieldUntil[team] ?? -1) > this.time ? this.shieldUntil[team]! : -1; }
+  private truceNote(team: number, other = -1) {
+    const until = Math.max(this.peaceUntil, this.shieldOf(team), other >= 0 ? this.shieldOf(other) : -1);
+    const why = this.time < this.peaceUntil ? 'Trwa pokój' : other >= 0 && this.shieldOf(other) > this.time ? `${this.names[other]} ma rozejm nowego władcy` : 'Masz rozejm nowego władcy';
+    if (!this.players[team]?.ai) this.msg(team, `${why} jeszcze ${Math.max(1, Math.ceil((until - this.time) / 60))} min: rywali nie można atakować (bestie, Nawię i najeźdźców tak)`, 'warn');
   }
 
   private hitUnit(t: Unit, dmg: number, from: Unit | null, splash = false) {
@@ -4050,6 +4076,7 @@ export class Game {
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
+      hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
       kings: [...this.kings], relics: this.relics.map(r => ({ ...r })),
       units: this.units.map(u => ({ ...u, path: [...u.path] })),
@@ -4119,6 +4146,7 @@ export class Game {
     d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
+    this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
     Object.assign(this.horde, d.horde); Object.assign(this.ai, d.ai);
     this.kings = d.kings; this.relics = d.relics;
@@ -4185,6 +4213,8 @@ export interface SaveData {
   players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
+  /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */
+  hurtAt?: (number | null)[]; shieldUntil?: (number | null)[];
   spawns: [number, number][]; enemySpawn: [number, number] | null;
   horde: { wave: number; total: number; next: number; team: number; spawns: [number, number][]; warned?: boolean };
   ai: { next: number; wave: number };

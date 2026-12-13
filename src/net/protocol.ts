@@ -37,7 +37,9 @@ export type ClientMsg =
   | { t: 'watch'; team: number }
   | { t: 'replay' }
   /** Korona: wejście do trwałego świata (konto: imię + klucz z tej przeglądarki; ród tylko przy pierwszym wejściu w sezonie). */
-  | { t: 'kenter'; name: string; key?: string; house?: number };
+  | { t: 'kenter'; name: string; key?: string; house?: number; invite?: string }
+  /** Korona, starszy rodu: wyrzucenie członka albo nowy kod zaproszenia. */
+  | { t: 'khouse'; kick?: string; newInvite?: boolean };
 
 /** Ród w Koronie (stan dla menu i rankingu). */
 export interface KoronaHouse {
@@ -49,6 +51,12 @@ export interface KoronaHouse {
   ward: boolean;
   /** Pokonany ród odrodzi się za tyle sekund (−1: nie czeka). */
   revive: number;
+  /** Ród bez graczy (prowadzi go komputer): może go objąć każdy; do rodu z graczami wchodzi się z kodem zaproszenia. */
+  open: boolean;
+  /** Rozejm nowego władcy: tyle sekund (−1: brak). */
+  shield: number;
+  /** Ktoś uderzył w budowle rodu w ostatnich 5 minutach. */
+  siege: boolean;
   /** Starszy rodu w grze (prowadzi skarbiec i dyplomację); pusty: nikt. */
   elder: string;
 }
@@ -71,7 +79,11 @@ export interface KoronaInfo {
   last: { season: number; winner: string; why: string; ended: number } | null;
   /** Wieści z ostatniej doby (z kroniki świata): godzina (ms) i zdanie. */
   news: { at: number; text: string }[];
+  /** Komunikat serwera (np. świat wstrzymany po niezgodnej aktualizacji). */
+  note?: string;
 }
+/** Korona: stan własnego rodu (tylko dla jego członków): kod zaproszenia u starszego, członkowie. */
+export interface KoronaMe { house: number; elder: boolean; invite?: string; members: { name: string; on: boolean; glory: number; elder: boolean }[]; }
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
 /** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
@@ -117,7 +129,8 @@ export type ServerMsg =
   | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] }
   /** Korona: wejście przyjęte (nowe konto dostaje klucz do zapamiętania w przeglądarce) i stan świata. */
   | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string }
-  | { t: 'kinfo'; info: KoronaInfo };
+  | { t: 'kinfo'; info: KoronaInfo }
+  | { t: 'kme'; me: KoronaMe };
 
 /** Część migawki zapisana jako JSON (budynki, pociski i reszta drobiazgów). */
 export interface SnapshotInfo {

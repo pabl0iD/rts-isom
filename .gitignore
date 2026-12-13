@@ -7,3 +7,6 @@ tools/.balance.mjs
 test/.korona.mjs
 korona.json
 tools/.units.mjs
+deploy/.env
+.deployed
+.failed

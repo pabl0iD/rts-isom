@@ -3,21 +3,25 @@
 # Najprościej: przy zakładaniu serwera wklej w pole „Cloud config” (Hetzner) albo „User data”:
 #   #cloud-config
 #   runcmd:
-#     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/main/deploy/install.sh | bash
+#     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/release/deploy/install.sh | bash
 # Własna domena: w ostatniej linii „| DOMAIN=gra.twojadomena.pl bash” (domena musi wskazywać na IP serwera).
 set -euo pipefail
 REPO=${REPO:-https://github.com/pabl0iD/rts-isom.git}
+BRANCH=${KORONA_BRANCH:-release}
 DIR=/opt/korona
 export DEBIAN_FRONTEND=noninteractive
 log() { echo "[korona] $*"; }
 
 log "pakiety"
 apt-get update -y -q
-apt-get install -y -q git curl ca-certificates openssl ufw cron
+apt-get install -y -q git curl ca-certificates openssl ufw cron logrotate
 command -v docker >/dev/null || { log "docker"; curl -fsSL https://get.docker.com | sh; }
 
-log "kod gry"
-[ -d "$DIR/.git" ] || git clone -q --depth 1 "$REPO" "$DIR"
+log "zapora (SSH z limitem prób, 80, 443)"
+ufw limit 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null
+
+log "kod gry ($BRANCH)"
+[ -d "$DIR/.git" ] || git clone -q -b "$BRANCH" "$REPO" "$DIR"
 cd "$DIR/deploy"
 
 if [ ! -f .env ]; then
@@ -34,19 +38,29 @@ ENV
   log "adres gry: https://$DOM"
 fi
 
-log "start (pierwsze budowanie trwa kilka minut)"
-docker compose up -d --build
-
-log "zapora"
-ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null
-
-log "aktualizacje i kopie zapasowe"
+log "aktualizacje, kopie zapasowe, rotacja dzienników"
 install -m 755 update.sh /usr/local/bin/korona-update
 install -m 755 backup.sh /usr/local/bin/korona-backup
 cat > /etc/cron.d/korona <<CRON
-*/5 * * * * root /usr/local/bin/korona-update >> /var/log/korona-update.log 2>&1
+*/5 * * * * root KORONA_BRANCH=$BRANCH /usr/local/bin/korona-update >> /var/log/korona-update.log 2>&1
 17 4 * * * root /usr/local/bin/korona-backup >> /var/log/korona-backup.log 2>&1
 CRON
+cat > /etc/logrotate.d/korona <<ROT
+/var/log/korona-*.log {
+  weekly
+  rotate 4
+  compress
+  missingok
+  notifempty
+}
+ROT
 systemctl enable --now cron >/dev/null 2>&1 || true
 
-log "gotowe: https://$(grep '^DOMAIN=' .env | cut -d= -f2)  (zapas: http://$(hostname -I | awk '{print $1}'))"
+log "start (pierwsze budowanie trwa kilka minut)"
+# nieudany start (np. chwilowy limit pobrań z Docker Hub) nie przerywa instalacji: trzy próby co minutę
+for i in 1 2 3; do
+  if docker compose up -d --build; then git -C "$DIR" rev-parse HEAD > "$DIR/.deployed"; break; fi
+  log "start nieudany (próba $i), ponawiam za minutę"; sleep 60
+done
+
+log "gotowe: https://$(grep '^DOMAIN=' .env | cut -d= -f2)"

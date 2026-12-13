@@ -4,8 +4,8 @@
 	reverse_proxy app:8080
 }
 
-# zapas: gra także pod gołym adresem IP (bez HTTPS, np. zanim certyfikat będzie gotowy)
+# goły adres IP przez http: tylko przekierowanie na HTTPS (klucz konta Korony nie może iść jawnym tekstem,
+# a konto założone pod innym adresem byłoby w innej pamięci przeglądarki)
 :80 {
-	encode gzip
-	reverse_proxy app:8080
+	redir https://{$DOMAIN}{uri} permanent
 }

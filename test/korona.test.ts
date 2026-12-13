@@ -1,7 +1,7 @@
 // Test Korony (trwały świat): konta i klucze, rody i wspólne dowodzenie, namiestnik i tarcza nieobecnych,
 // chwała, odrodzenie pokonanego rodu, zapis i wznowienie świata, koniec sezonu i ranking.
 // Bez sieci (łącza w pamięci). Uruchom: npm run test:korona  (z KORONA_PG=postgres://… także na PostgreSQL)
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { KoronaServer, HOUSES } from '../server/korona';
 import { KoronaStore, MemStore, PgStore } from '../server/store';
 import { ServerMsg, decodeSnapshot } from '../src/net/protocol';
@@ -12,9 +12,10 @@ let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else console.log('  ok:', msg); };
 
 interface FakeConn extends Conn { msgs: ServerMsg[]; snaps: number; open: boolean; }
-function conn(): FakeConn {
+let ipNo = 0;
+function conn(ip = `10.0.0.${++ipNo}`): FakeConn {
   const c: FakeConn = {
-    msgs: [], snaps: 0, open: true,
+    msgs: [], snaps: 0, open: true, ip,
     send(d) { if (typeof d === 'string') c.msgs.push(JSON.parse(d)); else { c.snaps++; decodeSnapshot(d instanceof Uint8Array ? d : new Uint8Array(d)); } },
     isOpen: () => c.open, buffered: () => 0,
   };
@@ -22,8 +23,9 @@ function conn(): FakeConn {
 }
 const last = <T extends ServerMsg['t']>(c: FakeConn, t: T) => [...c.msgs].reverse().find(m => m.t === t) as Extract<ServerMsg, { t: T }> | undefined;
 const settle = () => new Promise(r => setTimeout(r, 30));
-async function enter(k: KoronaServer, c: FakeConn, name: string, key?: string, house?: number) {
-  k.handle(c, { t: 'kenter', name, key, house });
+async function enter(k: KoronaServer, c: FakeConn, name: string, key?: string, house?: number, invite?: string) {
+  c.msgs = c.msgs.filter(m => m.t !== 'kwelcome' && m.t !== 'error');
+  k.handle(c, { t: 'kenter', name, key, house, invite });
   for (let i = 0; i < 100 && !c.msgs.some(m => m.t === 'kwelcome' || m.t === 'error'); i++) await settle();
   await settle();
 }
@@ -63,12 +65,26 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   await enter(k, bad, 'A');
   check(last(bad, 'error')?.text.includes('2–20 znaków') === true, 'za krótkie imię odrzucone');
 
-  // Bolek do rodu Ali (wybór przy pierwszym wejściu), Celina bez wyboru: najmniej liczny ród
+  // do rodu z władcą tylko z zaproszeniem: szpieg bez kodu odbity, Bolek z kodem od Ali wchodzi
+  const code = last(a2, 'kme')?.me.invite;
+  check(!!code && last(a2, 'kme')!.me.elder, `Ala (założycielka) jest starszą i ma kod zaproszenia ${code}`);
+  const spy = conn();
+  await enter(k, spy, 'Szpieg', undefined, team);
+  check(!last(spy, 'kwelcome') && last(spy, 'error')?.text.includes('kodem zaproszenia') === true, 'szpieg bez kodu nie wejdzie do rodu Ali');
+  await enter(k, spy, 'Szpieg', last(spy, 'kwelcome')?.key, team, 'ZLYKOD');
+  check(!last(spy, 'kwelcome'), 'zły kod zaproszenia odrzucony');
   const b = conn(), c = conn();
-  await enter(k, b, 'Bolek', undefined, team);
+  await enter(k, b, 'Bolek', undefined, team, code);
   await enter(k, c, 'Celina');
-  check(last(b, 'kwelcome')?.house === team, 'Bolek wstępuje do rodu Ali');
-  check(last(c, 'kwelcome')?.house !== team, `Celina trafia do innego rodu (${HOUSES[last(c, 'kwelcome')?.house ?? 0]})`);
+  check(last(b, 'kwelcome')?.house === team, 'Bolek wstępuje do rodu Ali z kodem zaproszenia');
+  const cteam0 = last(c, 'kwelcome')?.house ?? -1;
+  check(cteam0 >= 0 && cteam0 !== team && !k.memberList().some(m => m.team === cteam0 && m.name !== 'Celina'), `Celina bez kodu obejmuje wolny ród (${HOUSES[cteam0]})`);
+  check(g().shieldOf(cteam0) > g().time && g().truce(cteam0, team), 'nowa władczyni ma rozejm ze wszystkimi rodami');
+  // limit nowych kont z jednego adresu
+  const same = [conn('9.9.9.9'), conn('9.9.9.9'), conn('9.9.9.9'), conn('9.9.9.9')];
+  for (let i = 0; i < same.length; i++) await enter(k, same[i], `Klon${i}`);
+  check(same.slice(0, 3).every(x => !!last(x, 'kwelcome')) && last(same[3], 'error')?.text.includes('adresu') === true, 'czwarte konto z jednego adresu w godzinę odrzucone');
+  for (const x of same) k.leave(x);
   info = await k.info();
   check(info.houses[team].members === 2 && info.houses[team].online === 2, 'ród Ali: 2 członków w grze');
 
@@ -79,20 +95,25 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   check(Math.abs(sw.x - (Math.floor(sw.x) + 0)) >= 0 && sw.order.k === 'move' || sw.order.k === 'idle', 'rozkaz członka rodu wykonany');
   check(a2.snaps > 20 && b.snaps > 20, `migawki u obu członków (${a2.snaps}, ${b.snaps})`);
 
-  // chwała: rozkaz w ostatnich 5 min → punkty; bez rozkazu → nic
+  // chwała: rozkaz w ostatnich 5 min → punkty; bez rozkazu → nic; rozkaz-wydmuszka (skrypt) się nie liczy
   k.handle(a2, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
+  k.handle(c, { t: 'cmd', c: { t: 'nic' } as never });
+  k.handle(c, { t: 'cmd', c: { t: 'move', ids: [sw.id], x: 1, y: 1 } });
   k.advance(300);
   await settle(); await settle();
   const mems = k.memberList();
   const ga = mems.find(m => m.name === 'Ala')!.glory, gc = mems.find(m => m.name === 'Celina')!.glory;
-  check(ga > 0 && gc === 0, `chwała: Ala ${ga} (wydawała rozkazy), Celina ${gc} (bez rozkazów)`);
+  check(ga > 0 && gc === 0, `chwała: Ala ${ga} (wydawała rozkazy), Celina ${gc} (tylko pusty rozkaz i rozkaz cudzemu wojsku)`);
 
-  // starszy rodu: Bolek (świeży członek) nie wyśle daniny, gdy w grze jest Ala z większą chwałą
+  // starszy rodu: Bolek nie wyśle daniny, gdy w grze jest Ala (założycielka)
   const goldA = g().players[team].res.gold;
   k.handle(b, { t: 'cmd', c: { t: 'tribute', to: (team + 1) % 8, res: 'gold', amount: 100 } as never });
   k.advance(1);
   check(g().players[team].res.gold >= goldA - 1 && last(b, 'chat')?.text.includes('starszy rodu') === true, 'danina tylko dla starszego rodu');
-  check((await k.info()).houses[team].elder === '' || (await k.info()).houses[team].elder === 'Ala', `starszy rodu: „${(await k.info()).houses[team].elder}” (przed godziną gry nikt poza jedynym członkiem)`);
+  check((await k.info()).houses[team].elder === 'Ala', `starszy rodu: „${(await k.info()).houses[team].elder}”`);
+  k.handle(b, { t: 'khouse', kick: 'Ala' });
+  await settle();
+  check(k.memberList().some(m => m.name === 'Ala'), 'zwykły członek nie wyrzuci starszej');
 
   // chwała za wygraną bitwę (wpis kroniki z mniejszymi stratami rodu)
   const enemy = HOUSES.findIndex((_, t) => t !== team && !g().friends(t, team));
@@ -176,11 +197,16 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   t0 = Date.now();
   await k.start(false);
   check(k.season?.id === season && Math.abs(g().time - timeBefore) < 1 && Math.abs(g().units.length - unitsBefore) <= 2, `wznowienie: ten sam sezon, czas świata ${Math.round(g().time)} s, jednostek ${g().units.length} (${Date.now() - t0} ms)`);
-  check(k.memberList().length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
+  check(k.memberList().filter(m => !m.name.startsWith('Klon')).length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
   const a3 = conn();
   await enter(k, a3, 'Ala', key);
   check(last(a3, 'kwelcome')?.house === team, 'Ala wraca po restarcie do swojego rodu');
   check(g().war?.hold === 12 * 3600, 'po wczytaniu: korona nadal po 12 h');
+  check(last(a3, 'kme')?.me.invite === code, 'kod zaproszenia przetrwał restart');
+  // starsza wyrzuca Bolka: miejsce zwolnione, nowy kod
+  k.handle(a3, { t: 'khouse', kick: 'Bolek' });
+  for (let i = 0; i < 20; i++) await settle();
+  check(!k.memberList().some(m => m.name === 'Bolek') && last(a3, 'kme')?.me.invite !== code, 'wyrzucenie członka: miejsce wolne, stary kod nieważny');
 
   // koniec sezonu po czasie: podsumowanie, ranking, przerwa, nowy świat
   k.handle(a3, { t: 'cmd', c: { t: 'stop', ids: [] } });
@@ -220,9 +246,30 @@ await suite('plik', () => new MemStore(file));
 if (process.env.KORONA_PG) {
   const { Pool } = await import('pg');
   const p = new Pool({ connectionString: process.env.KORONA_PG });
-  await p.query('DROP TABLE IF EXISTS snapshots, members, seasons, accounts CASCADE');
+  await p.query('DROP TABLE IF EXISTS invites, snapshots, members, seasons, accounts CASCADE');
   await p.end();
   await suite('PostgreSQL', () => new PgStore(process.env.KORONA_PG!));
+}
+// zapis świata, który się nie wczytuje (np. po niezgodnej aktualizacji): Korona wstrzymana, serwer żyje, dane zostają
+{
+  console.log('Korona (zepsuty zapis):');
+  const f = '/tmp/korona-broken.json';
+  rmSync(f, { force: true });
+  const k1 = new KoronaServer(new MemStore(f), { size: 512 });
+  await k1.start(false);
+  await k1.saveNow();
+  await k1.stop();
+  const raw = JSON.parse(readFileSync(f, 'utf8'));
+  for (const id of Object.keys(raw.snaps)) raw.snaps[id].data = Buffer.from('to nie jest zapis').toString('base64');
+  writeFileSync(f, JSON.stringify(raw));
+  const k2 = new KoronaServer(new MemStore(f), { size: 512 });
+  await k2.start(false);
+  check(!!k2.broken && !k2.game && !!k2.season, `świat wstrzymany, sezon nietknięty: „${k2.broken.slice(0, 50)}…”`);
+  const cx = conn();
+  await enter(k2, cx, 'Ewa');
+  check(last(cx, 'error')?.text.includes('wstrzymany') === true, 'wejście w czasie wstrzymania: jasny komunikat');
+  check((await k2.info()).note?.includes('wstrzymany') === true, 'stan Korony pokazuje powód');
+  await k2.stop();
 }
 // tarcza nie zmienia gry bez Korony
 const plain = new Game({ seed: 'tarcza', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2 });

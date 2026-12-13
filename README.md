@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.39)
+# Korona: izometryczny RTS (wersja 0.40)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,24 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.40: **Korona — zabezpieczenia** (po drugiej rundzie testów z krytykiem).
+Do rodu, który ma już graczy, wchodzi się tylko z **kodem zaproszenia** od starszego rodu (okno „Korona” w grze:
+kod, „Nowy kod”, lista członków i „Wyrzuć”); bez kodu obejmuje się wolny ród prowadzony przez komputer, najlepiej
+nieoblegany. Starszym jest założyciel (albo najdłużej obecny członek w grze); prowadzi skarbiec, dyplomację,
+decyzje, zarządcę i wiarę. Nowy władca rodu dostaje **10 minut rozejmu** ze wszystkimi (i zapas surowców, gdy ród
+jest w ruinie); taki sam rozejm ma ród, który się odrodził. Limity: najwyżej 3 nowe konta z jednego adresu na
+godzinę, a miejsce w rodzie wygasa po dwóch dobach nieobecności. Chwała tylko za rozkazy, które coś robią (własnym
+wojskiem, chłopami, budynkami), najwyżej 3 godziny dziennie, a za bitwy tylko z innymi rodami. Ziemie: kotwicami
+są gród, warownia i forteca (baszta waży 2 i nie jest kotwicą: dziewięć baszt nie zajmuje już korony), a ziemia
+zmienia pana dopiero po 10 minutach przewagi. Gdy zapis świata nie wczyta się po aktualizacji, Korona się wstrzymuje
+(dane zostają), a zwykłe mecze działają dalej. Serwer aktualizuje się tylko z gałęzi `release` i podmienia grę
+dopiero po udanym budowaniu; HTTP przekierowuje na HTTPS, kontener działa bez roota, dzienniki mają limity.
+Do tego: Trudny handluje nadwyżkami i bez żelaza szkoli łuczników i włóczników; osady w podobniejszej odległości
+od Nawii także przy 4–8 stronach; Włócznik tańszy; pasek surowców na laptopie 1366 nie chowa się pod przyciskami;
+karty zadań nie wyskakują zaraz po wejściu. **Modele:** łucznik bez kaptura (inny niż kusznik), włócznik
+w żelaznym kapalinie z dłuższą włócznią, czarny ninja, Czarownik w turbanie i czerwieni (inny niż Czarodziej),
+większy kapłan, masywniejszy berserker, większy Drzewiec i smok.
 
 W wersji 0.39: **Korona, trwały świat na serwerze**, oraz poprawki po serii testów z krytykiem.
 Korona to jeden wielki świat (mapa 1024, osiem rodów), który żyje na serwerze przez cały sezon (domyślnie dwa

@@ -1,5 +1,5 @@
 // Korona w kliencie: adres serwera, konto w tej przeglądarce i panel ze stanem świata (sezon, rody, korona, ranking).
-import type { KoronaInfo } from '../net/protocol';
+import type { KoronaInfo, KoronaMe } from '../net/protocol';
 import { FACTIONS } from '../sim/rules';
 import { holdText } from '../sim/war';
 
@@ -64,6 +64,7 @@ export function koronaChip(i: KoronaInfo): string {
 export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: number; pick: number; me?: string; colors: string[]; onPick: ((t: number) => void) | null }) {
   if (!i) { box.replaceChildren(h('p', { className: 'kstat', textContent: 'Łączę z serwerem Korony…' })); return; }
   const kids: Node[] = [];
+  if (i.note) kids.push(h('p', { className: 'kstat', innerHTML: `<b>${i.note}</b>` }));
   if (i.state === 'przerwa') {
     kids.push(h('p', { className: 'kstat', innerHTML: `<b>Przerwa między sezonami.</b> Sezon ${i.season} ruszy ${i.next ? clock(i.next) : 'za chwilę'}, na nowej mapie.` }));
   } else {
@@ -84,10 +85,11 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
       const full = x.members >= i.maxMembers;
       const b = h('button', { type: 'button', className: 'house' + (x.team === o.mine ? ' mine' : x.team === o.pick ? ' on' : '') + (x.alive ? '' : ' down'), disabled: !o.onPick || o.mine >= 0 || full });
       const sw = h('i', { className: 'sw' }); sw.style.background = o.colors[x.color] ?? '#888';
-      const state = !x.alive ? `pokonany${x.revive >= 0 ? `, odrodzi się za ${dur(x.revive)}` : ''}` : `${LORD[x.lord]}${x.elder ? ` (starszy: ${x.elder})` : ''}${x.ward ? ' · tarcza' : ''}`;
+      const state = !x.alive ? `pokonany${x.revive >= 0 ? `, odrodzi się za ${dur(x.revive)}` : ''}`
+        : `${x.open ? 'wolny: obejmie go każdy' : `${LORD[x.lord]}${x.elder ? ` (starszy: ${x.elder})` : ''} · z zaproszeniem`}${x.shield > 0 ? ` · rozejm ${dur(x.shield)}` : ''}${x.siege ? ' · oblegany' : ''}${x.ward ? ' · tarcza' : ''}`;
       b.append(sw, h('b', { textContent: x.name }), h('span', { className: 'n', textContent: lands(x.lands) }),
         h('small', { textContent: `${FACTIONS[x.faction]?.name ?? x.faction} · członków ${x.members}${x.online ? ` (w grze ${x.online})` : ''}${full ? ' · pełny' : ''} · ${state}` }));
-      b.title = x.team === o.mine ? 'Twój ród w tym sezonie' : full ? 'Ród jest pełny' : 'Przy pierwszym wejściu w sezonie możesz wybrać ród (bez wyboru trafisz do najmniej licznego)';
+      b.title = x.team === o.mine ? 'Twój ród w tym sezonie' : full ? 'Ród jest pełny' : x.open ? 'Ród prowadzi komputer: obejmiesz władzę (z rozejmem na start)' : 'Ród ma władcę: wejdziesz z kodem zaproszenia od starszego rodu';
       if (o.onPick && o.mine < 0 && !full) b.addEventListener('click', () => o.onPick!(x.team));
       list.append(b);
     }
@@ -109,4 +111,24 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
   kids.push(ranks);
   if (i.last) kids.push(h('p', { className: 'sub', textContent: `Poprzedni sezon (${i.last.season}): ${i.last.winner}, ${i.last.why}.` }));
   box.replaceChildren(...kids);
+}
+
+/** Mój ród (w grze): członkowie, a dla starszego kod zaproszenia, nowy kod i wyrzucanie. */
+export function renderMe(box: HTMLElement, me: KoronaMe | null, act: { invite(): void; kick(name: string): void; copy(code: string): void }) {
+  if (!me) { box.replaceChildren(); return; }
+  const div = h('div', { className: 'kme' });
+  if (me.elder && me.invite) {
+    const p = h('p', {}, 'Kod zaproszenia do twojego rodu:', h('span', { className: 'code', textContent: me.invite }));
+    const copy = h('button', { type: 'button', textContent: 'Kopiuj' }); copy.addEventListener('click', () => act.copy(me.invite!));
+    const fresh = h('button', { type: 'button', textContent: 'Nowy kod', title: 'Stary kod przestanie działać' }); fresh.addEventListener('click', () => act.invite());
+    div.append(p, copy, fresh, h('p', { className: 'sub', textContent: 'Podaj kod znajomym: wpiszą go w menu Korony przy pierwszym wejściu. Jako starszy prowadzisz skarbiec, dyplomację i decyzje rodu.' }));
+  } else div.append(h('p', { textContent: 'Skarbiec, dyplomację i decyzje rodu prowadzi starszy (założyciel albo najdłużej obecny członek w grze).' }));
+  const ul = h('ul');
+  for (const m of me.members) {
+    const li = h('li', {}, `${m.name}${m.elder ? ' (starszy)' : ''} · chwała ${m.glory}${m.on ? ' · w grze' : ''} `);
+    if (me.elder && !m.elder) { const k = h('button', { type: 'button', textContent: 'Wyrzuć' }); k.addEventListener('click', () => act.kick(m.name)); li.append(k); }
+    ul.append(li);
+  }
+  div.append(h('b', { textContent: `Członkowie rodu (${me.members.length})` }), ul);
+  box.replaceChildren(div);
 }

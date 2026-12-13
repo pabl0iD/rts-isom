@@ -64,8 +64,10 @@ const http = createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
-wss.on('connection', ws => {
-  const conn: Conn = { send: d => ws.send(d), isOpen: () => ws.readyState === WebSocket.OPEN, buffered: () => ws.bufferedAmount };
+wss.on('connection', (ws, req) => {
+  // adres gracza: za Caddy pierwszy z X-Forwarded-For (limity zakładania kont w Koronie)
+  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+  const conn: Conn = { send: d => ws.send(d), isOpen: () => ws.readyState === WebSocket.OPEN, buffered: () => ws.bufferedAmount, ip: fwd || req.socket.remoteAddress || '?' };
   conns.set(ws, conn);
   ws.on('message', data => {
     let m: ClientMsg;
@@ -88,7 +90,8 @@ async function shutdown(sig: string) {
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 
-if (korona) korona.start().then(() => log(`Korona działa (${env.DATABASE_URL ? 'PostgreSQL' : 'plik'})`), e => { log('Korona nie wystartowała', e); process.exit(1); });
+// Korona, która nie wystartuje (baza niedostępna), nie gasi serwera: zwykłe mecze działają dalej
+if (korona) korona.start().then(() => log(korona.broken ? 'Korona wstrzymana (zapis świata się nie wczytał)' : `Korona działa (${env.DATABASE_URL ? 'PostgreSQL' : 'plik'})`), e => { korona.broken = 'Korona jest chwilowo niedostępna (baza danych). Zwykłe mecze działają.'; log('Korona nie wystartowała', e); });
 
 http.listen(PORT, () => {
   log(`Serwer gry działa: http://localhost:${PORT}`);

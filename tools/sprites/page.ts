@@ -344,12 +344,13 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
   const wood = flat(color ? new THREE.Color(color).getHex() : 0x7a5230), steel = flat(0xc8ccd2, 0.3, 0.8), gold = flat(0xd8a838, 0.35, 0.7);
   const cyl = (r: number, h: number, m: THREE.Material, y: number) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r * k, r * k, h * k, 6), m); c.position.y = y * k; g.add(c); return c; };
   if (kind === 'spear' || kind === 'yari' || kind === 'woodspear') {
-    cyl(0.035, 2.6, wood, 0.6);
-    const head = new THREE.Mesh(kind === 'yari' ? new THREE.ConeGeometry(0.045 * k, 0.42 * k, 4) : new THREE.ConeGeometry(0.08 * k, 0.32 * k, 4), kind === 'woodspear' ? flat(0x5a4a3a) : steel);
-    head.position.y = (1.9 + (kind === 'yari' ? 0.21 : 0.16)) * k; g.add(head);
+    // drzewce i grot grubsze niż w rzeczywistości: w sprite'cie 36 px cienka włócznia znikała (włócznik wyglądał jak miecznik)
+    cyl(0.055, 2.9, wood, 0.75);
+    const head = new THREE.Mesh(kind === 'yari' ? new THREE.ConeGeometry(0.07 * k, 0.55 * k, 4) : new THREE.ConeGeometry(0.13 * k, 0.46 * k, 4), kind === 'woodspear' ? flat(0x5a4a3a) : steel);
+    head.position.y = (2.2 + (kind === 'yari' ? 0.27 : 0.23)) * k; g.add(head);
   } else if (kind === 'bow') {
     // łuk: łuk torusa i cięciwa
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.55 * k, 0.03 * k, 6, 16, Math.PI * 0.9), wood);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.68 * k, 0.05 * k, 6, 16, Math.PI * 0.9), wood);
     arc.rotation.z = Math.PI / 2 - Math.PI * 0.45; arc.position.x = -0.25 * k; g.add(arc);
     const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006 * k, 0.006 * k, 1.08 * k, 4), flat(0xeeeeee)); str.position.x = -0.25 * k + 0.55 * k * Math.cos(Math.PI * 0.45) * 0.0 + 0.02 * k; g.add(str);
   } else if (kind === 'scimitar' || kind === 'katana') {
