@@ -103,6 +103,8 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   await settle(); await settle();
   const after = k.memberList().find(m => m.name === 'Ala')!.glory;
   check(after - before >= 8, `chwała za wygraną bitwę: +${after - before}`);
+  const news = (await k.info()).news;
+  check(news.length >= 1 && news[0].text.length > 10, `wieści z ostatniej doby: „${news[0]?.text}”`);
 
   // korona: postęp rośnie przy przewadze, po jej utracie maleje powoli, jeden ród
   const w = g().war! as unknown as { s: { holder: number; prog?: number }; hold: number; updateCrown(g: Game, lead: number, n: number, total: number, holds: boolean): void };

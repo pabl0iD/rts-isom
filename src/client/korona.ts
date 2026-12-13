@@ -93,6 +93,11 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
     }
     kids.push(list);
   }
+  if (i.news?.length) {
+    const ul = h('ul', { className: 'knews' });
+    for (const n of i.news) ul.append(h('li', {}, h('span', { textContent: new Date(n.at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ' ' }), n.text));
+    kids.push(h('div', {}, h('h4', { className: 'kh', textContent: 'Wieści z ostatniej doby' }), ul));
+  }
   const ranks = h('div', { className: 'ranks' });
   const col = (title: string, rows: { name: string; text: string }[], empty: string) => {
     const ol = h('ol');

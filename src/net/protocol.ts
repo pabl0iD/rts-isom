@@ -69,6 +69,8 @@ export interface KoronaInfo {
   seasonTop: { name: string; glory: number; house: number; on: boolean }[];
   top: { name: string; glory: number; crowns: number }[];
   last: { season: number; winner: string; why: string; ended: number } | null;
+  /** Wieści z ostatniej doby (z kroniki świata): godzina (ms) i zdanie. */
+  news: { at: number; text: string }[];
 }
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }

@@ -21612,10 +21612,11 @@ var KoronaServer = class {
         this.broadcast(`${acc.name} wst\u0119puje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
       if (g.defeated[mem.team]) text += ` Tw\xF3j r\xF3d zosta\u0142 pokonany; odrodzi si\u0119 w nowym miejscu za ${Math.max(1, Math.ceil(((this.reviveAt[mem.team] < 0 ? g.time + this.cfg.reviveMin * 60 : this.reviveAt[mem.team]) - g.time) / 60))} min.`;
-      for (const x of [...this.sessions.values()]) if (x.account === acc.id) {
+      for (const x of [...this.sessions.values()]) if (x.account === acc.id && x.conn !== conn) {
         this.send(x.conn, { t: "error", text: "Wszed\u0142e\u015B do Korony z innego urz\u0105dzenia." });
         this.leave(x.conn);
       }
+      if (this.sessions.has(conn)) this.leave(conn);
       const sess = { conn, account: acc.id, name: acc.name, team: mem.team, view: new ClientView(), heard: Date.now(), lastChat: 0 };
       this.sessions.set(conn, sess);
       this.ver++;
@@ -21734,10 +21735,20 @@ var KoronaServer = class {
       share: this.cfg.share,
       seasonTop: [...this.members.values()].sort((a, b) => b.glory - a.glory).slice(0, 10).map((m) => ({ name: m.name, glory: m.glory, house: m.team, on: online.has(m.account) })),
       top: this.rank,
+      news: g ? this.news(g) : [],
       last: this.lastSeason?.summary ? { season: this.lastSeason.id, winner: this.lastSeason.summary.winner, why: this.lastSeason.summary.why, ended: this.lastSeason.ended ?? 0 } : null
     };
     this.infoCache = { at: now, gt: g?.time ?? -1, ver: this.ver, info };
     return info;
+  }
+  /**
+   * Wieści z ostatniej doby: najważniejsze wpisy kroniki świata (wielkie bitwy, upadki grodów, odrodzenia, korona)
+   * jako krótkie zdania z godziną (czas rzeczywisty), najnowsze pierwsze.
+   */
+  news(g) {
+    const now = this.cfg.now(), from = g.time - 86400;
+    const big = g.chronicle.entries.filter((e) => e.t >= from && e.k !== "news" && e.k !== "trade" && e.k !== "session" && e.k !== "start" && (e.w >= 2 || e.k === "defeat" || e.k === "win") && (!e.tm || e.tm.some((t) => t >= 0 && t < HOUSES.length)));
+    return big.slice(-6).reverse().map((e) => ({ at: Math.round(now - (g.time - e.t) * 1e3), text: chronText(e, g.names) }));
   }
   /** Testy i podgląd: członkowie rodów. */
   memberList() {
