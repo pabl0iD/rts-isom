@@ -194,6 +194,10 @@ export class World {
    * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
+  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
+  frozen = false;
+  /** Koszt przejścia przez teren z uwzględnieniem lodu. */
+  tcost(t: number): number { return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost; }
   walkCost(x: number, y: number, pass = 0): number {
     if (pass & NAVAL) return this.sailCost(x, y);
     if (!this.inBounds(x, y)) return 0;
@@ -201,7 +205,7 @@ export class World {
     const b = c.block[i];
     if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : TERRAIN[t].cost;
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
   }
 
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
@@ -210,6 +214,7 @@ export class World {
     const [c, i] = this.at(x, y);
     const t = c.terrain[i];
     if ((t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD) || c.block[i] || objectBlocks(c.obj[i])) return 0;
+    if (this.frozen && t !== T.DEEP) return 0;
     return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
 
@@ -219,7 +224,7 @@ export class World {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
-    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
+    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 }

@@ -4266,6 +4266,17 @@ var FLAMMABLE = {
 };
 var flammable = (k) => FLAMMABLE[k] ?? 0.6;
 
+// src/sim/seasons.ts
+var SEASON_LEN = DAY_LENGTH;
+var SEASONS = ["wiosna", "lato", "jesien", "zima"];
+var FREEZE_LAG = 30;
+function seasonAt(time) {
+  const t = Math.max(0, time), n = Math.floor(t / SEASON_LEN), into = t - n * SEASON_LEN, kind = SEASONS[n % 4];
+  const winter = kind === "zima";
+  const snow = winter ? Math.max(0, Math.min(1, into / 60, (SEASON_LEN - into) / 60)) : 0;
+  return { kind, year: Math.floor(n / 4) + 1, left: SEASON_LEN - into, snow, frozen: winter && into >= FREEZE_LAG && into < SEASON_LEN - FREEZE_LAG };
+}
+
 // src/sim/weather.ts
 var WEATHER_SEG = 150;
 var RAMP = 20;
@@ -4275,13 +4286,18 @@ function hash(seed, n) {
   h = Math.imul(h ^ h >>> 13, 3266489909) >>> 0;
   return ((h ^ h >>> 16) >>> 0) / 4294967296;
 }
-function weatherAt(time, seed) {
+function weatherAt(time, seed, seasons = false) {
   const seg = Math.floor(Math.max(0, time) / WEATHER_SEG);
   const t = time - seg * WEATHER_SEG;
   const left = WEATHER_SEG - t;
   if (seg === 0) return { kind: "pogodnie", k: 0, left };
   const r = hash(seed, seg);
-  const kind = r < 0.45 ? "pogodnie" : r < 0.7 ? "deszcz" : r < 0.85 ? "mgla" : "snieg";
+  let kind = r < 0.45 ? "pogodnie" : r < 0.7 ? "deszcz" : r < 0.85 ? "mgla" : "snieg";
+  if (seasons) {
+    const s = seasonAt(time).kind;
+    if (s === "zima") kind = r < 0.3 ? "pogodnie" : r < 0.42 ? "mgla" : "snieg";
+    else if (kind === "snieg") kind = s === "jesien" ? "mgla" : "deszcz";
+  }
   const k = kind === "pogodnie" ? 0 : Math.max(0, Math.min(1, t / RAMP, left / RAMP));
   return { kind, k, left };
 }
@@ -8332,6 +8348,12 @@ var Coarse = class {
     if (s < 0 || t < 0) return null;
     return s === t || this.route(sx, sy, tx, ty).length > 0;
   }
+  /** Teren zmienił się wszędzie naraz (lód zimą): wszystko liczymy od nowa, leniwie. */
+  reset() {
+    this.blocks.clear();
+    this.nbrs.clear();
+    this.cache.clear();
+  }
   /** Dokładna ścieżka utknęła: płaty są wierne, więc to zwykle chwilowa przeszkoda (budynek, mur); czyścimy pamięć tras. */
   blocked(..._a) {
     this.cache.clear();
@@ -9843,6 +9865,12 @@ var World = class {
    * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
+  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
+  frozen = false;
+  /** Koszt przejścia przez teren z uwzględnieniem lodu. */
+  tcost(t) {
+    return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost;
+  }
   walkCost(x, y, pass = 0) {
     if (pass & NAVAL) return this.sailCost(x, y);
     if (!this.inBounds(x, y)) return 0;
@@ -9850,7 +9878,7 @@ var World = class {
     const b = c.block[i];
     if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : TERRAIN[t].cost;
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
   }
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
   sailCost(x, y) {
@@ -9858,6 +9886,7 @@ var World = class {
     const [c, i] = this.at(x, y);
     const t = c.terrain[i];
     if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD || c.block[i] || objectBlocks(c.obj[i])) return 0;
+    if (this.frozen && t !== T.DEEP) return 0;
     return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
@@ -9866,7 +9895,7 @@ var World = class {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
-    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || TERRAIN[c.terrain[i]].cost === 0) return false;
+    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 };
@@ -10319,6 +10348,9 @@ var Game = class _Game {
   nawia = null;
   /** Wielka Wojna (krainy i wieczory); null poza nią. */
   war = null;
+  /** Pory roku włączone; bieżąca pokrywa śnieżna (0…1). */
+  seasons;
+  snow = 0;
   beasts;
   params;
   waves;
@@ -10423,6 +10455,7 @@ var Game = class _Game {
     if (opts.mode !== "bitwa") this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
     if (opts.war && opts.mode === "podboj" && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
+    this.seasons = opts.seasons !== false && opts.mode !== "bitwa" && opts.campaign === void 0;
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);
       this.names[raidTeam] = this.director.raidersName;
@@ -10473,6 +10506,8 @@ var Game = class _Game {
       this.coarse = new Coarse(this.world);
       this.seaCoarse = new Coarse(this.world, NAVAL);
     }
+    this.world.frozen = false;
+    if (this.seasons) this.updateSeason();
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
       const v = new Vision(this.world.size);
@@ -12531,6 +12566,52 @@ var Game = class _Game {
     }
     this.follow(u, dt);
   }
+  // ---------- pory roku ----------
+  seasonWarn = "";
+  /** Co sekundę: pokrywa śnieżna, lód na wodach (zamarzanie i odwilż) i ostrzeżenia dla graczy. */
+  updateSeason() {
+    const s = seasonAt(this.time);
+    this.snow = s.snow;
+    const warn = (key, text) => {
+      if (this.seasonWarn === key) return;
+      this.seasonWarn = key;
+      for (const t of this.humanTeams()) this.msg(t, text, "alert");
+    };
+    if (s.kind === "jesien" && s.left <= 60) warn(`${s.year}:zima`, "Nadci\u0105ga zima: za minut\u0119 rzeki i p\u0142ycizny zamarzn\u0105. Po lodzie przejdzie wojsko (tak\u017Ce wroga), a statki stan\u0105.");
+    if (s.kind === "zima" && s.left <= FREEZE_LAG + 30 && s.left > FREEZE_LAG) warn(`${s.year}:odwilz`, "Odwil\u017C: za p\xF3\u0142 minuty l\xF3d na rzekach p\u0119knie. Zejd\u017A wojskiem z lodu!");
+    if (s.frozen === this.world.frozen) return;
+    this.world.frozen = s.frozen;
+    this.coarse?.reset();
+    this.seaCoarse?.reset();
+    for (const u of this.units) {
+      u.goal = -1;
+      if (u.path.length) {
+        u.path = [];
+        u.pathIndex = 0;
+      }
+    }
+    if (s.frozen) {
+      for (const t of this.humanTeams()) this.msg(t, "Zima sku\u0142a wody lodem: rzeki i p\u0142ycizny mo\u017Cna przej\u015B\u0107 pieszo, statki stoj\u0105 do odwil\u017Cy.", "info");
+      return;
+    }
+    let saved = 0;
+    for (const u of this.units) {
+      const d = UNITS[u.type];
+      if (d.ship || d.flier || u.hp <= 0) continue;
+      const tx = Math.floor(u.x), ty = Math.floor(u.y);
+      if (this.world.walkCost(tx, ty, this.passOf(u)) > 0) continue;
+      const spot = freeTilesAround(this.world, tx, ty, 1, 12, this.passOf(u))[0];
+      if (spot) {
+        u.x = spot[0] + 0.5;
+        u.y = spot[1] + 0.5;
+        u.z = this.world.surface(u.x, u.y);
+        u.lastX = u.x;
+        u.lastY = u.y;
+        saved++;
+      } else u.hp = 0;
+    }
+    for (const t of this.humanTeams()) this.msg(t, `Odwil\u017C: l\xF3d pu\u015Bci\u0142, rzeki zn\xF3w p\u0142yn\u0105.${saved ? " Wojsko z lodu wysz\u0142o na brzeg." : ""}`, "info");
+  }
   // ---------- ogień ----------
   /** Budynek zaczyna płonąć (albo pożar przybiera na sile). */
   ignite(b, by) {
@@ -12546,7 +12627,7 @@ var Game = class _Game {
   lastFire = [];
   /** Co pół sekundy: pożary rosną i niszczą, przerzucają się na sąsiadów; deszcz i chłopi je gaszą. */
   updateFires(dt) {
-    const w = weatherAt(this.time, this.world.gen.seedNum), rain = w.kind === "deszcz" ? w.k : 0;
+    const w = weatherAt(this.time, this.world.gen.seedNum, this.seasons), rain = w.kind === "deszcz" ? w.k : 0;
     for (const b of this.buildings) {
       if (!b.fire || b.hp <= 0) continue;
       const fl = flammable(b.kind);
@@ -12914,7 +12995,7 @@ var Game = class _Game {
     if (this.over) return;
     this.time += dt;
     this.steps++;
-    this.wfx = weatherFx(weatherAt(this.time, this.world.gen.seedNum));
+    this.wfx = weatherFx(weatherAt(this.time, this.world.gen.seedNum, this.seasons));
     this.sightK = (this.director?.active("zacmienie", this.time) ? Math.min(0.55, sightMul(this.time)) : sightMul(this.time)) * this.wfx.sight;
     if (this.effects.length && this.time - this.effects[0].t > 2) this.effects = this.effects.filter((e) => this.time - e.t <= 2);
     if (this.steps % 30 === 0) for (const r of TRADE_RES) this.market[r] += (marketTarget(this, r) - this.market[r]) * 0.01;
@@ -12931,6 +13012,7 @@ var Game = class _Game {
     if (this.steps % 15 === 4) this.updateFires(0.5);
     if (this.steps % 30 === 19) this.updateSorties();
     if (this.war && this.steps % 300 === 77) this.war.update(this);
+    if (this.seasons && this.steps % 30 === 23) this.updateSeason();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -13807,6 +13889,7 @@ var Game = class _Game {
     if (u.bHaste > 0) s *= 2.2;
     if (u.fok) s *= u.form === "linia" ? 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
+    if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
   }
   /** Zabity wróg: doświadczenie i awans na kolejny stopień. */
@@ -14429,7 +14512,7 @@ var Game = class _Game {
     return {
       v: SAVE_VERSION,
       params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0, war: this.war ? true : void 0 },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0, war: this.war ? true : void 0, seasons: this.seasons ? void 0 : false },
       time: this.time,
       steps: this.steps,
       nextId: this.nextId,
@@ -14581,7 +14664,7 @@ function loadGame(d, world) {
 }
 
 // src/net/protocol.ts
-var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne", missions: true, nawia: true };
+var DEFAULT_OPTIONS = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: "sredni", nations: true, events: true, pace: "spokojne", missions: true, nawia: true, seasons: true };
 var CHUNK2 = 16e3;
 function chunks(text) {
   const out = [];
@@ -14791,6 +14874,7 @@ function sanitizeOpts(o) {
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     nawia: o?.nawia ?? DEFAULT_OPTIONS.nawia,
     war: !!o?.war,
+    seasons: o?.seasons ?? DEFAULT_OPTIONS.seasons,
     pace: PACE_LIST.includes(o?.pace) ? o.pace : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
@@ -14911,6 +14995,7 @@ var RoomServer = class {
       missions: room.opts.missions !== false,
       nawia: room.opts.nawia !== false,
       war: !!room.opts.war,
+      seasons: room.opts.seasons !== false,
       bots: room.opts.bots,
       difficulty: room.opts.difficulty
     });

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.34)
+# Korona: izometryczny RTS (wersja 0.35)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,13 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.35: **pory roku.** Wiosna, lato, jesień i zima, każda trwa dobę gry (rok to 32 minuty, pierwsza zima
+po 24 minutach); pora roku i czas do następnej są na górnym pasku. Zimą ziemię pokrywa śnieg (marsz poza traktami
+do 15% wolniejszy), częściej pada śnieg, a płycizny i brody zamarzają: piechota i jazda przechodzą po lodzie (także
+wróg, więc rzeka przestaje być granicą), statki stoją do odwilży. Minutę przed zimą i pół minuty przed odwilżą gra
+ostrzega; kto przy odwilży stoi na lodzie, wychodzi na najbliższy brzeg. Latem nie pada śnieg. Pory roku można
+wyłączyć w ustawieniach (i w poczekalni gry sieciowej); w kampanii są wyłączone.
 
 W wersji 0.34: **Wielka Wojna bez VPS.** Opcja Podboju na mapach od 512×512 (w menu i w poczekalni gry sieciowej):
 jedna mapa na kilka wieczorów. Kraina należy do strony, która ma w niej najwięcej budowli (gród liczy się za 10,

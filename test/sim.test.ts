@@ -14,6 +14,7 @@ import { placesView } from '../src/sim/places';
 import { chronExport, chronText, chronWhen } from '../src/sim/chronicle';
 import { tradePorts } from '../src/sim/trade';
 import { flammable } from '../src/sim/rules';
+import { SEASON_LEN, seasonAt } from '../src/sim/seasons';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } };
@@ -1679,6 +1680,35 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 310 && !g.winners; i++) g.step(1 / 30);
   check(!!g.winners?.includes(0) && g.chronicle.entries.some(e => e.k === 'win'), `korona po 5 minutach (${g.winners})`);
   console.log(`wielka wojna: ${Date.now() - t0} ms (krain ${lands.length})`);
+}
+// ---------- 0.35: pory roku ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'zima-1', size: 256, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false, nations: false, events: false, missions: false, nawia: false });
+  check(g.seasons && seasonAt(0).kind === 'wiosna' && seasonAt(SEASON_LEN * 3 + 100).kind === 'zima', 'pory roku: wiosna na start, zima w czwartej dobie');
+  // płycizna przy lądzie
+  let ice: [number, number] | null = null;
+  for (let y = 10; y < 246 && !ice; y++) for (let x = 10; x < 246 && !ice; x++) if (g.world.terrain(x, y) === T.SHALLOW && g.world.walkCost(x + 1, y) > 0) ice = [x, y];
+  check(!!ice && g.world.walkCost(ice[0], ice[1]) === 0, 'latem płycizna nie do przejścia');
+  const tt = g as unknown as { time: number };
+  tt.time = SEASON_LEN * 3 + 40; g.updateSeason();
+  check(g.world.frozen && g.world.walkCost(ice![0], ice![1]) > 0 && g.world.sailCost(ice![0], ice![1]) === 0, 'zimą lód: przejście pieszo, statki stoją');
+  const s = g.createUnit('swordsman', 0, ice![0] + 0.5, ice![1] + 0.5);
+  g.step(1 / 30);
+  const slow = g.speedOf(s);
+  check(g.snow > 0.5 && slow < UNITS.swordsman.speed * 0.95, `śnieg spowalnia marsz (${slow.toFixed(2)} wobec ${UNITS.swordsman.speed})`);
+  // pogoda zimą: częściej śnieg; latem nigdy
+  let snowy = 0, summer = 0;
+  for (let k = 0; k < 60; k++) { if (weatherAt(SEASON_LEN * 3 + k * 8, 7, true).kind === 'snieg') snowy++; if (weatherAt(SEASON_LEN + k * 8, 7, true).kind === 'snieg') summer++; }
+  check(snowy > 10 && summer === 0, `zimą śnieży (${snowy}/60), latem nie (${summer})`);
+  // odwilż: żołnierz z lodu wychodzi na brzeg
+  tt.time = SEASON_LEN * 4 - 10; g.updateSeason();
+  check(!g.world.frozen && g.world.walkCost(Math.floor(s.x), Math.floor(s.y)) > 0 && s.hp > 0, 'odwilż: wojsko z lodu wychodzi na brzeg');
+  // zapis zimą: lód wraca po wczytaniu
+  tt.time = SEASON_LEN * 3 + 100; g.updateSeason();
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.world.frozen, 'wczytana gra zimą ma lód');
+  console.log(`pory roku: ${Date.now() - t0} ms`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

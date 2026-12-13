@@ -52,6 +52,8 @@ uniform float uGrid;
 uniform float uClouds;
 uniform sampler2D uFog;
 uniform float uLight;
+uniform float uSnow;
+uniform float uFrozen;
 out vec4 outColor;
 const vec3 SUN = normalize(vec3(-0.3, 0.9, 0.7));
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -92,10 +94,12 @@ void main() {
     float wk0 = k == 0 ? w.x : k == 1 ? w.y : k == 2 ? w.z : w.w;
     uvec4 ti = info(i0 + o);
     if (ti.r == 255u) ti = center;
-    vec3 c = ground(ti.r, ti.g, p);
+    // zima: płycizny i brody skute lodem
+    bool ice = uFrozen > 0.5 && (ti.r == 1u || ti.r == 10u);
+    vec3 c = ice ? texture(uTex, vec3(p * 0.5, 12.0)).rgb * (0.96 + 0.06 * vnoise(p * 1.7)) : ground(ti.r, ti.g, p);
     float wk = wk0 * wk0 * (0.55 + dot(c, vec3(0.4)));
     col += c * wk; sum += wk;
-    if (ti.r <= 1u) wet += wk0;
+    if (ti.r <= 1u && !ice) wet += wk0;
   }
   col /= max(sum, 1e-4);
   // duże plamy barwy na przestrzeni kilkunastu kafelków: teren nie wygląda jak powtarzany wzór
@@ -110,6 +114,9 @@ void main() {
   // śnieg na najwyższych szczytach, z poszarpaną granicą
   float snow = smoothstep(7.0, 8.0, vH + n.x * 1.4) * (1.0 - wet);
   col = mix(col, texture(uTex, vec3(p * 0.5, 9.0)).rgb, snow * 0.92);
+  // zimowa pokrywa śnieżna: płaty śniegu poza wodą, grubsze na płaskim
+  float drift = smoothstep(0.25, 0.65, vnoise(p * 0.45) * 0.6 + vnoise(p * 1.9) * 0.4 + uSnow * 0.55 - 0.25);
+  col = mix(col, texture(uTex, vec3(p * 0.5, 11.0)).rgb * 1.02, uSnow * drift * 0.85 * (1.0 - wet) * (1.0 - cliff * 0.6));
   // słońce: płaski teren zachowuje kolor tekstury, zbocza od słońca ciemnieją, ku słońcu jaśnieją
   float light = (0.42 + 0.7 * max(dot(N, SUN), 0.0)) / (0.42 + 0.7 * SUN.y);
   light *= 0.97 + min(vH, 6.0) * 0.012; // wyżej odrobinę jaśniej, w dolinach ciemniej
@@ -151,6 +158,9 @@ export class TerrainGL {
   private fogSrc: Vision | null = null;
   /** Jasność doby: 1 dzień, 0 noc. */
   light = 1;
+  /** Zima: pokrywa śnieżna 0…1 i lód na płyciznach. */
+  snow = 0;
+  frozen = false;
   private terrainTex!: WebGLTexture;
   private world: World | null = null;
   private uploaded = new Set<number>();
@@ -177,7 +187,7 @@ export class TerrainGL {
   private init() {
     const gl = this.gl;
     this.prog = this.program(VS, FS);
-    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog', 'uLight']) this.u[name] = gl.getUniformLocation(this.prog, name);
+    for (const name of ['uHeight', 'uInfo', 'uTex', 'uCam', 'uScale', 'uSize', 'uDepth', 'uTime', 'uGrid', 'uClouds', 'uFog', 'uLight', 'uSnow', 'uFrozen']) this.u[name] = gl.getUniformLocation(this.prog, name);
     this.inst = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inst);
     gl.bufferData(gl.ARRAY_BUFFER, this.instData.byteLength, gl.DYNAMIC_DRAW);
@@ -368,6 +378,8 @@ export class TerrainGL {
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.terrainTex); gl.uniform1i(this.u.uTex, 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.fogTex); gl.uniform1i(this.u.uFog, 3);
     gl.uniform1f(this.u.uLight, this.light);
+    gl.uniform1f(this.u.uSnow, this.snow);
+    gl.uniform1f(this.u.uFrozen, this.frozen ? 1 : 0);
     gl.uniform2f(this.u.uCam, cam.x, cam.y);
     gl.uniform2f(this.u.uScale, (2 * z * dpr) / this.canvas.width, (2 * z * dpr) / this.canvas.height);
     gl.uniform1f(this.u.uSize, w.size);

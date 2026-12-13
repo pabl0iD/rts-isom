@@ -37,6 +37,7 @@ export interface RenderState {
   readonly loot: Loot[];
   readonly effects: Effect[];
   readonly weather: Weather;
+  readonly season: import('../sim/seasons').Season | null;
   readonly director: { world: { kind: string; left: number }[] };
   readonly me: number;
   /** Frakcja każdej drużyny (stroje nacji). */
@@ -1182,6 +1183,8 @@ export class Renderer {
     const ecl = this.game.director.world.find(w => w.kind === 'zacmienie');
     const light = ecl ? Math.min(daylight(this.game.time), 0.2 + 0.8 * Math.max(0, 1 - Math.min(ecl.left, 45 - ecl.left) / 8)) : daylight(this.game.time);
     this.terrain.light = light;
+    const season = this.game.season;
+    this.terrain.snow = season?.snow ?? 0; this.terrain.frozen = !!season?.frozen;
     if (light >= 0.999) return;
     const dark = 1 - light;
     g.save();

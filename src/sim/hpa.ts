@@ -185,6 +185,9 @@ export class Coarse {
     return s === t || this.route(sx, sy, tx, ty).length > 0;
   }
 
+  /** Teren zmienił się wszędzie naraz (lód zimą): wszystko liczymy od nowa, leniwie. */
+  reset() { this.blocks.clear(); this.nbrs.clear(); this.cache.clear(); }
+
   /** Dokładna ścieżka utknęła: płaty są wierne, więc to zwykle chwilowa przeszkoda (budynek, mur); czyścimy pamięć tras. */
   blocked(..._a: number[]) { this.cache.clear(); }
 }

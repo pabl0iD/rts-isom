@@ -1,3 +1,5 @@
+import { seasonAt } from './seasons';
+
 // Pogoda: deszcz, śnieg i mgła. Liczona z czasu gry i ziarna mapy, więc serwer i klienci znają ją
 // bez przesyłania i jest taka sama po wczytaniu zapisu.
 
@@ -22,14 +24,20 @@ function hash(seed: number, n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function weatherAt(time: number, seed: number): Weather {
+/** seasons: zimą częściej śnieg, latem nigdy. */
+export function weatherAt(time: number, seed: number, seasons = false): Weather {
   const seg = Math.floor(Math.max(0, time) / WEATHER_SEG);
   const t = time - seg * WEATHER_SEG;
   const left = WEATHER_SEG - t;
   // pierwsze dwie i pół minuty zawsze pogodnie
   if (seg === 0) return { kind: 'pogodnie', k: 0, left };
   const r = hash(seed, seg);
-  const kind: WeatherKind = r < 0.45 ? 'pogodnie' : r < 0.7 ? 'deszcz' : r < 0.85 ? 'mgla' : 'snieg';
+  let kind: WeatherKind = r < 0.45 ? 'pogodnie' : r < 0.7 ? 'deszcz' : r < 0.85 ? 'mgla' : 'snieg';
+  if (seasons) {
+    const s = seasonAt(time).kind;
+    if (s === 'zima') kind = r < 0.3 ? 'pogodnie' : r < 0.42 ? 'mgla' : 'snieg';
+    else if (kind === 'snieg') kind = s === 'jesien' ? 'mgla' : 'deszcz';
+  }
   const k = kind === 'pogodnie' ? 0 : Math.max(0, Math.min(1, t / RAMP, left / RAMP));
   return { kind, k, left };
 }

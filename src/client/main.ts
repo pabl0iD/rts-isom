@@ -22,6 +22,7 @@ import {
   UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
+import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
 import { deleteSave, listSaves, readSave, writeSave } from './saves';
 import { OBJECT_NAMES, T, TERRAIN, isSea } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
@@ -237,6 +238,8 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('nawia').checked = opts.nawia !== false;
     $('optNawia').classList.toggle('hidden', cur !== 'podboj');
     $<HTMLInputElement>('war').checked = !!opts.war;
+    $<HTMLInputElement>('seasons').checked = opts.seasons !== false;
+    $('optSeasons').classList.toggle('hidden', cur === 'bitwa');
     $('optWar').classList.toggle('hidden', cur !== 'podboj');
     $('eveningBtn').classList.toggle('hidden', !game?.dev.wr);
     renderCampaign();
@@ -249,7 +252,7 @@ import { GameAudio } from './audio';
     $('campNav').classList.toggle('hidden', netTab);
     // podsumowanie ustawień na stronie głównej (szczegóły na podstronach)
     const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
-    const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje', cur === 'podboj' && opts.nawia !== false && 'Nawia', cur === 'podboj' && opts.war && 'Wielka Wojna'].filter(Boolean).join(', ');
+    const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje', cur === 'podboj' && opts.nawia !== false && 'Nawia', cur === 'podboj' && opts.war && 'Wielka Wojna', cur !== 'bitwa' && opts.seasons !== false && 'pory roku'].filter(Boolean).join(', ');
     const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.min(botMax, Math.max(1, opts.bots))}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
     $('menuSummary').innerHTML = `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
@@ -269,6 +272,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('missions').addEventListener('change', e => { opts.missions = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('nawia').addEventListener('change', e => { opts.nawia = (e.target as HTMLInputElement).checked; savePrefs(); renderMenu(); });
+  $<HTMLInputElement>('seasons').addEventListener('change', e => { opts.seasons = (e.target as HTMLInputElement).checked; savePrefs(); renderMenu(); });
   $<HTMLInputElement>('war').addEventListener('change', e => {
     opts.war = (e.target as HTMLInputElement).checked;
     // Wielka Wojna potrzebuje krain: mapa co najmniej 512×512
@@ -403,6 +407,7 @@ import { GameAudio } from './audio';
       mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
       regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty, nawia: !boot && opts.nawia !== false,
       war: !boot && localMode === 'podboj' && !!opts.war && p.size >= REALM_FROM,
+      seasons: !boot && opts.seasons !== false,
     };
     // Nawia zmienia teren, więc parametry świata liczymy przed nim (wątki generujące dostają te same)
     const wp = withNawia(p, gopts);
@@ -616,6 +621,9 @@ import { GameAudio } from './audio';
     lwar.checked = !!l.opts.war; lwar.disabled = !host;
     lwar.onchange = () => setup({ opts: { ...l.opts, war: lwar.checked }, ...(lwar.checked && l.params.size < REALM_FROM ? { params: { ...l.params, size: REALM_FROM } } : {}) });
     $('lWarL').classList.toggle('hidden', l.mode !== 'podboj');
+    const lse = $<HTMLInputElement>('lSeasons');
+    lse.checked = l.opts.seasons !== false; lse.disabled = !host;
+    lse.onchange = () => setup({ opts: { ...l.opts, seasons: lse.checked } });
     const lbots = $<HTMLSelectElement>('lBots'), ldiff = $<HTMLSelectElement>('lDiff');
     if (!ldiff.options.length) for (const d of DIFFICULTY_LIST) ldiff.add(new Option(DIFFICULTY_NAMES[d], d));
     lbots.value = String(l.opts.bots ?? 0); ldiff.value = l.opts.difficulty ?? 'sredni';
@@ -1527,6 +1535,8 @@ import { GameAudio } from './audio';
         const what = [f.atk ? `atak ${f.atk > 1 ? '+' : ''}${Math.round((f.atk - 1) * 100)}%` : '', f.gather ? `zbieranie ${f.gather > 1 ? '+' : ''}${Math.round((f.gather - 1) * 100)}%` : ''].filter(Boolean).join(', ');
         parts.push(el('span', { className: 'day', title: `${f.name}: ${what}`, textContent: `${f.name} ${Math.floor(f.left / 60)}:${String(f.left % 60).padStart(2, '0')}` }));
       }
+      const ss = game.season;
+      if (ss) parts.push(el('span', { className: 'day', title: `${SEASON_NAMES[ss.kind]} (rok ${ss.year}): ${SEASON_INFO[ss.kind]}. Każda pora roku trwa dobę gry.${ss.frozen ? ' Wody skute lodem.' : ''}`, textContent: `${ss.kind === 'zima' ? '❄' : ss.kind === 'wiosna' ? '✿' : ss.kind === 'lato' ? '☼' : '🍂'} ${SEASON_NAMES[ss.kind]} ${Math.floor(ss.left / 60)}:${String(Math.floor(ss.left % 60)).padStart(2, '0')}` }));
       const w = game.weather;
       if (w.kind !== 'pogodnie' && w.k > 0.05) parts.push(el('span', { className: 'day', title: `${WEATHER_NAMES[w.kind]}: ${WEATHER_INFO[w.kind]}`, textContent: `${w.kind === 'deszcz' ? '☂' : w.kind === 'snieg' ? '❄' : '≋'} ${WEATHER_NAMES[w.kind]}` }));
       parts.push(el('span', { className: 'day', title: night ? 'Noc: wzrok jednostek słabnie' : 'Dzień', textContent: `${night ? '☾ Noc' : '☀ Dzień'} ${Math.floor(next / 60)}:${String(Math.floor(next % 60)).padStart(2, '0')}` }));

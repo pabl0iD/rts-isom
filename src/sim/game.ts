@@ -30,6 +30,7 @@ import { SightSource, Vision } from './vision';
 import { AVOID, NAVAL, World } from './world';
 import { Chronicle, ChronicleSave } from './chronicle';
 import { GreatWar, WarState } from './war';
+import { FREEZE_LAG, seasonAt } from './seasons';
 import { RARE_CHANCE, TRADE_GOODS, TRADE_REP_CAP, marketTarget, tradeLoad, tradePartner } from './trade';
 
 export const HUMAN = 0;
@@ -300,6 +301,8 @@ export interface GameOptions {
   nawia?: boolean;
   /** Wielka Wojna: krainy do zdobycia, wieczory z raportem (Podbój na mapach od 512). */
   war?: boolean;
+  /** Pory roku: zimą zamarzają rzeki, śnieg spowalnia marsz (domyślnie włączone poza Bitwą i kampanią). */
+  seasons?: boolean;
 }
 export const MAX_PLAYERS = 8;
 /** Parametry mapy dla gry: Nawia tylko w Podboju (poza kampanią), gdy nie wyłączona. Zmienia teren, więc liczona przed światem. */
@@ -519,6 +522,9 @@ export class Game {
   nawia: Nawia | null = null;
   /** Wielka Wojna (krainy i wieczory); null poza nią. */
   war: GreatWar | null = null;
+  /** Pory roku włączone; bieżąca pokrywa śnieżna (0…1). */
+  readonly seasons: boolean;
+  snow = 0;
   readonly beasts: boolean;
   readonly params: MapParams;
   readonly waves: number;
@@ -614,6 +620,7 @@ export class Game {
     if (opts.mode !== 'bitwa') this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
     if (opts.war && opts.mode === 'podboj' && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
+    this.seasons = opts.seasons !== false && opts.mode !== 'bitwa' && opts.campaign === undefined;
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -649,6 +656,9 @@ export class Game {
     this.preparing = false; this.dropLabels();
     // wielkie mapy: zgrubna siatka bloków dla dalekich marszów (liczona raz, przy przygotowaniu gry)
     if (this.world.size >= 256) { this.coarse = new Coarse(this.world); this.seaCoarse = new Coarse(this.world, NAVAL); }
+    // pora roku od razu (wczytana gra zimą: lód już leży); świat może być wspólny z poprzednią grą
+    this.world.frozen = false;
+    if (this.seasons) this.updateSeason();
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -2280,6 +2290,35 @@ export class Game {
     this.follow(u, dt);
   }
 
+  // ---------- pory roku ----------
+
+  private seasonWarn = '';
+  /** Co sekundę: pokrywa śnieżna, lód na wodach (zamarzanie i odwilż) i ostrzeżenia dla graczy. */
+  updateSeason() {
+    const s = seasonAt(this.time);
+    this.snow = s.snow;
+    const warn = (key: string, text: string) => { if (this.seasonWarn === key) return; this.seasonWarn = key; for (const t of this.humanTeams()) this.msg(t, text, 'alert'); };
+    if (s.kind === 'jesien' && s.left <= 60) warn(`${s.year}:zima`, 'Nadciąga zima: za minutę rzeki i płycizny zamarzną. Po lodzie przejdzie wojsko (także wroga), a statki staną.');
+    if (s.kind === 'zima' && s.left <= FREEZE_LAG + 30 && s.left > FREEZE_LAG) warn(`${s.year}:odwilz`, 'Odwilż: za pół minuty lód na rzekach pęknie. Zejdź wojskiem z lodu!');
+    if (s.frozen === this.world.frozen) return;
+    this.world.frozen = s.frozen;
+    this.coarse?.reset(); this.seaCoarse?.reset();
+    for (const u of this.units) { u.goal = -1; if (u.path.length) { u.path = []; u.pathIndex = 0; } }
+    if (s.frozen) { for (const t of this.humanTeams()) this.msg(t, 'Zima skuła wody lodem: rzeki i płycizny można przejść pieszo, statki stoją do odwilży.', 'info'); return; }
+    // odwilż: kto stoi na pękającym lodzie, ratuje się na najbliższy brzeg
+    let saved = 0;
+    for (const u of this.units) {
+      const d = UNITS[u.type];
+      if (d.ship || d.flier || u.hp <= 0) continue;
+      const tx = Math.floor(u.x), ty = Math.floor(u.y);
+      if (this.world.walkCost(tx, ty, this.passOf(u)) > 0) continue;
+      const spot = freeTilesAround(this.world, tx, ty, 1, 12, this.passOf(u))[0];
+      if (spot) { u.x = spot[0] + 0.5; u.y = spot[1] + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y; saved++; }
+      else u.hp = 0;
+    }
+    for (const t of this.humanTeams()) this.msg(t, `Odwilż: lód puścił, rzeki znów płyną.${saved ? ' Wojsko z lodu wyszło na brzeg.' : ''}`, 'info');
+  }
+
   // ---------- ogień ----------
 
   /** Budynek zaczyna płonąć (albo pożar przybiera na sile). */
@@ -2296,7 +2335,7 @@ export class Game {
   private lastFire: number[] = [];
   /** Co pół sekundy: pożary rosną i niszczą, przerzucają się na sąsiadów; deszcz i chłopi je gaszą. */
   private updateFires(dt: number) {
-    const w = weatherAt(this.time, this.world.gen.seedNum), rain = w.kind === 'deszcz' ? w.k : 0;
+    const w = weatherAt(this.time, this.world.gen.seedNum, this.seasons), rain = w.kind === 'deszcz' ? w.k : 0;
     for (const b of this.buildings) {
       if (!b.fire || b.hp <= 0) continue;
       const fl = flammable(b.kind);
@@ -2603,7 +2642,7 @@ export class Game {
     if (this.over) return;
     this.time += dt;
     this.steps++;
-    this.wfx = weatherFx(weatherAt(this.time, this.world.gen.seedNum));
+    this.wfx = weatherFx(weatherAt(this.time, this.world.gen.seedNum, this.seasons));
     this.sightK = (this.director?.active('zacmienie', this.time) ? Math.min(0.55, sightMul(this.time)) : sightMul(this.time)) * this.wfx.sight;
     if (this.effects.length && this.time - this.effects[0].t > 2) this.effects = this.effects.filter(e => this.time - e.t <= 2);
     // targ: cena dąży do poziomu wynikającego z podaży (zapasy wszystkich królestw)
@@ -2621,6 +2660,7 @@ export class Game {
     if (this.steps % 15 === 4) this.updateFires(0.5);
     if (this.steps % 30 === 19) this.updateSorties();
     if (this.war && this.steps % 300 === 77) this.war.update(this);
+    if (this.seasons && this.steps % 30 === 23) this.updateSeason();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -3332,6 +3372,8 @@ export class Game {
     if (u.bHaste > 0) s *= 2.2;
     if (u.fok) s *= u.form === 'linia' ? 0.9 : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
+    // zimowy śnieg: marsz wolniejszy poza traktami (statki i latające bez zmian)
+    if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
   }
 
@@ -3894,7 +3936,7 @@ export class Game {
     const w = this.world;
     return {
       v: SAVE_VERSION, params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,

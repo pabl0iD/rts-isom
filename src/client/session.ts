@@ -6,6 +6,7 @@ import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Playe
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { CHRONICLE_MAX, ChronEntry } from '../sim/chronicle';
+import { Season, seasonAt } from '../sim/seasons';
 import type { ReplayData } from '../sim/game';
 import { DirectorView, directorView } from '../sim/director';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
@@ -50,6 +51,8 @@ export interface Session {
   readonly market: number[];
   readonly hero: HeroInfo | null;
   readonly weather: Weather;
+  /** Pora roku (null: pory roku wyłączone). */
+  readonly season: Season | null;
   unit(id: number): Unit | undefined;
   /** Czy drużyny są sobie przyjazne (ta sama drużyna albo obustronny sojusz). */
   friendly(a: number, b: number): boolean;
@@ -112,7 +115,8 @@ export class LocalSession implements Session {
   get loot() { return this.game.loot; }
   get effects() { return this.game.effects; }
   get market() { return TRADE_RES.map(r => Math.round(this.game.market[r])); }
-  get weather() { return weatherAt(this.game.time, this.game.world.gen.seedNum); }
+  get weather() { return weatherAt(this.game.time, this.game.world.gen.seedNum, this.game.seasons); }
+  get season() { return this.game.seasons ? seasonAt(this.game.time) : null; }
   get hero(): HeroInfo | null {
     const h = this.game.heroOf(this.me);
     return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd, learn: h.learn } : null;
@@ -252,7 +256,9 @@ export class NetSession implements Session {
   }
 
   get regicide() { return this.opts.regicide && (this.mode === 'podboj' || this.mode === 'bitwa'); }
-  get weather() { return weatherAt(this.time, this.world.gen.seedNum); }
+  get seasonsOn() { return this.opts.seasons !== false && this.mode !== 'bitwa'; }
+  get weather() { return weatherAt(this.time, this.world.gen.seedNum, this.seasonsOn); }
+  get season() { return this.seasonsOn ? seasonAt(this.time) : null; }
   get peaceUntil() { return peaceTime(this.mode, this.opts.pace ?? 'spokojne'); }
   get vision() { return this.outcome ? null : this.fog; }
   get outcome(): 'win' | 'lose' | null {
@@ -270,6 +276,8 @@ export class NetSession implements Session {
   apply(s: Snapshot) {
     const info = s.info;
     this.time = info.time;
+    // lód zimą: ten sam czas gry co na serwerze, więc i ta sama pora roku
+    this.world.frozen = this.seasonsOn && seasonAt(this.time).frozen;
     const a = s.units;
     for (let i = 0; i < a.length; i += SNAP_UNIT_FIELDS) {
       const id = a[i];
