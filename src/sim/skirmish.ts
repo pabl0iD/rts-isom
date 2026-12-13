@@ -5,6 +5,7 @@ import type { Building, Game, Unit } from './game';
 import {
   BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
+import { tradePorts } from './trade';
 import { Rng } from './rng';
 import { O } from './terrain';
 import { BOT_PATH_ORDER, ERA_TECHS, PATH_LIST, epochOf, eraNeeds, pathCap } from './dev';
@@ -40,7 +41,7 @@ const PROFILES: Record<Difficulty, Profile> = {
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
   trudny: { think: 0.9, workers: 30, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
-const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -156,9 +157,20 @@ export class SkirmishAI {
     if (port.queue.length < 2) {
       const kogs = mine.filter(u => u.type === 'kog').length + queued('kog');
       const wantKogs = this.s.needSea ? Math.min(3, Math.ceil(this.p.wave / 10)) : 0;
-      if (kogs < wantKogs && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'kog' });
+      // handel (średni i trudny): kogi kursują do portów ludów, gdy morze nie jest potrzebne do desantu
+      const traders = this.diff !== 'latwy' && !this.s.needSea && g.time > 480 && this.tradeTargets(g).length ? (this.diff === 'trudny' ? 2 : 1) : 0;
+      if (kogs < Math.max(wantKogs, traders) && this.afford(g, UNITS.kog.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'kog' });
       else if (boats.length + queued('lodz') < wantBoats && this.afford(g, UNITS.lodz.cost, { food: 50 })) g.command(me, { t: 'train', bld: port.id, unit: 'lodz' });
       else if (galleys.length + queued('galera') < wantGalleys && g.time > 600 && this.afford(g, UNITS.galera.cost, { food: 100 })) g.command(me, { t: 'train', bld: port.id, unit: 'galera' });
+    }
+    if (!this.s.needSea && this.diff !== 'latwy') {
+      for (const k of mine) {
+        if (k.type !== 'kog' || k.order.k !== 'idle' || k.cargo?.length) continue;
+        const t = this.tradeTargets(g).filter(b => !this.badPorts.has(b.id)).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
+        if (!t) break;
+        g.command(me, { t: 'seatrade', ids: [k.id], bld: t.id });
+        if ((k.order as { k: string }).k !== 'trade') this.badPorts.add(t.id);
+      }
     }
     // bezczynne łodzie na najbliższą ławicę
     for (const b of boats) {
@@ -172,6 +184,15 @@ export class SkirmishAI {
     const idle = galleys.filter(u => u.order.k === 'idle');
     if (threat && idle.length) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: Math.floor(threat.x), y: Math.floor(threat.y) });
     else for (const u of idle) if (Math.hypot(u.x - px, u.y - py) > 12) g.command(me, { t: 'move', ids: [u.id], x: px, y: py });
+  }
+
+  /** Porty do handlu (odświeżane co minutę); porty, do których koga nie dopłynie, pomijamy. */
+  private tports: Building[] = [];
+  private tportsAt = -99;
+  private badPorts = new Set<number>();
+  private tradeTargets(g: Game): Building[] {
+    if (g.time - this.tportsAt > 60) { this.tportsAt = g.time; this.tports = tradePorts(g, this.team); }
+    return this.tports.filter(b => b.hp > 0);
   }
 
   private findFish(g: Game, cx: number, cy: number, R: number): [number, number] | null {

@@ -12,12 +12,13 @@ import { NO_WORK } from '../sim/steward';
 import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
 import { CRUSADE_COST, RUMOUR_COST } from '../sim/legends';
 import { REALM_FROM, kindLabel } from '../sim/regions';
+import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
-  OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
+  BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
   UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
@@ -313,7 +314,7 @@ import { GameAudio } from './audio';
     $('chatBtn').classList.toggle('hidden', !s.online);
     $('pauseBtn').classList.toggle('hidden', !s.online); $('pauseNote').classList.add('hidden'); netPaused = false; $('pauseBtn').textContent = 'Pauza';
     $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
-    $('kronikaBtn').classList.toggle('hidden', !s.nations.length && s.mode === 'bitwa');
+    $('kronikaBtn').classList.remove('hidden');
     $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
   }
@@ -418,6 +419,7 @@ import { GameAudio } from './audio';
   $('menuHelp').addEventListener('click', () => modal(helpBox, true));
   $('endBtn').addEventListener('click', () => { modal(endBox, false); renderMenu(); modal(menu, true); });
   $('endWatch').addEventListener('click', () => modal(endBox, false));
+  $('endChron').addEventListener('click', () => { modal(endBox, false); openKronika(); });
   $('endGoOn').addEventListener('click', () => { send({ t: 'continue' }); modal(endBox, false); });
   for (const m of [menu, helpBox]) m.addEventListener('pointerdown', e => { if (e.target === m && game) modal(m, false); });
 
@@ -880,13 +882,14 @@ import { GameAudio } from './audio';
         const bp = (p: number) => Math.ceil(buyPrice(p) * (fair ? 0.85 : 1) * (1 - tr)), sp = (p: number) => Math.floor(sellPrice(p) * (fair ? 1.15 : 1) * (1 + tr));
         TRADE_RES.forEach((r, i) => {
           const price = game.market[i], gi = RES_LIST.indexOf(r);
+          const lvl = price / BASE_PRICE[r], supply = lvl > 1.1 ? ` Teraz drogo (${Math.round((lvl - 1) * 100)}% ponad zwykłą cenę): w królestwach brakuje tego towaru.` : lvl < 0.9 ? ` Teraz tanio (${Math.round((1 - lvl) * 100)}% poniżej zwykłej ceny): w królestwach jest go pod dostatkiem.` : '';
           cells[i] = {
-            label: `Kup ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} za ${bp(price)} złota; każdy zakup podnosi cenę${fair ? ' (jarmark)' : ''}`,
+            label: `Kup ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} za ${bp(price)} złota; każdy zakup podnosi cenę${fair ? ' (jarmark)' : ''}.${supply}`,
             cost: { gold: bp(price) }, poor: game.player.res.gold < bp(price),
             icon: () => svgIcon('buy', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: true }); audio.play('order', 0.5); },
           };
           cells[4 + i] = {
-            label: `Sprzedaj ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} ${RES_GENITIVE[r]} za ${sp(price)} złota; każda sprzedaż obniża cenę${fair ? ' (jarmark)' : ''}`,
+            label: `Sprzedaj ${RES_NAMES[r].toLowerCase()}`, tip: `${TRADE_LOT} ${RES_GENITIVE[r]} za ${sp(price)} złota; każda sprzedaż obniża cenę${fair ? ' (jarmark)' : ''}.${supply}`,
             poor: game.player.res[r] < TRADE_LOT,
             icon: () => svgIcon('sell', RES_COLOR[gi]), act: () => { send({ t: 'trade', bld: b.id, res: r, buy: false }); audio.play('order', 0.5); },
           };
@@ -929,6 +932,7 @@ import { GameAudio } from './audio';
       // umocnienie: wypuszczenie załogi
       if (def.crew) {
         const n = crewOf(b);
+        cells[10] = { label: 'Wycieczka', tip: `Wycieczka: załoga wychodzi, bije wroga w promieniu 14 kafelków i sama wraca (po 40 s, gdy wróg zniknie albo gdy żołnierz jest ciężko ranny)`, poor: !n, icon: () => svgIcon('attack'), act: () => { if (n) { send({ t: 'sortie', bld: b.id }); audio.play('order', 0.6); } } };
         cells[11] = { label: `Załoga (${n})`, tip: `Załoga: ${n} / ${def.crew}. Żołnierze w środku dokładają strzały (strzelec: 1, wojownik: pół) i leczą rany. Wejście: zaznacz wojsko i kliknij PPM na umocnienie. Kliknij tu, by wypuścić załogę`, poor: !n, icon: () => svgIcon('army'), act: () => { if (n) send({ t: 'ungarrison', bld: b.id }); } };
       }
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
@@ -1393,6 +1397,7 @@ import { GameAudio } from './audio';
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
           + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '')
           + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity}</b>` : '')
+          + (u.order?.k === 'trade' ? ` · handel: kursów <b>${u.order.trips}</b>, zysk <b>${u.order.earned}</b>${u.order.leg ? ' (wraca z towarem)' : ''}` : d.capacity ? ' · <span style="opacity:.75">PPM na port ludu: handel</span>' : '')
           + (u.flee ? ' · <b style="color:#ff9a84">w rozsypce!</b>' : u.mor !== undefined && u.mor < 100 ? ` · morale <b>${Math.round(u.mor)}%</b>${u.insp ? ' (chorągiew)' : ''}` : u.insp ? ' · pod chorągwią' : '');
       }
     } else if (us.length > 1 && metaLine) {
@@ -1647,6 +1652,15 @@ import { GameAudio } from './audio';
     if (an && selUnits().some(u => UNITS[u.type].gatherer)) { send({ t: 'gather', ids, x: Math.floor(an.x), y: Math.floor(an.y), animal: an.id }); addMarker(Math.floor(an.x), Math.floor(an.y)); return; }
     const b = renderer.pickBuilding(wx, wy);
     if (b && game.enemy(b.team, game.me)) { send({ t: 'attack', ids, bld: b.id }); return; }
+    // pusta koga na obcą przystań (port ludu albo sojusznika): kursy kupieckie
+    const traders = selUnits().filter(u => UNITS[u.type].capacity && !cargoOf(u));
+    if (b && b.kind === 'przystan' && b.team !== game.me && traders.length) {
+      send({ t: 'seatrade', ids: traders.map(u => u.id), bld: b.id });
+      const rest = selUnits().filter(u => !traders.includes(u)).map(u => u.id);
+      if (rest.length && tile) send({ t: 'move', ids: rest, x: tile[0], y: tile[1] });
+      addMarker(b.x + 1, b.y + 1);
+      return;
+    }
     // własne gotowe umocnienie: wojsko wchodzi do załogi (chłopi dalej naprawiają)
     const crewIds = selUnits().filter(u => !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].ship && !UNITS[u.type].animal).map(u => u.id);
     if (b && b.team === game.me && b.done && BUILDINGS[b.kind].crew && crewIds.length) {
@@ -1933,7 +1947,7 @@ import { GameAudio } from './audio';
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !game) return;
-    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox) || isOpen(armyBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox)) || (e.key.toLowerCase() === 'k' && isOpen(armyBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); modal(armyBox, false); } return; }
+    if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox) || isOpen(armyBox) || isOpen(kronikaBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox)) || (e.key.toLowerCase() === 'k' && isOpen(armyBox)) || (e.key.toLowerCase() === 'l' && isOpen(kronikaBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); modal(armyBox, false); modal(kronikaBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
@@ -1958,6 +1972,7 @@ import { GameAudio } from './audio';
     if (k === 'h' && game.mode !== 'bitwa') { renderDev(true); modal(devBox, true); }
     if (k === 'j') { renderEcon(true); modal(econBox, true); }
     if (k === 'k') { renderArmy(true); modal(armyBox, true); }
+    if (k === 'l') openKronika();
     if (k === ',') selectWhere(u => isArmy(u) && standing(u));
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
@@ -2571,13 +2586,42 @@ import { GameAudio } from './audio';
       ql.append(el('li', {}, el('b', { textContent: `${d.title} ` }), el('small', { textContent: `(wydarzenie, ${Math.max(0, Math.ceil(d.until - game.time))} s)` }), el('br'), 'Decyzja czeka.', b));
     }
     if (!game.quests.length && !game.director.decisions.length) ql.replaceChildren(el('li', { textContent: 'Na razie żaden lud nie prosi cię o pomoc. Odkrywaj mapę: posłańcy przyjdą sami.' }));
-    $('chronList').replaceChildren(...chron.slice().reverse().map(m => {
-      const li = el('li', {}, el('small', { textContent: `${Math.floor(m.t / 60)}:${String(Math.floor(m.t % 60)).padStart(2, '0')} · ` }), m.text);
-      if (m.x !== undefined && m.y !== undefined) { li.style.cursor = 'pointer'; li.addEventListener('click', () => { modal(kronikaBox, false); centerAt(m.x! + 0.5, m.y! + 0.5, game.world.height(m.x!, m.y!)); }); }
-      return li;
-    }));
+    $('questWrap').hidden = !game.nations.length && !game.quests.length && !game.director.decisions.length;
+    renderChron();
     modal(kronikaBox, true);
   }
+  // ---------- kronika królestwa ----------
+  let chronFilter: 'all' | 'big' | 'battle' = 'all';
+  const chronShown = () => game.chronicle.filter(e => chronFilter === 'all' || (chronFilter === 'big' ? e.w >= 2 : e.k === 'battle'));
+  function renderChron() {
+    for (const b of $('chronBar').querySelectorAll<HTMLButtonElement>('[data-f]')) b.classList.toggle('on', b.dataset.f === chronFilter);
+    const list = chronSorted(chronShown()).reverse(), out: HTMLElement[] = [];
+    let day = -1;
+    for (const e of list) {
+      const d = Math.floor(e.t / DAY_LENGTH) + 1;
+      if (d !== day) { day = d; out.push(el('li', { className: 'day', textContent: `Dzień ${d}` })); }
+      const li = el('li', { className: `w${e.w}` }, el('small', { textContent: `${Math.floor(e.t / 60)}:${String(Math.floor(e.t % 60)).padStart(2, '0')} · ` }), chronText(e, game.names));
+      if (e.x !== undefined && e.y !== undefined) { li.style.cursor = 'pointer'; li.title = 'Pokaż na mapie'; li.addEventListener('click', () => { modal(kronikaBox, false); centerAt(e.x! + 0.5, e.y! + 0.5, game.world.height(e.x!, e.y!)); minimap.ping = { x: e.x!, y: e.y!, t: performance.now() }; }); }
+      out.push(li);
+    }
+    if (!list.length) out.push(el('li', { textContent: chronFilter === 'battle' ? 'Jeszcze nie było większej bitwy.' : 'Kronika jest jeszcze pusta.' }));
+    $('chronList').replaceChildren(...out);
+  }
+  for (const b of $('chronBar').querySelectorAll<HTMLButtonElement>('[data-f]')) b.addEventListener('click', () => { chronFilter = b.dataset.f as typeof chronFilter; renderChron(); });
+  const chronTitle = () => `Korona · kronika królestwa (${myName()}) · ${new Date().toLocaleDateString('pl-PL')}`;
+  $('chronShare').addEventListener('click', async () => {
+    const text = chronExport(chronShown(), game.names, chronTitle()), btn = $('chronShare');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Kronika królestwa', text });
+      else { await navigator.clipboard.writeText(text); btn.textContent = 'Skopiowano!'; setTimeout(() => { btn.textContent = 'Udostępnij'; }, 1500); }
+    } catch { /* anulowane */ }
+  });
+  $('chronSave').addEventListener('click', () => {
+    const blob = new Blob([chronExport(chronShown(), game.names, chronTitle())], { type: 'text/plain;charset=utf-8' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `kronika-${game.world.gen.params.seed}-${Math.floor(game.time / 60)}min.txt` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
   $('kronikaBtn').addEventListener('click', () => openKronika());
   $('kronikaClose').addEventListener('click', () => modal(kronikaBox, false));
   kronikaBox.addEventListener('pointerdown', e => { if (e.target === kronikaBox) modal(kronikaBox, false); });

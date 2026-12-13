@@ -1273,6 +1273,7 @@ export class Renderer {
         g.beginPath(); g.moveTo(px, py); g.lineTo(px, Math.max(cut, py - 30)); g.stroke();
       }
     }
+    if (b.fire) this.drawFire(g, b, sx, sy, sp.ay);
     if (selected || b.hp < b.maxHp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / b.maxHp);
     if (b.cap && b.capTeam !== undefined) {
       // przejmowanie: pasek w barwie zdobywców i chorągiewka
@@ -1286,6 +1287,39 @@ export class Renderer {
       g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(sx - 20, sy - (b.kind === 'farm' ? 4 : sp.ay - 42), 40, 4);
       g.fillStyle = '#e8c86a'; g.fillRect(sx - 19, sy - (b.kind === 'farm' ? 3 : sp.ay - 43), 38 * b.progress, 2);
     }
+  }
+
+  /** Pożar: migoczące płomienie na dachu i dym, tym więcej, im silniejszy ogień. */
+  private drawFire(g: CanvasRenderingContext2D, b: Building, sx: number, sy: number, ay: number) {
+    const t = performance.now() / 1000, f = b.fire ?? 0, n = Math.round(2 + f * 6), base = sy + b.size * HH, top = sy - Math.min(ay - 50, 40 + b.size * 10);
+    g.save();
+    // dym
+    for (let i = 0; i < n; i++) {
+      const ph = (t * 0.35 + i * 0.37) % 1, x = sx + Math.sin(i * 7.3) * b.size * HW * 0.35 + ph * 14 * Math.sin(i), y = top - ph * 60;
+      g.globalAlpha = 0.35 * (1 - ph) * (0.5 + f * 0.5);
+      g.fillStyle = '#3d3a38';
+      g.beginPath(); g.arc(x, y, 6 + ph * 14, 0, Math.PI * 2); g.fill();
+    }
+    // poświata
+    g.globalCompositeOperation = 'lighter';
+    const glow = g.createRadialGradient(sx, (top + base) / 2, 2, sx, (top + base) / 2, 26 + b.size * 10);
+    glow.addColorStop(0, `rgba(255,140,40,${0.22 + 0.18 * f})`); glow.addColorStop(1, 'rgba(255,120,30,0)');
+    g.fillStyle = glow; g.fillRect(sx - 60 - b.size * 10, top - 30, 120 + b.size * 20, base - top + 60);
+    g.globalCompositeOperation = 'source-over';
+    // płomienie: cząstki unoszące się z kilku ognisk, od żółci przy dachu do czerwieni na szczycie
+    for (let i = 0; i < n; i++) {
+      const u = ((i * 0.618) % 1) - 0.5, x0 = sx + u * b.size * HW * 1.1, y0 = top + (base - top) * (0.3 + 0.45 * ((i * 0.37) % 1));
+      const hgt = 14 + f * 18;
+      for (let j = 0; j < 6; j++) {
+        const ph = (t * 1.7 + j / 6 + i * 0.13) % 1, r = (4.5 + f * 3.5) * (1 - ph * 0.75);
+        const x = x0 + Math.sin(t * 6 + j * 1.7 + i) * 2.2 * ph, y = y0 - ph * hgt;
+        const R = 255, G = Math.round(220 - ph * 170), B = Math.round(90 - ph * 80);
+        g.globalAlpha = (1 - ph) * 0.75;
+        g.fillStyle = `rgb(${R},${G},${B})`;
+        g.beginPath(); g.ellipse(x, y, r * 0.8, r * 1.15, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.restore();
   }
 
   private drawGhost(g: CanvasRenderingContext2D, gh: Ghost) {

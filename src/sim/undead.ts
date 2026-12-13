@@ -119,7 +119,7 @@ export class Nawia {
     if (!this.alive) return;
     // licz leczy rany, gdy nikt go nie bije
     const lich = this.s.lich >= 0 ? g.unit(this.s.lich) : undefined;
-    if (lich && lich.hp < lich.maxHp && lich.order.k === 'idle') lich.hp = Math.min(lich.maxHp, lich.hp + 6);
+    if (lich && lich.hp > 0 && lich.hp < lich.maxHp && lich.order.k === 'idle') lich.hp = Math.min(lich.maxHp, lich.hp + 6);
     // krypty: strażnicy wracają co półtorej minuty
     for (const k of this.s.crypts) {
       if (!g.building(k.id)) continue;
@@ -157,7 +157,7 @@ export class Nawia {
       if (u.hp <= 0) continue;
       const d = UNITS[u.type];
       if (d.flier || w.terrain(Math.floor(u.x), Math.floor(u.y)) !== TER.ROT) continue;
-      if (u.team === this.s.team) { u.hp = Math.min(u.maxHp, u.hp + (u.type === 'waz' ? 6 : 2)); continue; }
+      if (u.team === this.s.team) { if (u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + (u.type === 'waz' ? 6 : 2)); continue; }
       if (d.boss || d.siegeOnly) continue;
       u.hp -= dmg; u.bSlow = Math.max(u.bSlow, 1.2);
       if (u.hp <= 0) u.by = this.s.team;

@@ -5,6 +5,7 @@ import { EconView, econView, newSteward } from '../sim/steward';
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime, playerColor } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
+import { CHRONICLE_MAX, ChronEntry } from '../sim/chronicle';
 import { DirectorView, directorView } from '../sim/director';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
@@ -72,6 +73,8 @@ export interface Session {
   readonly econ: EconView;
   /** Koniec czasu pokoju na start (s). */
   readonly peaceUntil: number;
+  /** Kronika królestwa: wpisy widoczne dla mnie (po końcu gry wszystkie). */
+  readonly chronicle: ChronEntry[];
   send(c: Command): void;
   update(dt: number): void;
 }
@@ -132,6 +135,7 @@ export class LocalSession implements Session {
   private dvT = -1;
   get director() { if (this.game.time - this.dvT >= 0.25 || this.dvT > this.game.time) { this.dvT = this.game.time; this.dv = directorView(this.game, this.me); } return this.dv; }
   get quests() { return this.view().quests; }
+  get chronicle() { return this.game.chronicle.view(this.me, this.game.over); }
   private devv: DevView | null = null;
   private devT = -1;
   get econ() { if (!this.ecv || this.game.time - this.ecT >= 0.5 || this.ecT > this.game.time) { this.ecT = this.game.time; this.ecv = econView(this.game, this.me); } return this.ecv; }
@@ -178,6 +182,7 @@ export class NetSession implements Session {
   hero: HeroInfo | null = null;
   nations: NationInfo[] = [];
   quests: QuestInfo[] = [];
+  chronicle: ChronEntry[] = [];
   director: DirectorView = { decisions: [], world: [], fx: [] };
   econ: EconView = { jobs: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0, build: 0, idle: 0, other: 0 }, st: newSteward(), got: { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 }, t: 0, ret: false, no: [] };
   dev: DevView = { era: 0, lv: [0, 0, 0, 0, 0], pts: 0, prog: [0, 0, 0, 0, 0], needs: [], uni: null, me: null, dyn: null, pl: null, mi: null, lg: null };
@@ -258,6 +263,10 @@ export class NetSession implements Session {
     [this.player.pop, this.player.popCap] = info.pop;
     for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
+    if (info.kr) {
+      this.chronicle = info.kr[0] ? info.kr[1] : this.chronicle.concat(info.kr[1]);
+      if (this.chronicle.length > CHRONICLE_MAX) this.chronicle = this.chronicle.slice(-CHRONICLE_MAX);
+    }
     if (info.dr) this.director = info.dr;
     if (info.dv) this.dev = info.dv;
     if (info.ec) this.econ = info.ec;

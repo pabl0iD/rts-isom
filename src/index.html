@@ -176,7 +176,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .card .opts{display:flex;flex-direction:column;gap:6px;margin:10px 0}.card .opts button{text-align:left;padding:8px 12px;min-height:44px}.card .opts small{display:block;color:var(--muted);font-size:12px}
 .quests,.chron{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px}
 .quests li{border:1px solid #7a8a52;border-radius:6px;padding:6px 10px}.quests li button{margin-left:8px;min-height:28px;font-size:13px}
-.chron{max-height:40vh;overflow:auto}.chron li{font-size:14px;line-height:1.45;border-bottom:1px solid rgba(201,160,74,.15);padding-bottom:4px}.chron li small{color:var(--muted)}.msgs .alert{color:#ff9a80;border-color:#a0402c;cursor:pointer}
+.chronBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}.chronBar button{min-height:30px;font-size:13px;padding:2px 10px;opacity:.75}.chronBar button.on{opacity:1;outline:1px solid var(--gold,#c9a04a)}.chronBar .sp{flex:1}
+.chron li.w2{font-weight:600}.chron li.w3{font-weight:700;color:#f3d58a}.chron li.day{border:0;margin-top:6px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.chron{max-height:46vh;overflow:auto}.chron li{font-size:14px;line-height:1.45;border-bottom:1px solid rgba(201,160,74,.15);padding-bottom:4px}.chron li small{color:var(--muted)}.msgs .alert{color:#ff9a80;border-color:#a0402c;cursor:pointer}
 .chatlog{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:2;display:flex;flex-direction:column;gap:2px;max-width:min(460px,calc(100vw - 24px));pointer-events:none}
 .chatlog div{background:rgba(20,13,7,.78);border-radius:4px;padding:2px 8px;font-size:14px;overflow-wrap:anywhere}
 .chatlog b{font-weight:500}
@@ -286,7 +288,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
   <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
-  <button class="tb hidden" id="kronikaBtn" type="button" title="Historie ludów i zadania">Kronika</button>
+  <button class="tb" id="kronikaBtn" type="button" title="Kronika królestwa: bitwy, bohaterowie, epoki, zadania ludów (L)">Kronika</button>
   <button class="tb" id="sfxBtn" type="button" title="Efekty dźwiękowe">Dźwięk</button>
   <button class="tb" id="musicBtn" type="button" title="Muzyka">Muzyka</button>
   <button class="tb" id="helpBtn" type="button">Sterowanie</button>
@@ -471,6 +473,10 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Umocnienia</dt><dd><b>Baszta</b>, <b>warownia</b> (od Grodu) i <b>forteca</b> (od Księstwa) same strzelają do wrogów w zasięgu (1, 2 i 3 strzały na salwę; forteca co trzecią salwę rzuca głaz). Zaznacz wojsko i kliknij PPM na własne umocnienie, a wejdzie do załogi (4, 8 albo 12 miejsc): każdy strzelec dokłada strzałę, każdych dwóch wojowników też, a ranni leczą się w środku. Przycisk „Załoga” wypuszcza wszystkich; przy zburzeniu wychodzą sami. Forteca szkoli też wojsko</dd>
       <dt>Piraci i blokady</dt><dd>gdy masz przystań, zamiast części najazdów mogą przypłynąć piraci: galery pod czarną banderą polują na twoje łodzie i przystań. Odpędź ich galerami albo strzelcami i basztami z brzegu; zatopieni zostawiają złoto. Wrogi okręt wojenny w pobliżu przystani ją blokuje: nie wodujesz statków, a łodzie nie oddadzą ryb, dopóki go nie przegonisz</dd>
       <dt>Po zwycięstwie</dt><dd>po wygranym Podboju możesz wybrać „Graj dalej”: rywali już nie ma, ale świat żyje dalej. Zwiedzaj krainy, oczyść Nawię, poluj na bestie, Grambuara i czarnego smoka, rozbudowuj królestwo i wyprawiaj turnieje. Zapis działa jak zwykle</dd>
+      <dt>Ogień</dt><dd>kula ognia i runa ognia podpalają budynki, głazy z machin czasem, a po badaniu „Płonące strzały” (kuźnia) także strzelcy i galery. Drewno płonie łatwo, kamień rzadko, mury wcale. Pożar odbiera wytrzymałość i przerzuca się na sąsiadów; deszcz go tłumi. Gaś chłopami: PPM na płonący budynek (wolni chłopi w pobliżu biegną sami); naprawa dopiero po ugaszeniu</dd>
+      <dt>Wycieczka z umocnienia</dt><dd>przycisk „Wycieczka” w baszcie, warowni i fortecy: załoga wychodzi, bije wroga w promieniu 14 kafelków i sama wraca po 40 s, gdy wróg zniknie albo gdy żołnierz jest ciężko ranny</dd>
+      <dt>Handel morski</dt><dd>porty ludów niezależnych stoją przy ich osadach, a faktoria Gildii kupców na wybrzeżu. Zaznacz pustą kogę i kliknij PPM na port ludu albo przystań sojusznika: koga sama kursuje między twoją przystanią a portem i z każdego kursu przywozi złoto i towar ludu (im dalej, tym więcej), czasem rzadkość dla bohatera. Handel podnosi reputację ludu; wrogi lud zrywa umowę. Strzeż kog przed piratami. Ceny na targu zależą od podaży: czego królestwa mają dużo, to tanieje, czego brak, to drożeje (podpowiedź przy przycisku targu mówi, czy teraz drogo, czy tanio)</dd>
+      <dt>Kronika królestwa (L)</dt><dd>dziennik twojej wojny: epoki, ważniejsze budowle, bitwy ze stratami każdej strony, polegli bohaterowie i królowie, pokonane potwory, zburzone grody, zwycięstwo, a także pogłoski i historie ludów. Wielkie chwile pojawiają się od razu jako wiadomość. Filtry: wszystko, wielkie chwile, bitwy; klik we wpis pokazuje miejsce na mapie. „Udostępnij” wysyła kronikę jako tekst (na telefonie przez menu udostępniania), „Pobierz” zapisuje ją do pliku. Cudze bitwy widać dopiero po końcu gry</dd>
       <dt>Morale i chorągwie</dt><dd>żołnierze tracą ducha od ran, śmierci towarzyszy obok, ciosów w bok i tył i walki z przeważającym wrogiem; w spokoju go odzyskują. Poniżej połowy biją o 15% słabiej, a gdy duch upadnie, idą w rozsypkę (biała flaga nad głową): kilka sekund uciekają i nie słuchają rozkazów. <b>Chorąży</b> (koszary, od Grodu), król, bohater, ratusz albo umocnienie w promieniu 7 kafelków o połowę zmniejszają straty ducha i szybciej go odbudowują. Nieumarli, hordy, bestie, machiny i statki nie znają strachu</dd>
       <dt>Flota</dt><dd><b>Przystań</b> stawiasz na brzegu (przy co najmniej trzech kafelkach wody). Buduje <b>łodzie rybackie</b> (zaznacz łódź i kliknij PPM na ławicę ryb: kręgi na wodzie; niosą 25 żywności, oddają w przystani), <b>kogi</b> (transport 10 jednostek: zaznacz oddział i kliknij PPM na kogę; potem zaznacz kogę i kliknij PPM na ląd, a popłynie do brzegu i wysadzi wojsko; przycisk „Wysadź” zrzuca je na najbliższy brzeg), <b>galery</b> z łucznikami (epoka Księstwo) i <b>okręty z katapultą</b> (Królestwo), które burzą budowle na brzegu. Statków nie dosięgną wojownicy wręcz, tylko strzelcy, czary i inne statki; zatopiona koga idzie na dno z ładunkiem</dd>
       <dt>Nawia</dt><dd>kraina nieumarłych w środku mapy (Podbój; wyłączysz ją w ustawieniach). Martwa ziemia wysysa życie z żywych (kapłan w pobliżu chroni), pola zgnilizny trują i spowalniają, a umarłych i węże błotne leczą. Polegli w Nawii wstają jako szkielety, nocą umarli biją mocniej. Od kwadransa gry co kilka minut pochód umarłych rusza na najbliższą osadę (zegar w ramce Misje). Krypty dają łup, licz zostawia przedmioty, a zburzona nekropolia oczyszcza krainę: skarbiec (600 złota, 200 żelaza i kamienia) i artefakt. Pod popiołem leży więcej złota i żelaza</dd>
@@ -573,15 +579,19 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 
 <div class="modal hidden kronika" id="kronika">
   <div class="frame">
-    <h2>Kronika</h2>
-    <ul id="questList" class="quests"></ul>
-    <label>Dzieje krainy</label>
+    <h2>Kronika królestwa</h2>
+    <div id="questWrap"><label>Zadania i decyzje</label><ul id="questList" class="quests"></ul></div>
+    <div class="chronBar" id="chronBar">
+      <button type="button" data-f="all" class="on">Wszystko</button><button type="button" data-f="big">Wielkie chwile</button><button type="button" data-f="battle">Bitwy</button>
+      <span class="sp"></span>
+      <button type="button" id="chronShare" title="Wyślij kronikę znajomym albo skopiuj ją jako tekst">Udostępnij</button><button type="button" id="chronSave" title="Zapisz kronikę jako plik tekstowy">Pobierz</button>
+    </div>
     <ul id="chronList" class="chron"></ul>
     <button class="primary" id="kronikaClose" type="button">Zamknij</button>
   </div>
 </div>
 
-<div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endGoOn" type="button" hidden title="Bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo">Graj dalej</button><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button></div></div>
+<div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endGoOn" type="button" hidden title="Bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo">Graj dalej</button><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button><button class="primary" id="endChron" type="button" style="background:var(--wood3)" title="Cała kronika tej wojny, także bitwy innych stron">Kronika</button></div></div>
 <div class="modal hidden camp" id="crusadeBox"><div class="frame"><h2>Krucjata</h2><p>Ochotnicy ciągną pod świątynię, a twoje wojsko przez 5 minut walczy z zapałem (+20% ataku). Koszt: 300 złota i 200 żywności. Za zwycięstwo: 500 złota oraz czyny Wiary i Wojny. Przeciw komu?</p><div class="cards modes" id="crusadeList"></div><button class="primary" id="crusadeClose" type="button" style="margin-top:10px">Nie teraz</button></div></div>
 <div class="modal hidden camp" id="campBox"><div class="frame"><h2 id="campTitle"></h2><p id="campText"></p><ol id="campGoals"></ol><button class="primary" id="campOk" type="button">Do dzieła</button><button class="primary hidden" id="campNext" type="button" style="background:var(--wood3)">Następny scenariusz</button></div></div>
 <div class="loading on boot" id="loading"><div class="lbox"><div class="ltitle">Korona</div><div id="loadText">Wczytuję grę…</div><div class="lbar wait" id="lbar"><i id="loadBar"></i></div></div></div>

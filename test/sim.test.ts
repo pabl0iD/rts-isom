@@ -11,6 +11,9 @@ import { FIGHTERS, arena, matrix } from '../tools/balance';
 import { MapType } from '../src/sim/mapgen';
 import { O, T, TERRAIN } from '../src/sim/terrain';
 import { placesView } from '../src/sim/places';
+import { chronExport, chronText, chronWhen } from '../src/sim/chronicle';
+import { tradePorts } from '../src/sim/trade';
+import { flammable } from '../src/sim/rules';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } };
@@ -1490,6 +1493,132 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check((s.mor ?? 100) >= 90, `morale wraca w spokoju (${s.mor})`);
   check(!g.hasMorale(g.createUnit('peasant', 0, cx, cy)) && !g.hasMorale(g.createUnit('licz', 1, cx, cy)) && !g.hasMorale(g.createUnit('chorazy', 0, cx, cy)), 'chłopi, nieumarli i chorąży bez morale');
   console.log(`morale: ${Date.now() - t0} ms (rozsypka ${a.firstRout.toFixed(1)} s / z chorągwią ${b.firstRout.toFixed(1)} s, uciekło ${a.routed}/${b.routed})`);
+}
+// ---------- 0.30: kronika królestwa ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'kronika-1', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'trudny', beasts: true, pace: 'umiarkowane' });
+  for (let i = 0; i < 30 * 60 * 16 && !g.over; i++) g.step(1 / 30);
+  const C = g.chronicle.entries;
+  const kinds = new Set(C.map(e => e.k));
+  check(C[0]?.k === 'start', 'kronika zaczyna się od wpisu startowego');
+  check(kinds.has('battle') && kinds.has('epoch'), `kronika: bitwy i epoki (${[...kinds].join(', ')})`);
+  const texts = C.map(e => chronText(e, g.names));
+  check(texts.every(s => s.length > 5 && !/undefined|NaN|\?\?/.test(s)), `tekst kroniki bez braków: ${texts.find(s => /undefined|NaN/.test(s)) ?? 'ok'}`);
+  check(C.every((e, i) => i === 0 || e.id > C[i - 1].id), 'numery wpisów rosną');
+  // bitwy cudzych stron niewidoczne, póki trwa gra
+  const mine = g.chronicle.view(0, false);
+  check(mine.every(e => !e.vis || e.vis.includes(0)), 'kronika gracza bez cudzych tajemnic');
+  // zapis i wczytanie zachowują kronikę, dalsze wpisy mają nowe numery
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(copy.chronicle.entries.length === C.length && copy.chronicle.entries[C.length - 1].id === C[C.length - 1].id, 'kronika w zapisie gry');
+  copy.chronicle.news(copy, -1, 'próba', [1, 1]);
+  check(copy.chronicle.entries[copy.chronicle.entries.length - 1].id > C[C.length - 1].id, 'po wczytaniu numeracja idzie dalej');
+  // eksport
+  const txt = chronExport(mine, g.names, 'Kronika');
+  check(txt.split('\n').length >= mine.length + 3, 'eksport kroniki do tekstu');
+  // stary zapis bez kroniki wczytuje się bez błędu
+  const old = JSON.parse(JSON.stringify(g.toSave())); delete old.chron;
+  check(loadGame(old).chronicle.entries.length === 0, 'zapis sprzed kroniki');
+  const battles = C.filter(e => e.k === 'battle');
+  console.log(`kronika: ${Date.now() - t0} ms (${C.length} wpisów, bitew ${battles.length}, ${Math.round(g.time / 60)} min)`);
+  for (const e of C.filter(e => e.k !== 'news').slice(0, 14)) console.log('   ', chronWhen(e.t), chronText(e, g.names));
+}
+// ---------- 0.31: handel morski ----------
+{
+  const t0 = Date.now();
+  let found: { g: Game; seed: string } | null = null;
+  for (const seed of ['handel-1', 'handel-2', 'handel-3', 'handel-4']) {
+    const g = new Game({ seed, size: 256, type: 'wyspy' }, { mode: 'podboj', players: 2, beasts: false, nations: true, events: false, missions: false, nawia: false });
+    if (tradePorts(g, 0).length) { found = { g, seed }; break; }
+  }
+  check(!!found, 'porty ludów na mapie wysp');
+  if (found) {
+    const g = found.g;
+    (g as unknown as { peaceUntil: number }).peaceUntil = 0;
+    const ports = tradePorts(g, 0);
+    const [sx, sy] = g.spawns[0];
+    let spot: [number, number] | null = null;
+    for (let r = 4; r < 90 && !spot; r++) for (let a = 0; a < 96 && !spot; a++) {
+      const x = Math.round(sx + Math.cos(a / 96 * 6.283) * r), y = Math.round(sy + Math.sin(a / 96 * 6.283) * r);
+      if (g.canPlace('przystan', x, y, 0)) spot = [x, y];
+    }
+    check(!!spot, 'miejsce na przystań gracza');
+    const home = g.addBuilding('przystan', 0, spot![0], spot![1], true);
+    const P = g.players[0]; Object.assign(P.res, { wood: 1000, gold: 1000, food: 1000 });
+    g.command(0, { t: 'train', bld: home.id, unit: 'kog' });
+    for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+    const kog = g.units.find(u => u.team === 0 && u.type === 'kog')!;
+    check(!!kog, 'koga zwodowana');
+    // najbliższy osiągalny port
+    const target = ports.sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+    const N = g.nations!.of(target.team)!;
+    const rep0 = N.rep[0], gold0 = P.res.gold;
+    g.command(0, { t: 'seatrade', ids: [kog.id], bld: target.id });
+    check(kog.order.k === 'trade', `koga płynie handlować (${kog.order.k})`);
+    for (let i = 0; i < 30 * 600 && !(kog.order.k === 'trade' && kog.order.trips >= 2); i++) g.step(1 / 30);
+    const o = kog.order.k === 'trade' ? kog.order : null;
+    check(!!o && o.trips >= 2, `dwa kursy kupieckie w 10 min (${o?.trips ?? 0})`);
+    check(P.res.gold > gold0 && (N.rep[0] ?? 0) > rep0, `złoto z handlu i reputacja (${gold0} → ${P.res.gold}, rep ${rep0} → ${N.rep[0]})`);
+    check(g.chronicle.entries.some(e => e.k === 'trade'), 'szlak kupiecki w kronice');
+    // wrogi lud nie handluje
+    N.rep[0] = -80;
+    for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+    check(kog.order.k !== 'trade', 'wrogi lud zrywa handel');
+    console.log(`handel: ${Date.now() - t0} ms (${found.seed}: portów ${ports.length}, kursów ${o?.trips}, zysk ${o?.earned}, droga ${Math.round(Math.hypot(target.x - home.x, target.y - home.y))})`);
+  }
+  // ceny z podaży: dużo żywności w królestwach to tańsza żywność
+  const { g } = arena();
+  for (const p of g.players) { p.res.food = 4000; p.res.iron = 20; }
+  for (let i = 0; i < 30 * 240; i++) g.step(1 / 30);
+  check(g.market.food < BASE_PRICE.food * 0.85 && g.market.iron > BASE_PRICE.iron * 1.15, `ceny z podaży: żywność ${Math.round(g.market.food)}, żelazo ${Math.round(g.market.iron)}`);
+}
+// ---------- 0.32: oblężenia: ogień i wycieczki ----------
+{
+  const t0 = Date.now();
+  // płonące strzały podpalają drewniany dom; pożar niszczy, chłopi gaszą
+  const burn = (firemen: number) => {
+    const { g, cx, cy } = arena();
+    const P1 = g.players[1]; P1.techs.push('epoka1', 'plonace');
+    const house = g.addBuilding('house', 0, cx - 3, cy - 1, true);
+    const arch = Array.from({ length: 4 }, (_, i) => g.createUnit('archer', 1, cx + 4, cy - 2 + i));
+    const men = Array.from({ length: firemen }, (_, i) => g.createUnit('peasant', 0, cx - 6, cy + 2 + i * 0.5));
+    g.step(1 / 30);
+    g.command(1, { t: 'attack', ids: arch.map(u => u.id), bld: house.id });
+    let lit = -1;
+    for (let i = 0; i < 30 * 60 && lit < 0; i++) { g.step(1 / 30); if (house.fire) lit = g.time; }
+    for (const u of arch) u.hp = 0;
+    g.step(1 / 30);
+    const hp0 = house.hp;
+    if (firemen) g.command(0, { t: 'help', ids: men.map(u => u.id), bld: house.id });
+    for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+    return { lit, out: !house.fire && house.hp > 0, lost: hp0 - Math.max(0, house.hp), alive: house.hp > 0 };
+  };
+  const a = burn(0), b = burn(3);
+  check(a.lit > 0, `płonące strzały podpalają dom (${a.lit.toFixed(1)} s)`);
+  check(b.out && b.lost < a.lost, `chłopi gaszą pożar (straty ${Math.round(b.lost)} wobec ${Math.round(a.lost)} bez gaszenia)`);
+  // kamienna forteca prawie nie płonie
+  const { g, cx, cy } = arena();
+  const f = g.addBuilding('forteca', 0, cx - 3, cy - 2, true);
+  let n = 0;
+  for (let i = 0; i < 200; i++) { f.fire = undefined; g.ignite(f, 1); if (f.fire) n++; }
+  check(n === 200 && flammable('forteca') < 0.2 && flammable('wall') === 0, 'palność: kamień słabo, mur wcale');
+  // wycieczka: załoga wychodzi na wroga i wraca
+  {
+    const { g: h, cx: x, cy: y } = arena();
+    const b2 = h.addBuilding('baszta', 0, x - 8, y - 1, true);
+    const crew = [0, 1, 2, 3].map(i => h.createUnit('swordsman', 0, x - 10 + i, y + 3));
+    h.step(1 / 30); h.command(0, { t: 'garrison', ids: crew.map(u => u.id), bld: b2.id });
+    for (let i = 0; i < 30 * 8; i++) h.step(1 / 30);
+    const foe = h.createUnit('peasant', 1, x - 2, y);
+    h.step(1 / 30);
+    h.command(0, { t: 'sortie', bld: b2.id });
+    const out = crew.filter(u => h.units.includes(u)).length;
+    for (let i = 0; i < 30 * 45; i++) h.step(1 / 30);
+    check(out === 4 && foe.hp <= 0, `wycieczka: wychodzą i biją (${out}, wróg ${foe.hp <= 0 ? 'pokonany' : 'żyje'})`);
+    check((b2.crew?.length ?? 0) === 4, `po wycieczce załoga wraca (${b2.crew?.length ?? 0}/4)`);
+  }
+  console.log(`oblężenia: ${Date.now() - t0} ms (podpalenie po ${a.lit.toFixed(1)} s, straty bez gaszenia ${Math.round(a.lost)}, z gaszeniem ${Math.round(b.lost)})`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

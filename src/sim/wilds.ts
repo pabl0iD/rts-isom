@@ -177,7 +177,7 @@ export class Wilds {
       let ok = Math.hypot(u.x - n.x, u.y - n.y) < 5;
       if (u.type === 'golembl') for (let dy = -2; dy <= 2 && !ok; dy++) for (let dx = -2; dx <= 2 && !ok; dx++) { const t = w.terrain(x + dx, y + dy); ok = t === T.SHALLOW || t === T.FORD || t === T.ICE; }
       if (u.type === 'lisciec') { let k = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (isTree(w.obj(x + dx, y + dy))) k++; ok = ok || k >= 4; }
-      if (ok) u.hp = Math.min(u.maxHp, u.hp + d.regen);
+      if (ok && u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + d.regen);
     }
   }
 

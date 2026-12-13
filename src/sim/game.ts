@@ -9,6 +9,7 @@ import {
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, buyPrice, canCapture, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sellPrice, sightMul,
+  flammable,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
@@ -27,6 +28,8 @@ import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNIT
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { AVOID, NAVAL, World } from './world';
+import { Chronicle, ChronicleSave } from './chronicle';
+import { RARE_CHANCE, TRADE_GOODS, TRADE_REP_CAP, marketTarget, tradeLoad, tradePartner } from './trade';
 
 export const HUMAN = 0;
 export const ENEMY = 1;
@@ -50,7 +53,9 @@ export type Order =
   /** Statek płynie do brzegu przy (x, y) i wysadza wojsko. */
   | { k: 'unload'; x: number; y: number }
   /** Wejście do umocnienia (załoga). */
-  | { k: 'garrison'; bld: number };
+  | { k: 'garrison'; bld: number }
+  /** Handel: koga kursuje między własną przystanią (home) a portem (port); leg 0 tam, 1 z powrotem; ładunek w pay. */
+  | { k: 'trade'; port: number; home: number; leg: 0 | 1; dx: number; dy: number; pay?: Partial<Record<Res, number>>; item?: ItemId; trips: number; earned: number };
 
 /** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
 export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
@@ -107,6 +112,8 @@ export interface Unit {
   form?: Formation; fok?: boolean;
   /** Nieumarły z pochodu Nawii (nie wraca do krypty). */
   raid?: boolean;
+  /** Wycieczka z umocnienia: id budynku, do którego wraca, i czas powrotu. */
+  sortie?: number; sortieEnd?: number;
   /** Morale 0–100 (brak: pełne), ucieczka do chwili (s) i czy w zasięgu chorągwi (liczone co pół sekundy). */
   mor?: number; flee?: number; insp?: boolean;
   /** Transportowiec: jednostki na pokładzie (poza mapą, wracają przy wysadzeniu). */
@@ -169,6 +176,10 @@ export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, prz
 export interface Relic { id: number; kind: ArtifactId; x: number; y: number; }
 
 export interface Building {
+  /** Drużyna, która zadała ostatni cios (kronika: kto zburzył). */
+  by?: number;
+  /** Pożar 0–1 (brak: nie płonie). */
+  fire?: number;
   id: number;
   kind: BuildingKind;
   team: number;
@@ -304,8 +315,12 @@ export type Command =
   /** Załoga umocnienia: wejście żołnierzy i wypuszczenie wszystkich. */
   | { t: 'garrison'; ids: number[]; bld: number }
   | { t: 'ungarrison'; bld: number }
+  /** Wycieczka załogi: wychodzi, bije wroga w pobliżu i sama wraca. */
+  | { t: 'sortie'; bld: number }
   /** Wejście oddziału na pokład własnego transportowca. */
   | { t: 'board'; ids: number[]; ship: number }
+  /** Handel morski: koga kursuje do portu ludu albo sojusznika i z powrotem. */
+  | { t: 'seatrade'; ids: number[]; bld: number }
   /** Transportowiec płynie do brzegu i wysadza wojsko (x < 0: tu, gdzie stoi). */
   | { t: 'unload'; ids: number[]; x: number; y: number }
   | { t: 'move'; ids: number[]; x: number; y: number; form?: Formation }
@@ -616,6 +631,7 @@ export class Game {
     if (save && this.legends && save.legends) this.legends.load(save.legends);
     if (save && this.nawia && save.nawia) this.nawia.load(save.nawia);
     if (save?.realmSeen) this.realmSeen = save.realmSeen.map(a => new Set(a));
+    if (save) this.chronicle.load(save.chron, this); else this.chronicle.start(this);
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     this.world.gen.dropCache();
     this.preparing = false; this.dropLabels();
@@ -1103,6 +1119,7 @@ export class Game {
   msg(team: number, text: string, kind: GameMessage['kind'] = 'info', at?: [number, number]) {
     if (this.messages.some(m => m.team === team && m.text === text && this.time - m.t < 2)) return;
     this.messages.push({ text, t: this.time, kind, team, x: at?.[0], y: at?.[1] });
+    if (kind === 'story' && !this.chronicle.posting) this.chronicle.news(this, team, text, at);
     if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
   }
 
@@ -1158,6 +1175,27 @@ export class Game {
       case 'ungarrison': {
         const b = this.bldById.get(c.bld);
         if (b && b.team === team) this.releaseCrew(b);
+        break;
+      }
+      case 'sortie': {
+        const b = this.bldById.get(c.bld);
+        if (b && b.team === team && b.crew?.length) this.sortie(b);
+        break;
+      }
+      case 'seatrade': {
+        const port = this.bldById.get(c.bld);
+        const who = port && tradePartner(this, team, port);
+        if (!port || !who) { this.msg(team, 'Tu nie można handlować: potrzebny port ludu, który nie jest wrogi, albo przystań sojusznika', 'warn'); break; }
+        for (const u of own(c.ids)) {
+          if (UNITS[u.type].capacity === undefined) continue;
+          if (u.cargo?.length) { this.msg(team, `${UNITS[u.type].name}: najpierw wysadź wojsko, potem handluj`, 'warn'); continue; }
+          const home = this.tradeHome(u);
+          if (!home) { this.msg(team, 'Handel: potrzebna własna przystań (niezablokowana), z której koga będzie kursować', 'warn'); continue; }
+          const dock = this.dockFor(port, u);
+          if (!dock) { this.msg(team, `Handel: koga nie dopłynie do portu (${who.name})`, 'warn'); continue; }
+          this.setOrder(u, { k: 'trade', port: port.id, home: home.id, leg: 0, dx: dock[0], dy: dock[1], trips: 0, earned: 0 });
+          this.pathTo(u, dock[0], dock[1]);
+        }
         break;
       }
       case 'board': {
@@ -1306,7 +1344,7 @@ export class Game {
       case 'help': {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team) break;
-        if (b.done && b.hp >= b.maxHp) break;
+        if (b.done && b.hp >= b.maxHp && !b.fire) break;
         for (const u of own(c.ids)) if (UNITS[u.type].gatherer) this.setOrder(u, { k: 'build', bld: b.id, rep: b.done });
         break;
       }
@@ -1548,6 +1586,7 @@ export class Game {
   /** Wpis kroniki (opowieść) dla gracza (−1: dla wszystkich). */
   story(team: number, text: string, nation: number, kind: GameMessage['kind'] = 'story', at?: [number, number]) {
     this.messages.push({ text, t: this.time, kind: kind === 'info' ? 'story' : kind, team, x: at?.[0], y: at?.[1], n: nation });
+    if (!this.chronicle.posting && (kind === 'story' || kind === 'info')) this.chronicle.news(this, team, text, at);
     if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
   }
   spawnUnits(team: number, x: number, y: number, list: [UnitType, number][]): Unit[] { const us = this.spawnGroup(team, x, y, list); this.recountPop(); return us; }
@@ -2137,7 +2176,7 @@ export class Game {
     if ((b.crew?.length ?? 0) >= cap) { this.setOrder(u, IDLE); if (!this.players[u.team].ai) this.msg(u.team, `${BUILDINGS[b.kind].name}: załoga pełna (${cap})`, 'warn'); return; }
     if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) <= 1.4) {
       (b.crew ??= []).push(u);
-      u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined;
+      u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined; u.sortie = undefined;
       this.units = this.units.filter(v => v !== u);
       this.unitById.delete(u.id);
       this.recountPop();
@@ -2145,6 +2184,169 @@ export class Game {
     }
     if (u.pathIndex >= u.path.length && !u.pathWait && u.think <= 0) { u.think = 0.5; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size); }
     this.follow(u, dt);
+  }
+
+  // ---------- handel morski ----------
+
+  /** Własna przystań, z której koga kursuje: najbliższa niezablokowana. */
+  private tradeHome(u: Unit): Building | null {
+    let best: Building | null = null, bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.team !== u.team || b.kind !== 'przystan' || !b.done || this.blockaded(b)) continue;
+      const d = (b.x + 1 - u.x) ** 2 + (b.y + 1 - u.y) ** 2;
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  /** Kafelek wody przy budynku, do którego statek dopłynie. */
+  private dockFor(b: Building, ship: Unit): [number, number] | null {
+    const C = this.seaCoarse, sx = Math.floor(ship.x), sy = Math.floor(ship.y);
+    for (const [wx, wy] of freeTilesAround(this.world, b.x + Math.floor(b.size / 2), b.y + Math.floor(b.size / 2), 60, 7, NAVAL)) {
+      if (distRect(wx + 0.5, wy + 0.5, b.x, b.y, b.x + b.size, b.y + b.size) > 3) continue;
+      if (C && C.reach(sx, sy, wx, wy) === false) continue;
+      if (!C && !findPath(this.world, sx, sy, wx, wy, 20000, NAVAL).length && (sx !== wx || sy !== wy)) continue;
+      return [wx, wy];
+    }
+    return null;
+  }
+  private updateTrade(u: Unit, o: Extract<Order, { k: 'trade' }>, dt: number) {
+    const port = this.bldById.get(o.port), home = this.bldById.get(o.home);
+    const ai = this.players[u.team].ai;
+    const stop = (why: string) => { this.setOrder(u, IDLE); if (!ai) this.msg(u.team, why, 'warn', [Math.floor(u.x), Math.floor(u.y)]); };
+    if (!home || home.hp <= 0 || home.team !== u.team) {
+      const h = this.tradeHome(u);
+      if (!h) { stop(`${UNITS[u.type].name}: handel przerwany, nie ma własnej przystani`); return; }
+      o.home = h.id;
+      if (o.leg === 1) { const d = this.dockFor(h, u); if (!d) { stop(`${UNITS[u.type].name}: handel przerwany, nie da się dopłynąć do przystani`); return; } o.dx = d[0]; o.dy = d[1]; u.goal = -1; }
+      return;
+    }
+    const who = port && tradePartner(this, u.team, port);
+    if (!port || !who) { stop(`${UNITS[u.type].name}: handel przerwany (port zniknął albo lud stał się wrogi)`); return; }
+    const target = o.leg === 0 ? port : home;
+    if (distRect(u.x, u.y, target.x, target.y, target.x + target.size, target.y + target.size) <= 3.4) {
+      if (o.leg === 0) {
+        // w porcie: sprzedaż za złoto (im dalej, tym więcej) i towar ludu na drogę powrotną
+        const pay = tradeLoad(who.kind, Math.hypot(port.x - home.x, port.y - home.y));
+        o.pay = pay;
+        if (this.rnd() < RARE_CHANCE) o.item = TRADE_GOODS[who.kind].item;
+        const N = this.nations?.of(port.team);
+        if (N && (N.rep[u.team] ?? 0) < TRADE_REP_CAP) this.nations!.change(this, N, u.team, 1, 'udany kurs kupiecki', true);
+        o.leg = 1;
+        const d = this.dockFor(home, u);
+        if (!d) { stop(`${UNITS[u.type].name}: nie ma drogi powrotnej do przystani`); return; }
+        o.dx = d[0]; o.dy = d[1]; u.goal = -1; u.path = []; u.pathIndex = 0;
+      } else {
+        // w domu: ładunek do skarbca, potem znów w drogę
+        const P = this.players[u.team];
+        let sum = 0;
+        for (const r of RES_LIST) if (o.pay?.[r]) { P.res[r] += o.pay[r]!; sum += o.pay[r]!; }
+        if (o.item) { this.giveItemTo(u.team, o.item); if (!ai) this.msg(u.team, `Koga przywiozła rzadkość: ${ITEMS[o.item].name} (${who.name})`, 'info', [home.x, home.y]); }
+        if (o.trips === 0) this.chronicle.trade(this, u.team, port, who.name);
+        o.trips++; o.earned += sum; o.pay = undefined; o.item = undefined;
+        if (!ai && o.trips === 1) this.msg(u.team, `Pierwszy kurs do portu (${who.name}): +${sum} surowców. Koga pływa dalej sama.`, 'info', [home.x, home.y]);
+        if (this.blockaded(home)) { stop(`${UNITS[u.type].name}: przystań zablokowana, handel wstrzymany`); return; }
+        o.leg = 0;
+        const d = this.dockFor(port, u);
+        if (!d) { stop(`${UNITS[u.type].name}: nie da się dopłynąć do portu (${who.name})`); return; }
+        o.dx = d[0]; o.dy = d[1]; u.goal = -1; u.path = []; u.pathIndex = 0;
+      }
+      return;
+    }
+    if (u.pathIndex >= u.path.length && !u.pathWait) {
+      if (u.think > 0) { u.think -= dt; return; }
+      u.think = 1;
+      this.pathTo(u, o.dx, o.dy);
+    }
+    this.follow(u, dt);
+  }
+
+  // ---------- ogień ----------
+
+  /** Budynek zaczyna płonąć (albo pożar przybiera na sile). */
+  ignite(b: Building, by: number) {
+    if (b.hp <= 0 || !flammable(b.kind)) return;
+    const fresh = !b.fire;
+    b.fire = Math.min(1, (b.fire ?? 0) + 0.25);
+    if (by >= 0) b.by = by;
+    if (fresh && !this.players[b.team]?.ai && this.time - (this.lastFire[b.team] ?? -99) > 8) {
+      this.lastFire[b.team] = this.time;
+      this.msg(b.team, `Pożar: płonie ${BUILDINGS[b.kind].name.toLowerCase()}! Chłopi w pobliżu gaszą (PPM chłopami na budynek)`, 'alert', [b.x + 1, b.y + 1]);
+    }
+  }
+  private lastFire: number[] = [];
+  /** Co pół sekundy: pożary rosną i niszczą, przerzucają się na sąsiadów; deszcz i chłopi je gaszą. */
+  private updateFires(dt: number) {
+    const w = weatherAt(this.time, this.world.gen.seedNum), rain = w.kind === 'deszcz' ? w.k : 0;
+    for (const b of this.buildings) {
+      if (!b.fire || b.hp <= 0) continue;
+      const fl = flammable(b.kind);
+      // gaszą chłopi właściciela stojący przy budynku z rozkazem naprawy
+      let crew = 0;
+      for (const u of this.unitsNear(b.x + b.size / 2, b.y + b.size / 2, b.size / 2 + 2)) {
+        if (u.team !== b.team || u.hp <= 0 || u.order.k !== 'build' || u.order.bld !== b.id || !u.working) continue;
+        crew++;
+      }
+      b.fire += (0.05 * fl - 0.08 * crew - 0.06 * rain) * dt * 2;
+      if (b.fire <= 0) {
+        b.fire = undefined;
+        if (!this.players[b.team]?.ai) this.msg(b.team, `Ugaszono pożar: ${BUILDINGS[b.kind].name.toLowerCase()}`, 'info', [b.x + 1, b.y + 1]);
+        continue;
+      }
+      b.fire = Math.min(1, b.fire);
+      b.hp -= b.maxHp * 0.02 * b.fire * dt;
+      // silny pożar przerzuca się na sąsiednie budynki
+      if (b.fire > 0.5) for (const n of this.buildingsNear(b.x + b.size / 2, b.y + b.size / 2, b.size / 2 + 3)) {
+        if (n === b || n.fire || !n.done || n.hp <= 0) continue;
+        if (distRect(b.x + b.size / 2, b.y + b.size / 2, n.x, n.y, n.x + n.size, n.y + n.size) > b.size / 2 + 1.6) continue;
+        if (this.rnd() < 0.04 * b.fire * flammable(n.kind) * dt * 2) this.ignite(n, b.by ?? -1);
+      }
+      // wolni chłopi w pobliżu sami biegną gasić
+      if (this.steps % 60 === 4) {
+        let n = 0;
+        for (const u of this.unitsNear(b.x + b.size / 2, b.y + b.size / 2, 10)) {
+          if (n >= 3 || u.team !== b.team || !UNITS[u.type].gatherer || u.hp <= 0 || u.order.k !== 'idle') continue;
+          this.setOrder(u, { k: 'build', bld: b.id, rep: true }); n++;
+        }
+      }
+    }
+  }
+
+  // ---------- wycieczki z umocnień ----------
+
+  /** Załoga wychodzi z umocnienia, bije wrogów w pobliżu i sama wraca (po 40 s, gdy wróg zniknie albo gdy jest ciężko ranna). */
+  sortie(b: Building): number {
+    const crew = [...(b.crew ?? [])];
+    if (!crew.length) return 0;
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    const foe = this.nearestFoe(b.team, cx, cy, 14);
+    if (!foe) { if (!this.players[b.team].ai) this.msg(b.team, `${BUILDINGS[b.kind].name}: brak wroga w pobliżu, załoga zostaje w środku`, 'warn'); return 0; }
+    this.releaseCrew(b);
+    for (const u of crew) {
+      if (!this.unitById.has(u.id)) continue;
+      u.sortie = b.id; u.sortieEnd = this.time + 40;
+      this.setOrder(u, { k: 'amove', x: Math.floor(foe.x), y: Math.floor(foe.y) });
+    }
+    return crew.length;
+  }
+  private nearestFoe(team: number, x: number, y: number, r: number): Unit | null {
+    let best: Unit | null = null, bd = r * r;
+    for (const v of this.unitsNear(x, y, r)) {
+      if (v.hp <= 0 || !this.isEnemy(v.team, team) || UNITS[v.type].animal) continue;
+      const d = (v.x - x) ** 2 + (v.y - y) ** 2;
+      if (d < bd) { bd = d; best = v; }
+    }
+    return best;
+  }
+  private updateSorties() {
+    for (const u of this.units) {
+      if (u.sortie === undefined || u.hp <= 0) continue;
+      const b = this.bldById.get(u.sortie);
+      if (!b || b.hp <= 0 || b.team !== u.team) { u.sortie = undefined; continue; }
+      if (u.order.k === 'garrison') continue;
+      const foe = this.nearestFoe(u.team, b.x + b.size / 2, b.y + b.size / 2, 14);
+      if (this.time > (u.sortieEnd ?? 0) || !foe || u.hp < u.maxHp * 0.35) this.setOrder(u, { k: 'garrison', bld: b.id });
+      else if (u.order.k === 'idle') this.setOrder(u, { k: 'amove', x: Math.floor(foe.x), y: Math.floor(foe.y) });
+    }
   }
 
   /** Załoga wychodzi na wolne kafelki wokół umocnienia (przy zburzeniu i przejęciu też). */
@@ -2384,7 +2586,8 @@ export class Game {
     this.wfx = weatherFx(weatherAt(this.time, this.world.gen.seedNum));
     this.sightK = (this.director?.active('zacmienie', this.time) ? Math.min(0.55, sightMul(this.time)) : sightMul(this.time)) * this.wfx.sight;
     if (this.effects.length && this.time - this.effects[0].t > 2) this.effects = this.effects.filter(e => this.time - e.t <= 2);
-    if (this.steps % 30 === 0) for (const r of TRADE_RES) this.market[r] += (BASE_PRICE[r] - this.market[r]) * 0.01;
+    // targ: cena dąży do poziomu wynikającego z podaży (zapasy wszystkich królestw)
+    if (this.steps % 30 === 0) for (const r of TRADE_RES) this.market[r] += (marketTarget(this, r) - this.market[r]) * 0.01;
     this.pathBudget = PATH_BUDGET;
     this.rebuildGrid();
     for (const b of this.buildings) this.updateProduction(b, dt);
@@ -2394,6 +2597,9 @@ export class Game {
     if (this.steps % 45 === 7) this.travel();
     if (this.steps % 10 === 3) this.updateRanks();
     if (this.steps % 15 === 8) this.updateMorale();
+    if (this.steps % 60 === 41) this.chronicle.update(this);
+    if (this.steps % 15 === 4) this.updateFires(0.5);
+    if (this.steps % 30 === 19) this.updateSorties();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -2414,6 +2620,7 @@ export class Game {
     this.wilds?.update(this, dt);
     if (this.nawia && this.steps % 30 === 11) this.nawia.update(this);
     this.cleanup();
+    if (this.over) this.chronicle.update(this);
     if (this.steps % 6 === 0) this.updateVision();
   }
 
@@ -2446,7 +2653,10 @@ export class Game {
         if (era) {
           p.dev.pts += ERA_POINTS;
           if (this.contender(b.team)) {
+            this.chronicle.epoch(this, b.team, era);
+            this.chronicle.posting = true;
             this.story(b.team, `Nastaje nowa epoka: ${EPOCHS[era].name}! Odblokowano: ${EPOCHS[era].info}. Masz ${p.dev.pts} punkty ścieżek do rozdania (okno „Rozwój”).`, -1);
+            this.chronicle.posting = false;
             for (const t of this.contenders()) if (t !== b.team && !this.players[t].bot) this.msg(t, `${this.names[b.team]} wchodzi w epokę: ${EPOCHS[era].name}`, 'info');
           }
         } else {
@@ -2578,6 +2788,7 @@ export class Game {
       case 'gather': this.updateGather(u, o, dt); break;
       case 'board': this.updateBoard(u, o, dt); break;
       case 'garrison': this.updateGarrison(u, o, dt); break;
+      case 'trade': this.updateTrade(u, o, dt); break;
       case 'unload':
         if (this.follow(u, dt)) {
           // koniec odcinka dalekiego rejsu (punkt trasy po siatce morskiej): płynie dalej, wysadza dopiero u celu
@@ -2589,7 +2800,7 @@ export class Game {
       case 'cast': this.updateCast(u, o, dt); break;
     }
     // leczenie: medycyna poza walką, Królestwo Natury przy drzewach
-    if (u.hp < u.maxHp && this.steps % 30 === (u.id % 30)) {
+    if (u.hp > 0 && u.hp < u.maxHp && this.steps % 30 === (u.id % 30)) {
       const p = this.players[u.team];
       let heal = o.k !== 'attack' ? p.mods.heal : 0;
       if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1;
@@ -2809,30 +3020,51 @@ export class Game {
   private lastRout: number[] = [];
   /** Co pół sekundy: chorągwie, odzyskiwanie ducha, przewaga wroga i rozsypka (ucieczka na 6 s). */
   private updateMorale() {
-    const t = this.time;
+    const t = this.time, n = this.players.length, c = this.gridCols;
+    // liczebność walczących w komórkach siatki (po drużynach): tanie przybliżenie „ilu nas, ilu ich” w promieniu ~6
+    const cnt = new Map<number, Int16Array>();
+    for (const [k, a] of this.ugrid) {
+      let row: Int16Array | undefined;
+      for (const v of a) {
+        const d = UNITS[v.type];
+        if (v.hp <= 0 || d.civil || d.animal || v.team >= n) continue;
+        (row ??= new Int16Array(n))[v.team]++;
+      }
+      if (row) cnt.set(k, row);
+    }
+    const enemy = this.players.map((_, a) => this.players.map((__, b) => a !== b && this.isEnemy(a, b)));
+    // kto podtrzymuje ducha: chorążowie, król, bohaterowie (7 kafelków), umocnienia i ratusz (6 od murów)
+    const aura: [number, number, number, number, number][][] = this.players.map(() => []);
+    for (const v of this.units) if (v.hp > 0 && v.team < n && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) aura[v.team].push([v.x, v.y, v.x, v.y, 7]);
+    for (const b of this.buildings) if (b.done && b.team < n && (BUILDINGS[b.kind].fort || b.kind === 'townhall')) aura[b.team].push([b.x, b.y, b.x + b.size, b.y + b.size, 6]);
     for (const u of this.units) {
       if (!this.hasMorale(u)) continue;
       if (u.flee) {
         if (t < u.flee) continue;
         u.flee = undefined; u.mor = 45; this.setOrder(u, IDLE);
       }
-      let foes = 0, mates = 0, insp = false, fx = 0, fy = 0;
-      for (const v of this.unitsNear(u.x, u.y, 7)) {
-        if (v === u || v.hp <= 0) continue;
-        const d2 = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
-        if (v.team === u.team) {
-          if (d2 <= 49 && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) insp = true;
-          if (d2 <= 25 && !UNITS[v.type].civil) mates++;
-        } else if (d2 <= 36 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && !UNITS[v.type].civil) { foes++; fx += v.x; fy += v.y; }
+      let foes = 0, mates = -1;
+      const x0 = Math.max(0, Math.floor((u.x - 4) / CELL)), x1 = Math.min(c - 1, Math.floor((u.x + 4) / CELL));
+      const y0 = Math.max(0, Math.floor((u.y - 4) / CELL)), y1 = Math.min(c - 1, Math.floor((u.y + 4) / CELL));
+      const en = enemy[u.team];
+      for (let by = y0; by <= y1; by++) for (let bx = x0; bx <= x1; bx++) {
+        const row = cnt.get(by * c + bx);
+        if (!row) continue;
+        mates += row[u.team];
+        for (let k = 0; k < n; k++) if (en?.[k]) foes += row[k];
       }
-      if (!insp) for (const b of this.buildings) if (b.team === u.team && b.done && (BUILDINGS[b.kind].fort || b.kind === 'townhall') && distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 6) { insp = true; break; }
+      let insp = false;
+      for (const [ax, ay, bx, by, r] of aura[u.team] ?? []) if (distRect(u.x, u.y, ax, ay, bx, by) <= r) { insp = true; break; }
       u.insp = insp;
       const m = u.mor ?? 100;
       if (!foes) { if (m < 100) u.mor = Math.min(100, m + (insp ? 4 : 2)); continue; }
       if (foes > mates * 1.5 + 1) this.shake(u, 1.5);
       if ((u.mor ?? 100) >= 30) continue;
       // rozsypka: ucieka od wroga na kilka sekund, nie słucha rozkazów
-      const ex = fx / foes, ey = fy / foes, L = Math.hypot(u.x - ex, u.y - ey) || 1;
+      let fx = 0, fy = 0, nf = 0;
+      for (const v of this.unitsNear(u.x, u.y, 7)) if (v.hp > 0 && v.team !== u.team && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal) { fx += v.x; fy += v.y; nf++; }
+      if (!nf) continue;
+      const ex = fx / nf, ey = fy / nf, L = Math.hypot(u.x - ex, u.y - ey) || 1;
       const [gx, gy] = freeTilesAround(this.world, Math.floor(u.x + ((u.x - ex) / L) * 9), Math.floor(u.y + ((u.y - ey) / L) * 9), 1, 4, this.passOf(u))[0] ?? [Math.floor(u.x), Math.floor(u.y)];
       this.setOrder(u, { k: 'move', x: gx, y: gy });
       u.flee = t + 6;
@@ -2883,11 +3115,18 @@ export class Game {
     if (!UNITS[t.type].gatherer && !UNITS[t.type].civil && !busy && this.isEnemy(from.team, t.team)) this.setOrder(t, { k: 'attack', unit: from.id, auto: true, resume: t.order.k === 'amove' ? t.order : IDLE });
   }
 
-  private hitBuilding(b: Building, dmg: number, from: Unit | null) {
+  private hitBuilding(b: Building, dmg: number, from: Unit | null, fire = false) {
     if (from?.rune === 'ogien') dmg *= 1.5;
+    // podpalenie: kula ognia, runa ognia, płonące strzały, głazy z machin
+    if (from && b.hp > 0 && b.done) {
+      const d = UNITS[from.type];
+      const chance = fire ? 0.7 : from.rune === 'ogien' ? 0.25 : d.range > 2 && !d.siegeOnly && this.players[from.team]?.techs.includes('plonace') ? 0.12 : d.siege || d.siegeOnly ? 0.06 : 0;
+      if (chance && this.rnd() < chance * flammable(b.kind)) this.ignite(b, from.team);
+    }
     // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
     const floor = from && from.order.k === 'attack' && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
+    if (from) b.by = from.team;
     if (from?.type === 'grambuar') this.wilds?.plunder(this, from, b.team);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from && this.nawia) this.nawia.hit(b, from.team);
@@ -3103,7 +3342,7 @@ export class Game {
   private updateBuild(u: Unit, o: Extract<Order, { k: 'build' }>, dt: number) {
     const b = this.bldById.get(o.bld);
     if (!b || b.hp <= 0) { this.setOrder(u, IDLE); return; }
-    if (o.rep && b.done && b.hp < b.maxHp && b.team === u.team) { this.updateRepair(u, b, dt); return; }
+    if (o.rep && b.done && (b.hp < b.maxHp || b.fire) && b.team === u.team) { this.updateRepair(u, b, dt); return; }
     if (b.done) {
       if (b.kind === 'farm') { this.setOrder(u, { k: 'gather', x: b.x + 1, y: b.y + 1, res: 'food', farm: b.id, phase: 'go' }); return; }
       let next: Building | null = null, nd = 10;
@@ -3125,6 +3364,7 @@ export class Game {
         b.progress = 1; b.done = true;
         this.recountPop();
         if (!def.wall) this.msg(b.team, `Ukończono: ${def.name}`);
+        this.chronicle.built1(this, b);
       }
     } else {
       if (u.pathIndex >= u.path.length && !u.pathWait) {
@@ -3148,6 +3388,8 @@ export class Game {
     }
     u.moving = false; u.path = []; u.pathIndex = 0; u.pathWait = false;
     u.dir = screenDir(b.x + b.size / 2 - u.x, b.y + b.size / 2 - u.y);
+    // płonący budynek: najpierw gaszenie (liczone w updateFires), naprawa dopiero po ugaszeniu
+    if (b.fire) { u.working = true; return; }
     const add = Math.min(b.maxHp - b.hp, (b.maxHp * REPAIR_SPEED * dt) / def.buildTime * this.players[u.team].mods.work);
     if ((b.rc ?? 0) < add) {
       const cost = repairCost(b);
@@ -3286,7 +3528,7 @@ export class Game {
         const from = this.unitById.get(p.from) ?? null;
         if (tu && tu.hp > 0) this.hitUnit(tu, p.dmg, from);
         const tb = p.bld !== undefined ? this.bldById.get(p.bld) : undefined;
-        if (tb && tb.hp > 0) this.hitBuilding(tb, p.dmg, from);
+        if (tb && tb.hp > 0) this.hitBuilding(tb, p.dmg, from, !!p.spell);
         if (p.splash) {
           // czar rani też innych wrogów wokół celu (kula ognia bohatera: pełne obrażenia)
           for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
@@ -3419,6 +3661,7 @@ export class Game {
     if (this.defeated[t]) return;
     this.defeated[t] = true;
     this.msg(-1, `${this.names[t]}: ${why}`, 'alert');
+    if (this.contender(t)) this.chronicle.defeat(this, t, why);
     // pokonany znika z mapy: jego wojsko i budynki padają
     for (const u of this.units) if (u.team === t) u.hp = 0;
     for (const b of this.buildings) if (b.team === t) b.hp = 0;
@@ -3437,6 +3680,7 @@ export class Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        this.chronicle.unitDied(this, u);
         if (this.hasMorale(u)) for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.team === u.team && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 20) this.shake(v, 7);
         if (u.cargo?.length) { if (!this.players[u.team].ai) this.msg(u.team, `Zatonęła ${UNITS[u.type].name.toLowerCase()}: na dno poszło ${u.cargo.length} jednostek`, 'alert', [Math.floor(u.x), Math.floor(u.y)]); u.cargo = []; }
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
@@ -3455,6 +3699,7 @@ export class Game {
     if (this.buildings.some(b => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
         if (b.crew?.length) this.releaseCrew(b);
+        this.chronicle.buildingDown(this, b, b.by ?? -1);
         this.removeBuilding(b);
         this.nations?.buildingDestroyed(this, b);
         this.legends?.buildingDestroyed(this, b);
@@ -3643,12 +3888,15 @@ export class Game {
       legends: this.legends ? this.legends.save() : undefined,
       nawia: this.nawia ? this.nawia.save() : undefined,
       realmSeen: this.realmSeen.length ? this.realmSeen.map(s => [...s]) : undefined,
+      chron: this.chronicle.save(),
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
 
   /** Krainy odwiedzone przez drużyny ludzi: wejście w nową krainę ogłasza jej nazwę i charakter. */
   realmSeen: Set<number>[] = [];
+  /** Kronika królestwa: ważne chwile gry jako dane (zapisywana razem z grą). */
+  readonly chronicle = new Chronicle();
   private travel() {
     if (this.world.size < REALM_FROM || this.mode === 'bitwa') return;
     const R = this.world.gen.realm;
@@ -3748,6 +3996,8 @@ export interface SaveData {
   legends?: LegendsState;
   /** Krainy odwiedzone przez każdą drużynę ludzi (wielkie mapy). */
   realmSeen?: number[][];
+  /** Kronika królestwa (od wersji 0.30). */
+  chron?: ChronicleSave;
   nawia?: NawiaState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];

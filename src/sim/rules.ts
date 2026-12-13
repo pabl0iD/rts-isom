@@ -225,7 +225,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
   barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'chorazy'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
   stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
-  forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
+  forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty', 'plonace'], info: 'Badania: lepsza broń i zbroje, płonące strzały' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
   townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
   dwor: { name: 'Dwór kniazia', size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba kniazia: zburzysz ją, a plemię złoży hołd' },
@@ -260,7 +260,8 @@ export const PEN_CAPACITY = 6;
 export type TechId = 'ostrza1' | 'ostrza2' | 'pancerz1' | 'pancerz2' | 'belty' | 'podkowy' | 'ciezkajazda' | 'gwardia'
   | 'narzedzia' | 'taczki' | 'murarstwo' | 'medycyna' | 'hodowla'
   | 'epoka1' | 'epoka2' | 'epoka3' | 'epoka4'
-  | 'cz_ogien' | 'cz_lod' | 'cz_leczenie' | 'cz_kamien' | 'runy';
+  | 'cz_ogien' | 'cz_lod' | 'cz_leczenie' | 'cz_kamien' | 'runy'
+  | 'plonace';
 
 /** Modyfikatory drużyny z technologii i artefaktów (jedno miejsce, z którego czyta cała symulacja). */
 export interface Mods {
@@ -303,6 +304,7 @@ export const TECHS: Record<TechId, TechDef> = {
   epoka1: { era: 1, name: 'Epoka: Gród', info: 'stajnia, kuźnia, targ, świątynia, brama i bohaterowie; +2 punkty ścieżek', cost: { food: 400, wood: 250 }, time: 60, apply: () => {} },
   epoka2: { era: 2, name: 'Epoka: Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo; +2 punkty ścieżek', cost: { food: 1000, gold: 400, stone: 300 }, time: 100, apply: () => {} },
   epoka3: { era: 3, name: 'Epoka: Królestwo', info: 'stal damasceńska, zbroje płytowe, ciężka jazda; +2 punkty ścieżek', cost: { food: 1500, gold: 800, stone: 400, iron: 300 }, time: 150, apply: () => {} },
+  plonace: { epoch: 1, name: 'Płonące strzały', info: 'strzelcy i galery podpalają budynki (drewniane łatwo, kamienne rzadko); pożar rośnie, przerzuca się na sąsiednie budynki i gaśnie, gdy chłopi go zduszą', cost: { wood: 100, gold: 60 }, time: 40, apply: () => {} },
   epoka4: { era: 4, name: 'Epoka: Korona', info: 'szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu; +2 punkty ścieżek', cost: { food: 2500, gold: 1500, stone: 600, iron: 500 }, time: 180, apply: m => { m.atkMul *= 1.1; m.gather *= 1.1; } },
 };
 export const TECH_LIST = Object.keys(TECHS) as TechId[];
@@ -471,3 +473,11 @@ export function damage(atk: number, armor: number, opts: { rangedVsBuilding?: bo
 export function costText(c: Cost, genitive = true): string {
   return (Object.keys(c) as Res[]).map(r => `${c[r]} ${genitive ? RES_GENITIVE[r] : RES_NAMES[r]}`).join(', ');
 }
+
+/** Palność budynków (0–1): drewno płonie łatwo, kamień rzadko; mury i bramy nie płoną. */
+export const FLAMMABLE: Partial<Record<BuildingKind, number>> = {
+  house: 1, storehouse: 1, farm: 0.8, barracks: 0.8, stable: 0.9, forge: 0.5, pen: 1, market: 0.9, przystan: 1, warsztat: 0.9,
+  chata: 1, namiot: 1, namiot_szejka: 1, gontyna: 0.8, dwor: 0.7, klasztor: 0.4, studnia: 0, townhall: 0.25, swiatynia: 0.35,
+  wieza: 0.3, baszta: 0.2, warownia: 0.15, forteca: 0.1, nekropolia: 0.1, krypta: 0.1, wall: 0, gate: 0.2,
+};
+export const flammable = (k: BuildingKind) => FLAMMABLE[k] ?? 0.6;

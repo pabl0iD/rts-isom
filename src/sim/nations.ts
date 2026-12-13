@@ -96,6 +96,8 @@ export interface Nation {
   caravanAt: number;
   blessed: number[];
   gone: boolean;
+  /** Port ludu (przystań), w którym kogi graczy handlują. */
+  port?: number;
   /** Drużyny, z których władcą lud jest spowinowacony (małżeństwo): reputacja nie spada poniżej sojuszu. */
   wed?: number[];
 }
@@ -141,6 +143,34 @@ export class Nations {
       [N.x, N.y] = spot;
       this.buildSettlement(g, N);
     }
+    // porty: osada blisko wody dostaje przystań, a Gildia kupców faktorię na wybrzeżu
+    for (const N of this.list) if (!N.gone && N.kind !== 'kupcy') this.buildPort(g, N, N.x, N.y, 18);
+    const K = this.list.find(n => n.kind === 'kupcy');
+    if (K) { const c = this.coastSpot(g); if (c) this.buildPort(g, K, c[0], c[1], 2); }
+  }
+
+  private buildPort(g: Game, N: Nation, x: number, y: number, R: number) {
+    for (let r = 2; r <= R; r++) for (let k = 0; k < 8 * r; k++) {
+      const a = (k / (8 * r)) * Math.PI * 2, px = Math.round(x + Math.cos(a) * r), py = Math.round(y + Math.sin(a) * r);
+      if (!g.canPlace('przystan', px, py, N.team)) continue;
+      N.port = g.addBuilding('przystan', N.team, px, py, true).id;
+      return;
+    }
+  }
+
+  /** Wybrzeże daleko od zamków graczy i osad ludów (bez losowania: siatka punktów). */
+  private coastSpot(g: Game): [number, number] | null {
+    const w = g.world, step = Math.max(6, Math.floor(w.size / 40)), c = w.size / 2;
+    const away: [number, number][] = [...g.spawns, ...this.list.filter(n => !n.gone && n.kind !== 'kupcy').map(n => [n.x, n.y] as [number, number])];
+    let best: [number, number] | null = null, bs = -Infinity;
+    for (let y = 8; y < w.size - 8; y += step) for (let x = 8; x < w.size - 8; x += step) {
+      if (!g.canPlace('przystan', x, y, 0)) continue;
+      const d = Math.min(60, ...away.map(([ax, ay]) => Math.hypot(ax - x, ay - y)));
+      if (d < 24) continue;
+      const s = d * 1000 - Math.hypot(x - c, y - c);
+      if (s > bs) { bs = s; best = [x, y]; }
+    }
+    return best;
   }
 
   private buildSettlement(g: Game, N: Nation) {
@@ -235,7 +265,7 @@ export class Nations {
       this.updateQuests(g, N);
     }
     // błogosławieństwo klasztoru: rany goją się same
-    for (const N of this.list) for (const team of N.blessed) for (const u of g.units) if (u.team === team && u.hp < u.maxHp && !UNITS[u.type].animal) u.hp = Math.min(u.maxHp, u.hp + 1);
+    for (const N of this.list) for (const team of N.blessed) for (const u of g.units) if (u.team === team && u.hp > 0 && u.hp < u.maxHp && !UNITS[u.type].animal) u.hp = Math.min(u.maxHp, u.hp + 1);
     for (const N of this.list) this.triggerChains(g, N);
   }
 

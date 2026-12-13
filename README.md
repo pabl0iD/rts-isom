@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.29)
+# Korona: izometryczny RTS (wersja 0.32)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,32 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.32: **oblężenia: ogień i wycieczki.** Budynki mogą płonąć: kula ognia i runa ognia podpalają często,
+głazy z machin czasem, a po badaniu „Płonące strzały” (kuźnia, od Grodu) także strzelcy i galery. Drewno płonie
+łatwo, kamień rzadko (forteca prawie wcale), mury i studnie nie płoną. Pożar rośnie, z każdą chwilą odbiera
+wytrzymałość, a silny przerzuca się na sąsiednie budynki; deszcz go tłumi. Gaszą chłopi: PPM chłopami na płonący
+budynek (wolni chłopi w pobliżu biegną sami), naprawa zaczyna się dopiero po ugaszeniu. Na budynku widać płomienie
+i dym, a kronika odnotowuje grody i fortece strawione przez ogień. Umocnienia mają przycisk „Wycieczka”: załoga wychodzi,
+bije wroga w promieniu 14 kafelków i sama wraca (po 40 s, gdy wróg zniknie albo gdy żołnierz jest ciężko ranny).
+Poprawka: jednostki zabite w tej samej chwili co leczenie nie wracają już do życia.
+
+W wersji 0.31: **handel morski i ceny z podaży.** Osady ludów niezależnych blisko wody mają własne porty, a Gildia
+Szlaku Bursztynowego faktorię na wybrzeżu. Zaznacz pustą kogę i kliknij PPM na port ludu (albo przystań sojusznika):
+koga sama kursuje między twoją przystanią a portem. Z każdego kursu przywozi złoto i towar ludu (Słowianie: futra, miód
+i wosk; Arabowie: kadzidło i przyprawy; mnisi: wino, zioła i księgi; Gildia: bursztyn, sól i srebro), tym więcej, im
+dalsza droga (ok. 60 surowców na minutę z jednej kogi); czasem trafia się rzadkość dla bohatera. Handel podnosi
+reputację ludu (do przyjaźni), wrogi lud zrywa umowę, a piraci i blokady polują na kupców, więc warto mieć galery
+w eskorcie. Ceny na targu zależą od podaży: czego wszystkie królestwa mają dużo, to tanieje (do −30%), czego brak,
+to drożeje (do +50%). Komputer na średnim i trudnym poziomie też handluje. Kronika odnotowuje nowe szlaki kupieckie.
+
+W wersji 0.30: **Kronika królestwa.** Gra prowadzi rzeczowy dziennik wojny: początek, nowe epoki, ważniejsze
+budowle (przystań, baszta, warownia, forteca, świątynia…), bitwy (polegli blisko siebie i w krótkim odstępie to jedna
+bitwa: miejsce, straty każdej strony, przewaga), śmierć bohaterów i króla, pokonane potwory, zburzone grody i fortece,
+odpadnięcie stron i zwycięstwo, a także pogłoski, wydarzenia i historie ludów. Wielkie chwile wyskakują na bieżąco.
+Panel „Kronika” (klawisz L) ma filtry (wszystko, wielkie chwile, bitwy), klik we wpis pokazuje miejsce na mapie,
+a „Udostępnij” i „Pobierz” dają kronikę jako tekst. Kronika jest częścią zapisu gry (stare zapisy wczytują się bez niej);
+w grze przez sieć każdy widzi swoje bitwy, a po końcu gry całą kronikę, także cudze starcia.
 
 W wersji 0.29: **morale i chorągwie, szybsza flota.** Żołnierze mają ducha walki: traci się go od ran, śmierci
 towarzyszy obok, ciosów w bok i tył oraz walki z przeważającym wrogiem. Zniechęceni (poniżej 50%) biją o 15% słabiej,

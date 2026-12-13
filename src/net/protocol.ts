@@ -9,6 +9,7 @@ import { DirectorView, directorView } from '../sim/director';
 import { DevView, devView } from '../sim/dev';
 import { EconView, econView } from '../sim/steward';
 import { MapParams } from '../sim/mapgen';
+import { ChronEntry } from '../sim/chronicle';
 import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
@@ -112,6 +113,8 @@ export interface SnapshotInfo {
   ec?: EconView;
   /** Ludy niezależne i moje zadania (wysyłane tylko po zmianie). */
   na?: { nations: NationInfo[]; quests: QuestInfo[] };
+  /** Kronika: [1 = od nowa, nowe wpisy widoczne dla mnie]. */
+  kr?: [number, ChronEntry[]];
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
   hr: [number, number, number, number, number[], number[], number?] | null;
 }
@@ -138,7 +141,10 @@ export class ClientView {
   dr = '';
   dv = '';
   ec = '';
-  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; this.ec = ''; }
+  /** Kronika: numer ostatniego wysłanego wpisu (-1: wyślij całą), czy już po końcu gry (wtedy widać wszystko). */
+  kr = -1;
+  krOver = false;
+  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; this.ec = ''; this.kr = -1; this.krOver = false; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -178,7 +184,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     x.id, BUILDING_LIST.indexOf(x.kind), x.team, x.x, x.y, Math.ceil(x.hp), x.maxHp, Math.round(x.progress * 1000), x.done ? 1 : 0,
     x.team === team ? x.queue.map(q => UNIT_TYPE_LIST.indexOf(q)) : [], r100(x.qt), x.rally && x.team === team ? x.rally[0] : -1, x.rally && x.team === team ? x.rally[1] : -1, x.stalled ? 1 : 0,
     x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1, r100(x.rt),
-    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1, x.crew?.length ?? 0,
+    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1, x.crew?.length ?? 0, x.fire ? Math.max(1, Math.round(x.fire * 100)) : 0,
   ]);
   const p: number[] = [];
   for (const q of g.projectiles) {
@@ -210,6 +216,13 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   {
     const e = econView(g, team), key = JSON.stringify(e);
     if (key !== view.ec) { view.ec = key; info.ec = e; }
+  }
+  {
+    // kronika: tylko nowe wpisy; po końcu gry raz jeszcze cała (odsłania bitwy innych)
+    const C = g.chronicle.entries, last = C.length ? C[C.length - 1].id : 0;
+    if (g.over && !view.krOver) { view.krOver = true; view.kr = -1; }
+    if (view.kr < 0) { info.kr = [1, g.chronicle.view(team, g.over)]; view.kr = last; }
+    else if (last > view.kr) { const from = view.kr; info.kr = [0, C.filter(x => x.id > from && (g.over || !x.vis || x.vis.includes(team)))]; view.kr = last; }
   }
   if (g.director) {
     const dv = directorView(g, team), key = JSON.stringify(dv);
@@ -319,6 +332,7 @@ export function decodeBuilding(a: (number | number[])[], into?: Building): Build
   b.research = n[14] >= 0 ? TECH_LIST[n[14]] : null; b.rt = (n[15] ?? 0) / 100;
   b.cap = n[16] ? n[16] / 100 : undefined; b.capTeam = (n[17] ?? -1) >= 0 ? n[17] : undefined; b.fac = (n[18] ?? -1) >= 0 ? FACTION_LIST[n[18]] : undefined;
   (b as { crewN?: number }).crewN = n[19] ?? 0;
+  b.fire = n[20] ? n[20] / 100 : undefined;
   return b;
 }
 
