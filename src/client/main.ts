@@ -31,6 +31,9 @@ import { Minimap } from './minimap';
 import { Ghost, Look, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
 import { LocalSession, NetSession, ReplaySession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
+import { KoronaAccount, dur, koronaApi, koronaChip, loadAccount, renderKorona, saveAccount } from './korona';
+import { holdText } from '../sim/war';
+import type { KoronaInfo } from '../net/protocol';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
@@ -190,6 +193,8 @@ import { GameAudio } from './audio';
   let preview = false;
   const lowPower = () => gfx === 'oszczedna' || (gfx === 'auto' && gfxLow);
   let netTab = false;
+  /** Zakładka Korony (trwały świat na serwerze); widoczna, gdy serwer ją prowadzi. */
+  let koronaTab = false;
   const savePrefs = () => {
     try {
       localStorage.setItem('rts-iso-settings', JSON.stringify({
@@ -244,8 +249,10 @@ import { GameAudio } from './audio';
     $('eveningBtn').classList.toggle('hidden', !game?.dev.wr);
     renderCampaign();
     void refreshSaves();
-    $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
-    $('tabLocal').classList.toggle('on', !netTab); $('tabNet').classList.toggle('on', netTab);
+    $('paneLocal').hidden = netTab || koronaTab; $('paneNet').hidden = !netTab || koronaTab; $('paneKorona').hidden = !koronaTab;
+    $('menuSetup').hidden = koronaTab; $('menuSummary').classList.toggle('hidden', koronaTab);
+    $('tabLocal').classList.toggle('on', !netTab && !koronaTab); $('tabNet').classList.toggle('on', netTab && !koronaTab); $('tabKorona').classList.toggle('on', koronaTab);
+    if (koronaTab) renderKoronaPane();
     $('gen').textContent = `Graj: ${MODE_NAMES[localMode].toLowerCase()}`;
     $('factionInfo').textContent = FACTIONS[faction].bonus;
     $('modeInfo').textContent = MODE_INFO[cur];
@@ -285,8 +292,9 @@ import { GameAudio } from './audio';
   $<HTMLSelectElement>('gfx').addEventListener('change', e => { gfx = (e.target as HTMLSelectElement).value as Gfx; gfxLow = false; perf.n = 0; perf.sum = 0; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
-  $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
-  $('tabNet').addEventListener('click', () => { netTab = true; renderMenu(); });
+  $('tabLocal').addEventListener('click', () => { netTab = false; koronaTab = false; renderMenu(); });
+  $('tabNet').addEventListener('click', () => { netTab = true; koronaTab = false; renderMenu(); });
+  $('tabKorona').addEventListener('click', () => { koronaTab = true; renderMenu(); void fetchKorona(); });
 
   const params = (): MapParams => ({ seed: seedIn.value.trim() || randomSeed(), size: Number(sizeIn.value), type: typeIn.value as MapType });
 
@@ -326,7 +334,10 @@ import { GameAudio } from './audio';
     modal(endBox, false); modal(lobbyBox, false);
     cmdSig = ''; selSig = '';
     $('chatBtn').classList.toggle('hidden', !s.online);
-    $('pauseBtn').classList.toggle('hidden', !s.online); $('pauseNote').classList.add('hidden'); netPaused = false; $('pauseBtn').textContent = 'Pauza';
+    const inKorona = !!(s instanceof NetSession && s.opts.korona);
+    $('pauseBtn').classList.toggle('hidden', !s.online || inKorona); $('pauseNote').classList.add('hidden'); netPaused = false; $('pauseBtn').textContent = 'Pauza';
+    $('koronaBtn').classList.toggle('hidden', !inKorona);
+    for (const id of ['saveBtn', 'exportBtn', 'replayBtn']) $(id).classList.toggle('hidden', inKorona);
     $('diploBtn').classList.toggle('hidden', !s.nations.length && (!s.online || (s.mode !== 'podboj' && s.mode !== 'bitwa')));
     $('kronikaBtn').classList.remove('hidden');
     $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
@@ -516,9 +527,17 @@ import { GameAudio } from './audio';
 
   // dźwięk: przyciski i odblokowanie po pierwszym geście
   const sfxBtn = $('sfxBtn'), musicBtn = $('musicBtn');
-  const audioUi = () => { sfxBtn.classList.toggle('off', !audio.sfxOn); musicBtn.classList.toggle('off', !audio.musicOn); };
-  sfxBtn.addEventListener('click', () => { audio.unlock(); audio.setSfx(!audio.sfxOn); audioUi(); });
-  musicBtn.addEventListener('click', () => { audio.unlock(); audio.setMusic(!audio.musicOn); audioUi(); });
+  const audioUi = () => {
+    sfxBtn.classList.toggle('off', !audio.sfxOn); musicBtn.classList.toggle('off', !audio.musicOn);
+    $('menuSfx').textContent = `Dźwięk: ${audio.sfxOn ? 'tak' : 'nie'}`; $('menuMusic').textContent = `Muzyka: ${audio.musicOn ? 'tak' : 'nie'}`;
+  };
+  const toggleSfx = () => { audio.unlock(); audio.setSfx(!audio.sfxOn); audioUi(); };
+  const toggleMusic = () => { audio.unlock(); audio.setMusic(!audio.musicOn); audioUi(); };
+  sfxBtn.addEventListener('click', toggleSfx);
+  musicBtn.addEventListener('click', toggleMusic);
+  // telefon w poziomie: przycisków dźwięku nie ma na pasku, są w menu
+  $('menuSfx').addEventListener('click', toggleSfx);
+  $('menuMusic').addEventListener('click', toggleMusic);
   audioUi();
   addEventListener('pointerdown', () => audio.unlock(), { capture: true });
   addEventListener('keydown', () => audio.unlock(), { capture: true });
@@ -678,10 +697,25 @@ import { GameAudio } from './audio';
       startSession(new NetSession(st, c => { if (!st.watch) net.command(c); }));
       lastSnapAt = performance.now();
       if (back) game.note('Połączono ponownie: wracasz do swojej osady', 'info');
+      if (koronaWelcome) { game.note(koronaWelcome, 'info'); koronaWelcome = ''; }
     },
     snapshot(s) { if (game instanceof NetSession) { game.apply(s); lastSnapAt = performance.now(); } },
     pong(ts) { const rtt = performance.now() - ts; netRtt = netRtt < 0 ? rtt : netRtt * 0.7 + rtt * 0.3; },
     presence(players) { netPresence = players; },
+    kwelcome(m) {
+      const url = lastJoin?.url ?? koronaWs();
+      const old = loadAccount(url);
+      const acc: KoronaAccount = { name: m.name, key: m.key ?? (old && old.name.toLowerCase() === m.name.toLowerCase() ? old.key : $<HTMLInputElement>('kkey').value.trim()), season: koronaInfo?.season, house: m.house };
+      saveAccount(url, acc);
+      koronaWelcome = m.text;
+      if (lastJoin) lastJoin.name = m.name;
+    },
+    kinfo(info) {
+      koronaInfo = info;
+      const acc = loadAccount(lastJoin?.url ?? koronaWs());
+      if (acc && acc.season === undefined && info.state === 'trwa') saveAccount(lastJoin?.url ?? koronaWs(), { ...acc, season: info.season });
+      koronaUi();
+    },
     replay(r) { downloadJson(r, `powtorka-${r.base && 'params' in r.base ? r.base.params.seed : 'gra'}-${Math.floor(r.time / 60)}min.korona`); },
     chat(m) {
       const line = { from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now() };
@@ -732,7 +766,7 @@ import { GameAudio } from './audio';
   });
 
   // ---------- łącze: opóźnienie, obecność kolegi, samodzielny powrót po zerwaniu ----------
-  let lastJoin: { via: 'p2p' | 'server'; code: string; name: string; faction: FactionId; url: string } | null = null;
+  let lastJoin: { via: 'p2p' | 'server'; code: string; name: string; faction: FactionId; url: string; korona?: boolean } | null = null;
   let lastSnapAt = 0, netRtt = -1;
   let netPresence: { name: string; on: boolean; ago: number }[] = [];
   let reconnect: { tries: number; timer: number } | null = null;
@@ -765,7 +799,8 @@ import { GameAudio } from './audio';
     net.close();
     if (j.via === 'p2p') net.connectWith(joinLink(j.code));
     else net.connect(j.url);
-    net.send({ t: 'join', name: j.name, code: j.code, faction: j.faction });
+    if (j.korona) net.send({ t: 'kenter', name: j.name, key: loadAccount(j.url)?.key });
+    else net.send({ t: 'join', name: j.name, code: j.code, faction: j.faction });
     reconnect.timer = window.setTimeout(attemptReconnect, RECONNECT_DELAYS[Math.min(k - 1, RECONNECT_DELAYS.length - 1)] * 1000 + 4000);
   }
   $('netNote').addEventListener('click', () => { stopReconnect(); game?.note('Przerwano łączenie. Wrócisz, wchodząc do tego samego pokoju pod tym samym imieniem.', 'warn'); });
@@ -810,6 +845,69 @@ import { GameAudio } from './audio';
     lobbyChat.replaceChildren();
     net.send(msg);
   }
+  // ---------- Korona: trwały świat na serwerze ----------
+  let koronaInfo: KoronaInfo | null = null, koronaWelcome = '', koronaPick = -1;
+  /** Serwer Korony: ten, z którego otwarto grę, albo wpisany w „Przez sieć” (strona na GitHub Pages). */
+  const koronaWs = () => serverIn.value.trim() || defaultServerUrl();
+  const inKoronaNow = () => !!(game instanceof NetSession && game.opts.korona && !game.outcome);
+  async function fetchKorona() {
+    const api = koronaApi(koronaWs());
+    if (!api) return;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(api, { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(t);
+      const info = await r.json() as KoronaInfo;
+      if (!info.on) return;
+      koronaInfo = info;
+      $('tabKorona').classList.remove('hidden');
+      if (koronaTab && isOpen(menu)) renderKoronaPane();
+      koronaUi();
+    } catch { /* serwer bez Korony albo niedostępny: zakładki nie pokazujemy */ }
+  }
+  function renderKoronaPane() {
+    const acc = loadAccount(koronaWs());
+    const nm = $<HTMLInputElement>('kname');
+    if (!nm.value) nm.value = acc?.name ?? nameIn.value.trim();
+    const mine = acc && koronaInfo && acc.season === koronaInfo.season && acc.name.toLowerCase() === nm.value.trim().toLowerCase() ? acc.house ?? -1 : -1;
+    renderKorona($('koronaInfo'), koronaInfo, { mine, pick: koronaPick, me: acc?.name, colors: TEAM_COLORS, onPick: t => { koronaPick = koronaPick === t ? -1 : t; renderKoronaPane(); } });
+    const btn = $<HTMLButtonElement>('kenter');
+    btn.disabled = inKoronaNow() || koronaInfo?.state === 'przerwa';
+    btn.textContent = inKoronaNow() ? 'Jesteś w świecie' : koronaInfo?.state === 'przerwa' ? 'Przerwa' : mine >= 0 ? 'Wróć do świata' : koronaPick >= 0 ? `Wejdź: ${koronaInfo?.houses[koronaPick]?.name ?? ''}` : 'Wejdź do świata';
+    const key = $<HTMLInputElement>('kkey');
+    if (document.activeElement !== key) key.value = acc?.key ?? '';
+  }
+  function koronaUi() {
+    if (koronaInfo) $('koronaBtn').textContent = koronaChip(koronaInfo);
+    if (isOpen($('koronaBox'))) {
+      const acc = loadAccount(lastJoin?.url ?? koronaWs());
+      renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession ? game.me : -1, pick: -1, me: acc?.name, colors: TEAM_COLORS, onPick: null });
+    }
+    if (koronaTab && isOpen(menu)) renderKoronaPane();
+  }
+  $('koronaBtn').addEventListener('click', () => { modal($('koronaBox'), true); koronaUi(); });
+  $('koronaClose').addEventListener('click', () => modal($('koronaBox'), false));
+  $('kname').addEventListener('input', () => renderKoronaPane());
+  $('kkeyCopy').addEventListener('click', () => { const v = $<HTMLInputElement>('kkey').value; if (v) void navigator.clipboard?.writeText(v).then(() => flashTip('Klucz konta skopiowany. Wklej go w Koronie na drugim urządzeniu (to samo imię).'), () => {}); });
+  $('kenter').addEventListener('click', () => {
+    const url = koronaWs();
+    const name = $<HTMLInputElement>('kname').value.replace(/\s+/g, ' ').trim();
+    if (name.length < 2) { genStat.textContent = 'Wpisz imię w Koronie (2–20 znaków).'; return; }
+    if (location.protocol === 'https:' && url.startsWith('ws://') && !/^ws:\/\/(localhost|127\.)/.test(url)) { genStat.textContent = 'Strona otwarta przez https łączy się tylko z serwerem wss://.'; return; }
+    const acc = loadAccount(url), typed = $<HTMLInputElement>('kkey').value.trim();
+    const key = acc && acc.name.toLowerCase() === name.toLowerCase() ? acc.key : typed || undefined;
+    // klucz wklejony z innego urządzenia: zapamiętujemy go od razu
+    if (typed && (!acc || acc.key !== typed)) saveAccount(url, { name, key: typed });
+    const member = acc && koronaInfo && acc.season === koronaInfo.season && acc.name.toLowerCase() === name.toLowerCase();
+    viaNow = 'server';
+    if (!net.connected || url !== serverUrl) { serverUrl = url; net.connect(url); }
+    lastJoin = { via: 'server', code: 'KORONA', name, faction, url, korona: true };
+    genStat.textContent = 'Wchodzę do świata Korony…';
+    net.send({ t: 'kenter', name, key, house: !member && koronaPick >= 0 ? koronaPick : undefined });
+  });
+  setInterval(() => { if (isOpen(menu) && koronaTab && !inKoronaNow()) void fetchKorona(); }, 15000);
+  void fetchKorona();
+
   $('create').addEventListener('click', () => { savePrefs(); online({ t: 'create', name: nameIn.value.trim() || 'Gracz', mode: netMode, params: params(), opts: { ...opts }, faction }); });
   const join = () => online({ t: 'join', name: nameIn.value.trim() || 'Gracz', code: codeIn.value.trim().toUpperCase(), faction });
   $('join').addEventListener('click', join);
@@ -1289,7 +1387,9 @@ import { GameAudio } from './audio';
   // ---------- okienko ludności (klik w „Ludność” na górnym pasku) ----------
   let popOpen = false;
   // ---------- misje: cele kampanii, złoża, łowy ----------
-  let questFold = false;
+  // telefon w poziomie: panel misji domyślnie zwinięty (zasłaniał jedną trzecią mapy)
+  let questFold = matchMedia('(max-height:520px)').matches;
+  $('quest').classList.toggle('fold', questFold);
   $('quest').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.closest('h3')) { questFold = !questFold; $('quest').classList.toggle('fold', questFold); return; }
@@ -1310,9 +1410,10 @@ import { GameAudio } from './audio';
       rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${g.text}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
     } else rows.push(`<h3>Misje<span>${questFold ? '▸' : '▾'}</span></h3>`);
     if (wr) {
-      const mine = wr.own.filter(([t]) => game.friendly(t, game.me)).reduce((s, [, n]) => s + n, 0);
+      const kor = game instanceof NetSession && !!game.opts.korona;
+      const mine = wr.own.filter(([t]) => (kor ? t === game.me : game.friendly(t, game.me))).reduce((s, [, n]) => s + n, 0);
       const top = wr.own.slice(0, 3).map(([t, n]) => `${name(t)} ${n}`).join(', ') || 'nikt';
-      rows.push(`<ul><li class="${wr.holder >= 0 ? 'now' : 'todo'}" title="Każda kraina dzieli się na cztery ziemie; ziemia należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Korona: ${wr.need} z ${wr.total} ziem przez 5 minut">⚔ Wielka Wojna, wieczór ${wr.evening}: twój sojusz ${mine}/${wr.total} ziem (korona: ${wr.need}) · ${top}${wr.holder >= 0 ? ` · <b>korona dla: ${name(wr.holder)} za ${Math.floor(wr.left / 60)}:${String(wr.left % 60).padStart(2, '0')}</b>` : ''}</li></ul>`);
+      rows.push(`<ul><li class="${wr.holder >= 0 ? 'now' : 'todo'}" title="Każda kraina dzieli się na cztery ziemie; ziemia należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Korona: ${wr.need} z ${wr.total} ziem przez ${kor ? holdText(koronaInfo?.hold ?? 43200) : '5 minut'}">⚔ ${kor ? 'Korona' : `Wielka Wojna, wieczór ${wr.evening}`}: ${kor ? 'twój ród' : 'twój sojusz'} ${mine}/${wr.total} ziem (korona: ${wr.need}) · ${top}${wr.holder >= 0 ? ` · <b>korona dla: ${name(wr.holder)} za ${kor ? dur(wr.left) : `${Math.floor(wr.left / 60)}:${String(wr.left % 60).padStart(2, '0')}`}</b>` : ''}</li></ul>`);
     }
     if (nw) rows.push(`<ul><li data-x="${nw.x}" data-y="${nw.y}" class="${nw.necro ? 'now' : 'done'}">☠ ${nw.necro ? `Nawia: nekropolia stoi, krypt: ${nw.crypts}${nw.raidIn !== null ? ` · pochód umarłych za ${Math.floor(nw.raidIn / 60)}:${String(nw.raidIn % 60).padStart(2, '0')}` : ''}` : `Nawia oczyszczona (${nw.cleansed === game.names[game.me] ? 'przez ciebie' : nw.cleansed ?? '?'})`}</li></ul>`);
     if (lg?.crusade) rows.push(`<ul><li class="now">✠ Krucjata przeciw: ${lg.crusade.what} · ${lg.crusade.score}/${lg.crusade.need} · ${Math.floor(lg.crusade.left / 60)}:${String(lg.crusade.left % 60).padStart(2, '0')}</li></ul>`);
@@ -1421,7 +1522,7 @@ import { GameAudio } from './audio';
           } else kids.push(el('div', { className: 'hint', textContent: `Na ${HERO_CHOICE_LEVEL}. poziomie wybierze czwarty czar: ${choice.map(sp => SPELLS[sp].name).join(' albo ')}` }));
         }
         if (u.rune) kids.push(el('div', { className: 'hint', textContent: `${RUNES[u.rune].name}: ${RUNES[u.rune].info}` }));
-        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') + counterText(u.type) }));
+        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? (matchMedia('(pointer:coarse)').matches ? ' · stuknij drzewo, złoże, krzew lub farmę: zbieranie' : ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie') : '') + counterText(u.type) }));
         const same = game.units.filter(v => v.team === game.me && v.type === u.type).length;
         if (same > 1 && u.team === game.me) {
           const f = el('div', { className: 'filters' });
@@ -1581,7 +1682,18 @@ import { GameAudio } from './audio';
       if (chron.length > 200) chron.shift();
     }
     updateStories();
-    const recent = game.messages.filter(m => game.time - m.t < (m.kind === 'story' ? 9 : 6)).slice(-4);
+    // straty z ostatnich sekund w jednym wierszu („Straty: miecznik ×3, włócznik”) zamiast stosu „Poległ …” nad bitwą
+    const all = game.messages.filter(m => game.time - m.t < (m.kind === 'story' ? 9 : 6));
+    const fallen = all.filter(m => m.text.startsWith('Poległ '));
+    let recent = all.filter(m => !m.text.startsWith('Poległ '));
+    if (fallen.length === 1) recent.push(fallen[0]);
+    else if (fallen.length > 1) {
+      const n = new Map<string, number>();
+      for (const m of fallen) { const k = m.text.slice(7); n.set(k, (n.get(k) ?? 0) + 1); }
+      const last = fallen[fallen.length - 1];
+      recent.push({ ...last, text: `Straty: ${[...n].map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join(', ')}` });
+    }
+    recent = recent.sort((a, b) => a.t - b.t).slice(-4);
     for (const m of recent) if (m.kind === 'alert' && m.x !== undefined && m.y !== undefined && (!lastAlert || lastAlert[0] !== m.x || lastAlert[1] !== m.y)) {
       lastAlert = [m.x, m.y]; minimap.ping = { x: m.x, y: m.y, t: performance.now() };
     }
@@ -2054,6 +2166,7 @@ import { GameAudio } from './audio';
   addEventListener('keydown', e => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !game) return;
+    if (isOpen($('koronaBox')) && e.key === 'Escape') { modal($('koronaBox'), false); return; }
     if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox) || isOpen(armyBox) || isOpen(kronikaBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox)) || (e.key.toLowerCase() === 'k' && isOpen(armyBox)) || (e.key.toLowerCase() === 'l' && isOpen(kronikaBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); modal(armyBox, false); modal(kronikaBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }

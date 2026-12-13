@@ -14,7 +14,7 @@ import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, B
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; nawia?: boolean; war?: boolean; seasons?: boolean; }
+export interface MatchOptions { /** Korona: trwały świat na serwerze (bez pauzy i zapisów u graczy). */ korona?: boolean; regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; nawia?: boolean; war?: boolean; seasons?: boolean; }
 export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true, pace: 'spokojne', missions: true, nawia: true, seasons: true };
 
 export type ClientMsg =
@@ -35,7 +35,41 @@ export type ClientMsg =
   | { t: 'ping'; ts: number }
   /** Widz: czyimi oczami patrzy (drużyna). Powtórka: prośba o plik powtórki trwającej gry. */
   | { t: 'watch'; team: number }
-  | { t: 'replay' };
+  | { t: 'replay' }
+  /** Korona: wejście do trwałego świata (konto: imię + klucz z tej przeglądarki; ród tylko przy pierwszym wejściu w sezonie). */
+  | { t: 'kenter'; name: string; key?: string; house?: number };
+
+/** Ród w Koronie (stan dla menu i rankingu). */
+export interface KoronaHouse {
+  team: number; name: string; faction: FactionId; color: number;
+  members: number; online: number; lands: number; alive: boolean;
+  /** Kto rządzi teraz: gracze w grze, namiestnik (wszyscy poza grą), komputer (ród bez graczy). */
+  lord: 'gracze' | 'namiestnik' | 'komputer';
+  /** Tarcza nieobecnych: budowle dostają tylko część obrażeń. */
+  ward: boolean;
+  /** Pokonany ród odrodzi się za tyle sekund (−1: nie czeka). */
+  revive: number;
+  /** Starszy rodu w grze (prowadzi skarbiec i dyplomację); pusty: nikt. */
+  elder: string;
+}
+/** Stan Korony: sezon, rody, ranking (HTTP /api/korona i wiadomość kinfo w grze). */
+export interface KoronaInfo {
+  on: boolean;
+  state: 'trwa' | 'przerwa';
+  season: number; started: number; ends: number; now: number;
+  /** Przerwa między sezonami: początek następnego (ms). */
+  next: number;
+  size: number; time: number;
+  houses: KoronaHouse[];
+  total: number; need: number; holder: number; holdLeft: number; hold: number;
+  maxMembers: number;
+  /** Część ziem do korony (jeden ród). */
+  share: number;
+  /** Najlepsi w sezonie i w ogóle. */
+  seasonTop: { name: string; glory: number; house: number; on: boolean }[];
+  top: { name: string; glory: number; crowns: number }[];
+  last: { season: number; winner: string; why: string; ended: number } | null;
+}
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
 /** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
@@ -78,7 +112,10 @@ export type ServerMsg =
   | { t: 'paused'; on: boolean; by: string }
   | { t: 'pong'; ts: number }
   /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
-  | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] };
+  | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] }
+  /** Korona: wejście przyjęte (nowe konto dostaje klucz do zapamiętania w przeglądarce) i stan świata. */
+  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string }
+  | { t: 'kinfo'; info: KoronaInfo };
 
 /** Część migawki zapisana jako JSON (budynki, pociski i reszta drobiazgów). */
 export interface SnapshotInfo {

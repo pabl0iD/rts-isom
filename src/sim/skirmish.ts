@@ -41,7 +41,7 @@ interface Profile {
 const PROFILES: Record<Difficulty, Profile> = {
   latwy: { think: 2.5, workers: 14, firstAttack: 540, wave: 7, waveGrow: 3, allIn: 1080, barracks: 1, stable: false, techs: false, hero: false, market: false },
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
-  trudny: { think: 0.9, workers: 30, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
+  trudny: { think: 0.7, workers: 40, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
 const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
@@ -81,6 +81,8 @@ export class SkirmishAI {
 
   /** Namiestnik: zarządza osadą nieobecnego gracza (gospodarka i obrona, bez ataków i wielkich decyzji). */
   keeper = false;
+  /** Namiestnik w Koronie: bada też kolejne epoki (świat żyje tygodniami; bez tego ród nieobecnego zastyga). */
+  grow = false;
   constructor(readonly team: number, readonly diff: Difficulty, seed: number) {
     this.p = PROFILES[diff];
     this.rng = new Rng((seed ^ Math.imul(team + 1, 0x5bd1e995)) >>> 0);
@@ -347,7 +349,7 @@ export class SkirmishAI {
 
     // epoki: badanie w zamku, gdy spełnione wymagania (oszczędza na nie przed budowami); namiestnik nie decyduje
     const era = epochOf(P);
-    if (!this.keeper && era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some(b => b.research && TECHS[b.research].era)) {
+    if ((!this.keeper || this.grow) && era < MAX_ERA[this.diff] && th?.done && !th.research && !blds.some(b => b.research && TECHS[b.research].era)) {
       const tech = ERA_TECHS[era];
       if (eraNeeds(g, me, era + 1).every(n => n.ok)) {
         if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: 'research', bld: th.id, tech });
@@ -372,7 +374,7 @@ export class SkirmishAI {
         [era >= 1 && this.p.techs && count('forge') === 0 && barracks > 0, 'forge'],
         [era >= 1 && this.p.stable && count('stable') === 0 && barracks > 0, 'stable'],
         [this.needFarm(g, home, blds, peasants), 'farm'],
-        [barracks > 0 && barracks < this.p.barracks && t > 400, 'barracks'],
+        [barracks > 0 && barracks < this.p.barracks + (this.diff !== 'latwy' && RES_LIST.reduce((s, r) => s + P.res[r], 0) > 3000 ? 1 : 0) && t > 400, 'barracks'],
         [era >= 1 && this.p.market && count('market') === 0 && t > 540, 'market'],
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
         [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
@@ -513,6 +515,8 @@ export class SkirmishAI {
         if (!w.inBounds(x, y)) continue;
         const ob = w.obj(x, y), o = OBJECT_RES[ob];
         if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
+        // nie do Nawii (chłopi ginęli tam od umarłych, a komputer tracił całą gospodarkę)
+        if (g.nawia?.alive && w.gen.inNawia(x, y, 6)) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = [x, y]; }
       }
@@ -576,11 +580,15 @@ export class SkirmishAI {
     // łatwy komputer trzyma małą armię
     // w czasie pokoju komputer nie gromadzi ogromnej armii (po pokoju uderzyłby nią od razu)
     const calm = g.pace !== 'umiarkowane';
-    const waveNow = Math.min(45, Math.round((this.p.wave + this.s.waves * this.p.waveGrow) * (calm ? 0.75 : 1)));
+    const hard = this.diff === 'trudny';
+    const waveNow = Math.min(45, Math.round((this.p.wave + this.s.waves * this.p.waveGrow) * (calm ? (hard ? 0.9 : 0.75) : 1)));
+    // pełny skarbiec: komputer zamienia zapasy w wojsko (wcześniej po 40 minutach leżało w nim prawie 12 tys. surowców)
+    const bank = RES_LIST.reduce((sum, r) => sum + P.res[r], 0);
+    const grow = bank > 4000 ? 2.4 : hard ? 2 : 1.6;
     const capped = this.diff === 'latwy' && army.length >= 10 + 4 * this.s.waves
       || t < g.peaceUntil && army.length >= this.p.wave + 4
       // spokojne tempo: armia rośnie razem z falami, a nie skokowo zaraz po pokoju
-      || calm && army.length >= Math.round(waveNow * 1.6) + 4;
+      || calm && army.length >= Math.round(waveNow * grow) + 4;
     if (!battle && !capped) {
       const uniq = FACTION_UNIQUE[P.faction];
       for (const b of blds) {
@@ -713,7 +721,14 @@ export class SkirmishAI {
       const base = g.buildings.find(b => b.team === t) ?? g.units.find(u => u.team === t);
       if (!base) continue;
       let d = Math.hypot(base.x - home[0], base.y - home[1]);
-      if (!g.players[t].ai) d *= 0.7;
+      // każdy na każdego: bez preferowania człowieka (wcześniej wszystkie komputery szły razem na gracza);
+      // zemsta na tym, kto ostatnio napadł nasze budowle, mniej chętnie na cel, który już biją inni komputery,
+      // i stała, osobna dla każdego komputera skłonność (żeby nie wybierały identycznie)
+      const raid = g.raidedBy[this.team];
+      if (raid && raid[0] === t && g.time - raid[1] < 240) d *= 0.5;
+      const others = [...g.bots, ...g.keepers.values()].filter(b => b !== this && !g.defeated[b.team] && b.targetTeam === t).length;
+      d *= 1 + 0.5 * others;
+      d *= 0.85 + (((this.team * 7919 + t * 104729) % 31) / 30) * 0.3;
       if (d < bd) { bd = d; best = t; }
     }
     return best;

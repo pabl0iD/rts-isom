@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Korona: instalacja na świeżym serwerze (Ubuntu 22.04/24.04 albo Debian 12), jako root.
+# Najprościej: przy zakładaniu serwera wklej w pole „Cloud config” (Hetzner) albo „User data”:
+#   #cloud-config
+#   runcmd:
+#     - curl -fsSL https://raw.githubusercontent.com/pabl0iD/rts-isom/main/deploy/install.sh | bash
+# Własna domena: w ostatniej linii „| DOMAIN=gra.twojadomena.pl bash” (domena musi wskazywać na IP serwera).
+set -euo pipefail
+REPO=${REPO:-https://github.com/pabl0iD/rts-isom.git}
+DIR=/opt/korona
+export DEBIAN_FRONTEND=noninteractive
+log() { echo "[korona] $*"; }
+
+log "pakiety"
+apt-get update -y -q
+apt-get install -y -q git curl ca-certificates openssl ufw cron
+command -v docker >/dev/null || { log "docker"; curl -fsSL https://get.docker.com | sh; }
+
+log "kod gry"
+[ -d "$DIR/.git" ] || git clone -q --depth 1 "$REPO" "$DIR"
+cd "$DIR/deploy"
+
+if [ ! -f .env ]; then
+  # publiczny adres serwera: metadane Hetznera, inaczej zapytanie w sieci, inaczej pierwszy adres karty
+  IP=$(curl -fsS -m 3 http://169.254.169.254/hetzner/v1/metadata/public-ipv4 2>/dev/null || curl -fsS -m 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+  DOM=${DOMAIN:-$(echo "$IP" | tr . -).sslip.io}
+  umask 077
+  cat > .env <<ENV
+DOMAIN=$DOM
+POSTGRES_PASSWORD=$(openssl rand -hex 18)
+KORONA_SIZE=${KORONA_SIZE:-1024}
+KORONA_DAYS=${KORONA_DAYS:-14}
+ENV
+  log "adres gry: https://$DOM"
+fi
+
+log "start (pierwsze budowanie trwa kilka minut)"
+docker compose up -d --build
+
+log "zapora"
+ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null
+
+log "aktualizacje i kopie zapasowe"
+install -m 755 update.sh /usr/local/bin/korona-update
+install -m 755 backup.sh /usr/local/bin/korona-backup
+cat > /etc/cron.d/korona <<CRON
+*/5 * * * * root /usr/local/bin/korona-update >> /var/log/korona-update.log 2>&1
+17 4 * * * root /usr/local/bin/korona-backup >> /var/log/korona-backup.log 2>&1
+CRON
+systemctl enable --now cron >/dev/null 2>&1 || true
+
+log "gotowe: https://$(grep '^DOMAIN=' .env | cut -d= -f2)  (zapas: http://$(hostname -I | awk '{print $1}'))"

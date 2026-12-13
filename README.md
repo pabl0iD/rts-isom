@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.38)
+# Korona: izometryczny RTS (wersja 0.39)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,31 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.39: **Korona, trwały świat na serwerze**, oraz poprawki po serii testów z krytykiem.
+Korona to jeden wielki świat (mapa 1024, osiem rodów), który żyje na serwerze przez cały sezon (domyślnie dwa
+tygodnie); gracze wchodzą i wychodzą, kiedy chcą (Menu → zakładka „Korona”, gdy grę serwuje serwer z Koroną).
+Konto to imię i klucz zapisany w przeglądarce (klucz da się przenieść na inne urządzenie). Jednym rodem może
+dowodzić kilku graczy naraz; skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu (członek w grze z największą
+chwałą). Pod nieobecność wszystkich członków rządzi namiestnik (zbiera, buduje, bada epoki, broni się), a gdy przez
+kwadrans nikt nie atakuje, budowle chroni tarcza (25% obrażeń); wylogowanie się w trakcie ataku nic nie daje.
+Rody bez graczy prowadzi komputer. Pokonany ród po 20 minutach odradza się w innym miejscu z technologiami.
+Koronę zdobywa jeden ród (sojusznicy się nie liczą), który utrzyma 45% ziem łącznie przez 12 godzin: postęp
+rośnie przy przewadze, a po jej utracie maleje powoli. Liczą się grody, warownie i budowle w ich pobliżu (rozsiane
+domy nie zajmują ziem). Po czasie sezonu wygrywa ród z największą liczbą ziem. Chwała: co 5 minut gry z rozkazami
+1 + liczba ziem rodu, do tego punkty za wygrane bitwy i premia za miejsce rodu na koniec sezonu; ranking sezonu
+i wszech czasów jest w menu i w oknie „Korona” w grze. Świat zapisuje się w PostgreSQL co 2 minuty i przy każdym
+zatrzymaniu serwera. Instalacja na VPS (także z telefonu): `deploy/INSTRUKCJA.md`.
+
+Poprawki z testów: czas pokoju na starcie jest teraz rozejmem (rywale nie mogą się ranić ani atakować na rozkaz;
+wcześniej zaatakowany komputer stał bezczynnie), lekcja walki ma krótki rozejm; komputery w trybie każdy na każdego
+nie idą już wszystkie na człowieka (mszczą się na napastniku i rozkładają cele); osady stoją w podobnej odległości
+od Nawii, a komputer nie wysyła tam chłopów; Trudny ma więcej chłopów i szybciej decyduje, a pełny skarbiec
+zamienia w wojsko i koszary. Balans: Czarodziej słabszy i droższy, Drzewiec i Topornik mocniejsze, Miecznik i Włócznik
+odrobinę wytrzymalsze. Telefon w poziomie: surowce zawsze widoczne, przyciski paska przewijane obok, dźwięk i muzyka
+w menu, niższy dolny pasek, zwinięty panel misji, straty z bitwy w jednym wierszu z boku zamiast stosu na środku,
+podpowiedzi samouczka także dla dotyku. Wydajność wielkich map: pytania „czy da się dojść” korzystają z gotowej mapy
+spójności (najgorszy krok symulacji na mapie 1024 spadł z ~480 do ~100 ms).
 
 W wersji 0.38: **porządki.** Wielka Wojna liczy teraz ziemie: każda kraina dzieli się na cztery (północ, wschód,
 południe, zachód od jej środka), więc na mapie 512 jest ok. 36 ziem zamiast 9 krain i walka o koronę jest drobniejsza;
@@ -314,17 +339,27 @@ nawet przy tysiącach jednostek ruch sieciowy pozostaje mały. Wersja opublikowa
 
 | Jednostka | Koszt | Zdrowie | Atak | Pancerz | Uwagi |
 |---|---|---|---|---|---|
-| Chłop | 50 żywności | 40 | 3 | 0 | zbiera, buduje |
-| Miecznik | 60 żywności, 25 żelaza | 95 | 9 | 2 | piechota |
-| Kusznik | 45 drewna, 20 żelaza | 55 | 8 | 0 | zasięg 5,5, słaby na budynki |
-| Jeździec | 80 żywności, 40 złota, 20 żelaza | 125 | 8 | 1 | szybki, ×1,5 obrażeń strzelcom |
-| Rycerz | 100 żywności, 60 złota, 50 żelaza | 210 | 14 | 4 | tylko Europejczycy |
-| Ninja | 70 żywności, 50 złota | 75 | 15 | 0 | tylko Azjaci |
-| Czarownik | 50 żywności, 90 złota | 50 | 11 | 0 | tylko Arabowie, czar rani wszystkich przy celu |
-| Topornik | 70 żywności, 20 złota, 45 żelaza | 150 | 13 | 3 | tylko Krasnoludy, ×1,5 obrażeń budynkom |
-| Wojownik (bohater) | 200 żywności, 150 złota, 50 żelaza | 420 | 18 | 4 | okrzyk bojowy, wir ostrzy, szarża |
-| Mag (bohater) | 200 żywności, 200 złota | 260 | 14 | 1 | kula ognia, leczenie, burza lodowa |
-| Łowca (bohater) | 200 żywności, 150 złota, 50 drewna | 300 | 15 | 2 | salwa, celny strzał, zew watahy |
+| Chłop | 50 żywności | 40 | 3 | 0 | Zbiera surowce i buduje |
+| Miecznik | 60 żywności, 25 żelaza | 95 | 9 | 2 | Solidna piechota |
+| Włócznik | 45 żywności, 25 drewna | 82 | 6 | 1 | Tani; długa włócznia: dwa i pół raza mocniej w jeźdźców |
+| Łucznik | 30 żywności, 30 drewna | 45 | 7 | 0 | Strzela dalej i szybciej niż kusznik, ale słabiej; nie potrzebuje żelaza |
+| Kusznik | 40 drewna, 20 żelaza | 55 | 9 | 0 | Strzela z daleka, słaby wręcz |
+| Jeździec | 80 żywności, 30 złota, 20 żelaza | 125 | 8 | 1 | Szybki, groźny dla strzelców |
+| Konny łucznik | 60 żywności, 35 drewna, 45 złota | 105 | 8 | 1 | Szybki strzelec w siodle: nęka i ucieka |
+| Rycerz | 100 żywności, 75 złota, 50 żelaza | 210 | 14 | 4 | tylko Europejczycy; Ciężka jazda Europejczyków |
+| Ninja | 70 żywności, 50 złota | 75 | 15 | 0 | tylko Azjaci; Szybki zabójca Azjatów |
+| Czarownik | 50 żywności, 75 złota | 50 | 13 | 0 | tylko Arabowie; Czar rani wszystkich w pobliżu celu |
+| Drzewiec | 110 żywności, 170 drewna, 70 złota | 600 | 22 | 3 | tylko Królestwo Natury; Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki |
+| Topornik | 70 żywności, 20 złota, 45 żelaza | 165 | 12 | 3 | tylko Krasnoludy; Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki |
+| Berserker | 70 żywności, 30 złota, 30 żelaza | 140 | 12 | 1 | tylko Wikingowie; Wojownik w niedźwiedziej skórze: im bardziej ranny, tym mocniej bije (do +50%), nie zna strachu |
+| Czarodziej | 70 żywności, 155 złota | 65 | 7 | 0 | Uczeń wieży magów: słaby w walce, ale sam rzuca czary zbadane w wieży (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja |
+| Kapłan | 40 żywności, 80 złota | 60 | 0 | 0 | Leczy rannych w pobliżu; nie walczy |
+| Chorąży | 60 żywności, 50 złota | 95 | 0 | 2 | Niesie chorągiew: wojsko w promieniu 7 kafelków traci morale o połowę wolniej, szybciej się zbiera i bije o 5% mocniej; sam nie walczy |
+| Taran | 220 drewna, 60 żelaza | 650 | 30 | 6 | Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strzały |
+| Katapulta | 300 drewna, 120 złota, 80 żelaza | 260 | 30 | 2 | Miota głazy z daleka: burzy budynki i rani skupiska wojska |
+| Wojownik (bohater) | 200 żywności, 150 złota, 50 żelaza | 420 | 18 | 4 | Bohater walczący w pierwszym szeregu |
+| Mag (bohater) | 200 żywności, 200 złota | 260 | 14 | 1 | Bohater władający ogniem, lodem i leczeniem |
+| Łowca (bohater) | 200 żywności, 150 złota, 50 drewna | 300 | 15 | 2 | Bohater-łucznik, przywołuje wilki |
 
 | Budynek | Koszt | Rozmiar | Działanie |
 |---|---|---|---|

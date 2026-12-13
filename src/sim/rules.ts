@@ -1,4 +1,4 @@
-// Zasady gry: wszystkie liczby balansu w jednym miejscu. Pięć surowców, trzy frakcje jak w Tzarze i Horda.
+// Zasady gry: wszystkie liczby balansu w jednym miejscu. Pięć surowców, sześć frakcji ludzi i Horda.
 import { O } from './terrain';
 
 export type Res = 'food' | 'wood' | 'stone' | 'gold' | 'iron';
@@ -127,14 +127,14 @@ export interface UnitDef {
 
 export const UNITS: Record<UnitType, UnitDef> = {
   peasant: { name: 'Chłop', hp: 40, atk: 3, armor: 0, range: 0.95, cooldown: 1.3, speed: 2.2, sight: 5, cost: { food: 50 }, time: 10, gatherer: true, info: 'Zbiera surowce i buduje' },
-  swordsman: { name: 'Miecznik', hp: 90, atk: 9, armor: 2, range: 0.95, cooldown: 1.25, speed: 1.9, sight: 6, cost: { food: 65, iron: 30 }, time: 14, info: 'Solidna piechota' },
+  swordsman: { name: 'Miecznik', hp: 95, atk: 9, armor: 2, range: 0.95, cooldown: 1.25, speed: 1.9, sight: 6, cost: { food: 60, iron: 25 }, time: 14, info: 'Solidna piechota' },
   crossbowman: { name: 'Kusznik', hp: 55, atk: 9, armor: 0, range: 5.5, cooldown: 2.0, speed: 2.0, sight: 7, cost: { wood: 40, iron: 20 }, time: 13, ranged: true, info: 'Strzela z daleka, słaby wręcz' },
   horseman: { name: 'Jeździec', epoch: 1, hp: 125, atk: 8, armor: 1, range: 1.0, cooldown: 1.0, speed: 3.4, sight: 8, cost: { food: 80, gold: 30, iron: 20 }, time: 18, mounted: true, radius: 0.7, info: 'Szybki, groźny dla strzelców' },
   knight: { name: 'Rycerz', epoch: 2, hp: 210, atk: 14, armor: 4, range: 1.0, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 75, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: 'europa', info: 'Ciężka jazda Europejczyków' },
   ninja: { name: 'Ninja', epoch: 2, hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3.0, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: 'azja', info: 'Szybki zabójca Azjatów' },
   sorcerer: { name: 'Czarownik', epoch: 2, hp: 50, atk: 13, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 75 }, time: 20, ranged: true, splash: 1.3, faction: 'arabia', info: 'Czar rani wszystkich w pobliżu celu' },
-  treant: { name: 'Drzewiec', epoch: 2, hp: 560, atk: 21, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
-  axeman: { name: 'Topornik', epoch: 2, hp: 150, atk: 11, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
+  treant: { name: 'Drzewiec', epoch: 2, hp: 600, atk: 22, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.55, sight: 7, cost: { food: 110, wood: 170, gold: 70 }, time: 30, faction: 'natura', radius: 0.85, siege: 2.5, info: 'Żywe drzewo Królestwa Natury: wolny, potężny, kruszy budynki' },
+  axeman: { name: 'Topornik', epoch: 2, hp: 165, atk: 12, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: 'krasnoludy', radius: 0.6, siege: 1.5, info: 'Krępy krasnolud z dwuręcznym toporem: twardy i rąbie budynki' },
   hwarrior: { name: 'Wojownik', epoch: 1, hp: 420, atk: 18, armor: 4, range: 1.0, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ['okrzyk', 'wir', 'szarza'], info: 'Bohater walczący w pierwszym szeregu' },
   hmage: { name: 'Mag', epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2.0, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ['kula', 'leczenie', 'burza'], info: 'Bohater władający ogniem, lodem i leczeniem' },
   hhunter: { name: 'Łowca', epoch: 1, hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ['salwa', 'celny', 'wilki'], info: 'Bohater-łucznik, przywołuje wilki' },
@@ -162,10 +162,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
   golembl: { name: 'Golem błotny', hp: 950, atk: 24, armor: 3, range: 1.2, cooldown: 1.7, speed: 1.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, slowHit: 3, regen: 6, info: 'Wyłazi z bagnistych brzegów: jego cios oblepia błotem i spowalnia, przy wodzie się zrasta' },
   lisciec: { name: 'Liściec', hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2.0, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: 'Ogromny ent, pan puszczy: w lesie się leczy, a mści się na tych, którzy wycinają jego drzewa' },
   grambuar: { name: 'Grambuar', hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: 'Ogromny maruder: włóczy się po krainie, łupi spichlerze i karawany, a łup nosi przy sobie' },
-  czarodziej: { name: 'Czarodziej', epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 130 }, time: 26, ranged: true, caster: true, info: 'Uczeń wieży magów: słaby w walce, ale sam rzuca czary zbadane w wieży (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja' },
+  czarodziej: { name: 'Czarodziej', epoch: 1, hp: 65, atk: 7, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 70, gold: 155 }, time: 28, ranged: true, caster: true, info: 'Uczeń wieży magów: słaby w walce, ale sam rzuca czary zbadane w wieży (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja' },
   eenhedver: { name: 'Eenhedver', hp: 7000, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: 'Czarny Smok z mroźnej północy: śpi na skarbie w swojej jamie i co jakiś czas wylatuje palić osady' },
   // ---------- wersja 0.22: nowe jednostki ----------
-  spearman: { name: 'Włócznik', hp: 75, atk: 6, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: 'Tani; długa włócznia: dwa i pół raza mocniej w jeźdźców' },
+  spearman: { name: 'Włócznik', hp: 82, atk: 6, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: 'Tani; długa włócznia: dwa i pół raza mocniej w jeźdźców' },
   archer: { name: 'Łucznik', hp: 45, atk: 7, armor: 0, range: 6.5, cooldown: 1.5, speed: 2.1, sight: 8, cost: { food: 30, wood: 30 }, time: 11, ranged: true, proj: 2, info: 'Strzela dalej i szybciej niż kusznik, ale słabiej; nie potrzebuje żelaza' },
   horsearcher: { name: 'Konny łucznik', epoch: 1, hp: 105, atk: 8, armor: 1, range: 6, cooldown: 1.7, speed: 3.3, sight: 8, cost: { food: 60, wood: 35, gold: 45 }, time: 18, ranged: true, mounted: true, radius: 0.65, proj: 2, info: 'Szybki strzelec w siodle: nęka i ucieka' },
   kaplan: { name: 'Kapłan', epoch: 1, hp: 60, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.8, sight: 7, cost: { food: 40, gold: 80 }, time: 20, civil: true, heals: 5, info: 'Leczy rannych w pobliżu; nie walczy' },

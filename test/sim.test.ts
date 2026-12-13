@@ -18,6 +18,8 @@ import { SEASON_LEN, seasonAt } from '../src/sim/seasons';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } };
+/** Testy walki jednostek rywali: koniec pokoju na starcie (w czasie pokoju rywale nie mogą się ranić). */
+const endPeace = (g: Game) => { (g as unknown as { peaceUntil: number }).peaceUntil = 0; };
 
 function scenario(seed: string, size: number, type: MapType) {
   const t0 = Date.now();
@@ -295,7 +297,9 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   // rywal łupiony przez drugi komputer może mieć mniej chłopów; gospodarka musi działać przynajmniej u jednego
   check(alive.length >= 1 && alive.some(k => pe[k] >= 10) && alive.every(k => pe[k] >= 3) || g.over, `${diff}: chłopów u komputera ${pe.join('/')}`);
   check(alive.length >= 1 && alive.some(k => bl[k] >= 5) && alive.every(k => bl[k] >= 3) || g.over, `${diff}: budynków u komputera ${bl.join('/')}`);
-  check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length, `${diff}: komputer atakuje (pierwsze straty po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length})`);
+  // komputery biją człowieka albo siebie nawzajem (każdy na każdego)
+  const botWar = bots.filter(t => { const r = g.raidedBy[t]; return !!r && bots.includes(r[0]); }).length;
+  check(attacked > 0 && attacked < 14 * 60 || alive.length < bots.length || botWar > 0, `${diff}: komputer atakuje (pierwsze straty gracza po ${Math.round(attacked)} s, rywali pokonanych przez komputer: ${bots.length - alive.length}, komputerów napadniętych przez komputer: ${botWar})`);
   check(attacked < 0 || attacked >= g.peaceUntil, `${diff}: pierwszy atak dopiero po czasie pokoju (${g.peaceUntil} s)`);
   console.log(`komputer ${diff}: chłopi ${pe.join('/')}, budynki ${bl.join('/')}, pierwszy atak ${Math.round(attacked)} s, ${g.over ? `bezczynny gracz pokonany po ${Math.round(g.time / 60)} min` : 'gracz przetrwał 14 min'}`);
   // zapis z komputerem odtwarza ten sam przebieg
@@ -310,6 +314,7 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
 // ---------- krasnoludy, targ, bohater, pogoda ----------
 {
   const g = new Game({ seed: 'targ-3', size: 192, type: 'kontynent' }, { mode: 'podboj', players: 2, factions: ['krasnoludy', 'europa'], beasts: false });
+  endPeace(g);
   const P = g.players[0];
   for (const t of [0, 1]) { g.players[t].techs.push('epoka1', 'epoka2'); g.applyMods(t); } // targ, bohaterowie i topornik
   check(canTrain('axeman', 'krasnoludy') && !canTrain('axeman', 'europa') && FACTION_MUL.krasnoludy.mine > 1, 'krasnoludy: topornik i szybsze wydobycie');
@@ -351,6 +356,9 @@ for (const [diff, seed] of [['latwy', 'kurhan-412'], ['sredni', 'gniezno-966'], 
   check(xp0 >= 2 || h.lvl > 1 || foes.every(f => f.hp <= 0), `bohater zdobywa doświadczenie: ${xp0}`);
   // inni żołnierze nie mogą podebrać bohaterowi zdobyczy
   for (const u of g.units) if (u.team === 0 && u.id !== h.id && !UNITS[u.type].gatherer) u.stance = 2;
+  // bohater na uboczu: po końcu pokoju straż i baszty same biją wilki rywala obok nich
+  for (const u of g.units) if (u.team === 0 && u.id !== h.id && Math.hypot(u.x - h.x, u.y - h.y) < 12 && !UNITS[u.type].gatherer) u.hp = 0;
+  g.step(1 / 30);
   for (let k = 0; k < 4; k++) { const v = g.createUnit('wolf', 1, Math.floor(h.x) + 1, Math.floor(h.y)); v.hp = 1; g.command(0, { t: 'attack', ids: [h.id], unit: v.id }); for (let i = 0; i < 30 * 6; i++) g.step(1 / 30); }
   check(h.lvl >= 2, `bohater awansuje: poziom ${h.lvl}, doświadczenie ${h.xp}`);
   // śmierć bohatera: przedmioty zostają na ziemi
@@ -519,6 +527,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
 // ---------- epoki, ścieżki, zjednoczenie ----------
 {
   const g = new Game({ seed: 'gniezno-966', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, events: false, nations: true });
+  endPeace(g);
   const P = g.players[0];
   Object.assign(P.res, { food: 9000, wood: 9000, stone: 9000, gold: 9000, iron: 9000 });
   const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant');
@@ -1092,6 +1101,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
 // ---------- nowe jednostki: włócznik, łucznik, konny łucznik, kapłan, taran, katapulta ----------
 {
   const g = new Game({ seed: 'jednostki', size: 128, type: 'lad' }, { mode: 'podboj', players: 2, bots: 0, beasts: false, nations: false, events: false, missions: false });
+  endPeace(g);
   const [sx, sy] = g.spawns[0];
   const P = g.players[0];
   P.res.food = P.res.wood = P.res.gold = P.res.stone = P.res.iron = 9000;
@@ -1214,7 +1224,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const avg = (a: string) => FIGHTERS.filter(b => b !== a).reduce((s2, b) => s2 + m[a][b], 0) / (FIGHTERS.length - 1);
   for (const a of FIGHTERS) {
     const v = avg(a);
-    check(v > -0.35 && v < (a === 'czarodziej' ? 0.55 : 0.35), `balans: ${UNITS[a].name} średnio ${v.toFixed(2)}`);
+    check(v > -0.35 && v < 0.35, `balans: ${UNITS[a].name} średnio ${v.toFixed(2)}`);
   }
   check(m.spearman.horseman > 0.2, `włócznik bije jeźdźca (${m.spearman.horseman.toFixed(2)})`);
   check(m.horseman.archer > 0.2, `jeździec bije łucznika (${m.horseman.archer.toFixed(2)})`);

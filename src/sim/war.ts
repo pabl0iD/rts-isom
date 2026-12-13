@@ -17,7 +17,17 @@ export interface WarState {
   since: number;
   /** Numer wieczoru (od 1). */
   evening: number;
+  /** Korona: zebrany postęp do korony (sekundy utrzymania; rośnie, gdy ród trzyma przewagę, maleje powoli, gdy ją traci). */
+  prog?: number;
 }
+
+/**
+ * Zasady Korony (trwały świat; ustawia serwer, nie trafiają do zapisu):
+ * solo — koronę zdobywa jeden ród (sojusznicy się nie liczą: inaczej wygrywałby metasojusz wszystkich),
+ * share — część ziem do utrzymania, reach — zwykłe budynki liczą się tylko tyle kafelków od własnego grodu
+ * albo warowni (bez tego ziemie zajmowało się rozsianymi domami), decay — jak szybko postęp maleje po utracie przewagi.
+ */
+export interface WarRules { solo: boolean; share: number; reach: number; decay: number; }
 
 export interface WarView {
   /** [drużyna, krainy] dla drużyn, które coś mają. */
@@ -38,10 +48,20 @@ export const QUARTERS = ['północ', 'wschód', 'południe', 'zachód'];
 /** Waga budowli w krainie: gród 10, umocnienia 5, zwykły budynek 1; mury i bramy nie liczą się. */
 const weight = (k: keyof typeof BUILDINGS) => (k === 'townhall' ? 10 : BUILDINGS[k].fort ? 5 : BUILDINGS[k].wall || BUILDINGS[k].gate ? 0 : 1);
 
+/** Czas utrzymania przewagi słownie: „5 minut”, „6 godzin”. */
+export function holdText(sec: number): string {
+  if (sec >= 3600) { const h = Math.round(sec / 360) / 10; return `${String(h).replace('.', ',')} ${h === 1 ? 'godzinę' : h < 5 && Number.isInteger(h) ? 'godziny' : 'godzin'}`; }
+  const m = Math.round(sec / 60); return `${m} ${m === 1 ? 'minutę' : m < 5 ? 'minuty' : 'minut'}`;
+}
+
 export class GreatWar {
   s: WarState = { owner: [], holder: -1, since: 0, evening: 1 };
 
   static possible(size: number) { return size >= REALM_FROM; }
+  /** Ile sekund gry trzeba utrzymać przewagę (Korona: wiele godzin; ustawia serwer świata, nie trafia do zapisu). */
+  hold = WAR_HOLD;
+  rules: WarRules | null = null;
+  private get share() { return this.rules?.share ?? WAR_SHARE; }
   save(): WarState { return JSON.parse(JSON.stringify(this.s)); }
   load(d: WarState | undefined) { if (d) this.s = JSON.parse(JSON.stringify(d)); }
 
@@ -76,10 +96,14 @@ export class GreatWar {
     if (g.over || !GreatWar.possible(g.world.size)) return;
     const R = g.world.gen.realm, n = g.players.length;
     const score = new Map<number, Float32Array>();
+    // Korona: kotwice (grody i warownie) każdej strony; zwykłe budynki liczą się tylko w ich zasięgu
+    const reach = this.rules?.reach ?? 0, anchors = new Map<number, [number, number][]>();
+    if (reach) for (const b of g.buildings) if (b.done && b.hp > 0 && (b.kind === 'townhall' || BUILDINGS[b.kind].fort)) { let a = anchors.get(b.team); if (!a) anchors.set(b.team, a = []); a.push([b.x + b.size / 2, b.y + b.size / 2]); }
     for (const b of g.buildings) {
       if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
       const w = weight(b.kind);
       if (!w) continue;
+      if (reach && w === 1 && !(anchors.get(b.team) ?? []).some(([ax, ay]) => (ax - b.x - 1) ** 2 + (ay - b.y - 1) ** 2 <= reach * reach)) continue;
       const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);
       if (!row) { row = new Float32Array(n); score.set(r, row); }
@@ -99,21 +123,48 @@ export class GreatWar {
     for (const id of lands) { const o = this.s.owner[id] ?? -1; if (o >= 0) counted.set(o, (counted.get(o) ?? 0) + 1); }
     let lead = -1, leadN = 0;
     for (const [t] of counted) {
-      const sum = [...counted].filter(([u]) => g.friends(t, u)).reduce((s, [, k]) => s + k, 0);
+      const sum = this.rules?.solo ? counted.get(t)! : [...counted].filter(([u]) => g.friends(t, u)).reduce((s, [, k]) => s + k, 0);
       if (sum > leadN) { leadN = sum; lead = t; }
     }
-    const need = Math.ceil(total * WAR_SHARE);
+    const need = Math.ceil(total * this.share);
     const holds = lead >= 0 && leadN >= need;
+    if (this.rules) { this.updateCrown(g, lead, leadN, total, holds); return; }
     if (holds && (this.s.holder < 0 || !g.friends(this.s.holder, lead))) {
       this.s.holder = lead; this.s.since = g.time;
-      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} ziem. Jeśli utrzyma je przez ${WAR_HOLD / 60} minut, zdobędzie koronę!`, 'alert');
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} ziem. Jeśli utrzyma je przez ${holdText(this.hold)}, zdobędzie koronę!`, 'alert');
     } else if (!holds && this.s.holder >= 0) {
       g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewagę w ziemiach; walka o koronę trwa.`, 'info');
       this.s.holder = -1;
     }
-    if (this.s.holder >= 0 && g.time - this.s.since >= WAR_HOLD) {
+    if (this.s.holder >= 0 && g.time - this.s.since >= this.hold) {
       const h = this.s.holder;
       g.crown(g.contenders().filter(t => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygnięta: ${allianceName(g, h)} zdobywa koronę, trzymając ${leadN} z ${total} ziem.`);
+    }
+  }
+
+  /**
+   * Korona: postęp rośnie, gdy ród trzyma przewagę, a po jej utracie maleje powoli (jedna nocna wycieczka wroga
+   * nie kasuje dnia wysiłku). Inny ród z przewagą zaczyna od zera.
+   */
+  private updateCrown(g: Game, lead: number, leadN: number, total: number, holds: boolean) {
+    const dt = 10, s = this.s;
+    s.prog ??= 0;
+    const name = (t: number) => g.names[t];
+    if (holds && s.holder !== lead) {
+      if (s.holder >= 0 && s.prog > 0) g.msg(-1, `Korona: ${name(lead)} odbiera przewagę rodowi ${name(s.holder)}; postęp do korony liczy się od nowa.`, 'alert');
+      else g.msg(-1, `Korona: ${name(lead)} trzyma ${leadN} z ${total} ziem. Jeśli utrzyma przewagę łącznie przez ${holdText(this.hold)}, zdobędzie koronę.`, 'alert');
+      s.holder = lead; s.prog = 0; s.since = g.time;
+    }
+    if (s.holder < 0) return;
+    if (holds) s.prog = Math.min(this.hold, s.prog + dt);
+    else {
+      const before = s.prog;
+      s.prog = Math.max(0, s.prog - dt * (this.rules?.decay ?? 1));
+      if (before > 0 && !s.prog) { g.msg(-1, `Korona: ${name(s.holder)} stracił przewagę w ziemiach i cały postęp do korony.`, 'info'); s.holder = -1; return; }
+    }
+    if (s.prog >= this.hold) {
+      const h = s.holder;
+      g.crown([h], `Korona rozstrzygnięta: ${name(h)} zdobywa koronę, trzymając ${leadN} z ${total} ziem.`);
     }
   }
 
@@ -121,8 +172,8 @@ export class GreatWar {
     const lands = this.lands(g), counts = new Map<number, number>();
     for (const id of lands) { const o = this.s.owner[id] ?? -1; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1); }
     return {
-      own: [...counts].sort((a, b) => b[1] - a[1]), total: lands.length, need: Math.ceil(lands.length * WAR_SHARE),
-      holder: this.s.holder, left: this.s.holder >= 0 ? Math.max(0, Math.ceil(WAR_HOLD - (g.time - this.s.since))) : -1, evening: this.s.evening, reg: this.s.owner, at: this.landInfo?.at,
+      own: [...counts].sort((a, b) => b[1] - a[1]), total: lands.length, need: Math.ceil(lands.length * this.share),
+      holder: this.s.holder, left: this.s.holder < 0 ? -1 : Math.max(0, Math.ceil(this.hold - (this.rules ? this.s.prog ?? 0 : g.time - this.s.since))), evening: this.s.evening, reg: this.s.owner, at: this.landInfo?.at,
     };
   }
 

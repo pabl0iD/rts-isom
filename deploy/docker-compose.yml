@@ -1,0 +1,55 @@
+# Korona na VPS: gra (Node.js), baza PostgreSQL i Caddy (HTTPS z darmowym certyfikatem).
+# Ustawienia w pliku .env obok (tworzy go install.sh): DOMAIN, POSTGRES_PASSWORD, KORONA_*.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: korona
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?brak POSTGRES_PASSWORD w .env}
+      POSTGRES_DB: korona
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U korona -d korona"]
+      interval: 5s
+      retries: 30
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://korona:${POSTGRES_PASSWORD}@db:5432/korona
+      KORONA_SIZE: ${KORONA_SIZE:-1024}
+      KORONA_DAYS: ${KORONA_DAYS:-14}
+      KORONA_HOLD_H: ${KORONA_HOLD_H:-12}
+      KORONA_BREAK_MIN: ${KORONA_BREAK_MIN:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+    # czas na zapis świata przy aktualizacji
+    stop_grace_period: 60s
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  db:
+  caddy_data:
+  caddy_config:

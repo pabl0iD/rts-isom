@@ -105,7 +105,7 @@ const serverOptions = {
   format: 'cjs',
   target: 'node18',
   outfile: 'dist/server.cjs',
-  external: ['bufferutil', 'utf-8-validate'],
+  external: ['bufferutil', 'utf-8-validate', 'pg-native'],
   legalComments: 'none',
   logLevel: 'warning',
 };

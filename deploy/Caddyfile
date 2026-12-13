@@ -1,0 +1,11 @@
+# HTTPS pod adresem z .env (własna domena albo <ip>.sslip.io); certyfikat Caddy pobiera sam.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8080
+}
+
+# zapas: gra także pod gołym adresem IP (bez HTTPS, np. zanim certyfikat będzie gotowy)
+:80 {
+	encode gzip
+	reverse_proxy app:8080
+}

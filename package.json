@@ -1,6 +1,6 @@
 {
   "name": "rts-isom",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "private": true,
   "description": "Izometryczna strategia czasu rzeczywistego w przeglądarce. Krok 1: silnik izometryczny i generator map.",
   "type": "module",
@@ -15,10 +15,13 @@
     "sprites:webp": "python3 tools/sprites/webp.py",
     "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --outfile=tools/.balance.mjs --log-level=warning && node tools/.balance.mjs",
     "online": "node tools/graj-z-kolega.mjs",
-    "test:net": "npm run build && esbuild test/net.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.net.mjs --log-level=warning && node test/.net.mjs"
+    "test:net": "npm run build && esbuild test/net.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.net.mjs --log-level=warning && node test/.net.mjs",
+    "test:korona": "esbuild test/korona.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.korona.mjs --log-level=warning && node test/.korona.mjs",
+    "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.23.1",
     "@types/three": "^0.170.0",
     "@types/ws": "^8.5.12",
     "esbuild": "0.24.0",
@@ -29,6 +32,7 @@
   },
   "dependencies": {
     "peerjs": "^1.5.5",
+    "pg": "^8.23.1",
     "ws": "^8.18.0"
   }
 }

@@ -1,0 +1,107 @@
+// Korona w kliencie: adres serwera, konto w tej przeglądarce i panel ze stanem świata (sezon, rody, korona, ranking).
+import type { KoronaInfo } from '../net/protocol';
+import { FACTIONS } from '../sim/rules';
+import { holdText } from '../sim/war';
+
+/** Konto Korony zapamiętane w przeglądarce (osobno dla każdego serwera). */
+export interface KoronaAccount { name: string; key: string; season?: number; house?: number; }
+const STORE = 'korona-konta';
+
+/** Adres stanu Korony (HTTP) z adresu serwera gry (WebSocket). */
+export function koronaApi(wsUrl: string): string | null {
+  try {
+    const u = new URL(wsUrl);
+    if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return null;
+    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+    u.pathname = '/api/korona'; u.search = ''; u.hash = '';
+    return u.toString();
+  } catch { return null; }
+}
+const hostOf = (wsUrl: string) => { try { return new URL(wsUrl).host; } catch { return wsUrl; } };
+
+export function loadAccount(wsUrl: string): KoronaAccount | null {
+  try { return (JSON.parse(localStorage.getItem(STORE) || '{}') as Record<string, KoronaAccount>)[hostOf(wsUrl)] ?? null; } catch { return null; }
+}
+export function saveAccount(wsUrl: string, a: KoronaAccount) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE) || '{}') as Record<string, KoronaAccount>;
+    all[hostOf(wsUrl)] = a;
+    localStorage.setItem(STORE, JSON.stringify(all));
+  } catch { /* bez pamięci: konto tylko do końca sesji */ }
+}
+
+/** Czas słownie, zwięźle: „9 d 4 h”, „3 h 20 min”, „12 min”. */
+export function dur(sec: number): string {
+  sec = Math.max(0, Math.round(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${Math.max(1, m)} min`;
+}
+const clock = (ms: number) => new Date(ms).toLocaleString('pl-PL', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
+/** „1 ziemia”, „3 ziemie”, „5 ziem”. */
+export function lands(n: number): string {
+  const m10 = n % 10, m100 = n % 100;
+  return `${n} ${n === 1 ? 'ziemia' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'ziemie' : 'ziem'}`;
+}
+
+const LORD: Record<KoronaInfo['houses'][number]['lord'], string> = { gracze: 'gracze w grze', namiestnik: 'namiestnik', komputer: 'komputer' };
+
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+/** Krótki stan na górny pasek w grze. */
+export function koronaChip(i: KoronaInfo): string {
+  return i.state === 'trwa' ? `Korona · ${dur((i.ends - i.now) / 1000)}` : 'Korona · przerwa';
+}
+
+/**
+ * Panel stanu Korony. pick: wybrany ród (pierwsze wejście w sezonie), mine: mój ród w tym sezonie (−1: jeszcze żaden).
+ * onPick: kliknięcie rodu (null: wybór niemożliwy, np. w grze).
+ */
+export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: number; pick: number; me?: string; colors: string[]; onPick: ((t: number) => void) | null }) {
+  if (!i) { box.replaceChildren(h('p', { className: 'kstat', textContent: 'Łączę z serwerem Korony…' })); return; }
+  const kids: Node[] = [];
+  if (i.state === 'przerwa') {
+    kids.push(h('p', { className: 'kstat', innerHTML: `<b>Przerwa między sezonami.</b> Sezon ${i.season} ruszy ${i.next ? clock(i.next) : 'za chwilę'}, na nowej mapie.` }));
+  } else {
+    const day = Math.floor((i.now - i.started) / 86400e3) + 1, days = Math.round((i.ends - i.started) / 86400e3);
+    kids.push(h('p', { className: 'kstat', innerHTML: `<b>Sezon ${i.season}</b> · dzień ${day} z ${days} · do końca <b>${dur((i.ends - i.now) / 1000)}</b> · mapa ${i.size}×${i.size}` }));
+    const byLands = [...i.houses].sort((a, b) => b.lands - a.lands), lead = byLands[0];
+    const tie = !lead || lead.lands === byLands[1]?.lands;
+    const crown = h('div', { className: 'crown' });
+    crown.innerHTML = i.holder >= 0
+      ? `<b>${i.houses[i.holder]?.name ?? '?'}</b> zbiera przewagę (${i.need}+ z ${i.total} ziem): korona za <b>${dur(i.holdLeft)}</b> trzymania. Gdy straci przewagę, postęp powoli maleje.`
+      : `Koronę zdobywa jeden ród (sojusznicy się nie liczą), który utrzyma ${i.need} z ${i.total} ziem (${Math.round(i.share * 100)}%) łącznie przez ${holdText(i.hold)}. Liczą się grody, warownie i budowle w ich pobliżu. Po czasie sezonu wygrywa ród z największą liczbą ziem. ${tie ? `Na razie nikt nie prowadzi (najwięcej: ${lands(lead?.lands ?? 0)}).` : `Teraz prowadzi: <b>${lead.name}</b> (${lands(lead.lands)}).`}`;
+    const bar = h('div', { className: 'bar' }, h('i'));
+    (bar.firstChild as HTMLElement).style.width = `${Math.min(100, ((lead?.lands ?? 0) / Math.max(1, i.need)) * 100)}%`;
+    crown.append(bar);
+    kids.push(crown);
+    const list = h('div', { className: 'houses' });
+    for (const x of i.houses) {
+      const full = x.members >= i.maxMembers;
+      const b = h('button', { type: 'button', className: 'house' + (x.team === o.mine ? ' mine' : x.team === o.pick ? ' on' : '') + (x.alive ? '' : ' down'), disabled: !o.onPick || o.mine >= 0 || full });
+      const sw = h('i', { className: 'sw' }); sw.style.background = o.colors[x.color] ?? '#888';
+      const state = !x.alive ? `pokonany${x.revive >= 0 ? `, odrodzi się za ${dur(x.revive)}` : ''}` : `${LORD[x.lord]}${x.elder ? ` (starszy: ${x.elder})` : ''}${x.ward ? ' · tarcza' : ''}`;
+      b.append(sw, h('b', { textContent: x.name }), h('span', { className: 'n', textContent: lands(x.lands) }),
+        h('small', { textContent: `${FACTIONS[x.faction]?.name ?? x.faction} · członków ${x.members}${x.online ? ` (w grze ${x.online})` : ''}${full ? ' · pełny' : ''} · ${state}` }));
+      b.title = x.team === o.mine ? 'Twój ród w tym sezonie' : full ? 'Ród jest pełny' : 'Przy pierwszym wejściu w sezonie możesz wybrać ród (bez wyboru trafisz do najmniej licznego)';
+      if (o.onPick && o.mine < 0 && !full) b.addEventListener('click', () => o.onPick!(x.team));
+      list.append(b);
+    }
+    kids.push(list);
+  }
+  const ranks = h('div', { className: 'ranks' });
+  const col = (title: string, rows: { name: string; text: string }[], empty: string) => {
+    const ol = h('ol');
+    for (const r of rows) ol.append(h('li', { className: r.name === o.me ? 'me' : '' }, r.name, ' ', h('span', { textContent: r.text })));
+    ranks.append(h('div', {}, h('h4', { textContent: title }), rows.length ? ol : h('p', { className: 'sub', textContent: empty })));
+  };
+  col('Chwała w sezonie', i.seasonTop.map(r => ({ name: r.name, text: `${r.glory} · ${i.houses[r.house]?.name.replace('Ród ', '') ?? ''}${r.on ? ' · w grze' : ''}` })), 'Jeszcze nikt. Chwałę daje każde 5 minut gry z rozkazami: 1 + liczba ziem twojego rodu.');
+  col('Ranking wszech czasów', i.top.map(r => ({ name: r.name, text: `${r.glory}${r.crowns ? ` · korony: ${r.crowns}` : ''}` })), 'Pusto: pierwszy sezon dopiero się toczy.');
+  kids.push(ranks);
+  if (i.last) kids.push(h('p', { className: 'sub', textContent: `Poprzedni sezon (${i.last.season}): ${i.last.winner}, ${i.last.why}.` }));
+  box.replaceChildren(...kids);
+}

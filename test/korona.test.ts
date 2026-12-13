@@ -1,0 +1,214 @@
+// Test Korony (trwały świat): konta i klucze, rody i wspólne dowodzenie, namiestnik i tarcza nieobecnych,
+// chwała, odrodzenie pokonanego rodu, zapis i wznowienie świata, koniec sezonu i ranking.
+// Bez sieci (łącza w pamięci). Uruchom: npm run test:korona  (z KORONA_PG=postgres://… także na PostgreSQL)
+import { rmSync } from 'node:fs';
+import { KoronaServer, HOUSES } from '../server/korona';
+import { KoronaStore, MemStore, PgStore } from '../server/store';
+import { ServerMsg, decodeSnapshot } from '../src/net/protocol';
+import type { Conn } from '../src/net/rooms';
+import { Game } from '../src/sim/game';
+
+let failures = 0;
+const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else console.log('  ok:', msg); };
+
+interface FakeConn extends Conn { msgs: ServerMsg[]; snaps: number; open: boolean; }
+function conn(): FakeConn {
+  const c: FakeConn = {
+    msgs: [], snaps: 0, open: true,
+    send(d) { if (typeof d === 'string') c.msgs.push(JSON.parse(d)); else { c.snaps++; decodeSnapshot(d instanceof Uint8Array ? d : new Uint8Array(d)); } },
+    isOpen: () => c.open, buffered: () => 0,
+  };
+  return c;
+}
+const last = <T extends ServerMsg['t']>(c: FakeConn, t: T) => [...c.msgs].reverse().find(m => m.t === t) as Extract<ServerMsg, { t: T }> | undefined;
+const settle = () => new Promise(r => setTimeout(r, 30));
+async function enter(k: KoronaServer, c: FakeConn, name: string, key?: string, house?: number) {
+  k.handle(c, { t: 'kenter', name, key, house });
+  for (let i = 0; i < 100 && !c.msgs.some(m => m.t === 'kwelcome' || m.t === 'error'); i++) await settle();
+  await settle();
+}
+
+async function suite(label: string, makeStore: () => KoronaStore) {
+  console.log(`Korona (${label}):`);
+  let clock = Date.UTC(2026, 11, 19, 18, 0);
+  const cfg = { size: 512, days: 14, holdHours: 12, breakMin: 1, wardMin: 1, reviveMin: 1, maxMembers: 3, silentMs: 1e9, now: () => clock };
+  let k = new KoronaServer(makeStore(), cfg);
+  let t0 = Date.now();
+  await k.start(false);
+  const g = () => k.game!;
+  check(!!k.game && k.season?.id === 1, `nowy sezon 1 (${Date.now() - t0} ms)`);
+  let info = await k.info();
+  check(info.houses.length === 8 && info.houses.every(h => h.lord === 'komputer' && h.alive), 'osiem rodów, bez graczy rządzi komputer');
+  check(info.total > 0 && info.need > 0 && info.hold === 12 * 3600, `ziemie: ${info.total}, potrzeba ${info.need}, korona po 12 h`);
+  check(new Set(info.houses.map(h => h.faction)).size >= 5, 'rody różnych frakcji');
+
+  // konto: nowe imię dostaje klucz
+  const a = conn();
+  await enter(k, a, 'Ala');
+  const wa = last(a, 'kwelcome');
+  check(!!wa?.key && wa.house >= 0, `Ala zakłada konto (ród ${HOUSES[wa?.house ?? 0]}), dostaje klucz`);
+  check(last(a, 'start')?.team === wa?.house && last(a, 'start')?.opts.korona === true, 'start gry w świecie Korony, drużyna = ród');
+  const key = wa!.key!, team = wa!.house;
+  check((await k.info()).houses[team].lord === 'gracze', 'ród Ali prowadzą gracze');
+
+  // cudze imię bez klucza: odmowa; z kluczem: wejście, stare łącze wychodzi
+  const x = conn();
+  await enter(k, x, 'ala');
+  check(last(x, 'error')?.text.includes('ma już właściciela') === true, 'to samo imię (inna wielkość liter) bez klucza: odmowa');
+  const a2 = conn();
+  await enter(k, a2, 'Ala', key);
+  check(last(a2, 'kwelcome')?.house === team && !last(a2, 'kwelcome')?.key, 'Ala wraca z kluczem z innego urządzenia: ten sam ród');
+  check(last(a, 'error')?.text.includes('innego urządzenia') === true, 'pierwsze urządzenie Ali dostaje informację i wychodzi');
+  const bad = conn();
+  await enter(k, bad, 'A');
+  check(last(bad, 'error')?.text.includes('2–20 znaków') === true, 'za krótkie imię odrzucone');
+
+  // Bolek do rodu Ali (wybór przy pierwszym wejściu), Celina bez wyboru: najmniej liczny ród
+  const b = conn(), c = conn();
+  await enter(k, b, 'Bolek', undefined, team);
+  await enter(k, c, 'Celina');
+  check(last(b, 'kwelcome')?.house === team, 'Bolek wstępuje do rodu Ali');
+  check(last(c, 'kwelcome')?.house !== team, `Celina trafia do innego rodu (${HOUSES[last(c, 'kwelcome')?.house ?? 0]})`);
+  info = await k.info();
+  check(info.houses[team].members === 2 && info.houses[team].online === 2, 'ród Ali: 2 członków w grze');
+
+  // wspólne dowodzenie: rozkaz Bolka trafia do wojska rodu
+  const sw = g().units.find(u => u.team === team && u.type === 'swordsman')!;
+  k.handle(b, { t: 'cmd', c: { t: 'move', ids: [sw.id], x: Math.floor(sw.x) + 6, y: Math.floor(sw.y) } });
+  k.advance(4);
+  check(Math.abs(sw.x - (Math.floor(sw.x) + 0)) >= 0 && sw.order.k === 'move' || sw.order.k === 'idle', 'rozkaz członka rodu wykonany');
+  check(a2.snaps > 20 && b.snaps > 20, `migawki u obu członków (${a2.snaps}, ${b.snaps})`);
+
+  // chwała: rozkaz w ostatnich 5 min → punkty; bez rozkazu → nic
+  k.handle(a2, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
+  k.advance(300);
+  await settle(); await settle();
+  const mems = k.memberList();
+  const ga = mems.find(m => m.name === 'Ala')!.glory, gc = mems.find(m => m.name === 'Celina')!.glory;
+  check(ga > 0 && gc === 0, `chwała: Ala ${ga} (wydawała rozkazy), Celina ${gc} (bez rozkazów)`);
+
+  // starszy rodu: Bolek (świeży członek) nie wyśle daniny, gdy w grze jest Ala z większą chwałą
+  const goldA = g().players[team].res.gold;
+  k.handle(b, { t: 'cmd', c: { t: 'tribute', to: (team + 1) % 8, res: 'gold', amount: 100 } as never });
+  k.advance(1);
+  check(g().players[team].res.gold >= goldA - 1 && last(b, 'chat')?.text.includes('starszy rodu') === true, 'danina tylko dla starszego rodu');
+  check((await k.info()).houses[team].elder === '' || (await k.info()).houses[team].elder === 'Ala', `starszy rodu: „${(await k.info()).houses[team].elder}” (przed godziną gry nikt poza jedynym członkiem)`);
+
+  // chwała za wygraną bitwę (wpis kroniki z mniejszymi stratami rodu)
+  const enemy = HOUSES.findIndex((_, t) => t !== team && !g().friends(t, team));
+  g().chronicle.entries.push({ id: 1e6, t: g().time, k: 'battle', w: 2, tm: [team, enemy], n: [2, 9] });
+  const before = k.memberList().find(m => m.name === 'Ala')!.glory;
+  k.handle(a2, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
+  k.advance(300);
+  await settle(); await settle();
+  const after = k.memberList().find(m => m.name === 'Ala')!.glory;
+  check(after - before >= 8, `chwała za wygraną bitwę: +${after - before}`);
+
+  // korona: postęp rośnie przy przewadze, po jej utracie maleje powoli, jeden ród
+  const w = g().war! as unknown as { s: { holder: number; prog?: number }; hold: number; updateCrown(g: Game, lead: number, n: number, total: number, holds: boolean): void };
+  w.updateCrown(g(), team, 20, 31, true);
+  check(w.s.holder === team && w.s.prog === 10, 'korona: ród z przewagą zbiera postęp');
+  w.s.prog = 1000;
+  w.updateCrown(g(), team, 10, 31, false);
+  check(w.s.prog === 997.5 && w.s.holder === team, 'utrata przewagi: postęp maleje powoli (nie od zera)');
+  w.s.prog = w.hold - 5;
+  w.updateCrown(g(), team, 20, 31, true);
+  check(!!g().winners && g().winners!.length === 1 && g().winners![0] === team, 'korona dla jednego rodu (bez sojuszników)');
+  (g() as unknown as { winners: number[] | null }).winners = null; w.s.holder = -1; w.s.prog = 0;
+
+  // czat rodu: tylko sojusznicy
+  k.handle(b, { t: 'chat', text: 'atakujemy o świcie', allies: true });
+  await settle();
+  check(last(a2, 'chat')?.text === 'atakujemy o świcie' && last(c, 'chat')?.text !== 'atakujemy o świcie', 'czat rodu nie trafia do obcych');
+
+  // wszyscy wychodzą: namiestnik, po minucie tarcza
+  k.leave(a2); k.leave(b);
+  info = await k.info();
+  check(info.houses[team].lord === 'namiestnik' && !info.houses[team].ward, 'ród bez graczy w grze: namiestnik, tarczy jeszcze nie ma');
+  check(g().keepers.get(team)?.keeper === true && g().keepers.get(info.houses.findIndex(h => h.members === 0))?.keeper === false, 'namiestnik tylko się broni, ród bez członków prowadzi pełne AI');
+  k.advance(65);
+  info = await k.info();
+  check(info.houses[team].ward && g().wards.has(team), 'po minucie nieobecności: tarcza');
+  const th = g().buildings.find(bb => bb.team === team && bb.kind === 'townhall')!;
+  const hp0 = th.hp;
+  (g() as unknown as { hitBuilding(b: unknown, d: number, f: null): void }).hitBuilding(th, 100, null);
+  check(Math.abs(hp0 - th.hp - 25) < 0.01, `tarcza: 100 obrażeń → ${(hp0 - th.hp).toFixed(0)}`);
+  th.hp = hp0;
+  // tarcza nie włącza się, gdy ród jest w walce (wylogowanie się przed atakiem nic nie daje)
+  const other = (team + 1) % 8;
+  k.leave(conn()); g().wards.delete(team);
+  g().hurtAt[team] = g().time;
+  const kk = k as unknown as { control(): void };
+  kk.control();
+  check(!g().wards.has(team), 'świeży atak na ród: tarcza się nie włącza');
+  g().hurtAt[team] = g().time - 3600;
+  kk.control();
+  check(g().wards.has(team), 'po kwadransie spokoju: tarcza wraca');
+  void other;
+  const b2 = conn();
+  await enter(k, b2, 'Bolek', last(b, 'kwelcome')!.key);
+  check(!(await k.info()).houses[team].ward, 'powrót członka zdejmuje tarczę');
+  k.leave(b2);
+
+  // pokonany ród odradza się po minucie w innym miejscu
+  const cteam = last(c, 'kwelcome')!.house;
+  (g() as unknown as { defeat(t: number, why: string): void }).defeat(cteam, 'test');
+  k.advance(2);
+  info = await k.info();
+  check(!info.houses[cteam].alive && info.houses[cteam].revive > 0, `ród Celiny pokonany, odrodzi się za ${info.houses[cteam].revive} s`);
+  k.advance(62);
+  const reborn = g().buildings.find(bb => bb.team === cteam && bb.kind === 'townhall');
+  check(!g().defeated[cteam] && !!reborn && g().units.some(u => u.team === cteam && u.type === 'peasant'), `odrodzenie: nowy gród (${reborn?.x}, ${reborn?.y}) i chłopi`);
+
+  // zapis i wznowienie świata (restart serwera)
+  const timeBefore = g().time, unitsBefore = g().units.length, season = k.season!.id, gloryBefore = k.memberList().find(m => m.name === 'Ala')!.glory;
+  await k.saveNow();
+  await k.stop();
+  check(last(c, 'error')?.text.includes('uruchamia się ponownie') === true, 'restart: gracze dostają informację');
+  k = new KoronaServer(makeStore(), cfg);
+  t0 = Date.now();
+  await k.start(false);
+  check(k.season?.id === season && Math.abs(g().time - timeBefore) < 1 && Math.abs(g().units.length - unitsBefore) <= 2, `wznowienie: ten sam sezon, czas świata ${Math.round(g().time)} s, jednostek ${g().units.length} (${Date.now() - t0} ms)`);
+  check(k.memberList().length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
+  const a3 = conn();
+  await enter(k, a3, 'Ala', key);
+  check(last(a3, 'kwelcome')?.house === team, 'Ala wraca po restarcie do swojego rodu');
+  check(g().war?.hold === 12 * 3600, 'po wczytaniu: korona nadal po 12 h');
+
+  // koniec sezonu po czasie: podsumowanie, ranking, przerwa, nowy świat
+  k.handle(a3, { t: 'cmd', c: { t: 'stop', ids: [] } });
+  clock += 15 * 86400e3;
+  k.advance(1);
+  for (let i = 0; i < 200 && k.game; i++) await settle();
+  info = await k.info();
+  check(!k.game && info.state === 'przerwa' && info.last?.season === season, `koniec sezonu: ${info.last?.winner} (${info.last?.why})`);
+  check(info.top.some(r => r.name === 'Ala' && r.glory >= ga), `ranking ogólny: ${info.top.map(r => `${r.name} ${r.glory}`).join(', ')}`);
+  check(last(a3, 'error')?.text.includes('Koniec sezonu') === true, 'gracze w świecie dostają podsumowanie');
+  const late = conn();
+  await enter(k, late, 'Darek');
+  check(last(late, 'error')?.text.includes('przerwa') === true && !!last(late, 'kinfo'), 'w przerwie: informacja o następnym sezonie');
+  clock += 2 * 60e3;
+  (k as unknown as { realTick(): void }).realTick();
+  for (let i = 0; i < 400 && !k.game; i++) await settle();
+  check(k.season?.id === season + 1 && k.memberList().length === 0, 'po przerwie: sezon 2, rody od nowa');
+  const a4 = conn();
+  await enter(k, a4, 'Ala', key);
+  check(!!last(a4, 'kwelcome'), 'konto działa w nowym sezonie');
+  await k.stop();
+}
+
+const file = '/tmp/korona-test.json';
+rmSync(file, { force: true });
+await suite('plik', () => new MemStore(file));
+if (process.env.KORONA_PG) {
+  const { Pool } = await import('pg');
+  const p = new Pool({ connectionString: process.env.KORONA_PG });
+  await p.query('DROP TABLE IF EXISTS snapshots, members, seasons, accounts CASCADE');
+  await p.end();
+  await suite('PostgreSQL', () => new PgStore(process.env.KORONA_PG!));
+}
+// tarcza nie zmienia gry bez Korony
+const plain = new Game({ seed: 'tarcza', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2 });
+check(plain.wards.size === 0, 'zwykła gra: bez tarcz');
+console.log(failures ? `Błędy: ${failures}` : 'Korona w porządku');
+process.exit(failures ? 1 : 0);

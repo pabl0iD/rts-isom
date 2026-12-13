@@ -305,6 +305,8 @@ export interface GameOptions {
   seasons?: boolean;
 }
 export const MAX_PLAYERS = 8;
+/** Tarcza nieobecnych: taka część obrażeń trafia w budowle (i tak rzadziej wybucha pożar). */
+export const WARD_MUL = 0.25;
 /** Parametry mapy dla gry: Nawia tylko w Podboju (poza kampanią), gdy nie wyłączona. Zmienia teren, więc liczona przed światem. */
 export function withNawia(params: MapParams, opts: GameOptions): MapParams {
   const on = opts.mode === 'podboj' && opts.nawia !== false && (opts.campaign === undefined || opts.campaign < 0);
@@ -398,7 +400,7 @@ export const CAPTURE_HP = 1 / 3, CAPTURE_TIME = 30, CAPTURE_GUARD = 6;
 export const REPAIR_SPEED = 0.8;
 const repairCost = (b: Building) => repairCostOf(b.kind);
 /** Ile węzłów A* wolno przejrzeć w jednym kroku symulacji; reszta tras czeka na następny krok. */
-const PATH_BUDGET = 40000;
+const PATH_BUDGET = 30000;
 /** Bok kubełka siatki przestrzennej (w kafelkach). */
 const CELL = 8;
 /** Rozmiar tablicy mieszającej rozpychania (potęga dwójki). */
@@ -570,7 +572,8 @@ export class Game {
     this.fog = opts.fog !== false;
     this.beasts = opts.beasts !== false;
     this.pace = PACE_LIST.includes(opts.pace as Pace) ? opts.pace! : 'spokojne';
-    this.peaceUntil = peaceTime(opts.mode, this.pace);
+    const campPeace = opts.campaign !== undefined && opts.campaign >= 0 ? CAMPAIGN[opts.campaign]?.peace : undefined;
+    this.peaceUntil = campPeace ?? peaceTime(opts.mode, this.pace);
     const match = opts.mode === 'podboj' || opts.mode === 'bitwa';
     const sides = maxSides(params.size);
     let humans = opts.mode === 'obrona' ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
@@ -658,7 +661,7 @@ export class Game {
     if (this.world.size >= 256) { this.coarse = new Coarse(this.world); this.seaCoarse = new Coarse(this.world, NAVAL); }
     // pora roku od razu (wczytana gra zimą: lód już leży); świat może być wspólny z poprzednią grą
     this.world.frozen = false;
-    if (this.seasons) this.updateSeason();
+    if (this.seasons) { this.updateSeason(); this.iceBlocks(); }
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
     this.players.forEach((p, t) => {
       if (p.ai || this.visions[t]) return;
@@ -870,6 +873,9 @@ export class Game {
       const b = this.labelNear(Math.floor(x1), Math.floor(y1), 4);
       return b.some(l => a.includes(l));
     }
+    // zgrubna siatka: odpowiedź od razu (A* do nieosiągalnego celu przeszukiwało 80 tys. kafelków)
+    const r = this.coarse?.reach(Math.floor(x0), Math.floor(y0), Math.floor(x1), Math.floor(y1));
+    if (r === true || r === false) return r;
     const p = findPath(this.world, x0, y0, x1, y1, 80000);
     if (!p.length) return false;
     const ex = p[p.length - 2], ey = p[p.length - 1];
@@ -933,9 +939,15 @@ export class Game {
   private ringSpawns(n: number, R: number, minGap: number): [number, number][] {
     const w = this.world, c = w.size / 2;
     let best: [number, number][] = [];
-    for (let attempt = 0; attempt < 8 && best.length < n; attempt++) {
+    // Nawia: osady w podobnej odległości od niej i nie za blisko (wcześniej jedna stała 14 kafelków od brzegu, inna 110)
+    const N = w.gen.nawia, fair = !!N && n >= 2;
+    const edge = (p: [number, number]) => Math.hypot(p[0] - N!.x, p[1] - N!.y) - N!.r;
+    const near = N ? Math.min(40, Math.max(18, w.size * 0.09)) : 0;
+    const unfair = (f: [number, number][]) => { const d = f.map(edge); return Math.max(0, near - Math.min(...d)) * 4 + (Math.max(...d) - Math.min(...d)); };
+    let bestScore = Infinity;
+    for (let attempt = 0; attempt < (fair ? 16 : 8) && (fair || best.length < n); attempt++) {
       const rot = this.rnd() * Math.PI * 2;
-      const r = R * (attempt < 4 ? 1 : 0.75);
+      const r = R * (attempt % 8 < 4 ? 1 : 0.75);
       const found: [number, number][] = [];
       for (let i = 0; i < n; i++) {
         const a = rot + (i / n) * Math.PI * 2;
@@ -944,7 +956,11 @@ export class Game {
         if (found.length && !this.reachable(found[0][0], found[0][1], p[0], p[1])) break;
         found.push(p);
       }
-      if (found.length > best.length) best = found;
+      if (fair && found.length === n) {
+        const sc = unfair(found);
+        if (best.length < n || sc < bestScore) { best = found; bestScore = sc; }
+        if (sc < w.size * 0.03) break;
+      } else if (found.length > best.length) best = found;
     }
     // brakujące bazy: szukamy po całej mapie suchego, płaskiego miejsca osiągalnego pieszo od pierwszej bazy
     for (let i = best.length; i < n; i++) {
@@ -1250,6 +1266,7 @@ export class Game {
         const tu = c.unit !== undefined ? this.unitById.get(c.unit) : undefined;
         const tb = c.bld !== undefined ? this.bldById.get(c.bld) : undefined;
         if ((tu && !this.isEnemy(tu.team, team)) || (tb && !this.isEnemy(tb.team, team)) || (!tu && !tb)) break;
+        if (this.truce(team, (tu ?? tb)!.team)) { this.truceNote(team); break; }
         for (const u of own(c.ids)) if (!UNITS[u.type].civil) this.setOrder(u, { k: 'attack', unit: c.unit, bld: c.bld, auto: false });
         break;
       }
@@ -1306,6 +1323,7 @@ export class Game {
       case 'capture': {
         const tb = this.bldById.get(c.bld);
         if (!tb || !this.isEnemy(tb.team, team)) break;
+        if (this.truce(team, tb.team)) { this.truceNote(team); break; }
         if (!this.capturable(tb, team)) { this.msg(team, tb.done ? 'Tego budynku nie da się przejąć' : 'Budowy nie da się przejąć, tylko zburzyć', 'warn'); break; }
         const us = own(c.ids).filter(u => canCapture(u.type));
         if (!us.length) { this.msg(team, 'Budynki przejmuje wojsko (nie chłopi, mnisi ani zwierzęta)', 'warn'); break; }
@@ -1690,14 +1708,26 @@ export class Game {
     });
     this.recountPop();
   }
+  /**
+   * Tarcza nieobecnych (Korona): budowle drużyn, których władcy od dawna są poza grą, dostają tylko część obrażeń
+   * i rzadziej się zapalają. Ustawia serwer świata; nie trafia do zapisu.
+   */
+  wards = new Set<number>();
+  /** Kiedy (czas gry) wróg ostatnio uderzył w budowle drużyny: tarcza nie włącza się w trakcie walki. */
+  hurtAt: number[] = [];
+  /** Kto ostatnio uderzył w budowle drużyny i kiedy (komputer mści się na nim w pierwszej kolejności). */
+  raidedBy: ([number, number] | undefined)[] = [];
   /** Namiestnicy rozłączonych graczy (gra sieciowa; nie trafiają do zapisu). */
   keepers = new Map<number, SkirmishAI>();
-  setKeeper(team: number, on: boolean) {
-    if (!on) { this.keepers.delete(team); return; }
+  /** lord: pełny przeciwnik komputerowy (Korona: ród bez władcy), nie tylko namiestnik, który się broni. */
+  setKeeper(team: number, on: boolean, lord = false) {
+    const cur = this.keepers.get(team);
+    if (!on || (cur && cur.keeper === lord)) this.keepers.delete(team);
+    if (!on) return;
     if (this.keepers.has(team) || !this.players[team] || this.players[team].bot || this.defeated[team]) return;
     const k = new SkirmishAI(team, 'sredni', (this.world.gen.seedNum ^ Math.floor(this.time * 1000)) >>> 0);
-    k.keeper = true;
-    k.delay(1e9);
+    k.keeper = !lord;
+    k.delay(lord ? Math.max(this.peaceUntil, this.time + 240) : 1e9);
     this.keepers.set(team, k);
   }
   /** Drużyna buntowników przy sporze o tron (wroga wszystkim). */
@@ -1866,7 +1896,8 @@ export class Game {
     for (let k = 0; k < 14; k++) {
       const f = k / 14, x = Math.round(ex + (c - ex) * f), y = Math.round(ey + (c - ey) * f);
       const p = this.findSpawn(x, y, 6, 1);
-      if (p && (!this.spawns[0] || this.reachable(this.spawns[0][0] + 3, this.spawns[0][1] + 3, p[0], p[1]))) return p;
+      // na wielkich mapach zgrubna siatka (pełne A* przez pół mapy trwało nawet setki ms)
+      if (p && (!this.spawns[0] || this.landReach([this.spawns[0][0] + 3, this.spawns[0][1] + 3], p))) return p;
     }
     return null;
   }
@@ -2151,7 +2182,8 @@ export class Game {
       this.setOrder(u, { k, x: gx, y: gy }, false);
       const L = leaders.find(l => Math.hypot(l.x - u.x, l.y - u.y) < 7);
       if (!L) {
-        this.pathTo(u, gx, gy, true);
+        // pierwszy przywódca od razu, kolejni w miarę budżetu tras (rozproszona armia: kilka długich A* w jednym kroku)
+        this.pathTo(u, gx, gy, !leaders.length);
         if (u.path.length > 16) leaders.push(u);
         continue;
       }
@@ -2186,7 +2218,11 @@ export class Game {
         const wp = C!.waypoint(sx, sy, tx, ty);
         if (wp) { gx = wp[0]; gy = wp[1]; }
       }
-    } else budget = Math.min(budget, 4000 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
+    } else {
+      budget = Math.min(budget, 4000 + ((tx - sx) ** 2 + (ty - sy) ** 2) * 30);
+      // bliski cel za wodą albo urwiskiem: A* przeszukiwało do 30 tys. kafelków przy każdej próbie
+      if (budget > 4000 && C?.reach(sx, sy, tx, ty) === false) budget = 4000;
+    }
     // do punktu trasy wystarczy mniejszy budżet: leży ok. 90 kafelków dalej, a płaty gwarantują przejście
     u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12000), this.passOf(u));
     pathCounter.n++;
@@ -2296,6 +2332,14 @@ export class Game {
 
   private seasonWarn = '';
   /** Co sekundę: pokrywa śnieżna, lód na wodach (zamarzanie i odwilż) i ostrzeżenia dla graczy. */
+  private ice: number[] | null = null;
+  /** Bloki siatki z wodą, która zamarza zimą (liczone raz, przy przygotowaniu gry). */
+  private iceBlocks(): number[] {
+    if (this.ice) return this.ice;
+    const w = this.world, S = w.size, blocks = new Set<number>();
+    if (this.coarse) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (w.freezes(w.terrain(x, y), x, y)) blocks.add(this.coarse.blockOf(x, y));
+    return this.ice = [...blocks];
+  }
   updateSeason() {
     const s = seasonAt(this.time);
     this.snow = s.snow;
@@ -2304,8 +2348,16 @@ export class Game {
     if (s.kind === 'zima' && s.left <= FREEZE_LAG + 30 && s.left > FREEZE_LAG) warn(`${s.year}:odwilz`, 'Odwilż: za pół minuty lód na rzekach pęknie. Zejdź wojskiem z lodu!');
     if (s.frozen === this.world.frozen) return;
     this.world.frozen = s.frozen;
-    this.coarse?.reset(); this.seaCoarse?.reset();
-    for (const u of this.units) { u.goal = -1; if (u.path.length) { u.path = []; u.pathIndex = 0; } }
+    // przeliczamy tylko bloki siatek z wodą, która zamarza (cała mapa naraz to setki ms przycięcia)
+    const ice = this.iceBlocks(), w = this.world;
+    this.coarse?.resetBlocks(ice); this.seaCoarse?.resetBlocks(ice);
+    // trasy: przy odwilży tylko te, które biegną po lodzie; przy mrozie stare trasy dalej są dobre
+    for (const u of this.units) {
+      if (!u.path.length || s.frozen) continue;
+      let wet = false;
+      for (let i = u.pathIndex; i + 1 < u.path.length && !wet; i += 2) wet = w.freezes(w.terrain(u.path[i], u.path[i + 1]), u.path[i], u.path[i + 1]);
+      if (wet) { u.goal = -1; u.path = []; u.pathIndex = 0; }
+    }
     if (s.frozen) { for (const t of this.humanTeams()) this.msg(t, 'Zima skuła wody lodem: rzeki i płycizny można przejść pieszo, statki stoją do odwilży.', 'info'); return; }
     // odwilż: kto stoi na pękającym lodzie, ratuje się na najbliższy brzeg
     let saved = 0;
@@ -2436,7 +2488,7 @@ export class Game {
       b.fcd = (b.fcd ?? 0) - dt;
       if (b.fcd > 0) continue;
       const cx = b.x + b.size / 2, cy = b.y + b.size / 2, R = f.range + b.size / 2;
-      const foes = this.unitsNear(cx, cy, R + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, b.team) && !UNITS[v.type].animal && Math.hypot(v.x - cx, v.y - cy) <= R && (!this.fog || !this.visions[b.team] || this.visions[b.team]!.visible(v.x, v.y)));
+      const foes = this.unitsNear(cx, cy, R + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, b.team) && !this.truce(v.team, b.team) && !UNITS[v.type].animal && Math.hypot(v.x - cx, v.y - cy) <= R && (!this.fog || !this.visions[b.team] || this.visions[b.team]!.visible(v.x, v.y)));
       if (!foes.length) { b.fcd = 0.5; continue; }
       b.fcd = f.cd;
       b.volley = (b.volley ?? 0) + 1;
@@ -2655,6 +2707,8 @@ export class Game {
     // targ: cena dąży do poziomu wynikającego z podaży (zapasy wszystkich królestw)
     if (this.steps % 30 === 0) for (const r of TRADE_RES) this.market[r] += (marketTarget(this, r) - this.market[r]) * 0.01;
     this.pathBudget = PATH_BUDGET;
+    // spójne składowe siatek liczone po kawałku (pytania „czy dojdę” bez przeszukiwania mapy)
+    if (this.coarse?.warm(40) === false) this.seaCoarse?.warm(40);
     this.rebuildGrid();
     for (const b of this.buildings) this.updateProduction(b, dt);
     this.updateForts(dt);
@@ -3100,7 +3154,8 @@ export class Game {
       }
       if (row) cnt.set(k, row);
     }
-    const enemy = this.players.map((_, a) => this.players.map((__, b) => a !== b && this.isEnemy(a, b)));
+    // rywale w czasie pokoju nie odbierają sobie ducha (i tak nie mogą się zranić)
+    const enemy = this.players.map((_, a) => this.players.map((__, b) => a !== b && this.isEnemy(a, b) && !this.truce(a, b)));
     // kto podtrzymuje ducha: chorążowie, król, bohaterowie (7 kafelków), umocnienia i ratusz (6 od murów)
     const aura: [number, number, number, number, number][][] = this.players.map(() => []);
     for (const v of this.units) if (v.hp > 0 && v.team < n && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) aura[v.team].push([v.x, v.y, v.x, v.y, 7]);
@@ -3153,7 +3208,19 @@ export class Game {
     }
   }
 
+  /**
+   * Pokój na starcie (traktat): gracze i komputerowi rywale nie mogą się ranić aż do końca pokoju — ani zaczepiać,
+   * ani atakować na rozkaz (wcześniej rozkaz ataku działał, a zaatakowany komputer stał bezczynnie).
+   */
+  truce(a: number, b: number): boolean {
+    return this.time < this.peaceUntil && a !== b && this.contender(a) && this.contender(b) && !this.friends(a, b);
+  }
+  private truceNote(team: number) {
+    if (!this.players[team]?.ai) this.msg(team, `Trwa pokój jeszcze ${Math.ceil((this.peaceUntil - this.time) / 60)} min: rywali nie można atakować (bestie, Nawię i najeźdźców tak)`, 'warn');
+  }
+
   private hitUnit(t: Unit, dmg: number, from: Unit | null, splash = false) {
+    if (from && this.truce(from.team, t.team)) return;
     if (from && dmg > 0 && t !== from) {
       dmg = this.tactical(t, dmg, from, splash);
       // berserker: im bardziej ranny, tym mocniej bije (do +50%)
@@ -3186,17 +3253,20 @@ export class Game {
   }
 
   private hitBuilding(b: Building, dmg: number, from: Unit | null, fire = false) {
+    if (from && this.truce(from.team, b.team)) return;
     if (from?.rune === 'ogien') dmg *= 1.5;
+    const ward = this.wards.has(b.team);
+    if (ward) dmg *= WARD_MUL;
     // podpalenie: kula ognia, runa ognia, płonące strzały, głazy z machin
     if (from && b.hp > 0 && b.done) {
       const d = UNITS[from.type];
       const chance = fire ? 0.7 : from.rune === 'ogien' ? 0.25 : d.range > 2 && !d.siegeOnly && this.players[from.team]?.techs.includes('plonace') ? 0.12 : d.siege || d.siegeOnly ? 0.06 : 0;
-      if (chance && this.rnd() < chance * flammable(b.kind)) this.ignite(b, from.team);
+      if (chance && this.rnd() < chance * flammable(b.kind) * (ward ? WARD_MUL : 1)) this.ignite(b, from.team);
     }
     // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
     const floor = from && from.order.k === 'attack' && from.order.cap && from.order.bld === b.id ? b.maxHp * CAPTURE_HP : -Infinity;
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
-    if (from) b.by = from.team;
+    if (from) { b.by = from.team; if (this.isEnemy(from.team, b.team)) { this.hurtAt[b.team] = this.time; this.raidedBy[b.team] = [from.team, this.time]; } }
     if (from?.type === 'grambuar') this.wilds?.plunder(this, from, b.team);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
     if (from && this.nawia) this.nawia.hit(b, from.team);
@@ -3605,7 +3675,7 @@ export class Game {
         if (p.splash) {
           // czar rani też innych wrogów wokół celu (kula ognia bohatera: pełne obrażenia)
           for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
-            if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || UNITS[v.type].animal) continue;
+            if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || this.truce(v.team, p.team) || UNITS[v.type].animal) continue;
             // głaz z katapulty wymierzony w budynek: odłamki ranią jak zwykły cios (bez mnożnika oblężniczego)
             const base = p.kind === 3 && tb ? p.dmg / (UNITS.katapulta.siege ?? 1) : p.dmg;
             if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) {
@@ -3792,6 +3862,35 @@ export class Game {
       }
       this.checkVictory();
     }
+  }
+
+  /**
+   * Odrodzenie pokonanego rodu (Korona): nowy gród z kilkoma chłopami i strażą z dala od cudzych budowli.
+   * Technologie i rozwój zostają, zasoby jak na starcie. false: brak miejsca albo ród nie jest pokonany.
+   */
+  revive(team: number): boolean {
+    if (!this.defeated[team] || this.winners || !this.players[team]) return false;
+    const w = this.world, far = Math.max(40, Math.min(70, w.size * 0.06));
+    const foes = this.buildings.filter(b => b.team !== team && b.team >= 0);
+    let spot: [number, number] | null = null;
+    for (let tries = 0; tries < 300 && !spot; tries++) {
+      const x = 20 + Math.floor(this.rnd() * (w.size - 40)), y = 20 + Math.floor(this.rnd() * (w.size - 40));
+      const p = this.findSpawn(x, y, 10, tries < 150 ? 5 : 4);
+      if (!p) continue;
+      const d = tries < 200 ? far : far * 0.6;
+      if (foes.some(b => Math.hypot(b.x - p[0], b.y - p[1]) < d) || this.units.some(u => u.team !== team && this.isEnemy(u.team, team) && Math.hypot(u.x - p[0], u.y - p[1]) < d * 0.5)) continue;
+      spot = p;
+    }
+    if (!spot) return false;
+    this.defeated[team] = false;
+    this.active[team] = true;
+    this.players[team].res = { ...START_RES };
+    this.spawns[team] = spot;
+    this.startKit(team, spot[0], spot[1], false);
+    this.recountPop();
+    this.msg(-1, `${this.names[team]} odradza się: nowy gród stanął w innym miejscu`, 'story', spot);
+    this.msg(team, 'Twój ród się odrodził: nowy gród, kilku chłopów i straż. Technologie i rozwój zostały.', 'info', spot);
+    return true;
   }
 
   humanTeams(): number[] { return this.players.map((_, t) => t).filter(t => !this.players[t].ai && this.active[t]); }

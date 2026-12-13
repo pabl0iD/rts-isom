@@ -43,6 +43,8 @@ export interface Mission {
   goals: Goal[];
   /** Samouczek: osobna lista w menu, bez bestii, ludów i wydarzeń (spokojna nauka). */
   tutorial?: boolean;
+  /** Pokój na starcie (s) zamiast zwykłego z tempa gry (lekcja walki: krótki, żeby dało się walczyć od razu po zebraniu drużyny). */
+  peace?: number;
 }
 export const CAMPAIGN: Mission[] = [
   {
@@ -80,19 +82,19 @@ export const CAMPAIGN: Mission[] = [
   // ---------- samouczek: cztery krótkie lekcje (dopisane na końcu, numery scenariuszy kampanii się nie zmieniają) ----------
   {
     title: 'Osada', tutorial: true,
-    intro: 'Pierwsza lekcja: osada. Chłopi zbierają surowce i stawiają budynki. Zaznacz chłopa (kliknij go albo obrysuj kilku myszą), wybierz budynek na dolnym pasku i kliknij miejsce na mapie. Prawy przycisk myszy na drzewo, krzak albo skałę wysyła chłopów do pracy. Nikt cię tu nie napadnie.',
+    intro: 'Pierwsza lekcja: osada. Chłopi zbierają surowce i stawiają budynki. Zaznacz chłopa (kliknij albo stuknij go; kilku obrysujesz myszą albo przytrzymaniem palca), wybierz budynek na dolnym pasku i wskaż miejsce na mapie. Rozkaz pracy: prawy przycisk myszy na drzewo, krzak albo skałę (na telefonie: stuknij je przy zaznaczonych chłopach). Nikt cię tu nie napadnie.',
     outro: 'Osada stoi na mocnych nogach: masz dom, farmę, drewno i nowych chłopów. Czas pomyśleć o obronie.',
     seed: 'nauka-osada', size: 128, type: 'kontynent', bots: 0, difficulty: 'latwy', rivals: [],
     goals: [
       { text: 'Zbuduj dom: zaznacz chłopa, przycisk „Dom”, kliknij wolne miejsce', kind: 'build', what: 'house', n: 1 },
       { text: 'Zbuduj farmę: niewyczerpana żywność dla jednego chłopa', kind: 'build', what: 'farm', n: 1 },
-      { text: 'Zgromadź 300 drewna: PPM chłopami na las', kind: 'res', what: 'wood', n: 300 },
+      { text: 'Zgromadź 300 drewna: chłopi na las (PPM albo stuknięcie drzewa)', kind: 'res', what: 'wood', n: 300 },
       { text: 'Wyszkol nowych chłopów w zamku, aż będzie ich 8 (zaznacz zamek, przycisk „Chłop”)', kind: 'unit', what: 'peasant', n: 8 },
     ],
   },
   {
     title: 'Wojsko', tutorial: true,
-    intro: 'Druga lekcja: wojsko. Koszary szkolą piechotę i strzelców; zaznacz koszary, kliknij jednostkę na pasku, a PPM na mapie wyznaczysz punkt zbiórki. Baszta sama strzela do wrogów, a wojsko w środku (PPM wojskiem na basztę) dokłada strzały. Panel „Dowództwo” (klawisz K) pokazuje całe wojsko.',
+    intro: 'Druga lekcja: wojsko. Koszary szkolą piechotę i strzelców; zaznacz koszary i wybierz jednostkę na pasku, a wskazanie miejsca na mapie (PPM albo stuknięcie) wyznaczy punkt zbiórki. Baszta sama strzela do wrogów, a wojsko w środku (wskaż basztę zaznaczonym wojskiem) dokłada strzały. Panel „Dowództwo” na górnym pasku (klawisz K) pokazuje całe wojsko.',
     outro: 'Masz drużynę i basztę. Następna lekcja: prawdziwa walka.',
     seed: 'nauka-wojsko', size: 128, type: 'kontynent', bots: 0, difficulty: 'latwy', rivals: [],
     goals: [
@@ -104,7 +106,8 @@ export const CAMPAIGN: Mission[] = [
   },
   {
     title: 'Walka', tutorial: true,
-    intro: 'Trzecia lekcja: walka. Za lasem siedzi rozbójnik Wilczur. Zaznacz wojsko i kliknij PPM na wroga, żeby go zaatakować; klawisz A i klik na mapie to marsz z walką po drodze. Szyk zwarty (przycisk szyku) chroni od przodu, cios z boku i z tyłu boli bardziej, a wojsko bez ducha ucieka: chorąży podtrzymuje morale.',
+    intro: 'Trzecia lekcja: walka. Za lasem siedzi rozbójnik Wilczur; przez pierwsze dwie minuty obowiązuje rozejm, więc zbierz drużynę. Potem zaznacz wojsko i wskaż wroga (PPM albo stuknięcie), żeby go zaatakować; przycisk „Atak” (klawisz A) i wskazanie miejsca to marsz z walką po drodze. Szyk zwarty chroni od przodu, cios z boku i z tyłu boli bardziej, a wojsko bez ducha ucieka: chorąży podtrzymuje morale.',
+    peace: 120,
     outro: 'Wilczur pokonany. Zostało ostatnie: morze.',
     seed: 'nauka-walka', size: 128, type: 'kontynent', bots: 1, difficulty: 'latwy', rivals: ['Rozbójnik Wilczur'],
     goals: [
@@ -114,7 +117,8 @@ export const CAMPAIGN: Mission[] = [
   },
   {
     title: 'Flota', tutorial: true,
-    intro: 'Czwarta lekcja: flota. Twoja wyspa jest mała, a jarl Halvard mieszka za wodą. Postaw przystań na brzegu, zbuduj kogę, zaznacz oddział i kliknij PPM na kogę (wsiądą), potem zaznacz kogę i kliknij PPM na brzeg wroga: popłynie i wysadzi wojsko.',
+    intro: 'Czwarta lekcja: flota. Twoja wyspa jest mała, a jarl Halvard mieszka za wodą. Postaw przystań na brzegu, zbuduj kogę, zaznacz oddział i wskaż kogę (PPM albo stuknięcie: wsiądą), potem zaznacz kogę i wskaż brzeg wroga: popłynie i wysadzi wojsko.',
+    peace: 300,
     outro: 'Halvard pokonany, a ty znasz już wszystkie podstawy. Spróbuj kampanii albo Podboju z komputerem.',
     seed: 'nauka-flota', size: 192, type: 'wyspy', bots: 1, difficulty: 'latwy', rivals: ['Jarl Halvard'],
     goals: [

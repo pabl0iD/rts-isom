@@ -4,3 +4,6 @@ tools/prerender/.bundle.js
 assets/models/kaykit/
 test/.net.mjs
 tools/.balance.mjs
+test/.korona.mjs
+korona.json
+tools/.units.mjs

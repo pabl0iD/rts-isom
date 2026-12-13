@@ -17,6 +17,14 @@ export class Coarse {
   private blocks = new Map<number, Block>();
   private nbrs = new Map<number, number[]>();
   private cache = new Map<number, number[]>();
+  /**
+   * Spójne składowe płatów: „czy da się dojść” w O(1) zamiast A* po całej mapie (nieosiągalny cel przeszukiwał
+   * wszystko i trwał setki ms). Liczone w tle po kawałku (warm), po zmianach terenu liczone od nowa i podmieniane
+   * w całości; do tego czasu odpowiadają poprzednie (najwyżej chwilę nieaktualne).
+   */
+  private comp: Int32Array | null = null;
+  private next: { lab: Int32Array; q: number[]; b: number; id: number } | null = null;
+  private stale = true;
 
   /** pass: maska przejścia (domyślnie ląd z bramami wszystkich; NAVAL: woda dla statków). */
   constructor(private readonly w: World, private readonly pass = GATES) {
@@ -39,6 +47,60 @@ export class Coarse {
       for (let p = 0; p < MAXP; p++) this.nbrs.delete(nb * MAXP + p);
     }
     this.cache.clear();
+    this.forget(b);
+    this.stale = true;
+  }
+  /** Numery płatów bloku mogły się zmienić: ich składowe zapominamy do następnego przeliczenia (pytania idą A* po płatach). */
+  private forget(b: number) { if (this.comp) this.comp.fill(0, b * MAXP, b * MAXP + MAXP); }
+  /** Bloki o tych numerach (np. z wodą, która zamarzła) liczymy od nowa; reszta mapy zostaje. */
+  resetBlocks(list: Iterable<number>) {
+    const n = this.n;
+    for (const b of list) {
+      this.blocks.delete(b);
+      this.forget(b);
+      const bx = b % n, by = (b - bx) / n;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = bx + dx, ny = by + dy;
+        if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+        const nb = ny * n + nx;
+        for (let p = 0; p < MAXP; p++) this.nbrs.delete(nb * MAXP + p);
+      }
+    }
+    this.cache.clear();
+    this.stale = true;
+  }
+  /** Numer bloku kafelka. */
+  blockOf(x: number, y: number): number { return Math.floor(y / C) * this.n + Math.floor(x / C); }
+
+  /**
+   * Liczenie składowych w tle: najwyżej `budget` płatów na wywołanie. Gdy skończy, podmienia składowe.
+   * Zwraca true, gdy jest coś do zrobienia.
+   */
+  warm(budget = 300): boolean {
+    if (!this.next) {
+      if (!this.stale) return false;
+      this.stale = false;
+      this.next = { lab: new Int32Array(this.n * this.n * MAXP), q: [], b: 0, id: 0 };
+    }
+    const N = this.next, total = this.n * this.n;
+    while (budget > 0) {
+      if (N.q.length) {
+        const v = N.q.pop()!;
+        budget--;
+        for (const u of this.neighbors(v)) if (!N.lab[u]) { N.lab[u] = N.id; N.q.push(u); }
+        continue;
+      }
+      if (N.b >= total) { this.comp = N.lab; this.next = null; return false; }
+      const B = this.block(N.b);
+      budget -= 4;
+      for (let p = 0; p < B.n; p++) {
+        const v = N.b * MAXP + p;
+        if (!N.lab[v]) { N.lab[v] = ++N.id; N.q.push(v); break; }
+      }
+      // blok przechodzi dalej dopiero, gdy wszystkie jego płaty mają składową
+      if (!N.q.length) N.b++;
+    }
+    return true;
   }
 
   /** Płaty bloku: zalewanie w obrębie 16×16 (te same zasady przejścia co ruch jednostek). */
@@ -182,11 +244,15 @@ export class Coarse {
   reach(sx: number, sy: number, tx: number, ty: number): boolean | null {
     const s = this.nodeNear(sx, sy, 2), t = this.nodeNear(tx, ty, 2);
     if (s < 0 || t < 0) return null;
-    return s === t || this.route(sx, sy, tx, ty).length > 0;
+    if (s === t) return true;
+    const c = this.comp, a = c?.[s], b = c?.[t];
+    // składowych jeszcze nie ma albo blok zmienił się po ich policzeniu: dokładne A* po płatach
+    if (!a || !b) return this.route(sx, sy, tx, ty).length > 0;
+    return a === b;
   }
 
   /** Teren zmienił się wszędzie naraz (lód zimą): wszystko liczymy od nowa, leniwie. */
-  reset() { this.blocks.clear(); this.nbrs.clear(); this.cache.clear(); }
+  reset() { this.blocks.clear(); this.nbrs.clear(); this.cache.clear(); this.comp = null; this.next = null; this.stale = true; }
 
   /** Dokładna ścieżka utknęła: płaty są wierne, więc to zwykle chwilowa przeszkoda (budynek, mur); czyścimy pamięć tras. */
   blocked(..._a: number[]) { this.cache.clear(); }
