@@ -24,7 +24,8 @@ rośnie przy przewadze, a po jej utracie maleje powoli. Liczą się grody, warow
 domy nie zajmują ziem). Po czasie sezonu wygrywa ród z największą liczbą ziem. Chwała: co 5 minut gry z rozkazami
 1 + liczba ziem rodu, do tego punkty za wygrane bitwy i premia za miejsce rodu na koniec sezonu; ranking sezonu
 i wszech czasów jest w menu i w oknie „Korona” w grze. Świat zapisuje się w PostgreSQL co 2 minuty i przy każdym
-zatrzymaniu serwera. Instalacja na VPS (także z telefonu): `deploy/INSTRUKCJA.md`.
+zatrzymaniu serwera. W menu Korony są też wieści z ostatniej doby (wielkie bitwy, upadki grodów, odrodzenia,
+korona) z kroniki świata. Instalacja na VPS (także z telefonu): `deploy/INSTRUKCJA.md`.
 
 Poprawki z testów: czas pokoju na starcie jest teraz rozejmem (rywale nie mogą się ranić ani atakować na rozkaz;
 wcześniej zaatakowany komputer stał bezczynnie), lekcja walki ma krótki rozejm; komputery w trybie każdy na każdego
@@ -33,7 +34,8 @@ od Nawii, a komputer nie wysyła tam chłopów; Trudny ma więcej chłopów i sz
 zamienia w wojsko i koszary. Balans: Czarodziej słabszy i droższy, Drzewiec i Topornik mocniejsze, Miecznik i Włócznik
 odrobinę wytrzymalsze. Telefon w poziomie: surowce zawsze widoczne, przyciski paska przewijane obok, dźwięk i muzyka
 w menu, niższy dolny pasek, zwinięty panel misji, straty z bitwy w jednym wierszu z boku zamiast stosu na środku,
-podpowiedzi samouczka także dla dotyku. Wydajność wielkich map: pytania „czy da się dojść” korzystają z gotowej mapy
+podpowiedzi samouczka także dla dotyku. Pod jednostkami są krążki w barwie drużyny (bitwa czytelna mimo strojów
+frakcji), a karty wydarzeń i decyzji nie wyskakują w środku bitwy (czekają w Kronice, najwyżej jedna na 45 s). Wydajność wielkich map: pytania „czy da się dojść” korzystają z gotowej mapy
 spójności (najgorszy krok symulacji na mapie 1024 spadł z ~480 do ~100 ms).
 
 W wersji 0.38: **porządki.** Wielka Wojna liczy teraz ziemie: każda kraina dzieli się na cztery (północ, wschód,
