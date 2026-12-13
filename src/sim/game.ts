@@ -102,6 +102,8 @@ export interface Unit {
   life: number;
   /** Szarża: następny cios podwójny. */
   charge: boolean;
+  /** Konny łucznik odskakuje od piechoty (czas gry, do którego się cofa). */
+  kite?: number;
   /** Postawa (0 agresywna, 1 obronna, 2 stój w miejscu) i miejsce, którego broni postawa obronna. */
   stance?: number;
   ax?: number;
@@ -843,7 +845,7 @@ export class Game {
       hp: UNITS[type].hp, cd: 0, order: IDLE, carry: null, carryN: 0, timer: 0, think: this.rnd() * 0.4, goal: -1,
       stuck: 0, blocked: 0, lastX: tx + 0.5, lastY: ty + 0.5,
       maxHp: UNITS[type].hp, xp: 0, rank: 0, age: 0, stock: UNITS[type].animal?.meat ?? 0, trickle: 0, home: -1, hx: tx, hy: ty,
-      lvl: UNITS[type].hero ? 1 : 0, mana: UNITS[type].caster ? 50 : 0, items: [], scd: [0, 0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
+      lvl: UNITS[type].hero ? 1 : 0, mana: UNITS[type].caster ? 40 : 0, items: [], scd: [0, 0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
     };
     if (u.lvl) u.mana = this.maxManaOf(u);
     u.maxHp = this.maxHpOf(u); u.hp = u.maxHp;
@@ -1614,6 +1616,8 @@ export class Game {
     u.mana -= sp.mana; u.scd[idx] = sp.cd;
     u.dir = screenDir(tx - u.x, ty - u.y); u.working = true; u.cd = Math.max(u.cd, 0.6);
     const lv = Math.max(0, u.lvl - 1);
+    // czarodzieje z wieży rzucają te same czary co bohater, ale słabsze (bohater jeden, czarodziejów wielu)
+    const pw = UNITS[u.type].hero ? 1 : 0.5;
     const enemiesAt = (x: number, y: number, r: number) => this.unitsNear(x, y, r + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - x, v.y - y) <= r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     const bolt = (t: Unit, dmg: number, kind = 0, delay = 0) => {
       const d = Math.hypot(t.x - u.x, t.y - u.y);
@@ -1638,15 +1642,15 @@ export class Game {
         break;
       case 'kula': {
         const d = Math.hypot(tx - u.x, ty - u.y);
-        this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z, tx, ty, tz: this.world.surface(tx, ty), dmg: 70 + 5 * lv, t: 0, dur: 0.15 + d / 7, team: u.team, from: u.id, kind: 1, splash: sp.radius, spell: true });
+        this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z, tx, ty, tz: this.world.surface(tx, ty), dmg: Math.round((70 + 5 * lv) * pw), t: 0, dur: 0.15 + d / 7, team: u.team, from: u.id, kind: 1, splash: sp.radius, spell: true });
         break;
       }
       case 'leczenie':
-        for (const v of this.unitsNear(tx, ty, sp.radius + 1)) if (v.hp > 0 && this.friends(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - tx, v.y - ty) <= sp.radius) v.hp = Math.min(v.maxHp, v.hp + 90 + 5 * lv);
+        for (const v of this.unitsNear(tx, ty, sp.radius + 1)) if (v.hp > 0 && this.friends(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - tx, v.y - ty) <= sp.radius) v.hp = Math.min(v.maxHp, v.hp + Math.round((90 + 5 * lv) * pw));
         this.fx(EFFECT.leczenie, tx, ty, sp.radius);
         break;
       case 'burza':
-        for (const v of enemiesAt(tx, ty, sp.radius)) { this.hitUnit(v, damage(45 + 5 * lv, this.armorOf(v)), u); v.bSlow = 6; }
+        for (const v of enemiesAt(tx, ty, sp.radius)) { this.hitUnit(v, damage(Math.round((45 + 5 * lv) * pw), this.armorOf(v)), u); v.bSlow = 6; }
         this.fx(EFFECT.burza, tx, ty, sp.radius);
         break;
       case 'salwa': {
@@ -1925,9 +1929,11 @@ export class Game {
     const peace = this.time < this.peaceUntil && this.contender(u.team);
     const calm = (team: number) => peace && this.contender(team);
     let best: Unit | null = null, bd = r * r;
+    const minR = UNITS[u.type].minRange ?? 0;
     for (const v of this.unitsNear(u.x, u.y, r)) {
       if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team) || !this.canHit(u, v)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
+      if (d < minR * minR) continue;
       if (d < bd) { bd = d; best = v; }
     }
     if (best) return { unit: best.id };
@@ -2245,6 +2251,12 @@ export class Game {
       inRange = dist <= this.rangeOf(u) + 0.25;
     }
     if (o.auto && dist > def.sight * 1.6) { this.setOrder(u, o.resume ?? IDLE); return; }
+    // katapulta nie strzela do kogoś tuż obok: szuka innego celu albo czeka
+    if (t && def.minRange && dist < def.minRange) {
+      const next = this.findEnemy(u, def.sight, ai);
+      this.setOrder(u, next ? { k: 'attack', ...next, auto: true, resume: o.resume } : (o.resume ?? IDLE));
+      return;
+    }
     if (o.auto && !inRange && u.stance === 2) { this.setOrder(u, o.resume ?? IDLE); return; }
     // postawa obronna: nie goni dalej niż 7 kafelków od miejsca, którego broni
     if (o.auto && u.stance === 1 && u.ax !== undefined && Math.hypot(u.x - u.ax - 0.5, u.y - u.ay! - 0.5) > 7) {
@@ -2261,6 +2273,11 @@ export class Game {
       let by = this.capturers.get(b!.id);
       if (!by) this.capturers.set(b!.id, by = new Map());
       by.set(u.team, (by.get(u.team) ?? 0) + 1);
+    } else if (u.kite !== undefined && this.time < u.kite) {
+      // odskok konnego łucznika: jedzie dalej po wyznaczonej drodze, potem znów strzela
+      this.follow(u, dt);
+    } else if (inRange && def.mounted && def.ranged && t && !UNITS[t.type].ranged && dist < 2.2 && u.cd > 0.3 && this.runAway(u, t)) {
+      this.follow(u, dt);
     } else if (inRange) {
       u.path = []; u.pathIndex = 0; u.pathWait = false; u.goal = -1; u.moving = false; u.working = true; u.blocked = 0;
       u.dir = screenDir(tx - u.x, ty - u.y);
@@ -2294,6 +2311,21 @@ export class Game {
       }
       this.follow(u, dt);
     }
+  }
+
+  /** Odskok od wroga o kilka kafelków (konny łucznik); false, gdy nie ma dokąd. */
+  private runAway(u: Unit, from: Unit): boolean {
+    const dx = u.x - from.x, dy = u.y - from.y, d = Math.hypot(dx, dy) || 1;
+    for (const ang of [0, 0.6, -0.6, 1.2, -1.2]) {
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const fx = Math.floor(u.x + ((dx * c - dy * s) / d) * 3.5), fy = Math.floor(u.y + ((dx * s + dy * c) / d) * 3.5);
+      if (!this.world.inBounds(fx, fy) || this.world.walkCost(fx, fy) <= 0) continue;
+      this.pathTo(u, fx, fy);
+      if (!u.path.length && !u.pathWait) continue;
+      u.kite = this.time + 0.9; u.working = false;
+      return true;
+    }
+    return false;
   }
 
   private alert(team: number, x: number, y: number) {

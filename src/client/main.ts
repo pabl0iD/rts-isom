@@ -11,6 +11,7 @@ import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/
 import { NO_WORK } from '../sim/steward';
 import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
 import { CRUSADE_COST, RUMOUR_COST } from '../sim/legends';
+import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
@@ -162,7 +163,7 @@ import { GameAudio } from './audio';
   for (const t of MAP_TYPES) typeIn.add(new Option(t.label, t.type));
   const WORDS = ['gniezno', 'grodzisko', 'kurhan', 'bursztyn', 'trakt', 'wiec', 'jantar', 'sokol', 'topor', 'warownia', 'puszcza', 'brod'];
   const randomSeed = () => `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${100 + Math.floor(Math.random() * 900)}`;
-  interface Prefs extends Partial<MapParams> { faction?: FactionId; localMode?: Mode; netMode?: Mode; opts?: MatchOptions; gfx?: Gfx; }
+  interface Prefs extends Partial<MapParams> { faction?: FactionId; localMode?: Mode; netMode?: Mode; opts?: MatchOptions; gfx?: Gfx; dmg?: boolean; }
   /** Jakość grafiki: auto (obniża się sama, gdy telefon nie nadąża), pełna, oszczędna (1× rozdzielczość, 30 klatek). */
   type Gfx = 'auto' | 'pelna' | 'oszczedna';
   let prefs: Prefs = {};
@@ -177,6 +178,7 @@ import { GameAudio } from './audio';
   let netMode: Mode = MENU_MODES.includes(prefs.netMode!) ? prefs.netMode! : 'podboj';
   const opts: MatchOptions = { ...DEFAULT_OPTIONS, ...prefs.opts };
   let gfx: Gfx = (['auto', 'pelna', 'oszczedna'] as Gfx[]).includes(prefs.gfx!) ? prefs.gfx! : 'auto';
+  renderer.showDamage = prefs.dmg !== false;
   /** Auto: grafika obniżona po pomiarze (do końca wizyty). */
   let gfxLow = false;
   /** Bieżąca gra to tło menu ze startu (nie zapisujemy jej, dopóki gracz w nią nie wejdzie). */
@@ -186,7 +188,7 @@ import { GameAudio } from './audio';
   const savePrefs = () => {
     try {
       localStorage.setItem('rts-iso-settings', JSON.stringify({
-        seed: seedIn.value, size: Number(sizeIn.value), type: typeIn.value, faction, localMode, netMode, opts, gfx,
+        seed: seedIn.value, size: Number(sizeIn.value), type: typeIn.value, faction, localMode, netMode, opts, gfx, dmg: renderer.showDamage,
       }));
     } catch { /* bez zapisu */ }
   };
@@ -219,6 +221,7 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('events').checked = opts.events !== false;
     $<HTMLSelectElement>('pace').value = opts.pace ?? 'spokojne';
     $<HTMLSelectElement>('gfx').value = gfx;
+    $<HTMLInputElement>('dmgNums').checked = renderer.showDamage;
     $('optPace').classList.toggle('hidden', cur === 'bitwa');
     $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
@@ -254,6 +257,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('missions').addEventListener('change', e => { opts.missions = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
+  $<HTMLInputElement>('dmgNums').addEventListener('change', e => { renderer.showDamage = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('gfx').addEventListener('change', e => { gfx = (e.target as HTMLSelectElement).value as Gfx; gfxLow = false; perf.n = 0; perf.sum = 0; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
@@ -475,6 +479,9 @@ import { GameAudio } from './audio';
     box.classList.toggle('hidden', !kids.length);
   }
   function renderLobby(l: LobbyState) {
+    // pokój i nasze imię w nim: do automatycznego powrotu po zerwaniu łącza
+    lastJoin = { via: viaNow, code: l.code, name: l.players[l.you]?.name ?? nameIn.value.trim(), faction, url: serverUrl };
+    if (reconnect) return; // w trakcie powrotu do gry poczekalnia nie wyskakuje
     modal(menu, false); modal(lobbyBox, true);
     const isHost = l.you === l.host;
     if (pendingLoad && isHost && !l.load) { net.sendSave(pendingLoad); pendingLoad = null; }
@@ -545,8 +552,16 @@ import { GameAudio } from './audio';
 
   const net = new NetClient({
     lobby: renderLobby,
-    start(st) { startSession(new NetSession(st, c => net.command(c))); },
-    snapshot(s) { if (game instanceof NetSession) game.apply(s); },
+    start(st) {
+      const back = !!reconnect;
+      stopReconnect();
+      startSession(new NetSession(st, c => net.command(c)));
+      lastSnapAt = performance.now();
+      if (back) game.note('Połączono ponownie: wracasz do swojej osady', 'info');
+    },
+    snapshot(s) { if (game instanceof NetSession) { game.apply(s); lastSnapAt = performance.now(); } },
+    pong(ts) { const rtt = performance.now() - ts; netRtt = netRtt < 0 ? rtt : netRtt * 0.7 + rtt * 0.3; },
+    presence(players) { netPresence = players; },
     chat(m) {
       const line = { from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now() };
       chat.push(line); if (chat.length > 60) chat.shift();
@@ -581,6 +596,7 @@ import { GameAudio } from './audio';
       $('pauseBtn').textContent = on ? 'Wznów' : 'Pauza';
     },
     error(text) {
+      if (reconnect) { reconnectNote(text); return; }
       genStat.textContent = text;
       if (isOpen(lobbyBox)) $('lobbyHint').textContent = text;
       else { renderMenu(); modal(menu, true); }
@@ -588,9 +604,66 @@ import { GameAudio } from './audio';
     closed() {
       genStat.textContent = viaNow === 'p2p' ? 'Połączenie z gospodarzem zostało przerwane.' : 'Połączenie z serwerem zostało przerwane.';
       modal(lobbyBox, false);
-      if (game?.online) game.note('Rozłączono z serwerem. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', 'alert');
+      // w trakcie gry: wracamy sami (ten sam pokój i imię)
+      if (game?.online && !game.outcome && lastJoin) startReconnect();
+      else if (game?.online && !reconnect) game.note('Rozłączono. Wejdź do tego samego pokoju pod tym samym imieniem, by wrócić do gry.', 'alert');
     },
   });
+
+  // ---------- łącze: opóźnienie, obecność kolegi, samodzielny powrót po zerwaniu ----------
+  let lastJoin: { via: 'p2p' | 'server'; code: string; name: string; faction: FactionId; url: string } | null = null;
+  let lastSnapAt = 0, netRtt = -1;
+  let netPresence: { name: string; on: boolean; ago: number }[] = [];
+  let reconnect: { tries: number; timer: number } | null = null;
+  const RECONNECT_DELAYS = [1, 2, 3, 5, 8, 10];
+  const RECONNECT_MAX = 20;
+  function reconnectNote(text: string) {
+    const n = $('netNote');
+    n.textContent = text;
+    n.classList.remove('hidden');
+  }
+  function stopReconnect() {
+    if (reconnect) clearTimeout(reconnect.timer);
+    reconnect = null;
+    $('netNote').classList.add('hidden');
+  }
+  function startReconnect() {
+    if (reconnect || !lastJoin) return;
+    reconnect = { tries: 0, timer: 0 };
+    attemptReconnect();
+  }
+  function attemptReconnect() {
+    if (!reconnect || !lastJoin) return;
+    const j = lastJoin, k = ++reconnect.tries;
+    if (k > RECONNECT_MAX) {
+      stopReconnect();
+      game?.note('Nie udało się wrócić do gry. Gra sieciowa zapisuje się u ciebie co 2 minuty: Menu → Kontynuuj grę sieciową.', 'alert');
+      return;
+    }
+    reconnectNote(`Połączenie przerwane. Łączę ponownie… (próba ${k} z ${RECONNECT_MAX}; stuknij, by przestać)`);
+    net.close();
+    if (j.via === 'p2p') net.connectWith(joinLink(j.code));
+    else net.connect(j.url);
+    net.send({ t: 'join', name: j.name, code: j.code, faction: j.faction });
+    reconnect.timer = window.setTimeout(attemptReconnect, RECONNECT_DELAYS[Math.min(k - 1, RECONNECT_DELAYS.length - 1)] * 1000 + 4000);
+  }
+  $('netNote').addEventListener('click', () => { stopReconnect(); game?.note('Przerwano łączenie. Wrócisz, wchodząc do tego samego pokoju pod tym samym imieniem.', 'warn'); });
+  // sygnał życia co 2 s i strażnik: gdy migawki ustały na dłużej (a gra nie stoi), łączymy się od nowa
+  setInterval(() => {
+    if (net.connected && (game?.online || isOpen(lobbyBox))) net.send({ t: 'ping', ts: performance.now() });
+    if (game?.online && !game.outcome && !netPaused && !reconnect && lastJoin && lastSnapAt && performance.now() - lastSnapAt > 9000 && !document.hidden) startReconnect();
+  }, 2000);
+  /** Stan łącza na górnym pasku: kolor, opóźnienie i kolega. */
+  function netStatus(): { cls: string; text: string; tip: string } | null {
+    if (!game?.online) return null;
+    const gap = performance.now() - lastSnapAt;
+    const others = netPresence.filter(p => p.name !== lastJoin?.name);
+    const away = others.filter(p => !p.on);
+    const cls = reconnect || gap > 4000 ? 'bad' : netRtt > 350 || gap > 1500 ? 'slow' : 'ok';
+    const text = reconnect ? 'łączę…' : gap > 4000 ? 'przerwa' : netRtt >= 0 ? `${Math.round(netRtt)} ms` : 'sieć';
+    const tip = [`Opóźnienie łącza: ${netRtt >= 0 ? Math.round(netRtt) + ' ms' : 'mierzę…'}`, ...others.map(p => `${p.name}: ${p.on ? (p.ago > 5 ? `cisza od ${p.ago} s` : 'w grze') : 'rozłączony (osadą zarządza namiestnik)'}`)].join('\n');
+    return { cls: away.length ? 'slow' : cls, text: away.length ? `${text} · ${away.map(p => p.name).join(', ')} poza grą` : text, tip };
+  }
 
   function online(msg: Parameters<NetClient['send']>[0]) {
     if (viaSel.value === 'p2p') {
@@ -754,6 +827,13 @@ import { GameAudio } from './audio';
   let grid: (Btn | null)[] = [];
   let cmdSig = '';
 
+  /** Z kim jednostka wygrywa i z kim przegrywa przy równym budżecie (z narzędzia balansu). */
+  function counterText(t: UnitType): string {
+    const c = COUNTERS[t];
+    if (!c) return '';
+    const n = (l: UnitType[]) => l.map(x => UNITS[x].name.toLowerCase()).join(', ');
+    return `${c.strong.length ? ` · mocny przeciw: ${n(c.strong)}` : ''}${c.weak.length ? ` · słaby przeciw: ${n(c.weak)}` : ''}`;
+  }
   /** Świątynia: przycisk krucjaty (przeciw rywalowi, potworom albo Hordzie). */
   function crusadeCell(b: Game["buildings"][number], cells: (Btn | null)[]) {
       if (b.kind === 'swiatynia' && b.team === game.me && b.done && game.dev.lg) {
@@ -820,7 +900,7 @@ import { GameAudio } from './audio';
         const hero = !!UNITS[t].hero;
         const locked = (UNITS[t].epoch ?? 0) > game.dev.era;
         cells[i] = {
-          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + (locked ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : ''),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + (locked ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : ''),
           cost: UNITS[t].cost, poor: locked || !affordable(UNITS[t].cost) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
@@ -1020,7 +1100,7 @@ import { GameAudio } from './audio';
       const tip = d.animal ? 'Zaznacz chłopów i kliknij zwierzę PPM (na telefonie stuknij je): polowanie daje mięso.'
         : rel === 'wróg' ? 'Zaznacz wojsko i kliknij PPM na wroga (na telefonie stuknij go), by zaatakować.'
         : rel === 'neutralni' ? 'Lud niezależny: nie zaczepiaj, jeśli nie chcesz wojny. Relacje w oknie Dyplomacja.' : '';
-      if (d.info || tip) kids.push(el('div', { className: 'hint', textContent: [d.info, tip].filter(Boolean).join(' · ') }));
+      if (d.info || tip) kids.push(el('div', { className: 'hint', textContent: [d.info, tip].filter(Boolean).join(' · ') + counterText(u.type) }));
     } else if (look.k === 'loot') {
       const l = game.loot.find(x => x.id === look.id)!, it = ITEMS[l.kind];
       kids.push(el('h2', { style: `color:${it.color}`, textContent: it.name }));
@@ -1186,7 +1266,7 @@ import { GameAudio } from './audio';
           } else kids.push(el('div', { className: 'hint', textContent: `Na ${HERO_CHOICE_LEVEL}. poziomie wybierze czwarty czar: ${choice.map(sp => SPELLS[sp].name).join(' albo ')}` }));
         }
         if (u.rune) kids.push(el('div', { className: 'hint', textContent: `${RUNES[u.rune].name}: ${RUNES[u.rune].info}` }));
-        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') }));
+        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie' : '') + counterText(u.type) }));
         const same = game.units.filter(v => v.team === game.me && v.type === u.type).length;
         if (same > 1 && u.team === game.me) {
           const f = el('div', { className: 'filters' });
@@ -1287,6 +1367,8 @@ import { GameAudio } from './audio';
       chip.dataset.act = 'pop';
       parts.push(chip);
     }
+    const ns = netStatus();
+    if (ns) parts.push(el('span', { className: `netstat ${ns.cls}`, title: ns.tip }, el('i'), ns.text));
     // bez odliczania do ataku: w Najeździe tylko postęp fal, a na początku czas pokoju
     const wi = game.waveInfo;
     if (wi && wi[1] > 0) parts.push(el('span', { className: 'wave', textContent: `Fala ${wi[0]}/${wi[1]}` }));

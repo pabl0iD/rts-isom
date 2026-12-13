@@ -163,6 +163,50 @@ console.log('zapis i kontynuacja:');
   e.ws.close(); f.ws.close();
   await wait(200);
 }
+// ---------- łącze: sygnał życia, obecność, odcięcie milczącego gracza i powrót ----------
+{
+  console.log('łącze:');
+  const port2 = PORT + 1;
+  const srv2 = spawn('node', ['dist/server.cjs'], { env: { ...process.env, PORT: String(port2), SILENT_MS: '3000' }, stdio: 'pipe' });
+  await new Promise(r => setTimeout(r, 800));
+  const conn = (): Promise<Client> => new Promise(res => {
+    const ws = new WebSocket(`ws://localhost:${port2}/ws`);
+    const c: Client = { ws, msgs: [], snaps: [], bytes: [] };
+    ws.on('message', (data, binary) => { if (binary) c.snaps.push(decodeSnapshot((data as Buffer).buffer.slice((data as Buffer).byteOffset, (data as Buffer).byteOffset + (data as Buffer).length) as ArrayBuffer)); else c.msgs.push(JSON.parse(String(data))); });
+    ws.on('open', () => res(c));
+  });
+  const a = await conn(), b = await conn();
+  sendTo(a, { t: 'create', name: 'Ala', mode: 'najazd', params: { seed: 'lacze', size: 128, type: 'kontynent' }, opts: { waves: 3 }, faction: 'europa' });
+  await wait(200);
+  const code = last(a, 'lobby')!.code;
+  sendTo(b, { t: 'join', name: 'Bolek', code, faction: 'azja' });
+  await wait(200);
+  sendTo(a, { t: 'start' });
+  await wait(1200);
+  sendTo(a, { t: 'ping', ts: 1234 });
+  await wait(300);
+  check(last(a, 'pong')?.ts === 1234, 'ping: serwer odpowiada tym samym znacznikiem');
+  sendTo(b, { t: 'ping', ts: 1 });
+  await wait(1200);
+  const pr = last(a, 'presence');
+  check(!!pr && pr.players.length === 2 && pr.players.every(p => p.on), `obecność: obaj w grze (${JSON.stringify(pr?.players)})`);
+  // Bolek milknie (np. uśpiony telefon), Ala wysyła sygnały co sekundę
+  for (let i = 0; i < 6; i++) { sendTo(a, { t: 'ping', ts: i }); await wait(1000); }
+  const pr2 = last(a, 'presence');
+  check(!!pr2 && pr2.players.find(p => p.name === 'Bolek')?.on === false && pr2.players.find(p => p.name === 'Ala')?.on === true, `milczący gracz odcięty, namiestnik przejmuje (${JSON.stringify(pr2?.players)})`);
+  check(a.msgs.some(m => m.t === 'chat' && m.text.includes('Bolek rozłączony')), 'pozostali dowiadują się o rozłączeniu');
+  // powrót tym samym imieniem (jak samodzielne łączenie w kliencie)
+  const b2 = await conn();
+  sendTo(b2, { t: 'join', name: 'Bolek', code, faction: 'azja' });
+  await wait(800);
+  check(!!last(b2, 'start') && b2.snaps.length > 0, 'Bolek wraca do gry tym samym imieniem');
+  sendTo(a, { t: 'ping', ts: 9 }); sendTo(b2, { t: 'ping', ts: 9 });
+  await wait(1200);
+  check(last(a, 'presence')!.players.every(p => p.on), 'po powrocie obaj znów w grze');
+  for (const c of [a, b, b2]) c.ws.close();
+  srv2.kill();
+}
+
 srv.kill();
 console.log(failures ? `\n${failures} błędów` : '\nSieć w porządku');
 process.exit(failures ? 1 : 0);

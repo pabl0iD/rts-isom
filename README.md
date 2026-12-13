@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.23)
+# Korona: izometryczny RTS (wersja 0.24)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,14 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.24: **balans, łącze i czytelność bitwy.** Narzędzie balansu (`npm run balance`): pojedynki grup o równym
+budżecie każda jednostka z każdą, z obu stron pola; tabela w `docs/balans.html` i test pilnujący, żeby żadna jednostka
+nie dominowała. Na tej podstawie: tańsi i mocniejsi strzelcy, wolniejszy miecznik, słabszy włócznik poza walką z jazdą,
+katapulta z minimalnym zasięgiem (jazda ją rozbija), czarodzieje z wieży z czarami o połowę słabszymi niż bohater,
+konny łucznik odskakujący od piechoty. Podpowiedzi „mocny przeciw / słaby przeciw”. Gra sieciowa: pomiar opóźnienia,
+obecność kolegi na pasku, odcinanie milczących łączy po 20 s i samodzielny powrót do gry po zerwaniu. Bitwa: liczby
+obrażeń, paski zdrowia w barwach relacji, linie do celów zaznaczonego wojska.
 
 W wersji 0.23: **pogłoski, pielgrzymki i krucjaty.** Co kilka minut przychodzą pogłoski o rudzie, legowiskach,
 ruinach, artefaktach, potworach i wojsku rywali; źródło (zwiadowcy, kupcy, karczma, pijany wędrowiec) mówi, ile im
@@ -240,6 +248,7 @@ src/
     rules.ts           zasady i balans: koszty, statystyki, budynki
     missions.ts        misje: złoża, łowy na artefakt, kampania z celami
     legends.ts         pogłoski, pielgrzymki i krucjaty
+    counters.ts        kto kogo bije (generowane przez npm run balance)
     game.ts            stan gry, tryby, komendy graczy, zbieranie, budowa, produkcja, walka, AI fal
   net/
     protocol.ts        wiadomości klient ↔ serwer, kodowanie migawek

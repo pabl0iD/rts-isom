@@ -90,6 +90,10 @@ export class Renderer {
   private cachePx = 0;
   private frame = 0;
   private particles: Particle[] = [];
+  /** Liczby obrażeń unoszące się nad trafionymi (zbierane po jednostce, żeby duża bitwa nie migała). */
+  private floats: { id: number; x: number; y: number; n: number; life: number; color: string }[] = [];
+  /** Pokazywać liczby obrażeń (ustawienie w menu). */
+  showDamage = true;
   private lastHp = new Map<number, number>();
   private smokeT = new Map<number, number>();
   private lastTime = 0;
@@ -338,6 +342,13 @@ export class Renderer {
       const [sx, sy] = toScreen(u.x, u.y, u.z);
       const on = this.seesUnit(u) && sx > v.l - 30 && sx < v.r + 30 && sy > v.t - 30 && sy < v.b + 60;
       if (on && prev !== undefined && u.hp < prev) {
+        if (this.showDamage && this.cam.zoom >= 0.55) {
+          const d = prev - u.hp, me = this.game.me;
+          const color = u.team === me ? '#ff8a70' : this.game.friendly(u.team, me) ? '#9cc8ff' : '#fff0c0';
+          const f = this.floats.find(o => o.id === u.id && o.life < 0.3);
+          if (f) { f.n += d; f.x = sx; f.y = sy - 30; }
+          else if (this.floats.length < 70) this.floats.push({ id: u.id, x: sx, y: sy - 30, n: d, life: 0, color });
+        }
         for (let i = 0; i < 6; i++) {
           const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 40;
           this.emit({ x: sx, y: sy - 18, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 20, max: 0.35, r0: 1.4, r1: 0.4, color: i % 2 ? '#f2e2b8' : '#b8322a', alpha: 0.95 });
@@ -353,8 +364,26 @@ export class Renderer {
       const alive = new Set(this.game.units.map(u => u.id));
       for (const id of this.lastHp.keys()) if (!alive.has(id)) this.lastHp.delete(id);
     }
+    for (const f of this.floats) { f.life += dt; f.y -= dt * 26; }
+    this.floats = this.floats.filter(f => f.life < 1.1);
     for (const p of this.particles) { p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.99; }
     this.particles = this.particles.filter(p => p.life < p.max);
+  }
+
+  /** Liczby obrażeń: biało-złote nad wrogami, czerwone nad twoimi, niebieskie nad sojusznikami. */
+  private drawFloats(g: CanvasRenderingContext2D) {
+    if (!this.floats.length) return;
+    g.save(); g.textAlign = 'center'; g.lineJoin = 'round';
+    for (const f of this.floats) {
+      const n = Math.round(f.n);
+      if (n < 1) continue;
+      const big = n >= 40, a = Math.min(1, (1.1 - f.life) * 2.5);
+      g.globalAlpha = a;
+      g.font = `700 ${big ? 15 : 11}px Inter, system-ui, sans-serif`;
+      g.lineWidth = 3; g.strokeStyle = 'rgba(20,10,4,.85)';
+      g.strokeText(`-${n}`, f.x, f.y); g.fillStyle = f.color; g.fillText(`-${n}`, f.x, f.y);
+    }
+    g.restore();
   }
 
   private drawParticles(g: CanvasRenderingContext2D) {
@@ -604,10 +633,27 @@ export class Renderer {
         }
         const max = u.maxHp || UNITS[u.type].hp;
         const top = sy - fly - Math.min(sp.ay * k2, Math.max(40 * rr + 4, sp.ay * k2 * 0.9));
-        if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max);
+        if (isSel || u.hp < max) this.hpBar(g, sx, top, 18 * Math.min(1.6, rr), u.hp / max, u.team === this.game.me ? null : this.relationColor(u.team));
         if (u.lvl > 0) this.levelBadge(g, sx - 9 * Math.min(1.6, rr) - 6, top + 2, u.lvl);
         else if (u.rank > 0) this.chevrons(g, sx - 9 * Math.min(1.6, rr) - 4, top + 1, u.rank);
       }
+    }
+    // kto kogo atakuje: cienka linia od zaznaczonych do ich celu (gdy znamy rozkazy, czyli w grze z komputerem)
+    if (sel.units.size && sel.units.size <= 60) {
+      g.save(); g.setLineDash([4, 4]); g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,110,90,.55)';
+      g.beginPath();
+      for (const id of sel.units) {
+        const u = this.game.units.find(x => x.id === id) as (Unit & { order?: { k: string; unit?: number; bld?: number } }) | undefined;
+        const o = u?.order;
+        if (!u || !o || o.k !== 'attack') continue;
+        let tx: number, ty: number, tz: number;
+        if (o.unit !== undefined) { const t = this.game.units.find(x => x.id === o.unit); if (!t || !this.seesUnit(t)) continue; tx = t.x; ty = t.y; tz = t.z; }
+        else if (o.bld !== undefined) { const b = this.game.building(o.bld); if (!b) continue; tx = b.x + b.size / 2; ty = b.y + b.size / 2; tz = this.world.footprint(b.x, b.y, b.size).h; }
+        else continue;
+        const [ax, ay] = toScreen(u.x, u.y, u.z), [bx, by] = toScreen(tx, ty, tz);
+        g.moveTo(ax, ay - 8); g.lineTo(bx, by - 8);
+      }
+      g.stroke(); g.restore();
     }
     // pociski
     g.strokeStyle = '#3b2a18'; g.lineWidth = 1.3;
@@ -653,8 +699,8 @@ export class Renderer {
       const lift2 = 18 + Math.sin(f2 * Math.PI) * 26;
       g.beginPath(); g.moveTo(ax, ay - lift); g.lineTo(bx, by - lift2); g.stroke();
     }
-    if (fx) { this.updateEffects(dt, v, time); this.drawParticles(g); }
-    else this.particles = [];
+    if (fx) { this.updateEffects(dt, v, time); this.drawParticles(g); this.drawFloats(g); }
+    else { this.particles = []; this.floats = []; }
     this.drawSpells(g);
     if (this.aim) this.drawAim(g, this.aim);
     this.drawNight(g, v);
@@ -1048,11 +1094,13 @@ export class Renderer {
     g.restore();
   }
 
-  private hpBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, f: number) {
+  /** Pasek zdrowia: twoje jednostki zielono-żółto-czerwone według zdrowia, cudze w barwie relacji (wróg, sojusznik, neutralni). */
+  private hpBar(g: CanvasRenderingContext2D, x: number, y: number, w: number, f: number, rel: string | null = null) {
     f = Math.max(0, Math.min(1, f));
     g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 5);
-    g.fillStyle = f > 0.6 ? '#6fd04a' : f > 0.3 ? '#e0b032' : '#d6402e';
+    g.fillStyle = rel ?? (f > 0.6 ? '#6fd04a' : f > 0.3 ? '#e0b032' : '#d6402e');
     g.fillRect(x - w / 2, y, w * f, 3);
+    if (rel) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x - w / 2, y, w * f, 1); }
   }
 
   /** Odcinek muru: słup i ramiona do sąsiednich odcinków (te z tyłu przed słupem, te z przodu po nim). */

@@ -7,6 +7,7 @@ import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
 import { econView } from '../src/sim/steward';
 import { CAMPAIGN, missionsView } from '../src/sim/missions';
+import { FIGHTERS, matrix } from '../tools/balance';
 import { MapType } from '../src/sim/mapgen';
 import { T, TERRAIN } from '../src/sim/terrain';
 
@@ -1198,6 +1199,22 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 20; i++) { g.step(1 / 30); copy.step(1 / 30); }
   check(JSON.stringify(g.legends!.save()) === JSON.stringify(copy.legends!.save()), 'zapis pogłosek i krucjat jest deterministyczny');
   console.log(`legendy: ${Date.now() - t0} ms`);
+}
+
+// ---------- balans: pojedynki równych budżetów (tools/balance.ts) ----------
+{
+  const t0 = Date.now();
+  const m = matrix();
+  const avg = (a: string) => FIGHTERS.filter(b => b !== a).reduce((s2, b) => s2 + m[a][b], 0) / (FIGHTERS.length - 1);
+  for (const a of FIGHTERS) {
+    const v = avg(a);
+    check(v > -0.35 && v < (a === 'czarodziej' ? 0.55 : 0.35), `balans: ${UNITS[a].name} średnio ${v.toFixed(2)}`);
+  }
+  check(m.spearman.horseman > 0.2, `włócznik bije jeźdźca (${m.spearman.horseman.toFixed(2)})`);
+  check(m.horseman.archer > 0.2, `jeździec bije łucznika (${m.horseman.archer.toFixed(2)})`);
+  check(m.horseman.katapulta > 0.2, `jeździec bije katapultę (${m.horseman.katapulta.toFixed(2)})`);
+  check(m.horsearcher.swordsman > 0, `konny łucznik odskakuje i bije miecznika (${m.horsearcher.swordsman.toFixed(2)})`);
+  console.log(`balans: ${Date.now() - t0} ms`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

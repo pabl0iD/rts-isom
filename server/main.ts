@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT || 8080);
 const HTML_PATH = join(dirname(__filename), 'index.html');
 
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
-const server = new RoomServer({ log });
+const server = new RoomServer({ log, silentMs: Number(process.env.SILENT_MS) || undefined });
 const conns = new Map<WebSocket, Conn>();
 const rooms = server.rooms;
 

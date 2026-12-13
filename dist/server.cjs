@@ -3701,14 +3701,14 @@ var FACTION_MUL = {
 var FACTION_UNIQUE = { europa: "knight", azja: "ninja", arabia: "sorcerer", natura: "treant", krasnoludy: "axeman" };
 var UNITS = {
   peasant: { name: "Ch\u0142op", hp: 40, atk: 3, armor: 0, range: 0.95, cooldown: 1.3, speed: 2.2, sight: 5, cost: { food: 50 }, time: 10, gatherer: true, info: "Zbiera surowce i buduje" },
-  swordsman: { name: "Miecznik", hp: 95, atk: 9, armor: 2, range: 0.95, cooldown: 1.1, speed: 1.9, sight: 6, cost: { food: 60, iron: 25 }, time: 14, info: "Solidna piechota" },
-  crossbowman: { name: "Kusznik", hp: 55, atk: 8, armor: 0, range: 5.5, cooldown: 2, speed: 2, sight: 7, cost: { wood: 45, iron: 20 }, time: 13, ranged: true, info: "Strzela z daleka, s\u0142aby wr\u0119cz" },
-  horseman: { name: "Je\u017Adziec", epoch: 1, hp: 125, atk: 8, armor: 1, range: 1, cooldown: 1, speed: 3.4, sight: 8, cost: { food: 80, gold: 40, iron: 20 }, time: 18, mounted: true, radius: 0.7, info: "Szybki, gro\u017Any dla strzelc\xF3w" },
-  knight: { name: "Rycerz", epoch: 2, hp: 210, atk: 14, armor: 4, range: 1, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 60, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: "europa", info: "Ci\u0119\u017Cka jazda Europejczyk\xF3w" },
+  swordsman: { name: "Miecznik", hp: 90, atk: 9, armor: 2, range: 0.95, cooldown: 1.25, speed: 1.9, sight: 6, cost: { food: 65, iron: 30 }, time: 14, info: "Solidna piechota" },
+  crossbowman: { name: "Kusznik", hp: 55, atk: 9, armor: 0, range: 5.5, cooldown: 2, speed: 2, sight: 7, cost: { wood: 40, iron: 20 }, time: 13, ranged: true, info: "Strzela z daleka, s\u0142aby wr\u0119cz" },
+  horseman: { name: "Je\u017Adziec", epoch: 1, hp: 125, atk: 8, armor: 1, range: 1, cooldown: 1, speed: 3.4, sight: 8, cost: { food: 80, gold: 30, iron: 20 }, time: 18, mounted: true, radius: 0.7, info: "Szybki, gro\u017Any dla strzelc\xF3w" },
+  knight: { name: "Rycerz", epoch: 2, hp: 210, atk: 14, armor: 4, range: 1, cooldown: 1.15, speed: 2.9, sight: 7, cost: { food: 100, gold: 75, iron: 50 }, time: 24, mounted: true, radius: 0.7, faction: "europa", info: "Ci\u0119\u017Cka jazda Europejczyk\xF3w" },
   ninja: { name: "Ninja", epoch: 2, hp: 75, atk: 15, armor: 0, range: 0.95, cooldown: 0.8, speed: 3, sight: 8, cost: { food: 70, gold: 50 }, time: 15, faction: "azja", info: "Szybki zab\xF3jca Azjat\xF3w" },
-  sorcerer: { name: "Czarownik", epoch: 2, hp: 50, atk: 11, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 90 }, time: 20, ranged: true, splash: 1.3, faction: "arabia", info: "Czar rani wszystkich w pobli\u017Cu celu" },
+  sorcerer: { name: "Czarownik", epoch: 2, hp: 50, atk: 13, armor: 0, range: 6, cooldown: 2.6, speed: 1.8, sight: 8, cost: { food: 50, gold: 75 }, time: 20, ranged: true, splash: 1.3, faction: "arabia", info: "Czar rani wszystkich w pobli\u017Cu celu" },
   treant: { name: "Drzewiec", epoch: 2, hp: 520, atk: 20, armor: 3, range: 1.1, cooldown: 1.7, speed: 1.4, sight: 7, cost: { food: 120, wood: 200, gold: 80 }, time: 30, faction: "natura", radius: 0.85, siege: 2.5, info: "\u017Bywe drzewo Kr\xF3lestwa Natury: wolny, pot\u0119\u017Cny, kruszy budynki" },
-  axeman: { name: "Topornik", epoch: 2, hp: 150, atk: 13, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: "krasnoludy", radius: 0.6, siege: 1.5, info: "Kr\u0119py krasnolud z dwur\u0119cznym toporem: twardy i r\u0105bie budynki" },
+  axeman: { name: "Topornik", epoch: 2, hp: 150, atk: 11, armor: 3, range: 0.95, cooldown: 1.3, speed: 1.7, sight: 6, cost: { food: 70, gold: 20, iron: 45 }, time: 18, faction: "krasnoludy", radius: 0.6, siege: 1.5, info: "Kr\u0119py krasnolud z dwur\u0119cznym toporem: twardy i r\u0105bie budynki" },
   hwarrior: { name: "Wojownik", epoch: 1, hp: 420, atk: 18, armor: 4, range: 1, cooldown: 1.1, speed: 2.2, sight: 8, cost: { food: 200, gold: 150, iron: 50 }, time: 35, radius: 0.6, hero: ["okrzyk", "wir", "szarza"], info: "Bohater walcz\u0105cy w pierwszym szeregu" },
   hmage: { name: "Mag", epoch: 1, hp: 260, atk: 14, armor: 1, range: 6, cooldown: 2.2, speed: 2, sight: 9, cost: { food: 200, gold: 200 }, time: 35, ranged: true, splash: 1.2, hero: ["kula", "leczenie", "burza"], info: "Bohater w\u0142adaj\u0105cy ogniem, lodem i leczeniem" },
   hhunter: { name: "\u0141owca", epoch: 1, hp: 300, atk: 15, armor: 2, range: 7, cooldown: 1.4, speed: 2.5, sight: 10, cost: { food: 200, gold: 150, wood: 50 }, time: 35, ranged: true, hero: ["salwa", "celny", "wilki"], info: "Bohater-\u0142ucznik, przywo\u0142uje wilki" },
@@ -3736,15 +3736,15 @@ var UNITS = {
   golembl: { name: "Golem b\u0142otny", hp: 950, atk: 24, armor: 3, range: 1.2, cooldown: 1.7, speed: 1.2, sight: 6, cost: {}, time: 0, beast: true, radius: 0.95, slowHit: 3, regen: 6, info: "Wy\u0142azi z bagnistych brzeg\xF3w: jego cios oblepia b\u0142otem i spowalnia, przy wodzie si\u0119 zrasta" },
   lisciec: { name: "Li\u015Bciec", hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: "Ogromny ent, pan puszczy: w lesie si\u0119 leczy, a m\u015Bci si\u0119 na tych, kt\xF3rzy wycinaj\u0105 jego drzewa" },
   grambuar: { name: "Grambuar", hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: "Ogromny maruder: w\u0142\xF3czy si\u0119 po krainie, \u0142upi spichlerze i karawany, a \u0142up nosi przy sobie" },
-  czarodziej: { name: "Czarodziej", epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 110 }, time: 26, ranged: true, caster: true, info: "Ucze\u0144 wie\u017Cy mag\xF3w: s\u0142aby w walce, ale sam rzuca czary zbadane w wie\u017Cy (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja" },
+  czarodziej: { name: "Czarodziej", epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 130 }, time: 26, ranged: true, caster: true, info: "Ucze\u0144 wie\u017Cy mag\xF3w: s\u0142aby w walce, ale sam rzuca czary zbadane w wie\u017Cy (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja" },
   eenhedver: { name: "Eenhedver", hp: 7e3, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: "Czarny Smok z mro\u017Anej p\xF3\u0142nocy: \u015Bpi na skarbie w swojej jamie i co jaki\u015B czas wylatuje pali\u0107 osady" },
   // ---------- wersja 0.22: nowe jednostki ----------
-  spearman: { name: "W\u0142\xF3cznik", hp: 85, atk: 7, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: "Tani; d\u0142uga w\u0142\xF3cznia: dwa i p\xF3\u0142 raza mocniej w je\u017Ad\u017Ac\xF3w" },
-  archer: { name: "\u0141ucznik", hp: 45, atk: 6, armor: 0, range: 6.5, cooldown: 1.6, speed: 2.1, sight: 8, cost: { food: 35, wood: 40 }, time: 11, ranged: true, proj: 2, info: "Strzela dalej i szybciej ni\u017C kusznik, ale s\u0142abiej; nie potrzebuje \u017Celaza" },
-  horsearcher: { name: "Konny \u0142ucznik", epoch: 1, hp: 95, atk: 7, armor: 0, range: 5.5, cooldown: 1.7, speed: 3.3, sight: 8, cost: { food: 70, wood: 40, gold: 40 }, time: 18, ranged: true, mounted: true, radius: 0.65, proj: 2, info: "Szybki strzelec w siodle: n\u0119ka i ucieka" },
+  spearman: { name: "W\u0142\xF3cznik", hp: 75, atk: 6, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: "Tani; d\u0142uga w\u0142\xF3cznia: dwa i p\xF3\u0142 raza mocniej w je\u017Ad\u017Ac\xF3w" },
+  archer: { name: "\u0141ucznik", hp: 45, atk: 7, armor: 0, range: 6.5, cooldown: 1.5, speed: 2.1, sight: 8, cost: { food: 30, wood: 30 }, time: 11, ranged: true, proj: 2, info: "Strzela dalej i szybciej ni\u017C kusznik, ale s\u0142abiej; nie potrzebuje \u017Celaza" },
+  horsearcher: { name: "Konny \u0142ucznik", epoch: 1, hp: 105, atk: 8, armor: 1, range: 6, cooldown: 1.7, speed: 3.3, sight: 8, cost: { food: 60, wood: 35, gold: 45 }, time: 18, ranged: true, mounted: true, radius: 0.65, proj: 2, info: "Szybki strzelec w siodle: n\u0119ka i ucieka" },
   kaplan: { name: "Kap\u0142an", epoch: 1, hp: 60, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.8, sight: 7, cost: { food: 40, gold: 80 }, time: 20, civil: true, heals: 5, info: "Leczy rannych w pobli\u017Cu; nie walczy" },
   taran: { name: "Taran", epoch: 2, hp: 650, atk: 30, armor: 6, range: 0.95, cooldown: 2.4, speed: 1.3, sight: 5, cost: { wood: 220, iron: 60 }, time: 30, siege: 4, siegeOnly: true, radius: 0.8, info: "Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strza\u0142y" },
-  katapulta: { name: "Katapulta", epoch: 3, hp: 260, atk: 36, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, info: "Miota g\u0142azy z daleka: burzy budynki i rani skupiska wojska" },
+  katapulta: { name: "Katapulta", epoch: 3, hp: 260, atk: 30, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, minRange: 3, info: "Miota g\u0142azy z daleka: burzy budynki i rani skupiska wojska" },
   pielgrzym: { name: "Pielgrzym", hp: 45, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.7, sight: 5, cost: {}, time: 0, nation: true, civil: true, info: "W\u0119druje do \u015Bwi\u0105tyni z darami; bezbronny" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
@@ -9295,7 +9295,7 @@ var Game = class _Game {
       hx: tx,
       hy: ty,
       lvl: UNITS[type].hero ? 1 : 0,
-      mana: UNITS[type].caster ? 50 : 0,
+      mana: UNITS[type].caster ? 40 : 0,
       items: [],
       scd: [0, 0, 0, 0],
       bAtk: 0,
@@ -10325,6 +10325,7 @@ var Game = class _Game {
     u.working = true;
     u.cd = Math.max(u.cd, 0.6);
     const lv = Math.max(0, u.lvl - 1);
+    const pw = UNITS[u.type].hero ? 1 : 0.5;
     const enemiesAt = (x, y, r) => this.unitsNear(x, y, r + 1).filter((v) => v.hp > 0 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - x, v.y - y) <= r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     const bolt = (t, dmg, kind = 0, delay = 0) => {
       const d = Math.hypot(t.x - u.x, t.y - u.y);
@@ -10350,16 +10351,16 @@ var Game = class _Game {
         break;
       case "kula": {
         const d = Math.hypot(tx - u.x, ty - u.y);
-        this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z, tx, ty, tz: this.world.surface(tx, ty), dmg: 70 + 5 * lv, t: 0, dur: 0.15 + d / 7, team: u.team, from: u.id, kind: 1, splash: sp.radius, spell: true });
+        this.projectiles.push({ sx: u.x, sy: u.y, sz: u.z, tx, ty, tz: this.world.surface(tx, ty), dmg: Math.round((70 + 5 * lv) * pw), t: 0, dur: 0.15 + d / 7, team: u.team, from: u.id, kind: 1, splash: sp.radius, spell: true });
         break;
       }
       case "leczenie":
-        for (const v of this.unitsNear(tx, ty, sp.radius + 1)) if (v.hp > 0 && this.friends(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - tx, v.y - ty) <= sp.radius) v.hp = Math.min(v.maxHp, v.hp + 90 + 5 * lv);
+        for (const v of this.unitsNear(tx, ty, sp.radius + 1)) if (v.hp > 0 && this.friends(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - tx, v.y - ty) <= sp.radius) v.hp = Math.min(v.maxHp, v.hp + Math.round((90 + 5 * lv) * pw));
         this.fx(EFFECT.leczenie, tx, ty, sp.radius);
         break;
       case "burza":
         for (const v of enemiesAt(tx, ty, sp.radius)) {
-          this.hitUnit(v, damage(45 + 5 * lv, this.armorOf(v)), u);
+          this.hitUnit(v, damage(Math.round((45 + 5 * lv) * pw), this.armorOf(v)), u);
           v.bSlow = 6;
         }
         this.fx(EFFECT.burza, tx, ty, sp.radius);
@@ -10711,9 +10712,11 @@ var Game = class _Game {
     const peace = this.time < this.peaceUntil && this.contender(u.team);
     const calm = (team) => peace && this.contender(team);
     let best = null, bd = r * r;
+    const minR = UNITS[u.type].minRange ?? 0;
     for (const v of this.unitsNear(u.x, u.y, r)) {
       if (v.hp <= 0 || !this.isEnemy(v.team, u.team) || UNITS[v.type].animal || calm(v.team) || !this.canHit(u, v)) continue;
       const d = (v.x - u.x) ** 2 + (v.y - u.y) ** 2;
+      if (d < minR * minR) continue;
       if (d < bd) {
         bd = d;
         best = v;
@@ -11085,6 +11088,11 @@ var Game = class _Game {
       this.setOrder(u, o.resume ?? IDLE);
       return;
     }
+    if (t && def.minRange && dist < def.minRange) {
+      const next = this.findEnemy(u, def.sight, ai);
+      this.setOrder(u, next ? { k: "attack", ...next, auto: true, resume: o.resume } : o.resume ?? IDLE);
+      return;
+    }
     if (o.auto && !inRange && u.stance === 2) {
       this.setOrder(u, o.resume ?? IDLE);
       return;
@@ -11111,6 +11119,10 @@ var Game = class _Game {
       let by = this.capturers.get(b.id);
       if (!by) this.capturers.set(b.id, by = /* @__PURE__ */ new Map());
       by.set(u.team, (by.get(u.team) ?? 0) + 1);
+    } else if (u.kite !== void 0 && this.time < u.kite) {
+      this.follow(u, dt);
+    } else if (inRange && def.mounted && def.ranged && t && !UNITS[t.type].ranged && dist < 2.2 && u.cd > 0.3 && this.runAway(u, t)) {
+      this.follow(u, dt);
     } else if (inRange) {
       u.path = [];
       u.pathIndex = 0;
@@ -11172,6 +11184,21 @@ var Game = class _Game {
       }
       this.follow(u, dt);
     }
+  }
+  /** Odskok od wroga o kilka kafelków (konny łucznik); false, gdy nie ma dokąd. */
+  runAway(u, from) {
+    const dx = u.x - from.x, dy = u.y - from.y, d = Math.hypot(dx, dy) || 1;
+    for (const ang of [0, 0.6, -0.6, 1.2, -1.2]) {
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const fx = Math.floor(u.x + (dx * c - dy * s) / d * 3.5), fy = Math.floor(u.y + (dx * s + dy * c) / d * 3.5);
+      if (!this.world.inBounds(fx, fy) || this.world.walkCost(fx, fy) <= 0) continue;
+      this.pathTo(u, fx, fy);
+      if (!u.path.length && !u.pathWait) continue;
+      u.kite = this.time + 0.9;
+      u.working = false;
+      return true;
+    }
+    return false;
   }
   alert(team, x, y) {
     if (this.players[team].ai || this.time - this.lastAlert[team] < 20) return;
@@ -12165,6 +12192,7 @@ var SNAPSHOT_EVERY = 2;
 var AUTOSAVE_EVERY = 120;
 var MAX_PARTS = 400;
 var MAX_SAVE = MAX_PARTS * CHUNK;
+var SILENT_MS = 2e4;
 var MODES = ["podboj", "najazd"];
 var faction = (f) => FACTION_LIST.includes(f) ? f : "europa";
 function sanitizeOpts(o) {
@@ -12351,6 +12379,15 @@ var RoomServer = class {
         room.since = g.time;
       }
     }
+    if (room.ticks % 30 === 0 && room.lastPresence !== room.ticks) {
+      room.lastPresence = room.ticks;
+      for (const p of room.players) if (p.conn && now - (p.heard ?? now) > (this.o.silentMs ?? SILENT_MS)) {
+        this.log(`pok\xF3j ${room.code}: ${p.name} milczy, od\u0142\u0105czam`);
+        this.leave(p.conn);
+      }
+      const players = room.players.map((p) => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1e3) }));
+      room.players.forEach((p) => this.send(p.conn, { t: "presence", players }));
+    }
     if (g.over && room.timer) {
       room.endT ??= now;
       if (now - room.endT > 5e3) {
@@ -12402,6 +12439,14 @@ var RoomServer = class {
   }
   handle(conn, m) {
     const c = this.clients.get(conn);
+    if (c) {
+      const p = c.room.players[c.index];
+      if (p && p.conn === conn) p.heard = Date.now();
+    }
+    if (m.t === "ping") {
+      this.send(conn, { t: "pong", ts: Number(m.ts) || 0 });
+      return;
+    }
     switch (m.t) {
       case "create": {
         if (c) this.leave(conn);
@@ -12436,6 +12481,7 @@ var RoomServer = class {
           const i = room.players.findIndex((p) => !p.conn && p.name === name);
           if (i < 0) return this.send(conn, { t: "error", text: "Ta gra ju\u017C trwa" });
           room.players[i].conn = conn;
+          room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
           this.log(`pok\xF3j ${room.code}: ${name} wr\xF3ci\u0142`);
           room.game.setKeeper(i, false);
@@ -12443,7 +12489,7 @@ var RoomServer = class {
           return this.sendStart(room, i);
         }
         if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: "error", text: `Pok\xF3j jest pe\u0142ny (najwy\u017Cej ${MAX_PLAYERS} graczy)` });
-        room.players.push({ name: room.players.some((p) => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 });
+        room.players.push({ name: room.players.some((p) => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0, heard: Date.now() });
         this.clients.set(conn, { room, index: room.players.length - 1 });
         this.broadcastLobby(room);
         break;
@@ -12550,7 +12596,7 @@ var HTML_PATH = (0, import_node_path.join)((0, import_node_path.dirname)(__filen
 function log(...a) {
   console.log((/* @__PURE__ */ new Date()).toISOString().slice(11, 19), ...a);
 }
-var server = new RoomServer({ log });
+var server = new RoomServer({ log, silentMs: Number(process.env.SILENT_MS) || void 0 });
 var conns = /* @__PURE__ */ new Map();
 var rooms = server.rooms;
 var http = (0, import_node_http.createServer)((req, res2) => {

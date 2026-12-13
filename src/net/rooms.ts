@@ -21,13 +21,15 @@ const AUTOSAVE_EVERY = 120;
 /** Największy przyjmowany zapis (znaki JSON). */
 const MAX_PARTS = 400, MAX_SAVE = MAX_PARTS * CHUNK;
 
-interface Player { name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; }
+interface Player { name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; /** Ostatni sygnał od gracza (ms). */ heard?: number; }
+/** Po tylu ms ciszy łącze gracza uznajemy za martwe (telefon uśpiony, a kanał się nie zamknął). */
+const SILENT_MS = 20000;
 interface Room {
   code: string; host: number; players: Player[]; params: MapParams; mode: Mode; opts: MatchOptions;
   game: Game | null; timer: ReturnType<typeof setInterval> | null; since: number; ticks: number; last: number; acc: number; endT?: number;
   /** Zapis do wczytania przy starcie (kawałki w drodze i gotowy stan). */
   parts?: string[]; load?: SaveData; info?: LoadInfo;
-  paused?: boolean; saveAt?: number; saveId?: number;
+  paused?: boolean; saveAt?: number; saveId?: number; lastPresence?: number;
 }
 
 const MODES: Mode[] = ['podboj', 'najazd'];
@@ -58,6 +60,8 @@ export interface RoomServerOptions {
   log?: (...a: unknown[]) => void;
   /** Stały kod pokoju (gra przez przeglądarkę: kod to adres gospodarza). */
   fixedCode?: string;
+  /** Po ilu ms ciszy uznać łącze gracza za martwe (domyślnie 20 s). */
+  silentMs?: number;
 }
 
 export class RoomServer {
@@ -181,6 +185,13 @@ export class RoomServer {
         room.since = g.time;
       }
     }
+    // co sekundę: obecność graczy u wszystkich i odcięcie milczących łączy
+    if (room.ticks % 30 === 0 && room.lastPresence !== room.ticks) {
+      room.lastPresence = room.ticks;
+      for (const p of room.players) if (p.conn && now - (p.heard ?? now) > (this.o.silentMs ?? SILENT_MS)) { this.log(`pokój ${room.code}: ${p.name} milczy, odłączam`); this.leave(p.conn); }
+      const players = room.players.map(p => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1000) }));
+      room.players.forEach(p => this.send(p.conn, { t: 'presence', players }));
+    }
     if (g.over && room.timer) {
       // po końcu meczu jeszcze kilka sekund rozsyłamy stan, potem zatrzymujemy pętlę
       room.endT ??= now;
@@ -229,6 +240,8 @@ export class RoomServer {
 
   handle(conn: Conn, m: ClientMsg) {
     const c = this.clients.get(conn);
+    if (c) { const p = c.room.players[c.index]; if (p && p.conn === conn) p.heard = Date.now(); }
+    if (m.t === 'ping') { this.send(conn, { t: 'pong', ts: Number(m.ts) || 0 }); return; }
     switch (m.t) {
       case 'create': {
         if (c) this.leave(conn);
@@ -253,7 +266,7 @@ export class RoomServer {
           // powrót po rozłączeniu: to samo imię zajmuje swoje miejsce
           const i = room.players.findIndex(p => !p.conn && p.name === name);
           if (i < 0) return this.send(conn, { t: 'error', text: 'Ta gra już trwa' });
-          room.players[i].conn = conn;
+          room.players[i].conn = conn; room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
           this.log(`pokój ${room.code}: ${name} wrócił`);
           room.game.setKeeper(i, false);
@@ -261,7 +274,7 @@ export class RoomServer {
           return this.sendStart(room, i);
         }
         if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: 'error', text: `Pokój jest pełny (najwyżej ${MAX_PLAYERS} graczy)` });
-        room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 });
+        room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0, heard: Date.now() });
         this.clients.set(conn, { room, index: room.players.length - 1 });
         this.broadcastLobby(room);
         break;

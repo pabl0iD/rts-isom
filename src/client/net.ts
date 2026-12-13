@@ -16,6 +16,9 @@ export interface NetHandlers {
   /** Zapis gry sieciowej (ręczny albo autozapis) i pauza. */
   saved?(data: SaveData, auto: boolean): void;
   paused?(on: boolean, by: string): void;
+  /** Odpowiedź na sygnał życia (opóźnienie) i obecność graczy w grze. */
+  pong?(ts: number): void;
+  presence?(players: { name: string; on: boolean; ago: number }[]): void;
 }
 
 /** Domyślny adres serwera: ten sam host, z którego otwarto grę, albo lokalny serwer. */
@@ -99,6 +102,8 @@ export class NetClient {
     else if (m.t === 'start') this.h.start(m);
     else if (m.t === 'error') this.h.error(m.text);
     else if (m.t === 'paused') this.h.paused?.(m.on, m.by);
+    else if (m.t === 'pong') this.h.pong?.(m.ts);
+    else if (m.t === 'presence') this.h.presence?.(m.players);
     else if (m.t === 'savepart') {
       // zapis przychodzi w kawałkach; składamy go po identyfikatorze
       const buf = this.parts.get(m.id) ?? Array(m.n).fill(null);

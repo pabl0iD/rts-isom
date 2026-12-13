@@ -128,6 +128,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .dev .pts{font-size:15px;margin:8px 0 2px}.dev .pts b{color:#ffe9a0}
 .dev .uni{margin-top:10px;padding:8px 10px;border:1px solid #6a5030;border-radius:4px;font-size:14px}.dev .uni .ok{color:#9be28a}.dev .uni .no{color:#ff9a84}
 .tb.glow{border-color:#ffd36a;color:#ffe9a0;box-shadow:0 0 6px #ffd36a88}
+.netnote{pointer-events:auto;cursor:pointer;font-size:16px;top:30%;max-width:min(560px,90vw)}
+.netstat{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap}.netstat i{width:9px;height:9px;border-radius:50%;background:#7ac96a;display:inline-block}
+.netstat.slow i{background:#e8c44a}.netstat.bad i{background:#e0503a}.netstat.bad{color:#ff9a84}
 .pausenote{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:5;background:rgba(20,14,8,.92);border:1px solid var(--brass);border-radius:6px;padding:14px 22px;font-size:20px;color:#ffe9a0;text-align:center;pointer-events:none}
 .quest{position:fixed;right:8px;top:48px;z-index:5;width:min(270px,60vw);padding:6px 10px;font-size:13px;line-height:1.35}
 .quest h3{margin:0;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}.quest h3 span{color:var(--muted);font-weight:400}
@@ -300,6 +303,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 <div class="popbox frame hidden" id="popBox" aria-live="off"></div>
 <div class="quest frame hidden" id="quest" aria-live="off"></div>
 <div class="pausenote hidden" id="pauseNote"></div>
+<div class="pausenote netnote hidden" id="netNote" role="status"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="chatlog" id="chatlog"></div>
 <form class="chatbox frame hidden" id="chatbox"><input id="chatIn" maxlength="200" autocomplete="off" placeholder="Wiadomość…"><button type="button" id="chatAllies" title="Tylko do sojuszników">Do wszystkich</button><button type="submit">Wyślij</button></form>
@@ -357,6 +361,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
         <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
         <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
         <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="optDmg" title="Liczby obrażeń nad trafionymi jednostkami"><input type="checkbox" id="dmgNums" checked> Liczby obrażeń</label>
         <label id="optGfx" title="Auto: obniża rozdzielczość sama, gdy urządzenie nie nadąża. Oszczędna: 1× rozdzielczość i 30 klatek na sekundę (mniej baterii)">Grafika: <select id="gfx"><option value="auto">auto</option><option value="pelna">pełna</option><option value="oszczedna">oszczędna</option></select></label>
       </div>
       <div id="optDiff">
@@ -462,6 +467,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Pogłoski</dt><dd>co kilka minut ktoś przynosi wieść: o rudzie, legowisku, ruinach, artefakcie, potworze albo o wojsku rywala i jego zamiarach. Źródło mówi, ile jej wierzyć: zwiadowcy zawsze mówią prawdę, kupcy zwykle, karczma często kłamie, pijany wędrowiec prawie zawsze. Kliknij pogłoskę w ramce Misje, by zobaczyć miejsce (żółte kropki na minimapie). Na targu pogłoskę kupisz za 40 złota, a z targiem wieści przychodzą częściej</dd>
       <dt>Pielgrzymki</dt><dd>co kilkanaście minut pielgrzymi z mnichem wędrują przez mapę do czyjejś świątyni (białe gwiazdki na minimapie). Na szlaku czyhają bestie, a czasem zbójcy. Gdy dotrą, właściciel świątyni dostaje złoto, żywność, czyny Wiary i przychylność klasztoru. Napad na pielgrzymów daje trochę złota i hańbę u wszystkich ludów. Potrzebne ludy niezależne (klasztor)</dd>
       <dt>Krucjata</dt><dd>w świątyni, od epoki Księstwo: przeciw rywalowi, potworom albo (w Najeździe) Hordzie. Kosztuje 300 złota i 200 żywności. Pod świątynię przychodzą ochotnicy, a wojsko przez 5 minut ma +20% ataku. Za osiągnięty cel (budowle i wojsko rywala, potwór albo osiem bestii, czterdziestu z Hordy) dostajesz 500 złota oraz czyny Wiary i Wojny. Kolejna po 20 minutach. Komputer też ogłasza krucjaty, także przeciw tobie</dd>
+      <dt>Kto kogo bije</dt><dd>w podpowiedzi przycisku szkolenia i w opisie zaznaczonej jednostki: przeciw komu jest mocna, a przeciw komu słaba (z pojedynków równych budżetów). W skrócie: włócznik bije jazdę, jazda strzelców, strzelcy konnych łuczników, konny łucznik odskakuje od piechoty i ją wystrzeliwuje; katapultę najłatwiej rozbić jazdą, bo nie strzela do kogoś tuż obok</dd>
+      <dt>Bitwa</dt><dd>nad trafionymi pojawiają się liczby obrażeń (czerwone nad twoimi, jasne nad wrogami, niebieskie nad sojusznikami; wyłączysz je w Ustawieniach). Paski zdrowia wrogów są czerwone, sojuszników niebieskie, a twoje od zielonego do czerwonego. Zaznaczone wojsko w grze z komputerem pokazuje przerywaną linią, kogo atakuje</dd>
+      <dt>Łącze</dt><dd>w grze sieciowej górny pasek pokazuje opóźnienie łącza i czy kolega jest w grze. Gdy połączenie się zerwie, gra sama próbuje wrócić do pokoju (ten sam kod i imię) przez około trzy minuty; stuknięcie w komunikat przerywa próby. Serwer odcina gracza, który milczy ponad 20 s (np. uśpiony telefon), a jego osadą zarządza namiestnik do powrotu</dd>
       <dt>Kampania</dt><dd>„Korona Północy”: trzy scenariusze z opowieścią i celami (menu, pod przyciskiem Graj). Kolejny odblokowuje się po zwycięstwie, a postęp pamięta przeglądarka. Cele widać w ramce w prawym górnym rogu</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
       <dt>Mroźna północ</dt><dd>śnieżny róg mapy ze świerkami, wilkami śnieżnymi i stadami reniferów (chłopi polują na nie jak na zwierzęta z zagrody). Lód na jeziorach da się przejść</dd>

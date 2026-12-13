@@ -29,7 +29,9 @@ export type ClientMsg =
   | { t: 'save' }
   | { t: 'loadpart'; i: number; n: number; part: string }
   | { t: 'unload' }
-  | { t: 'pause'; on: boolean };
+  | { t: 'pause'; on: boolean }
+  /** Sygnał życia co 2 s (serwer odpowiada „pong” z tym samym znacznikiem: opóźnienie łącza). */
+  | { t: 'ping'; ts: number };
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
 /** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
@@ -65,7 +67,10 @@ export type ServerMsg =
   | ChatMsg
   /** Kawałek zapisu gry sieciowej (zapis bywa większy niż jedna ramka WebRTC). */
   | { t: 'savepart'; id: number; i: number; n: number; part: string; auto: boolean }
-  | { t: 'paused'; on: boolean; by: string };
+  | { t: 'paused'; on: boolean; by: string }
+  | { t: 'pong'; ts: number }
+  /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
+  | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] };
 
 /** Część migawki zapisana jako JSON (budynki, pociski i reszta drobiazgów). */
 export interface SnapshotInfo {
