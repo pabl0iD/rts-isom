@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Korona · przerwa zimowa, wracamy 19 grudnia</title>
+<meta name="description" content="Korona, izometryczna strategia w przeglądarce, przechodzi przebudowę. Wracamy w sobotę 19 grudnia 2026.">
+<meta name="theme-color" content="#0c1220">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --night: #0c1220; --night2: #17233b; --gold: #e2b65a; --gold2: #f6dc9a; --ink: #eadfca; --dim: #a9b3c6;
+    --card: rgba(18, 27, 46, .72); --line: rgba(226, 182, 90, .28);
+    --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  html { background: var(--night); }
+  body {
+    min-height: 100vh; color: var(--ink); font: 16px/1.55 var(--serif);
+    background: radial-gradient(1400px 900px at 50% 0%, #22325a 0%, var(--night2) 45%, var(--night) 100%) no-repeat, var(--night);
+    overflow-x: hidden;
+  }
+  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+  .moon { position: fixed; top: 7vh; right: 9vw; width: 90px; height: 90px; border-radius: 50%; z-index: 0;
+    background: radial-gradient(circle at 38% 36%, #fffbe8, #f1e4bd 60%, #d9c897);
+    box-shadow: 0 0 60px 18px rgba(255, 240, 200, .18), 0 0 140px 50px rgba(160, 180, 255, .08); }
+  .stars { position: fixed; inset: 0; z-index: 0; opacity: .7;
+    background-image: radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 27% 8%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 44% 22%, #fff, transparent), radial-gradient(1px 1px at 63% 12%, #fff, transparent),
+      radial-gradient(1px 1px at 78% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 90% 9%, #fff, transparent),
+      radial-gradient(1px 1px at 8% 38%, #fff, transparent), radial-gradient(1px 1px at 35% 33%, #fff, transparent),
+      radial-gradient(1px 1px at 55% 40%, #fff, transparent), radial-gradient(1px 1px at 85% 45%, #fff, transparent); }
+  main { position: relative; z-index: 2; max-width: 980px; margin: 0 auto; padding: 9vh 22px 0; }
+  header { text-align: center; }
+  .crown { width: 64px; height: 48px; margin: 0 auto 10px; display: block; filter: drop-shadow(0 0 14px rgba(226, 182, 90, .45)); }
+  h1 { margin: 0; font-size: clamp(46px, 9vw, 88px); letter-spacing: .08em; font-weight: 700; color: var(--gold2);
+    text-shadow: 0 2px 0 #7a5a1e, 0 0 30px rgba(226, 182, 90, .35); }
+  .sub { margin: 4px 0 0; color: var(--dim); letter-spacing: .25em; text-transform: uppercase; font-size: 13px; }
+  .notice { margin: 34px auto 0; max-width: 640px; padding: 26px 28px; text-align: center; border: 1px solid var(--line);
+    border-radius: 14px; background: var(--card); backdrop-filter: blur(4px); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+  .notice h2 { margin: 0 0 8px; font-size: clamp(24px, 4.4vw, 32px); color: var(--ink); font-weight: 600; }
+  .notice p { margin: 0; color: var(--dim); }
+  .date { margin: 18px 0 4px; font-size: clamp(22px, 4vw, 28px); color: var(--gold2); }
+  .date b { font-weight: 700; }
+  .left { display: inline-block; margin-top: 6px; padding: 4px 14px; border-radius: 999px; font-size: 14px; letter-spacing: .04em;
+    color: #1b1408; background: linear-gradient(180deg, var(--gold2), var(--gold)); }
+  section { margin-top: 64px; }
+  section > h3 { margin: 0 0 6px; text-align: center; font-size: 26px; color: var(--gold2); font-weight: 600; }
+  section > p.lead { margin: 0 auto 26px; max-width: 560px; text-align: center; color: var(--dim); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .card { padding: 18px 18px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  .card .ico { font-size: 26px; line-height: 1; }
+  .card h4 { margin: 10px 0 4px; font-size: 18px; color: var(--ink); }
+  .card p { margin: 0; font-size: 14.5px; color: var(--dim); }
+  .card.first { border-color: rgba(226, 182, 90, .7); box-shadow: 0 0 0 1px rgba(226, 182, 90, .25), 0 10px 40px rgba(226, 182, 90, .08); }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; letter-spacing: .06em;
+    vertical-align: 2px; color: #1b1408; background: var(--gold); }
+  .shots { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  figure { margin: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0a0f1a; }
+  figure img { display: block; width: 100%; height: auto; aspect-ratio: 640 / 382; object-fit: cover; }
+  figcaption { padding: 9px 12px 11px; font-size: 14px; color: var(--dim); }
+  .castle { position: relative; z-index: 1; display: block; width: 100%; height: clamp(190px, 22vw, 320px); margin-top: 70px; }
+  footer { position: relative; z-index: 2; margin-top: -2px; padding: 0 22px 34px; text-align: center; color: #5d6a85; font-size: 13px;
+    background: #e9eef7; }
+  footer p { margin: 0; padding-top: 6px; color: #5d6a85; }
+  footer a { color: #3d4f78; }
+  footer .copy { padding-top: 4px; letter-spacing: .06em; }
+  @media (max-width: 520px) {
+    .moon { width: 60px; height: 60px; top: 5vh; right: 6vw; } .notice { padding: 22px 18px; }
+    .grid { grid-template-columns: 1fr 1fr; gap: 10px; } .card { padding: 13px 12px; } .card h4 { font-size: 16px; margin-top: 8px; } .card p { font-size: 13px; line-height: 1.45; }
+    .tag { margin-left: 2px; }
+  }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<div class="moon"></div>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<main>
+  <header>
+    <svg class="crown" viewBox="0 0 64 48" aria-hidden="true">
+      <path d="M6 40 L4 12 L18 24 L32 6 L46 24 L60 12 L58 40 Z" fill="#e2b65a" stroke="#7a5a1e" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="6" y="38" width="52" height="7" rx="2" fill="#c99a3e" stroke="#7a5a1e" stroke-width="2"/>
+      <circle cx="32" cy="6" r="3.5" fill="#f6dc9a"/><circle cx="4" cy="12" r="3" fill="#f6dc9a"/><circle cx="60" cy="12" r="3" fill="#f6dc9a"/>
+      <circle cx="32" cy="30" r="3.5" fill="#b0283a"/><circle cx="19" cy="32" r="2.5" fill="#2d6fb0"/><circle cx="45" cy="32" r="2.5" fill="#2d6fb0"/>
+    </svg>
+    <h1>KORONA</h1>
+    <p class="sub">izometryczna strategia w przeglądarce</p>
+  </header>
+
+  <div class="notice" role="status">
+    <h2>Trwa przebudowa królestwa</h2>
+    <p>Murarze kładą nowe kamienie, kronikarz ostrzy pióro, a w przystaniach szykują kogi. Gra jest na chwilę zamknięta, żeby wróciła większa i lepsza.</p>
+    <p class="date">Wracamy w <b>sobotę, 19 grudnia 2026</b></p>
+    <span class="left" id="left">do zobaczenia wkrótce</span>
+  </div>
+
+  <section>
+    <h3>Co szykujemy</h3>
+    <p class="lead">Nowości wchodzą po kolei. Pierwsza czeka na powrót, kolejne dołączą w następnych wersjach.</p>
+    <div class="grid">
+      <div class="card first"><div class="ico">📜 <span class="tag">na powrót</span></div><h4>Kronika królestwa</h4><p>Bitwy, bohaterowie, nowe epoki i zwycięstwa zapisane dzień po dniu. Kronikę można przejrzeć w grze i podzielić się nią ze znajomymi.</p></div>
+      <div class="card"><div class="ico">⚓</div><h4>Handel morski</h4><p>Porty ludów niezależnych, rzadkie towary i ceny, które rosną i spadają z podażą.</p></div>
+      <div class="card"><div class="ico">🔥</div><h4>Oblężenia</h4><p>Płonące strzały, pożary do gaszenia i wypady załogi zza murów zamku.</p></div>
+      <div class="card"><div class="ico">👁️</div><h4>Widz i powtórki</h4><p>Oglądaj na żywo grę znajomych i wysyłaj powtórki swoich bitew.</p></div>
+      <div class="card"><div class="ico">🗺️</div><h4>Wielka Wojna</h4><p>Jedna ogromna mapa na kilka wieczorów; zarządca dba o królestwo, gdy cię nie ma.</p></div>
+      <div class="card"><div class="ico">❄️</div><h4>Pory roku</h4><p>Zimą rzeki zamarzają, a śnieg spowalnia marsz wojsk.</p></div>
+      <div class="card"><div class="ico">🛶</div><h4>Wikingowie</h4><p>Nowy lud z północy: długie łodzie i desanty prosto z morza.</p></div>
+      <div class="card"><div class="ico">🎓</div><h4>Samouczek</h4><p>Krótka kampania dla nowych władców: osada, wojsko, walka i flota.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h3>Już w grze</h3>
+    <p class="lead">To czeka na ciebie od pierwszego dnia po powrocie.</p>
+    <div class="shots">
+      <figure><img src="{{IMG_koga}}" alt="Koga z wojskiem na pokładzie płynie do brzegu" loading="lazy"><figcaption>Flota: łodzie rybackie, kogi z desantem, galery</figcaption></figure>
+      <figure><img src="{{IMG_forty}}" alt="Baszta, warownia i forteca odpierają atak" loading="lazy"><figcaption>Umocnienia z załogą: baszta, warownia, forteca</figcaption></figure>
+      <figure><img src="{{IMG_morale}}" alt="Bitwa: część wojska ucieka w rozsypce" loading="lazy"><figcaption>Morale i chorągwie: wojsko, które może się złamać</figcaption></figure>
+    </div>
+  </section>
+</main>
+
+<svg class="castle" viewBox="0 -60 1440 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2740"/><stop offset="1" stop-color="#111a2c"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path d="M0 200 Q120 170 240 186 T480 178 T760 190 T1040 172 T1300 186 T1440 176 V260 H0 Z" fill="#162037"/>
+  <g fill="url(#wall)">
+    <rect x="560" y="120" width="320" height="110"/>
+    <path d="M560 120 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 h20 v-12 h20 v12 z"/>
+    <rect x="510" y="70" width="80" height="160"/>
+    <path d="M500 74 L550 18 L600 74 Z"/>
+    <rect x="850" y="70" width="80" height="160"/>
+    <path d="M840 74 L890 18 L940 74 Z"/>
+    <rect x="680" y="40" width="80" height="190"/>
+    <path d="M668 44 L720 -14 L772 44 Z"/>
+  </g>
+  <path d="M720 -14 v-26" stroke="#1c2740" stroke-width="3"/>
+  <path d="M722 -40 h28 l-6 7 l6 7 h-28 z" fill="#b0283a"/>
+  <path d="M690 230 v-44 a30 30 0 0 1 60 0 v44 z" fill="#0b1120"/>
+  <g>
+    <circle cx="550" cy="120" r="22" fill="url(#glow)"/><rect x="545" y="110" width="10" height="16" rx="5" fill="#ffd27a"/>
+    <circle cx="890" cy="120" r="22" fill="url(#glow)"/><rect x="885" y="110" width="10" height="16" rx="5" fill="#ffd27a"/>
+    <circle cx="720" cy="96" r="24" fill="url(#glow)"/><rect x="714" y="84" width="12" height="20" rx="6" fill="#ffd27a"/>
+    <circle cx="640" cy="160" r="16" fill="url(#glow)"/><rect x="636" y="153" width="8" height="12" rx="4" fill="#f3c46a"/>
+    <circle cx="800" cy="160" r="16" fill="url(#glow)"/><rect x="796" y="153" width="8" height="12" rx="4" fill="#f3c46a"/>
+  </g>
+  <g fill="#e9eef7">
+    <path d="M500 74 Q550 60 600 74 L590 80 Q550 68 510 80 Z"/>
+    <path d="M840 74 Q890 60 940 74 L930 80 Q890 68 850 80 Z"/>
+    <path d="M668 44 Q720 30 772 44 L762 50 Q720 38 678 50 Z"/>
+    <path d="M0 236 Q180 214 360 228 T720 222 T1080 230 T1440 220 V260 H0 Z"/>
+  </g>
+  <g fill="#0f1729">
+    <path d="M150 236 l26 -70 l26 70 z M190 236 l20 -52 l20 52 z M1230 232 l28 -76 l28 76 z M1276 232 l20 -50 l20 50 z M60 238 l18 -46 l18 46 z M1360 230 l22 -58 l22 58 z"/>
+  </g>
+  <g fill="#e9eef7"><path d="M164 200 l12 -34 l12 34 q-12 -6 -24 0z M1244 194 l14 -38 l14 38 q-14 -6 -28 0z M1370 198 l12 -26 l12 26 q-12 -5 -24 0z"/></g>
+</svg>
+<footer><p>Korona · gra tworzona na bieżąco · <a href="https://github.com/pabl0iD/rts-isom">kod na GitHubie</a></p><p class="copy">© Pax 2026</p></footer>
+
+<script>
+  // ile dni do powrotu (sobota 19 grudnia 2026, czas polski)
+  (function () {
+    var el = document.getElementById('left');
+    try {
+      var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
+      var d = Math.round((Date.UTC(2026, 11, 19) - Date.parse(today + 'T00:00:00Z')) / 864e5);
+      el.textContent = d > 1 ? 'zostało ' + d + ' dni' : d === 1 ? 'już jutro' : d === 0 ? 'wracamy dziś' : 'gra wraca lada chwila';
+    } catch (e) { /* zostaje napis domyślny */ }
+  })();
+
+  // padający śnieg
+  (function () {
+    var c = document.getElementById('snow'), g = c.getContext('2d');
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var W, H, dpr, flakes = [];
+    function size() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = c.width = Math.floor(innerWidth * dpr); H = c.height = Math.floor(innerHeight * dpr);
+      var want = Math.round(Math.min(260, innerWidth * innerHeight / 7000));
+      while (flakes.length < want) flakes.push(flake(true));
+      flakes.length = want;
+    }
+    function flake(any) {
+      var z = Math.random();               // głębia: dalsze mniejsze, wolniejsze, bledsze
+      return { x: Math.random() * W, y: any ? Math.random() * H : -10 * dpr, r: (0.8 + z * 2.6) * dpr,
+        v: (0.35 + z * 1.1) * dpr, a: 0.35 + z * 0.6, p: Math.random() * 6.28, s: 0.4 + Math.random() * 1.2 };
+    }
+    var wind = 0, t = 0;
+    function frame() {
+      t += 1 / 60; wind = Math.sin(t * 0.13) * 0.6 + Math.sin(t * 0.047) * 0.4;
+      g.clearRect(0, 0, W, H);
+      for (var i = 0; i < flakes.length; i++) {
+        var f = flakes[i];
+        f.y += f.v; f.x += (Math.sin(t * f.s + f.p) * 0.45 + wind * 0.6) * dpr * (0.4 + f.r / (4 * dpr));
+        if (f.y > H + 6) { flakes[i] = flake(false); continue; }
+        if (f.x > W + 6) f.x = -6; else if (f.x < -6) f.x = W + 6;
+        g.globalAlpha = f.a; g.fillStyle = '#fff';
+        g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.2832); g.fill();
+      }
+      if (!still) requestAnimationFrame(frame);
+    }
+    addEventListener('resize', size); size(); frame();
+  })();
+</script>
+</body>
+</html>

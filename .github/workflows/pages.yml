@@ -30,8 +30,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node tools/przerwa.mjs
       # na Pages trafia tylko strona gry (serwer meczowy działa osobno, np. na VPS)
-      - run: mkdir site && cp dist/index.html dist/manifest.webmanifest dist/sw.js dist/*.png site/ && touch site/.nojekyll
+      # PRZERWA=1: pod głównym adresem strona przerwy, gra tylko pod adresem testowym z sekretu TEST_PATH
+      - run: |
+          mkdir site && cp dist/manifest.webmanifest dist/sw.js dist/*.png site/ && touch site/.nojekyll
+          if [ "$PRZERWA" = "1" ]; then
+            cp dist/przerwa.html site/index.html
+            if printf '%s' "$TEST_PATH" | grep -Eq '^[a-z0-9-]{8,64}$'; then
+              sed 's|<head>|<head><meta name="robots" content="noindex">|' dist/index.html > "site/$TEST_PATH.html"
+              echo "gra testowa opublikowana"
+            else
+              echo "brak sekretu TEST_PATH: gra testowa nieopublikowana"
+            fi
+          else
+            cp dist/index.html site/index.html
+          fi
+        env:
+          PRZERWA: '1'
+          TEST_PATH: ${{ secrets.TEST_PATH }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
