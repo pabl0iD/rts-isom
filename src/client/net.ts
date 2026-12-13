@@ -2,7 +2,7 @@
 import { Command, Mode } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
 import { ChatMsg, ClientMsg, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
-import type { SaveData } from '../sim/game';
+import type { ReplayData, SaveData } from '../sim/game';
 
 export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; }
 
@@ -19,6 +19,8 @@ export interface NetHandlers {
   /** Odpowiedź na sygnał życia (opóźnienie) i obecność graczy w grze. */
   pong?(ts: number): void;
   presence?(players: { name: string; on: boolean; ago: number }[]): void;
+  /** Plik powtórki trwającej gry (złożony z kawałków). */
+  replay?(data: ReplayData): void;
 }
 
 /** Domyślny adres serwera: ten sam host, z którego otwarto grę, albo lokalny serwer. */
@@ -104,6 +106,13 @@ export class NetClient {
     else if (m.t === 'paused') this.h.paused?.(m.on, m.by);
     else if (m.t === 'pong') this.h.pong?.(m.ts);
     else if (m.t === 'presence') this.h.presence?.(m.players);
+    else if (m.t === 'replaypart') {
+      if (m.i === 0 || this.rparts.length !== m.n) this.rparts = Array(m.n).fill(null);
+      this.rparts[m.i] = m.part;
+      if (this.rparts.some(x => x === null)) return;
+      const text = this.rparts.join(''); this.rparts = [];
+      try { this.h.replay?.(JSON.parse(text)); } catch (err) { console.warn('Zła powtórka', err); }
+    }
     else if (m.t === 'savepart') {
       // zapis przychodzi w kawałkach; składamy go po identyfikatorze
       const buf = this.parts.get(m.id) ?? Array(m.n).fill(null);
@@ -114,6 +123,7 @@ export class NetClient {
     }
   }
   private parts = new Map<number, (string | null)[]>();
+  private rparts: (string | null)[] = [];
 
   /** Gospodarz w poczekalni wysyła zapis do kontynuacji (w kawałkach). */
   sendSave(data: SaveData) {

@@ -1,6 +1,6 @@
 // Test symulacji bez przeglądarki: ekonomia, budowa, produkcja i walka na kilku seedach.
 // Uruchom: npm test
-import { FACE, Formation, Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
+import { FACE, Formation, Game, HUMAN, ReplayData, loadGame, replayGame, wallLine } from '../src/sim/game';
 import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, UnitType, canTrain, daylight } from '../src/sim/rules';
 import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
@@ -1619,6 +1619,37 @@ for (const pace of ['spokojne', 'brak'] as const) {
     check((b2.crew?.length ?? 0) === 4, `po wycieczce załoga wraca (${b2.crew?.length ?? 0}/4)`);
   }
   console.log(`oblężenia: ${Date.now() - t0} ms (podpalenie po ${a.lit.toFixed(1)} s, straty bez gaszenia ${Math.round(a.lost)}, z gaszeniem ${Math.round(b.lost)})`);
+}
+// ---------- 0.33: powtórki ----------
+{
+  const t0 = Date.now();
+  const play = (g: Game, minutes: number, script = true) => {
+    for (let i = 0; i < 30 * 60 * minutes; i++) {
+      if (script && i === 30 * 20) { const ps = g.units.filter(u => u.team === 0 && u.type === 'peasant').map(u => u.id); g.external(0, { t: 'move', ids: ps.slice(0, 2), x: g.spawns[0][0] + 6, y: g.spawns[0][1] + 6 }); }
+      if (script && i === 30 * 90) { const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall'); if (th) g.external(0, { t: 'train', bld: th.id, unit: 'peasant' }); }
+      g.step(1 / 30);
+    }
+  };
+  const hash = (h: Game) => { let s = 0; for (const u of h.units) s = (s * 31 + Math.round(u.x * 10) * 7 + Math.round(u.y * 10) * 13 + Math.round(u.hp)) % 1e9; return `${h.units.length}/${h.buildings.length}/${s}/${Math.round(h.players[0].res.food)}/${h.chronicle.entries.length}`; };
+  const rerun = (r: ReplayData) => {
+    const h = replayGame(JSON.parse(JSON.stringify(r)));
+    let k = 0;
+    while (h.steps < r.end) { while (k < r.cmds.length && r.cmds[k][0] <= h.steps) { h.command(r.cmds[k][1], r.cmds[k][2]); k++; } h.step(1 / 30); }
+    return h;
+  };
+  const g = new Game({ seed: 'powtorka-1', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 2, difficulty: 'sredni', beasts: true, nations: true, events: true, pace: 'umiarkowane' });
+  play(g, 5);
+  const r = g.toReplay();
+  check(r.cmds.length === 2 && JSON.stringify(r).length < 5000, `powtórka to mały plik (${JSON.stringify(r).length} B, rozkazów ${r.cmds.length})`);
+  check(hash(rerun(r)) === hash(g), `powtórka odtwarza tę samą grę (${hash(g)})`);
+  // gra wczytana z zapisu: powtórka zaczyna się od zapisu
+  const h = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  play(h, 2, false);
+  h.external(0, { t: 'move', ids: h.units.filter(u => u.team === 0).slice(0, 3).map(u => u.id), x: h.spawns[0][0] + 4, y: h.spawns[0][1] + 4 });
+  play(h, 1, false);
+  const r2 = h.toReplay();
+  check('save' in r2.base && hash(rerun(r2)) === hash(h), 'powtórka gry wczytanej z zapisu');
+  console.log(`powtórki: ${Date.now() - t0} ms`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

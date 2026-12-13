@@ -545,6 +545,9 @@ export class Game {
   constructor(params: MapParams, opts: GameOptions = { mode: 'obrona', players: 1 }, save?: SaveData, world?: World) {
     if (!save) params = withNawia(params, opts);
     this.params = params;
+    // powtórka: punkt wyjścia (nowa gra albo wczytany zapis) i komendy graczy z numerem kroku
+    // (zapis kopiujemy: wczytana gra przejmuje jego obiekty i zmienia je w trakcie)
+    this.replayBase = save ? { save: JSON.parse(JSON.stringify(save)) } : { params, opts: JSON.parse(JSON.stringify(opts)) };
     this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type && !!world.params.nawia === !!params.nawia ? world : new World(params);
     this.mode = opts.mode;
     this.waves = opts.waves ?? 12;
@@ -3895,6 +3898,18 @@ export class Game {
 
   /** Krainy odwiedzone przez drużyny ludzi: wejście w nową krainę ogłasza jej nazwę i charakter. */
   realmSeen: Set<number>[] = [];
+  /** Powtórka: skąd gra wystartowała i rozkazy graczy (krok, drużyna, komenda). */
+  replayBase: { save: SaveData } | { params: MapParams; opts: GameOptions };
+  replayCmds: [number, number, Command][] = [];
+  /** Rozkaz gracza z zewnątrz (interfejs, sieć): zapisany do powtórki, potem wykonany. */
+  external(team: number, c: Command) {
+    if (this.replayCmds.length < 200000) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
+    this.command(team, c);
+  }
+  /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
+  toReplay(): ReplayData {
+    return { kind: 'korona-powtorka', v: REPLAY_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
+  }
   /** Kronika królestwa: ważne chwile gry jako dane (zapisywana razem z grą). */
   readonly chronicle = new Chronicle();
   private travel() {
@@ -3956,6 +3971,22 @@ export class Game {
 export const pathCounter = { n: 0 };
 
 export const SAVE_VERSION = 2;
+export const REPLAY_VERSION = 1;
+export interface ReplayData {
+  kind: 'korona-powtorka';
+  v: number;
+  base: { save: SaveData } | { params: MapParams; opts: GameOptions };
+  cmds: [number, number, Command][];
+  /** Ostatni krok i czas gry w chwili zapisu powtórki. */
+  end: number;
+  time: number;
+  names: string[];
+}
+/** Gra z powtórki (stan z kroku 0; komendy podaje odtwarzacz). */
+export function replayGame(r: ReplayData, world?: World): Game {
+  if (r.kind !== 'korona-powtorka' || r.v !== REPLAY_VERSION) throw new Error('To nie jest powtórka z tej wersji gry.');
+  return 'save' in r.base ? loadGame(r.base.save, world) : new Game(r.base.params, r.base.opts, undefined, world);
+}
 
 /** Tempo najazdów: brak (tylko rywale i Horda), spokojne (domyślnie), umiarkowane. */
 export type Pace = 'brak' | 'spokojne' | 'umiarkowane';

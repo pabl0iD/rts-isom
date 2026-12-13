@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.32)
+# Korona: izometryczny RTS (wersja 0.33)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,14 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.33: **widz i powtórki.** Gra zapisuje rozkazy graczy z numerem kroku symulacji, a symulacja jest
+deterministyczna, więc cała partia mieści się w małym pliku (kilka kB). „Pobierz powtórkę” (Menu → Zapisy, także
+na ekranie końca gry, również w grze sieciowej) daje plik .korona; „Wczytaj z pliku” go odtwarza: pauza, tempo 1–8×,
+widok całej mapy albo mgła wybranej drużyny, kronika ze wszystkimi bitwami. Gra wczytana z zapisu nagrywa powtórkę
+od tego zapisu. Widz na żywo: kto dołączy kodem pokoju do trwającej gry pod nowym imieniem, ogląda ją bez mgły
+(najwyżej 8 widzów), przełącza widok między stronami, pisze na czacie z dopiskiem „(widz)”, a jego rozkazy nie
+działają. Poprawka: wczytana gra nie zmienia już obiektu zapisu, z którego wystartowała.
 
 W wersji 0.32: **oblężenia: ogień i wycieczki.** Budynki mogą płonąć: kula ognia i runa ognia podpalają często,
 głazy z machin czasem, a po badaniu „Płonące strzały” (kuźnia, od Grodu) także strzelcy i galery. Drewno płonie

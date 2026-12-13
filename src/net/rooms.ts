@@ -30,7 +30,10 @@ interface Room {
   /** Zapis do wczytania przy starcie (kawałki w drodze i gotowy stan). */
   parts?: string[]; load?: SaveData; info?: LoadInfo;
   paused?: boolean; saveAt?: number; saveId?: number; lastPresence?: number;
+  /** Widzowie: oglądają grę bez rozkazów i bez mgły. */
+  watchers: Watcher[];
 }
+interface Watcher { name: string; conn: Conn; view: ClientView; team: number; }
 
 const MODES: Mode[] = ['podboj', 'najazd'];
 const faction = (f: unknown): FactionId => (FACTION_LIST.includes(f as FactionId) ? f as FactionId : 'europa');
@@ -68,6 +71,7 @@ export interface RoomServerOptions {
 export class RoomServer {
   rooms = new Map<string, Room>();
   private clients = new Map<Conn, { room: Room; index: number }>();
+  private watchers = new Map<Conn, { room: Room; w: Watcher }>();
   private log: (...a: unknown[]) => void;
 
   constructor(private readonly o: RoomServerOptions = {}) { this.log = o.log ?? (() => {}); }
@@ -107,6 +111,24 @@ export class RoomServer {
     const since = room.since; room.since = Math.max(-1, g.time - 3);
     this.sendSnapshot(room, i, []);
     room.since = since;
+  }
+
+  /** Widz: start jak u gracza (drużyna, którą ogląda), potem migawki bez mgły. */
+  private sendWatchStart(room: Room, w: Watcher) {
+    const g = room.game!;
+    w.team = Math.max(0, Math.min(g.players.length - 1, w.team));
+    this.send(w.conn, {
+      t: 'start', params: g.params, mode: room.mode, opts: room.opts, team: w.team, watch: true, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
+      factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai), colors: g.players.map((_, t) => g.colorOf(t)),
+    });
+    w.view.reset();
+    if (w.conn.isOpen() && w.conn.buffered() < 2_000_000) w.conn.send(encodeSnapshot(g, w.team, Math.max(-1, g.time - 3), [], w.view, true));
+  }
+  /** Plik powtórki w kawałkach. */
+  private sendReplay(room: Room, conn: Conn) {
+    if (!room.game) return;
+    const parts = chunks(JSON.stringify(room.game.toReplay()));
+    parts.forEach((part, i) => this.send(conn, { t: 'replaypart', i, n: parts.length, part }));
   }
 
   private startGame(room: Room) {
@@ -167,6 +189,7 @@ export class RoomServer {
 
   private system(room: Room, text: string) {
     room.players.forEach(p => this.send(p.conn, { t: 'chat', from: 'Gra', team: -1, text, allies: false }));
+    room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from: 'Gra', team: -1, text, allies: false }));
   }
 
   private tick(room: Room) {
@@ -183,6 +206,7 @@ export class RoomServer {
       if (room.ticks % SNAPSHOT_EVERY === 0) {
         const keys = g.world.dirty; g.world.dirty = [];
         room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
+        for (const w of room.watchers) if (w.conn.isOpen() && w.conn.buffered() < 2_000_000) w.conn.send(encodeSnapshot(g, w.team, room.since, keys, w.view, true));
         room.since = g.time;
       }
     }
@@ -207,6 +231,8 @@ export class RoomServer {
   }
 
   leave(conn: Conn) {
+    const wc = this.watchers.get(conn);
+    if (wc) { this.watchers.delete(conn); wc.room.watchers = wc.room.watchers.filter(w => w !== wc.w); return; }
     const c = this.clients.get(conn);
     if (!c) return;
     this.clients.delete(conn);
@@ -238,12 +264,24 @@ export class RoomServer {
   }
 
   /** Zatrzymuje wszystkie mecze (gospodarz w przeglądarce kończy grę). */
-  stop() { for (const r of [...this.rooms.values()]) this.closeRoom(r); this.clients.clear(); }
+  stop() { for (const r of [...this.rooms.values()]) this.closeRoom(r); this.clients.clear(); this.watchers.clear(); }
 
   handle(conn: Conn, m: ClientMsg) {
     const c = this.clients.get(conn);
     if (c) { const p = c.room.players[c.index]; if (p && p.conn === conn) p.heard = Date.now(); }
     if (m.t === 'ping') { this.send(conn, { t: 'pong', ts: Number(m.ts) || 0 }); return; }
+    // widz: wybór drużyny, powtórka, czat; rozkazów nie wydaje
+    const wc = this.watchers.get(conn);
+    if (wc) {
+      if (m.t === 'watch' && wc.room.game) { wc.w.team = Number(m.team) | 0; this.sendWatchStart(wc.room, wc.w); }
+      else if (m.t === 'replay') this.sendReplay(wc.room, conn);
+      else if (m.t === 'leave') this.leave(conn);
+      else if (m.t === 'chat') {
+        const text = String(m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        if (text) { const msg = { t: 'chat' as const, from: `${wc.w.name} (widz)`, team: -1, text, allies: false }; wc.room.players.forEach(p => this.send(p.conn, msg)); wc.room.watchers.forEach(w => this.send(w.conn, msg)); }
+      }
+      return;
+    }
     switch (m.t) {
       case 'create': {
         if (c) this.leave(conn);
@@ -251,7 +289,7 @@ export class RoomServer {
         const mode: Mode = MODES.includes(m.mode) ? m.mode : 'podboj';
         const room: Room = {
           code: this.newCode(), host: 0, players: [{ name: String(m.name || 'Gracz').slice(0, 20), conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 }],
-          params: sanitizeParams(m.params), mode, opts: sanitizeOpts(m.opts), game: null, timer: null, since: 0, ticks: 0, last: 0, acc: 0,
+          params: sanitizeParams(m.params), mode, opts: sanitizeOpts(m.opts), game: null, timer: null, since: 0, ticks: 0, last: 0, acc: 0, watchers: [],
         };
         this.rooms.set(room.code, room);
         this.clients.set(conn, { room, index: 0 });
@@ -267,7 +305,16 @@ export class RoomServer {
         if (room.game) {
           // powrót po rozłączeniu: to samo imię zajmuje swoje miejsce
           const i = room.players.findIndex(p => !p.conn && p.name === name);
-          if (i < 0) return this.send(conn, { t: 'error', text: 'Ta gra już trwa' });
+          if (i < 0) {
+            // gra trwa, a to nie jest powrót gracza: dołącza jako widz
+            if (room.watchers.length >= 8) return this.send(conn, { t: 'error', text: 'Ta gra już trwa, a miejsca dla widzów są zajęte' });
+            const w: Watcher = { name, conn, view: new ClientView(), team: 0 };
+            room.watchers.push(w);
+            this.watchers.set(conn, { room, w });
+            this.log(`pokój ${room.code}: ${name} ogląda`);
+            this.system(room, `${name} ogląda grę jako widz`);
+            return this.sendWatchStart(room, w);
+          }
           room.players[i].conn = conn; room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
           this.log(`pokój ${room.code}: ${name} wrócił`);
@@ -315,6 +362,7 @@ export class RoomServer {
           if (allies && !g!.friends(i, c.index)) return;
           this.send(q.conn, { t: 'chat', from: p.name, team: c.index, text, allies });
         });
+        if (!allies) c.room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from: p.name, team: c.index, text, allies }));
         break;
       }
       case 'leave': this.leave(conn); break;
@@ -353,9 +401,10 @@ export class RoomServer {
         break;
       }
       case 'unload': if (c && !c.room.game && c.index === c.room.host) { c.room.load = undefined; c.room.info = undefined; this.broadcastLobby(c.room); } break;
+      case 'replay': if (c?.room.game) this.sendReplay(c.room, conn); break;
       case 'cmd': {
         if (!c || !c.room.game || !m.c || typeof m.c !== 'object') return;
-        try { c.room.game.command(c.index, m.c); } catch (e) { this.log('zła komenda', e); }
+        try { c.room.game.external(c.index, m.c); } catch (e) { this.log('zła komenda', e); }
         break;
       }
     }

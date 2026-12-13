@@ -6,6 +6,7 @@ import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Playe
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { CHRONICLE_MAX, ChronEntry } from '../sim/chronicle';
+import type { ReplayData } from '../sim/game';
 import { DirectorView, directorView } from '../sim/director';
 import { BASE_MODS, BUILDINGS, BuildingKind, FactionId, RES_LIST, UNITS } from '../sim/rules';
 import { Vision } from '../sim/vision';
@@ -83,7 +84,7 @@ const STEP = 1 / 30;
 
 export class LocalSession implements Session {
   readonly online = false;
-  readonly me = 0;
+  me = 0;
   private acc = 0;
   constructor(readonly game: Game) {}
   get mode() { return this.game.mode; }
@@ -142,12 +143,42 @@ export class LocalSession implements Session {
   private ecv: EconView | null = null;
   private ecT = 0;
   get dev() { if (!this.devv || this.game.time - this.devT >= 0.25 || this.devT > this.game.time) { this.devT = this.game.time; this.devv = devView(this.game, this.me); } return this.devv; }
-  send(c: Command) { this.game.command(this.me, c); }
+  send(c: Command) { this.game.external(this.me, c); }
   update(dt: number) {
     this.acc += dt;
     let n = 0;
     while (this.acc >= STEP && n < 6) { this.game.step(STEP); this.acc -= STEP; n++; }
     if (n === 6) this.acc = 0;
+  }
+}
+
+/**
+ * Odtwarzanie powtórki: ta sama symulacja liczona od początku z zapisanymi rozkazami graczy.
+ * Widz wybiera, czyimi oczami patrzy (albo całą mapę), tempo i pauzę; własnych rozkazów nie wydaje.
+ */
+export class ReplaySession extends LocalSession {
+  speed = 1;
+  paused = false;
+  /** Cała mapa bez mgły (domyślnie) albo widok wybranej drużyny. */
+  fullView = true;
+  private k = 0;
+  private racc = 0;
+  constructor(game: Game, readonly replay: ReplayData) { super(game); }
+  get vision() { return this.fullView || this.game.over ? null : this.game.visionFor(this.me); }
+  get chronicle() { return this.game.chronicle.view(this.me, this.fullView || this.game.over); }
+  get done() { return this.game.steps >= this.replay.end; }
+  send(_c: Command) { /* powtórka: bez rozkazów */ }
+  update(dt: number) {
+    if (this.paused || this.done) return;
+    this.racc += dt * this.speed;
+    let n = 0;
+    const max = Math.max(6, Math.ceil(this.speed * 3));
+    while (this.racc >= STEP && n < max && !this.done) {
+      const C = this.replay.cmds;
+      while (this.k < C.length && C[this.k][0] <= this.game.steps) { this.game.command(C[this.k][1], C[this.k][2]); this.k++; }
+      this.game.step(STEP); this.racc -= STEP; n++;
+    }
+    if (n === max) this.racc = 0;
   }
 }
 
@@ -197,8 +228,13 @@ export class NetSession implements Session {
   private fogT = 0;
   private unitsDirty = true;
 
+  /** Widz: ogląda grę, rozkazów nie wydaje. Ile stron gra (drużyny z miejscem startu). */
+  readonly watch: boolean;
+  readonly sides: number;
   constructor(start: StartMsg, private readonly sendFn: (c: Command) => void) {
     this.me = start.team;
+    this.watch = !!start.watch;
+    this.sides = start.spawns.length;
     this.mode = start.mode;
     this.names = start.names;
     this.factions = start.factions;

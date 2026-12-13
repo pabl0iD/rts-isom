@@ -1,7 +1,7 @@
 declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, FACE, FORMS, FORM_INFO, Formation, Game, GameMessage, GameOptions, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, maxSides, playerColor, wallLine, withNawia } from '../sim/game';
+import { Command, FACE, FORMS, FORM_INFO, Formation, Game, GameMessage, GameOptions, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, ReplayData, SaveData, loadGame, maxSides, playerColor, replayGame, wallLine, withNawia } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
@@ -28,7 +28,7 @@ import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
 import { HH, HW, TH, toScreen } from './iso';
 import { Minimap } from './minimap';
 import { Ghost, Look, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection } from './renderer';
-import { LocalSession, NetSession, Session, isWall } from './session';
+import { LocalSession, NetSession, ReplaySession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
@@ -317,6 +317,67 @@ import { GameAudio } from './audio';
     $('kronikaBtn').classList.remove('hidden');
     $('devBtn').classList.toggle('hidden', s.mode === 'bitwa');
     chron.length = 0; seenMsgs = new WeakSet(); cardLater.clear(); modal(cardBox, false); modal(kronikaBox, false);
+    showWatchBar(s);
+  }
+
+  // ---------- powtórka i widz ----------
+  const watching = (s: Session | null = game) => s instanceof ReplaySession || (s instanceof NetSession && s.watch);
+  function showWatchBar(s: Session) {
+    const bar = $('watchBar'), rp = s instanceof ReplaySession;
+    bar.classList.toggle('hidden', !watching(s));
+    document.body.classList.toggle('watching', watching(s));
+    if (!watching(s)) return;
+    $('wbTitle').textContent = rp ? 'Powtórka' : 'Widz';
+    for (const id of ['wbPlay', 'wbSpeeds', 'wbFogL']) $(id).hidden = !rp;
+    const sel = $<HTMLSelectElement>('wbTeam');
+    const teams = s.names.map((n, t) => [n, t] as const).filter(([, t]) => rp ? (s as ReplaySession).game.contender(t) : t < (s as NetSession).sides);
+    sel.replaceChildren(...teams.map(([n, t]) => el('option', { value: String(t), textContent: n })));
+    sel.value = String(s.me);
+    updateWatchBar();
+  }
+  function updateWatchBar() {
+    const s = game;
+    if (!(s instanceof ReplaySession)) { if (watching(s)) $('wbTime').textContent = fmtClock(s.time); return; }
+    $('wbPlay').textContent = s.paused || s.done ? '▶' : '⏸';
+    $('wbTime').textContent = `${fmtClock(s.time)} / ${fmtClock(s.replay.time)}${s.done ? ' · koniec' : ''}`;
+    for (const b of $('wbSpeeds').querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('on', Number(b.dataset.s) === s.speed);
+  }
+  const fmtClock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  $('wbPlay').addEventListener('click', () => { if (game instanceof ReplaySession) { game.paused = !game.paused; updateWatchBar(); } });
+  for (const b of $('wbSpeeds').querySelectorAll<HTMLButtonElement>('button')) b.addEventListener('click', () => { if (game instanceof ReplaySession) { game.speed = Number(b.dataset.s); updateWatchBar(); } });
+  $('wbFog').addEventListener('change', () => { if (game instanceof ReplaySession) game.fullView = !$<HTMLInputElement>('wbFog').checked; });
+  $<HTMLSelectElement>('wbTeam').addEventListener('change', () => {
+    const t = Number($<HTMLSelectElement>('wbTeam').value);
+    if (game instanceof ReplaySession) {
+      game.me = t; sel.units.clear(); sel.building = null;
+      const [x, y] = game.spawn; centerAt(x + 2, y + 2, game.world.height(x, y));
+    } else if (game instanceof NetSession && game.watch) net.send({ t: 'watch', team: t });
+  });
+  $('wbExit').addEventListener('click', () => { if (watching()) { if (game instanceof NetSession) { net.send({ t: 'leave' }); net.close(); } newGame(true); modal(menu, true); } });
+  function downloadJson(d: unknown, name: string) {
+    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  function downloadReplay() {
+    if (game instanceof NetSession) { net.send({ t: 'replay' }); flashTip('Pobieram powtórkę gry sieciowej…'); return; }
+    const r = game instanceof ReplaySession ? game.replay : local()?.toReplay();
+    if (!r) return;
+    downloadJson(r, `powtorka-${game.world.params.seed}-${Math.floor(r.time / 60)}min.korona`);
+  }
+  async function openReplay(r: ReplayData) {
+    net.close();
+    const p = 'save' in r.base ? r.base.save.params : r.base.params;
+    let world: World | undefined;
+    if (p.size >= PREGEN_FROM) {
+      setLoad('Wznoszę świat…', 0); loading.classList.add('on');
+      try { world = await pregenWorld(p, f => setLoad(`Wznoszę świat… ${Math.round(f * 100)}%`, f * 0.9)); } finally { loading.classList.remove('on'); }
+    }
+    const g = replayGame(r, world);
+    seedIn.value = p.seed;
+    startSession(new ReplaySession(g, r));
+    game.note(`Powtórka: ${r.names.filter((_, t) => g.contender(t)).join(', ')} · ${fmtClock(r.time)}. Tempo i widok na pasku u góry.`, 'info');
   }
 
   /** Nowa gra; boot: tło menu przy starcie (mała mapa 128×128, żeby menu było gotowe szybko). */
@@ -577,13 +638,14 @@ import { GameAudio } from './audio';
     start(st) {
       const back = !!reconnect;
       stopReconnect();
-      startSession(new NetSession(st, c => net.command(c)));
+      startSession(new NetSession(st, c => { if (!st.watch) net.command(c); }));
       lastSnapAt = performance.now();
       if (back) game.note('Połączono ponownie: wracasz do swojej osady', 'info');
     },
     snapshot(s) { if (game instanceof NetSession) { game.apply(s); lastSnapAt = performance.now(); } },
     pong(ts) { const rtt = performance.now() - ts; netRtt = netRtt < 0 ? rtt : netRtt * 0.7 + rtt * 0.3; },
     presence(players) { netPresence = players; },
+    replay(r) { downloadJson(r, `powtorka-${r.base && 'params' in r.base ? r.base.params.seed : 'gra'}-${Math.floor(r.time / 60)}min.korona`); },
     chat(m) {
       const line = { from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now() };
       chat.push(line); if (chat.length > 60) chat.shift();
@@ -2091,7 +2153,8 @@ import { GameAudio } from './audio';
         // automatyczny zarządca został wycofany (zbyt ułatwiał grę): stare zapisy z włączonym wyłączamy
         if (game.econ.st.on && !game.outcome && (performance.now() - stewardOff > 3000)) { stewardOff = performance.now(); send({ t: 'steward', on: false, want: game.econ.st.want, rest: null }); }
         updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
-        if (game.outcome && !isOpen(endBox) && !endShown) {
+        if (watching()) updateWatchBar();
+        if (game.outcome && !isOpen(endBox) && !endShown && !watching()) {
           endShown = true;
           clearLive();
           const win = game.outcome === 'win';
@@ -2207,7 +2270,7 @@ import { GameAudio } from './audio';
       else renderCard(cardKey);
       return;
     }
-    if ([menu, lobbyBox, helpBox, endBox, diploBox, kronikaBox].some(isOpen)) return;
+    if ([menu, lobbyBox, helpBox, endBox, diploBox, kronikaBox].some(isOpen) || watching()) return;
     // nowa opowieść z celem albo decyzja: karta, póki gracz jej nie odłoży
     const dk = decKeys.find(k => !cardLater.has(k));
     const q = game.quests.find(x => !cardLater.has(keyOf(x)));
@@ -2653,7 +2716,7 @@ import { GameAudio } from './audio';
     $('create').click();
   }
   $('pauseBtn').addEventListener('click', () => { if (game?.online) net.send({ t: 'pause', on: !netPaused }); });
-  const local = () => (game instanceof LocalSession ? game.game : null);
+  const local = () => (game instanceof LocalSession && !(game instanceof ReplaySession) ? game.game : null);
   const saveTitle = (g: Game) => `${MODE_NAMES[g.mode]} · ${FACTIONS[g.players[0].faction].name} · ${g.params.seed}`;
   const fmtTime = (s: number) => `${Math.floor(s / 60)} min`;
   async function refreshSaves() {
@@ -2760,13 +2823,17 @@ import { GameAudio } from './audio';
     downloadSave(lg.toSave());
   });
   $('importBtn').addEventListener('click', () => $<HTMLInputElement>('importFile').click());
+  $('replayBtn').addEventListener('click', () => downloadReplay());
+  $('endReplay').addEventListener('click', () => downloadReplay());
   $<HTMLInputElement>('importFile').addEventListener('change', async e => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
     try {
-      const d = JSON.parse(await f.text()) as SaveData;
+      const d = JSON.parse(await f.text()) as SaveData | ReplayData;
+      if ('kind' in d && d.kind === 'korona-powtorka') { await openReplay(d); return; }
+      const sd = d as SaveData;
       // zapis gry z kolegą: kontynuacja przez sieć
-      if ((d.opts.players ?? 1) >= 2) continueOnline(d); else await openSave(d);
+      if ((sd.opts.players ?? 1) >= 2) continueOnline(sd); else await openSave(sd);
     }
     catch (err) { genStat.textContent = `To nie jest poprawny zapis gry (${err instanceof Error ? err.message : err}).`; }
     (e.target as HTMLInputElement).value = '';

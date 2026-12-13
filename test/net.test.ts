@@ -82,6 +82,29 @@ for (const mode of ['najazd', 'podboj'] as const) {
   check(mode === 'najazd' ? gotAlly : !gotAlly, `czat do sojuszników ${mode === 'najazd' ? 'dociera do sojusznika' : 'nie dociera do wroga'}`);
   const moved = a.snaps.slice(-5).some(s => s.units.length > 0);
   check(moved, 'po rozkazie migawki niosą ruch jednostek');
+  if (mode === 'podboj') {
+    // widz: dołącza do trwającej gry, widzi obie strony (bez mgły), jego rozkazy nic nie robią, może przełączyć widok
+    const w = await client();
+    sendTo(w, { t: 'join', name: 'Czesio', code, faction: 'europa' });
+    await wait(900);
+    const ws0 = last(w, 'start');
+    check(!!ws0 && ws0.watch === true, 'widz dostaje start z oznaczeniem widza');
+    const seenW = new Set<number>();
+    for (const s of w.snaps) for (let i = 0; i < s.units.length; i += SNAP_UNIT_FIELDS) seenW.add(s.units[i + 2]);
+    check(seenW.has(0) && seenW.has(1), `widz widzi obie strony (${[...seenW].join(',')})`);
+    sendTo(w, { t: 'cmd', c: { t: 'move', ids: mine, x: 1, y: 1 } });
+    sendTo(w, { t: 'watch', team: 1 });
+    await wait(600);
+    check(last(w, 'start')?.team === 1, 'widz przełącza widok na drugą drużynę');
+    check(a.msgs.some(m => m.t === 'chat' && m.text.includes('Czesio ogląda')), 'gracze wiedzą o widzu');
+    // powtórka na prośbę
+    sendTo(a, { t: 'replay' });
+    await wait(700);
+    const parts = a.msgs.filter(m => m.t === 'replaypart') as Extract<ServerMsg, { t: 'replaypart' }>[];
+    const rp = parts.length && parts.length === parts[0].n ? JSON.parse(parts.sort((x, y) => x.i - y.i).map(x => x.part).join('')) : null;
+    check(!!rp && rp.kind === 'korona-powtorka' && rp.cmds.length >= 3 && !rp.cmds.some((c: [number, number, { t: string; x?: number }]) => c[2].t === 'move' && c[2].x === 1), `powtórka gry sieciowej: rozkazy graczy bez rozkazów widza (${rp?.cmds.length})`);
+    w.ws.close();
+  }
   a.ws.close(); b.ws.close();
   await wait(300);
 }

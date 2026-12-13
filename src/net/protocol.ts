@@ -32,7 +32,10 @@ export type ClientMsg =
   | { t: 'unload' }
   | { t: 'pause'; on: boolean }
   /** Sygnał życia co 2 s (serwer odpowiada „pong” z tym samym znacznikiem: opóźnienie łącza). */
-  | { t: 'ping'; ts: number };
+  | { t: 'ping'; ts: number }
+  /** Widz: czyimi oczami patrzy (drużyna). Powtórka: prośba o plik powtórki trwającej gry. */
+  | { t: 'watch'; team: number }
+  | { t: 'replay' };
 
 export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
 /** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
@@ -47,6 +50,8 @@ export interface StartMsg {
   mode: Mode;
   opts: MatchOptions;
   team: number;
+  /** Widz: ogląda grę (bez rozkazów), bez mgły wojny. */
+  watch?: boolean;
   names: string[];
   factions: FactionId[];
   /** Numer sojuszu każdej drużyny. */
@@ -68,6 +73,8 @@ export type ServerMsg =
   | ChatMsg
   /** Kawałek zapisu gry sieciowej (zapis bywa większy niż jedna ramka WebRTC). */
   | { t: 'savepart'; id: number; i: number; n: number; part: string; auto: boolean }
+  /** Kawałek pliku powtórki (na prośbę gracza albo widza). */
+  | { t: 'replaypart'; i: number; n: number; part: string }
   | { t: 'paused'; on: boolean; by: string }
   | { t: 'pong'; ts: number }
   /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
@@ -162,8 +169,8 @@ function packUnit(u: Unit): [number, number, number, number, number] {
 }
 
 /** Migawka dla jednej drużyny jako bajty: [u32 długość JSON][JSON][u16 n][n jednostek][u16 m][m identyfikatorów]. */
-export function encodeSnapshot(g: Game, team: number, since: number, objKeys: number[], view: ClientView): Uint8Array {
-  const vis = g.over || !g.fog ? null : g.visionFor(team);
+export function encodeSnapshot(g: Game, team: number, since: number, objKeys: number[], view: ClientView, spectate = false): Uint8Array {
+  const vis = g.over || !g.fog || spectate ? null : g.visionFor(team);
   const seeUnit = (u: Unit) => !vis || g.friends(team, u.team) || vis.visible(u.x, u.y);
   const seeBld = (b: Building) => !vis || g.friends(team, b.team) || vis.seenBuildings.has(b.id) || vis.visibleRect(b.x, b.y, b.size);
 
@@ -220,9 +227,10 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   {
     // kronika: tylko nowe wpisy; po końcu gry raz jeszcze cała (odsłania bitwy innych)
     const C = g.chronicle.entries, last = C.length ? C[C.length - 1].id : 0;
-    if (g.over && !view.krOver) { view.krOver = true; view.kr = -1; }
-    if (view.kr < 0) { info.kr = [1, g.chronicle.view(team, g.over)]; view.kr = last; }
-    else if (last > view.kr) { const from = view.kr; info.kr = [0, C.filter(x => x.id > from && (g.over || !x.vis || x.vis.includes(team)))]; view.kr = last; }
+    const all = g.over || spectate;
+    if (all && !view.krOver) { view.krOver = true; view.kr = -1; }
+    if (view.kr < 0) { info.kr = [1, g.chronicle.view(team, all)]; view.kr = last; }
+    else if (last > view.kr) { const from = view.kr; info.kr = [0, C.filter(x => x.id > from && (all || !x.vis || x.vis.includes(team)))]; view.kr = last; }
   }
   if (g.director) {
     const dv = directorView(g, team), key = JSON.stringify(dv);

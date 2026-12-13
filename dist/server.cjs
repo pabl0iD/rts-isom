@@ -10226,6 +10226,7 @@ var Game = class _Game {
   constructor(params, opts = { mode: "obrona", players: 1 }, save, world) {
     if (!save) params = withNawia(params, opts);
     this.params = params;
+    this.replayBase = save ? { save: JSON.parse(JSON.stringify(save)) } : { params, opts: JSON.parse(JSON.stringify(opts)) };
     this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type && !!world.params.nawia === !!params.nawia ? world : new World(params);
     this.mode = opts.mode;
     this.waves = opts.waves ?? 12;
@@ -14326,6 +14327,18 @@ var Game = class _Game {
   }
   /** Krainy odwiedzone przez drużyny ludzi: wejście w nową krainę ogłasza jej nazwę i charakter. */
   realmSeen = [];
+  /** Powtórka: skąd gra wystartowała i rozkazy graczy (krok, drużyna, komenda). */
+  replayBase;
+  replayCmds = [];
+  /** Rozkaz gracza z zewnątrz (interfejs, sieć): zapisany do powtórki, potem wykonany. */
+  external(team, c) {
+    if (this.replayCmds.length < 2e5) this.replayCmds.push([this.steps, team, JSON.parse(JSON.stringify(c))]);
+    this.command(team, c);
+  }
+  /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
+  toReplay() {
+    return { kind: "korona-powtorka", v: REPLAY_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
+  }
   /** Kronika królestwa: ważne chwile gry jako dane (zapisywana razem z grą). */
   chronicle = new Chronicle();
   travel() {
@@ -14410,6 +14423,7 @@ var Game = class _Game {
 };
 var pathCounter = { n: 0 };
 var SAVE_VERSION = 2;
+var REPLAY_VERSION = 1;
 var PACE_LIST = ["brak", "spokojne", "umiarkowane"];
 function peaceTime(mode, pace) {
   if (mode === "bitwa") return 0;
@@ -14460,8 +14474,8 @@ function packUnit(u) {
   const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0) | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | (u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10 | (u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13 | (u.fok ? 1 << 16 : 0) | (u.mor === void 0 ? 127 : Math.round(u.mor)) << 17 | (u.flee ? 1 << 24 : 0) | (u.insp ? 1 << 25 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
-function encodeSnapshot(g, team, since, objKeys, view) {
-  const vis = g.over || !g.fog ? null : g.visionFor(team);
+function encodeSnapshot(g, team, since, objKeys, view, spectate = false) {
+  const vis = g.over || !g.fog || spectate ? null : g.visionFor(team);
   const seeUnit = (u) => !vis || g.friends(team, u.team) || vis.visible(u.x, u.y);
   const seeBld = (b2) => !vis || g.friends(team, b2.team) || vis.seenBuildings.has(b2.id) || vis.visibleRect(b2.x, b2.y, b2.size);
   const changed = [];
@@ -14550,16 +14564,17 @@ function encodeSnapshot(g, team, since, objKeys, view) {
   }
   {
     const C2 = g.chronicle.entries, last = C2.length ? C2[C2.length - 1].id : 0;
-    if (g.over && !view.krOver) {
+    const all = g.over || spectate;
+    if (all && !view.krOver) {
       view.krOver = true;
       view.kr = -1;
     }
     if (view.kr < 0) {
-      info.kr = [1, g.chronicle.view(team, g.over)];
+      info.kr = [1, g.chronicle.view(team, all)];
       view.kr = last;
     } else if (last > view.kr) {
       const from = view.kr;
-      info.kr = [0, C2.filter((x) => x.id > from && (g.over || !x.vis || x.vis.includes(team)))];
+      info.kr = [0, C2.filter((x) => x.id > from && (all || !x.vis || x.vis.includes(team)))];
       view.kr = last;
     }
   }
@@ -14650,6 +14665,7 @@ var RoomServer = class {
   }
   rooms = /* @__PURE__ */ new Map();
   clients = /* @__PURE__ */ new Map();
+  watchers = /* @__PURE__ */ new Map();
   log;
   newCode() {
     if (this.o.fixedCode) return this.o.fixedCode;
@@ -14703,6 +14719,34 @@ var RoomServer = class {
     room.since = Math.max(-1, g.time - 3);
     this.sendSnapshot(room, i, []);
     room.since = since;
+  }
+  /** Widz: start jak u gracza (drużyna, którą ogląda), potem migawki bez mgły. */
+  sendWatchStart(room, w) {
+    const g = room.game;
+    w.team = Math.max(0, Math.min(g.players.length - 1, w.team));
+    this.send(w.conn, {
+      t: "start",
+      params: g.params,
+      mode: room.mode,
+      opts: room.opts,
+      team: w.team,
+      watch: true,
+      names: g.names,
+      spawns: g.spawns,
+      objs: g.objectChanges(),
+      factions: g.players.map((p) => p.faction),
+      allies: g.players.map((p) => p.ally),
+      ai: g.players.map((p) => p.ai),
+      colors: g.players.map((_, t) => g.colorOf(t))
+    });
+    w.view.reset();
+    if (w.conn.isOpen() && w.conn.buffered() < 2e6) w.conn.send(encodeSnapshot(g, w.team, Math.max(-1, g.time - 3), [], w.view, true));
+  }
+  /** Plik powtórki w kawałkach. */
+  sendReplay(room, conn) {
+    if (!room.game) return;
+    const parts = chunks(JSON.stringify(room.game.toReplay()));
+    parts.forEach((part, i) => this.send(conn, { t: "replaypart", i, n: parts.length, part }));
   }
   startGame(room) {
     if (room.load) this.startFromSave(room, room.load);
@@ -14781,6 +14825,7 @@ var RoomServer = class {
   }
   system(room, text) {
     room.players.forEach((p) => this.send(p.conn, { t: "chat", from: "Gra", team: -1, text, allies: false }));
+    room.watchers.forEach((w) => this.send(w.conn, { t: "chat", from: "Gra", team: -1, text, allies: false }));
   }
   tick(room) {
     const g = room.game;
@@ -14803,6 +14848,7 @@ var RoomServer = class {
         const keys = g.world.dirty;
         g.world.dirty = [];
         room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
+        for (const w of room.watchers) if (w.conn.isOpen() && w.conn.buffered() < 2e6) w.conn.send(encodeSnapshot(g, w.team, room.since, keys, w.view, true));
         room.since = g.time;
       }
     }
@@ -14829,6 +14875,12 @@ var RoomServer = class {
     }
   }
   leave(conn) {
+    const wc = this.watchers.get(conn);
+    if (wc) {
+      this.watchers.delete(conn);
+      wc.room.watchers = wc.room.watchers.filter((w) => w !== wc.w);
+      return;
+    }
     const c = this.clients.get(conn);
     if (!c) return;
     this.clients.delete(conn);
@@ -14864,6 +14916,7 @@ var RoomServer = class {
   stop() {
     for (const r of [...this.rooms.values()]) this.closeRoom(r);
     this.clients.clear();
+    this.watchers.clear();
   }
   handle(conn, m) {
     const c = this.clients.get(conn);
@@ -14873,6 +14926,23 @@ var RoomServer = class {
     }
     if (m.t === "ping") {
       this.send(conn, { t: "pong", ts: Number(m.ts) || 0 });
+      return;
+    }
+    const wc = this.watchers.get(conn);
+    if (wc) {
+      if (m.t === "watch" && wc.room.game) {
+        wc.w.team = Number(m.team) | 0;
+        this.sendWatchStart(wc.room, wc.w);
+      } else if (m.t === "replay") this.sendReplay(wc.room, conn);
+      else if (m.t === "leave") this.leave(conn);
+      else if (m.t === "chat") {
+        const text = String(m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+        if (text) {
+          const msg = { t: "chat", from: `${wc.w.name} (widz)`, team: -1, text, allies: false };
+          wc.room.players.forEach((p) => this.send(p.conn, msg));
+          wc.room.watchers.forEach((w) => this.send(w.conn, msg));
+        }
+      }
       return;
     }
     switch (m.t) {
@@ -14892,7 +14962,8 @@ var RoomServer = class {
           since: 0,
           ticks: 0,
           last: 0,
-          acc: 0
+          acc: 0,
+          watchers: []
         };
         this.rooms.set(room.code, room);
         this.clients.set(conn, { room, index: 0 });
@@ -14907,7 +14978,15 @@ var RoomServer = class {
         if (!room) return this.send(conn, { t: "error", text: "Nie ma pokoju o takim kodzie" });
         if (room.game) {
           const i = room.players.findIndex((p) => !p.conn && p.name === name);
-          if (i < 0) return this.send(conn, { t: "error", text: "Ta gra ju\u017C trwa" });
+          if (i < 0) {
+            if (room.watchers.length >= 8) return this.send(conn, { t: "error", text: "Ta gra ju\u017C trwa, a miejsca dla widz\xF3w s\u0105 zaj\u0119te" });
+            const w = { name, conn, view: new ClientView(), team: 0 };
+            room.watchers.push(w);
+            this.watchers.set(conn, { room, w });
+            this.log(`pok\xF3j ${room.code}: ${name} ogl\u0105da`);
+            this.system(room, `${name} ogl\u0105da gr\u0119 jako widz`);
+            return this.sendWatchStart(room, w);
+          }
           room.players[i].conn = conn;
           room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
@@ -14955,6 +15034,7 @@ var RoomServer = class {
           if (allies && !g.friends(i, c.index)) return;
           this.send(q.conn, { t: "chat", from: p.name, team: c.index, text, allies });
         });
+        if (!allies) c.room.watchers.forEach((w) => this.send(w.conn, { t: "chat", from: p.name, team: c.index, text, allies }));
         break;
       }
       case "leave":
@@ -15005,10 +15085,13 @@ var RoomServer = class {
           this.broadcastLobby(c.room);
         }
         break;
+      case "replay":
+        if (c?.room.game) this.sendReplay(c.room, conn);
+        break;
       case "cmd": {
         if (!c || !c.room.game || !m.c || typeof m.c !== "object") return;
         try {
-          c.room.game.command(c.index, m.c);
+          c.room.game.external(c.index, m.c);
         } catch (e) {
           this.log("z\u0142a komenda", e);
         }
