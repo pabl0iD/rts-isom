@@ -410,6 +410,7 @@ const UNIT_ALIAS: Partial<Record<UnitType, UnitType>> = {
   axeman: 'swordsman', hwarrior: 'swordsman', hmage: 'crossbowman', hhunter: 'crossbowman',
   woj: 'swordsman', kniaz: 'swordsman', beduin: 'crossbowman', szejk: 'swordsman', mnich: 'peasant', karawana: 'peasant', smok: 'swordsman',
   snowwolf: 'peasant', renifer: 'peasant', golembl: 'swordsman', lisciec: 'swordsman', grambuar: 'swordsman', eenhedver: 'swordsman',
+  spearman: 'swordsman', archer: 'crossbowman', horsearcher: 'crossbowman', kaplan: 'peasant', taran: 'swordsman', katapulta: 'swordsman',
 };
 
 export function buildUnitSprites(): UnitSprites {
@@ -652,6 +653,11 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),
+    // warsztat oblężniczy (zastępczy): drewniana szopa z belkami
+    warsztat: make2(t => house(3, t, {
+      wallH: 26, roofH: 26, wallL: '#93703f', wallR: '#6e522e', lines: 'plank',
+      roofL: '#8c6a4a', roofR: '#5e4430', roofBack: '#4e3826', roofLines: 'rgba(30,20,10,0.4)', door: 24, windows: 0, flag: true, overhang: 6,
+    })),
   };
 }
 

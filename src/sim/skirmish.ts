@@ -270,6 +270,7 @@ export class SkirmishAI {
         [era >= 1 && this.p.market && count('market') === 0 && t > 540, 'market'],
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
         [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
+        [era >= 2 && this.diff !== 'latwy' && count('warsztat') === 0 && t > 900, 'warsztat'],
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -454,16 +455,27 @@ export class SkirmishAI {
         if (!b.done || b.queue.length >= 2) continue;
         if (b.kind === 'barracks') {
           const roll = this.rng.next();
-          let pick: UnitType = roll < 0.45 ? 'swordsman' : roll < 0.75 ? 'crossbowman' : uniq;
+          // przeciw jeździe rywali więcej włóczników; strzelcy: kusznicy i łucznicy
+          const foeHorse = g.units.some(v => v.hp > 0 && g.isEnemy(v.team, me) && g.contender(v.team) && UNITS[v.type].mounted);
+          let pick: UnitType = roll < 0.3 ? 'swordsman' : roll < (foeHorse ? 0.5 : 0.4) ? 'spearman' : roll < 0.58 ? 'crossbowman' : roll < 0.76 ? 'archer' : uniq;
           if (!BUILDINGS.barracks.trains!.includes(pick) || !g.epochOk(me, UNITS[pick].epoch)) pick = 'swordsman';
           if (!this.afford(g, UNITS[pick].cost, reserve)) pick = this.afford(g, UNITS.crossbowman.cost, reserve) ? 'crossbowman' : 'swordsman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
+        } else if (b.kind === 'swiatynia' && this.diff !== 'latwy') {
+          // dwóch kapłanów leczy wojsko przy osadzie
+          if (army.filter(u => u.type === 'kaplan').length + b.queue.filter(q => q === 'kaplan').length < 2 && g.epochOk(me, 1) && this.afford(g, UNITS.kaplan.cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: 'kaplan' });
+        } else if (b.kind === 'warsztat') {
+          // machiny oblężnicze do fal: dwa tarany, a w epoce Królestwa jedna-dwie katapulty
+          const rams = army.filter(u => u.type === 'taran').length, cats = army.filter(u => u.type === 'katapulta').length;
+          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) ? 'katapulta' : null;
+          if (pick && b.queue.length === 0 && this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'wieza') {
           // kilku czarodziejów do wojska, gdy znają już jakiś czar
           const mages = army.filter(u => u.type === 'czarodziej').length;
           if (g.spellsOf({ type: 'czarodziej', team: me } as Unit).length && mages < 2 + this.s.waves && this.afford(g, UNITS.czarodziej.cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: 'czarodziej' });
         } else if (b.kind === 'stable') {
-          const pick: UnitType = uniq === 'knight' && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? 'knight' : 'horseman';
+          const r2 = this.rng.next();
+          const pick: UnitType = uniq === 'knight' && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) ? 'knight' : r2 > 0.7 ? 'horsearcher' : 'horseman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'townhall' && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
           const cls: UnitType = (['hwarrior', 'hmage', 'hhunter'] as UnitType[])[Math.floor(this.rng.next() * 3)];

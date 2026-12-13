@@ -39,6 +39,8 @@ export interface RenderState {
   readonly weather: Weather;
   readonly director: { world: { kind: string; left: number }[] };
   readonly me: number;
+  /** Frakcja każdej drużyny (stroje nacji). */
+  readonly factions: string[];
   /** Miejsca na mapie i mój skarb (z widoku rozwoju). */
   readonly dev?: { pl: PlacesView | null; mi?: MissionsView | null };
   building(id: number): Building | undefined;
@@ -120,8 +122,18 @@ export class Renderer {
     return !v || this.game.friendly(b.team, this.game.me) || v.seenBuildings.has(b.id) || v.visibleRect(b.x, b.y, b.size);
   }
 
+  /** Stroje nacji: „typ@nacja” → klatki (wczytywane na starcie gry dla nacji, które w niej są). */
+  private looks = new Map<string, Sprite[][]>();
+  addLooks(units: Record<string, Sprite[][]>) { for (const [k, v] of Object.entries(units)) this.looks.set(k, v); }
+  /** Zwalnia stroje nacji spoza bieżącej gry (pamięć telefonu). */
+  dropLooks(keep: Set<string>) { for (const k of [...this.looks.keys()]) if (!keep.has(k.split('@')[1])) this.looks.delete(k); }
+  /** Zestaw klatek jednostki: strój nacji drużyny, a gdy go brak, wygląd podstawowy. */
+  unitSet(type: string, team: number): Sprite[][] {
+    const f = this.game?.factions?.[team];
+    return (f && this.looks.get(`${type}@${f}`)) || this.unitSprites[type as keyof UnitSprites] || this.unitSprites.swordsman;
+  }
   private unitSprite(u: { type: string; team: number }, frame: number): Sprite {
-    const set = this.unitSprites[u.type as keyof UnitSprites] ?? this.unitSprites.swordsman;
+    const set = this.unitSet(u.type, u.team);
     const byTeam = set[this.game.color(u.team)] ?? set[0];
     return byTeam[frame] ?? byTeam[0];
   }
@@ -612,9 +624,30 @@ export class Renderer {
         g.fillStyle = grd; g.beginPath(); g.arc(ax, ay - lift, 7, 0, Math.PI * 2); g.fill();
         continue;
       }
+      if (p.kind === 3) {
+        // głaz z katapulty: wysoki łuk i cień na ziemi
+        const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, pz = p.sz + (p.tz - p.sz) * f;
+        const [ax, ay] = toScreen(x, y, pz);
+        const lift = 22 + Math.sin(f * Math.PI) * 110;
+        g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(ax, ay, 5, 2.5, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#7d766b'; g.beginPath(); g.arc(ax, ay - lift, 4.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#a39b8e'; g.beginPath(); g.arc(ax - 1.3, ay - lift - 1.3, 2, 0, Math.PI * 2); g.fill();
+        continue;
+      }
       const x = p.sx + (p.tx - p.sx) * f, y = p.sy + (p.ty - p.sy) * f, pz = p.sz + (p.tz - p.sz) * f;
       const [ax, ay] = toScreen(x, y, pz);
-      const lift = 18 + Math.sin(f * Math.PI) * 26;
+      const lift = 18 + Math.sin(f * Math.PI) * (p.kind === 2 ? 34 : 26);
+      if (p.kind === 2) {
+        // strzała: dłuższa, jaśniejsza, z lotkami
+        const f2 = Math.min(1, f + 0.08);
+        const [bx, by] = toScreen(p.sx + (p.tx - p.sx) * f2, p.sy + (p.ty - p.sy) * f2, pz);
+        const lift2 = 18 + Math.sin(f2 * Math.PI) * 34;
+        g.save(); g.strokeStyle = '#6a4a2a'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(ax, ay - lift); g.lineTo(bx, by - lift2); g.stroke();
+        g.strokeStyle = '#e8e0d0'; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay - lift); g.lineTo(ax + (ax - bx) * 0.25, ay - lift + ((ay - lift) - (by - lift2)) * 0.25); g.stroke();
+        g.restore();
+        continue;
+      }
       const f2 = Math.min(1, f + 0.06);
       const [bx, by] = toScreen(p.sx + (p.tx - p.sx) * f2, p.sy + (p.ty - p.sy) * f2, pz);
       const lift2 = 18 + Math.sin(f2 * Math.PI) * 26;

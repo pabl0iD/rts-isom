@@ -40,7 +40,8 @@ export type UnitType =
   | 'cow' | 'pig' | 'sheep'
   | 'wolf' | 'bear' | 'golem'
   | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver'
-  | 'czarodziej';
+  | 'czarodziej'
+  | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -72,6 +73,12 @@ export interface UnitDef {
   radius?: number;
   /** Mnożnik obrażeń przeciw budynkom (drzewiec rozbija mury). */
   siege?: number;
+  /** Mnożnik obrażeń przeciw jeźdźcom (włócznia). */
+  vsMounted?: number;
+  /** Machina oblężnicza: atakuje tylko budynki (taran). */
+  siegeOnly?: boolean;
+  /** Rodzaj pocisku: 0 bełt (domyślnie), 2 strzała, 3 kamień z katapulty. */
+  proj?: number;
   /** Zwierzę hodowlane (z zagrody). */
   animal?: AnimalDef;
   /** Bestia strzegąca artefaktu (neutralna, wroga wszystkim). */
@@ -138,6 +145,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
   grambuar: { name: 'Grambuar', hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: 'Ogromny maruder: włóczy się po krainie, łupi spichlerze i karawany, a łup nosi przy sobie' },
   czarodziej: { name: 'Czarodziej', epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 110 }, time: 26, ranged: true, caster: true, info: 'Uczeń wieży magów: słaby w walce, ale sam rzuca czary zbadane w wieży (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja' },
   eenhedver: { name: 'Eenhedver', hp: 7000, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: 'Czarny Smok z mroźnej północy: śpi na skarbie w swojej jamie i co jakiś czas wylatuje palić osady' },
+  // ---------- wersja 0.22: nowe jednostki ----------
+  spearman: { name: 'Włócznik', hp: 85, atk: 7, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: 'Tani; długa włócznia: dwa i pół raza mocniej w jeźdźców' },
+  archer: { name: 'Łucznik', hp: 45, atk: 6, armor: 0, range: 6.5, cooldown: 1.6, speed: 2.1, sight: 8, cost: { food: 35, wood: 40 }, time: 11, ranged: true, proj: 2, info: 'Strzela dalej i szybciej niż kusznik, ale słabiej; nie potrzebuje żelaza' },
+  horsearcher: { name: 'Konny łucznik', epoch: 1, hp: 95, atk: 7, armor: 0, range: 5.5, cooldown: 1.7, speed: 3.3, sight: 8, cost: { food: 70, wood: 40, gold: 40 }, time: 18, ranged: true, mounted: true, radius: 0.65, proj: 2, info: 'Szybki strzelec w siodle: nęka i ucieka' },
+  kaplan: { name: 'Kapłan', epoch: 1, hp: 60, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.8, sight: 7, cost: { food: 40, gold: 80 }, time: 20, civil: true, heals: 5, info: 'Leczy rannych w pobliżu; nie walczy' },
+  taran: { name: 'Taran', epoch: 2, hp: 650, atk: 30, armor: 6, range: 0.95, cooldown: 2.4, speed: 1.3, sight: 5, cost: { wood: 220, iron: 60 }, time: 30, siege: 4, siegeOnly: true, radius: 0.8, info: 'Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strzały' },
+  katapulta: { name: 'Katapulta', epoch: 3, hp: 260, atk: 36, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, info: 'Miota głazy z daleka: burzy budynki i rani skupiska wojska' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -145,7 +159,7 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 // ---------- budynki ----------
 
 export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia' | 'wieza'
-  | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor';
+  | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor' | 'warsztat';
 
 export interface BuildingDef {
   name: string;
@@ -176,8 +190,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Dom', size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: '+10 do limitu ludności' },
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
-  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
-  stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
+  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
+  stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty'], info: 'Badania: lepsza broń i zbroje' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
   townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
@@ -191,12 +205,13 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   market: { epoch: 1, name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
   wieza: { epoch: 1, name: 'Wieża magów', size: 2, hp: 800, armor: 3, cost: { wood: 100, stone: 200, gold: 100 }, buildTime: 40, pop: 0, trains: ['czarodziej'], research: ['cz_ogien', 'cz_lod', 'cz_leczenie', 'cz_kamien', 'runy'], info: 'Szkoli czarodziejów i bada ich czary; zaklina broń oddziałów runami; sprzedaje mikstury i zwoje bohaterom' },
-  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
+  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['kaplan', 'woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
   gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
+  warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
-export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate'];
+export const BUILD_MENU: BuildingKind[] = ['house', 'farm', 'storehouse', 'pen', 'barracks', 'stable', 'forge', 'market', 'swiatynia', 'wieza', 'townhall', 'wall', 'gate', 'warsztat'];
 /** Zwierząt w jednej zagrodzie. */
 export const PEN_CAPACITY = 6;
 

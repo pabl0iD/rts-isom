@@ -692,6 +692,1088 @@
         "idle": "Idle",
         "action": "Spellcast_Shoot"
       }
+    },
+    "spearman": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword"
+      ],
+      "props": [
+        {
+          "kind": "spear"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Stab"
+      }
+    },
+    "archer": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      }
+    },
+    "horsearcher": {
+      "file": "Rogue.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "2H_Ranged_Shoot"
+      }
+    },
+    "kaplan": {
+      "file": "Mage.glb",
+      "height": 0.68,
+      "hide": [
+        "Spellbook",
+        "Spellbook_open",
+        "1H_Wand",
+        "Mage_Hat"
+      ],
+      "teamMeshes": [
+        "Mage_Cape"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Spellcast_Shoot"
+      },
+      "paint": {
+        "Mage_Body": "#f6f0e2",
+        "Mage_ArmLeft": "#f6f0e2",
+        "Mage_ArmRight": "#f6f0e2",
+        "Mage_LegLeft": "#e8dcc0",
+        "Mage_LegRight": "#e8dcc0",
+        "2H_Staff": "#e8c050"
+      }
+    },
+    "taran": {
+      "proc": "ram",
+      "height": 0.78,
+      "box": [
+        68,
+        62,
+        34,
+        46
+      ]
+    },
+    "katapulta": {
+      "proc": "catapult",
+      "height": 0.9,
+      "box": [
+        68,
+        70,
+        34,
+        50
+      ]
+    },
+    "peasant@azja": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#c9a882",
+        "Barbarian_ArmLeft": "#c9a882",
+        "Barbarian_ArmRight": "#c9a882"
+      },
+      "hat": {
+        "kind": "kasa"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "azja"
+    },
+    "swordsman@azja": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#c0544a",
+        "Knight_ArmLeft": "#c0544a",
+        "Knight_ArmRight": "#c0544a",
+        "Knight_LegLeft": "#4a3a40",
+        "Knight_LegRight": "#4a3a40"
+      },
+      "hat": {
+        "kind": "kabuto"
+      },
+      "props": [
+        {
+          "kind": "katana"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      },
+      "group": "azja"
+    },
+    "spearman@azja": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#c0544a",
+        "Knight_ArmLeft": "#c0544a",
+        "Knight_ArmRight": "#c0544a",
+        "Knight_LegLeft": "#4a3a40",
+        "Knight_LegRight": "#4a3a40"
+      },
+      "hat": {
+        "kind": "kasa",
+        "color": "#3a3036"
+      },
+      "props": [
+        {
+          "kind": "yari"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Stab"
+      },
+      "group": "azja"
+    },
+    "archer@azja": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#b85a48",
+        "Rogue_ArmLeft": "#b85a48",
+        "Rogue_ArmRight": "#b85a48"
+      },
+      "hat": {
+        "kind": "kasa"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "azja"
+    },
+    "crossbowman@azja": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#b85a48",
+        "Rogue_ArmLeft": "#b85a48",
+        "Rogue_ArmRight": "#b85a48"
+      },
+      "hat": {
+        "kind": "kasa",
+        "color": "#3a3036"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "azja"
+    },
+    "horseman@azja": {
+      "file": "Knight.glb",
+      "height": 0.62,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#c0544a",
+        "Knight_ArmLeft": "#c0544a",
+        "Knight_ArmRight": "#c0544a",
+        "Knight_LegLeft": "#4a3a40",
+        "Knight_LegRight": "#4a3a40"
+      },
+      "hat": {
+        "kind": "kabuto"
+      },
+      "props": [
+        {
+          "kind": "katana"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "azja"
+    },
+    "horsearcher@azja": {
+      "file": "Rogue.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#b85a48",
+        "Rogue_ArmLeft": "#b85a48",
+        "Rogue_ArmRight": "#b85a48"
+      },
+      "hat": {
+        "kind": "kasa"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "azja"
+    },
+    "peasant@arabia": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#f3ead6",
+        "Barbarian_ArmLeft": "#f3ead6",
+        "Barbarian_ArmRight": "#f3ead6"
+      },
+      "hat": {
+        "kind": "turban"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "arabia"
+    },
+    "swordsman@arabia": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#f2e6c8",
+        "Knight_ArmLeft": "#f2e6c8",
+        "Knight_ArmRight": "#f2e6c8",
+        "Knight_LegLeft": "#8a6a4a",
+        "Knight_LegRight": "#8a6a4a"
+      },
+      "hat": {
+        "kind": "szyszak"
+      },
+      "props": [
+        {
+          "kind": "scimitar"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      },
+      "group": "arabia"
+    },
+    "spearman@arabia": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#f2e6c8",
+        "Knight_ArmLeft": "#f2e6c8",
+        "Knight_ArmRight": "#f2e6c8",
+        "Knight_LegLeft": "#8a6a4a",
+        "Knight_LegRight": "#8a6a4a"
+      },
+      "hat": {
+        "kind": "turban"
+      },
+      "props": [
+        {
+          "kind": "spear"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Stab"
+      },
+      "group": "arabia"
+    },
+    "archer@arabia": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "arabia",
+      "paint": {
+        "Rogue_Body": "#efe3c4",
+        "Rogue_ArmLeft": "#efe3c4",
+        "Rogue_ArmRight": "#efe3c4"
+      },
+      "hat": {
+        "kind": "turban"
+      }
+    },
+    "crossbowman@arabia": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "arabia",
+      "paint": {
+        "Rogue_Body": "#efe3c4",
+        "Rogue_ArmLeft": "#efe3c4",
+        "Rogue_ArmRight": "#efe3c4"
+      },
+      "hat": {
+        "kind": "turban"
+      }
+    },
+    "horseman@arabia": {
+      "file": "Rogue.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "props": [
+        {
+          "kind": "scimitar"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "arabia",
+      "paint": {
+        "Rogue_Body": "#efe3c4",
+        "Rogue_ArmLeft": "#efe3c4",
+        "Rogue_ArmRight": "#efe3c4"
+      },
+      "hat": {
+        "kind": "turban"
+      }
+    },
+    "horsearcher@arabia": {
+      "file": "Rogue.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "arabia",
+      "paint": {
+        "Rogue_Body": "#e2cfa0",
+        "Rogue_ArmLeft": "#e2cfa0",
+        "Rogue_ArmRight": "#e2cfa0"
+      },
+      "hat": {
+        "kind": "turban"
+      }
+    },
+    "peasant@natura": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#9ab87a",
+        "Barbarian_ArmLeft": "#9ab87a",
+        "Barbarian_ArmRight": "#9ab87a"
+      },
+      "hat": {
+        "kind": "lisc"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "natura"
+    },
+    "swordsman@natura": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#6f9a52",
+        "Knight_ArmLeft": "#6f9a52",
+        "Knight_ArmRight": "#6f9a52",
+        "Knight_LegLeft": "#6a5030",
+        "Knight_LegRight": "#6a5030"
+      },
+      "hat": {
+        "kind": "lisc"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      },
+      "group": "natura"
+    },
+    "spearman@natura": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#6f9a52",
+        "Knight_ArmLeft": "#6f9a52",
+        "Knight_ArmRight": "#6f9a52",
+        "Knight_LegLeft": "#6a5030",
+        "Knight_LegRight": "#6a5030"
+      },
+      "hat": {
+        "kind": "lisc"
+      },
+      "props": [
+        {
+          "kind": "woodspear"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Stab"
+      },
+      "group": "natura"
+    },
+    "archer@natura": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#7fae5a",
+        "Rogue_ArmLeft": "#7fae5a",
+        "Rogue_ArmRight": "#7fae5a",
+        "Rogue_Head_Hooded": "#5f8e3a"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "natura"
+    },
+    "crossbowman@natura": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#7fae5a",
+        "Rogue_ArmLeft": "#7fae5a",
+        "Rogue_ArmRight": "#7fae5a",
+        "Rogue_Head_Hooded": "#5f8e3a"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "natura"
+    },
+    "horseman@natura": {
+      "file": "Barbarian.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "1H_Axe_Offhand",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#8fb070",
+        "Barbarian_ArmLeft": "#8fb070",
+        "Barbarian_ArmRight": "#8fb070"
+      },
+      "hat": {
+        "kind": "lisc"
+      },
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "group": "natura"
+    },
+    "horsearcher@natura": {
+      "file": "Rogue_Hooded.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#7fae5a",
+        "Rogue_ArmLeft": "#7fae5a",
+        "Rogue_ArmRight": "#7fae5a",
+        "Rogue_Head_Hooded": "#5f8e3a"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "2H_Ranged_Shoot"
+      },
+      "group": "natura"
+    },
+    "peasant@krasnoludy": {
+      "file": "Barbarian.glb",
+      "height": 0.66,
+      "teamMeshes": [
+        "Barbarian_Cape"
+      ],
+      "hide": [
+        "1H_Axe_Offhand",
+        "Barbarian_Round_Shield",
+        "2H_Axe",
+        "Mug",
+        "Barbarian_Hat"
+      ],
+      "tint": {
+        "Barbarian_Body": "#9a7a5a",
+        "Barbarian_ArmLeft": "#9a7a5a",
+        "Barbarian_ArmRight": "#9a7a5a"
+      },
+      "beard": "#a0522d",
+      "hat": {
+        "kind": "kapalin"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "swordsman@krasnoludy": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#9aa0a8",
+        "Knight_ArmLeft": "#9aa0a8",
+        "Knight_ArmRight": "#9aa0a8",
+        "Knight_LegLeft": "#6a5040",
+        "Knight_LegRight": "#6a5040"
+      },
+      "beard": "#c8642c",
+      "hat": {
+        "kind": "rogaty"
+      },
+      "props": [
+        {
+          "kind": "hammer"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Slice_Diagonal"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "spearman@krasnoludy": {
+      "file": "Knight.glb",
+      "height": 0.7,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#9aa0a8",
+        "Knight_ArmLeft": "#9aa0a8",
+        "Knight_ArmRight": "#9aa0a8",
+        "Knight_LegLeft": "#6a5040",
+        "Knight_LegRight": "#6a5040"
+      },
+      "beard": "#d9a050",
+      "hat": {
+        "kind": "rogaty"
+      },
+      "props": [
+        {
+          "kind": "spear"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Stab"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "archer@krasnoludy": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#8a6a4a",
+        "Rogue_ArmLeft": "#8a6a4a",
+        "Rogue_ArmRight": "#8a6a4a"
+      },
+      "beard": "#b05a2a",
+      "hat": {
+        "kind": "kapalin"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "crossbowman@krasnoludy": {
+      "file": "Rogue.glb",
+      "height": 0.68,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#8a6a4a",
+        "Rogue_ArmLeft": "#8a6a4a",
+        "Rogue_ArmRight": "#8a6a4a"
+      },
+      "beard": "#7a4a2a",
+      "hat": {
+        "kind": "kapalin"
+      },
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "2H_Ranged_Aiming",
+        "action": "2H_Ranged_Shoot"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "horseman@krasnoludy": {
+      "file": "Knight.glb",
+      "height": 0.6,
+      "teamMeshes": [
+        "Knight_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "1H_Sword_Offhand",
+        "Badge_Shield",
+        "Rectangle_Shield",
+        "Round_Shield",
+        "Spike_Shield",
+        "1H_Sword",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "tint": {
+        "Knight_Body": "#9aa0a8",
+        "Knight_ArmLeft": "#9aa0a8",
+        "Knight_ArmRight": "#9aa0a8",
+        "Knight_LegLeft": "#6a5040",
+        "Knight_LegRight": "#6a5040"
+      },
+      "beard": "#c8642c",
+      "hat": {
+        "kind": "rogaty"
+      },
+      "props": [
+        {
+          "kind": "hammer"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "1H_Melee_Attack_Chop"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
+    },
+    "horsearcher@krasnoludy": {
+      "file": "Rogue.glb",
+      "height": 0.58,
+      "teamMeshes": [
+        "Rogue_Cape"
+      ],
+      "mount": "horse",
+      "hide": [
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "2H_Crossbow",
+        "Knife",
+        "Throwable"
+      ],
+      "tint": {
+        "Rogue_Body": "#8a6a4a",
+        "Rogue_ArmLeft": "#8a6a4a",
+        "Rogue_ArmRight": "#8a6a4a"
+      },
+      "beard": "#b05a2a",
+      "hat": {
+        "kind": "kapalin"
+      },
+      "props": [
+        {
+          "kind": "bow",
+          "bone": "handslot.l"
+        }
+      ],
+      "clips": {
+        "walk": "Idle",
+        "idle": "Idle",
+        "action": "2H_Ranged_Shoot"
+      },
+      "squash": [
+        1.2,
+        0.8
+      ],
+      "group": "krasnoludy"
     }
   },
   "buildings": {
@@ -802,6 +1884,9 @@
     },
     "wieza": {
       "proc": "wieza"
+    },
+    "warsztat": {
+      "proc": "warsztat"
     }
   },
   "objects": {

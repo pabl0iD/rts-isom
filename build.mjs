@@ -14,16 +14,20 @@ async function inline(result) {
   // arkusze sprite'ów z modeli 3D (npm run sprites) trafiają do strony jako data URL
   if (existsSync('assets/sprites/sprites.json')) {
     const json = JSON.parse(await readFile('assets/sprites/sprites.json', 'utf8'));
-    const images = {};
-    for (const name of json.sheets) {
-      // bezstratny WebP (npm run sprites:webp) jest o ok. 35% lżejszy od PNG; bierzemy go, gdy jest świeży
+    const dataUrl = async name => {
+      // WebP (npm run sprites:webp) jest 2–3 razy lżejszy od PNG; bierzemy go, gdy jest świeży
       const png = 'assets/sprites/' + name, webp = png.replace(/\.png$/, '.webp');
       const useWebp = existsSync(webp) && (!existsSync(png) || statSync(webp).mtimeMs >= statSync(png).mtimeMs - 120000);
-      images[name] = (useWebp ? 'data:image/webp;base64,' : 'data:image/png;base64,') + (await readFile(useWebp ? webp : png)).toString('base64');
-    }
+      return (useWebp ? 'data:image/webp;base64,' : 'data:image/png;base64,') + (await readFile(useWebp ? webp : png)).toString('base64');
+    };
+    const images = {};
+    for (const name of json.sheets) images[name] = await dataUrl(name);
     const tag = `<script>window.__SPRITES__=${JSON.stringify({ json, images })}</script>`;
-    tpl = tpl.replace('<script>/*BUNDLE*/', () => tag + '\n<script>/*BUNDLE*/');
-    console.log(`arkusze sprite'ów: ${json.sheets.length} (${(tag.length / 1024 / 1024).toFixed(1)} MB)`);
+    // arkusze nacji: zwykły tekst (nie kod JS), dekodowany dopiero, gdy nacja jest w grze
+    let extra = '';
+    for (const names of Object.values(json.groups ?? {})) for (const name of names) extra += `<script type="text/plain" id="spr:${name}">${await dataUrl(name)}</script>\n`;
+    tpl = tpl.replace('<script>/*BUNDLE*/', () => tag + '\n' + extra + '<script>/*BUNDLE*/');
+    console.log(`arkusze sprite'ów: ${json.sheets.length} + nacje ${Object.keys(json.groups ?? {}).length} (${((tag.length + extra.length) / 1024 / 1024).toFixed(1)} MB)`);
   }
   await mkdir('dist', { recursive: true });
   const html = tpl.replace('/*BUNDLE*/', () => js);

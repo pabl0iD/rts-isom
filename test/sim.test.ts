@@ -1082,5 +1082,60 @@ for (const pace of ['spokojne', 'brak'] as const) {
   console.log(`misje: ${Date.now() - t0} ms`);
 }
 
+// ---------- nowe jednostki: włócznik, łucznik, konny łucznik, kapłan, taran, katapulta ----------
+{
+  const g = new Game({ seed: 'jednostki', size: 128, type: 'lad' }, { mode: 'podboj', players: 2, bots: 0, beasts: false, nations: false, events: false, missions: false });
+  const [sx, sy] = g.spawns[0];
+  const P = g.players[0];
+  P.res.food = P.res.wood = P.res.gold = P.res.stone = P.res.iron = 9000;
+  // szkolenie: koszary (włócznik, łucznik), stajnia (konny łucznik), świątynia (kapłan), warsztat (taran, katapulta z epoką)
+  const place = (kind: 'barracks' | 'stable' | 'swiatynia' | 'warsztat') => {
+    for (let r = 5; r < 26; r++) for (let k = 0; k < 24; k++) { const x = Math.round(sx + Math.cos(k / 24 * 6.283) * r), y = Math.round(sy + Math.sin(k / 24 * 6.283) * r); if (g.canPlace(kind, x, y, 0)) return g.addBuilding(kind, 0, x, y, true); }
+    throw new Error('brak miejsca: ' + kind);
+  };
+  const bar = place('barracks'), st = place('stable'), sw = place('swiatynia'), ws = place('warsztat');
+  P.techs.push('epoka1', 'epoka2');
+  g.command(0, { t: 'train', bld: bar.id, unit: 'spearman' });
+  g.command(0, { t: 'train', bld: bar.id, unit: 'archer' });
+  g.command(0, { t: 'train', bld: st.id, unit: 'horsearcher' });
+  g.command(0, { t: 'train', bld: sw.id, unit: 'kaplan' });
+  g.command(0, { t: 'train', bld: ws.id, unit: 'taran' });
+  g.command(0, { t: 'train', bld: ws.id, unit: 'katapulta' });
+  check(ws.queue.length === 1, 'katapulta wymaga epoki Królestwa');
+  for (let i = 0; i < 30 * 70; i++) g.step(1 / 30);
+  for (const t of ['spearman', 'archer', 'horsearcher', 'kaplan', 'taran'] as const) check(g.units.some(u => u.team === 0 && u.type === t), `wyszkolono: ${t}`);
+  // włócznik kontra jeździec: dwa i pół raza mocniej
+  const cx = sx + 20, cy = sy - 18;
+  const sp = g.createUnit('spearman', 0, cx, cy), hr = g.createUnit('horseman', 1, cx + 0.9, cy);
+  const hp0 = hr.hp;
+  g.command(0, { t: 'attack', ids: [sp.id], unit: hr.id });
+  for (let i = 0; i < 30 * 1.5; i++) g.step(1 / 30);
+  check(hp0 - hr.hp >= 12, `włócznia rani jeźdźca mocniej (${hp0 - hr.hp})`);
+  sp.hp = 0; hr.hp = 0;
+  // taran nie atakuje ludzi, ale kruszy budynek
+  const ram = g.units.find(u => u.team === 0 && u.type === 'taran')!;
+  const foe = g.createUnit('swordsman', 1, ram.x + 1, ram.y);
+  g.command(0, { t: 'attack', ids: [ram.id], unit: foe.id });
+  g.step(1 / 30); g.step(1 / 30);
+  check(ram.order.k !== 'attack', 'taran nie atakuje ludzi');
+  foe.hp = 0;
+  const hut = g.addBuilding('house', 1, Math.floor(ram.x) + 2, Math.floor(ram.y) - 1, true);
+  const bh = hut.hp;
+  g.command(0, { t: 'attack', ids: [ram.id], bld: hut.id });
+  for (let i = 0; i < 30 * 8; i++) g.step(1 / 30);
+  check(bh - hut.hp >= 200, `taran kruszy dom (${bh - hut.hp})`);
+  // katapulta w epoce Królestwa
+  P.techs.push('epoka3');
+  g.command(0, { t: 'train', bld: ws.id, unit: 'katapulta' });
+  for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
+  check(g.units.some(u => u.team === 0 && u.type === 'katapulta'), 'wyszkolono katapultę');
+  // kapłan leczy
+  const kap = g.units.find(u => u.team === 0 && u.type === 'kaplan')!;
+  const hurt = g.createUnit('swordsman', 0, kap.x + 1, kap.y);
+  hurt.hp = 30;
+  for (let i = 0; i < 30 * 4; i++) g.step(1 / 30);
+  check(hurt.hp > 40, `kapłan leczy (${Math.round(hurt.hp)})`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

@@ -24,15 +24,23 @@ export interface UnitSpec {
   beard?: string;
   /** Krępa sylwetka: mnożnik szerokości i wysokości (krasnolud). */
   squash?: [number, number];
+  /** Nakrycie głowy narysowane kodem (stroje nacji). */
+  hat?: { kind: HatKind; color?: string };
+  /** Broń i rekwizyty narysowane kodem w dłoni (kość handslot.r albo handslot.l). */
+  props?: { kind: PropKind; bone?: string; color?: string }[];
+  /** Grupa arkuszy: jednostki nacji trafiają do osobnych arkuszy, wczytywanych tylko dla nacji w grze. */
+  group?: string;
   /** Przebarwienie siatek: nazwa siatki → kolor mnożony z teksturą (bohaterowie). */
   tint?: Record<string, string>;
+  /** Przemalowanie siatek na jednolity kolor (bez tekstury): gdy mnożenie nie wystarczy, np. zielony kaptur na piaskowy. */
+  paint?: Record<string, string>;
   /** Rozmiar sprite'a i kotwica: [szer., wys., kotwica x, kotwica y] w px przy zoomie 1. */
   box?: [number, number, number, number];
   /** Model narysowany kodem zamiast pliku (zwierzęta, bestie, drzewiec). */
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza'; props?: string[]; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat'; props?: string[]; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -46,7 +54,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
+const BUILDING_SIZE: Record<string, number> = { warsztat: 3, townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6, spruce: 7 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
@@ -275,8 +283,143 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon';
-interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[]; }
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult';
+interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[];
+  /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void; }
+
+// ---------- stroje nacji: nakrycia głowy i broń narysowane kodem ----------
+
+type HatKind = 'kasa' | 'kabuto' | 'turban' | 'szyszak' | 'rogaty' | 'lisc' | 'kapalin';
+/** Nakrycie głowy w skali głowy KayKit (szerokość ok. 0,26), środek dna w (0, 0, 0). */
+function makeHat(kind: HatKind, color?: string): THREE.Group {
+  const g = new THREE.Group();
+  const c = (hex: number) => flat(color ? new THREE.Color(color).getHex() : hex, 0.8);
+  const metal = (hex: number) => flat(hex, 0.35, 0.7);
+  if (kind === 'kasa') {
+    // słomiany kapelusz: szeroki płaski stożek
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.09, 16), c(0xd8b866)); cone.position.y = 0.04; g.add(cone);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.125, 0.03, 12), flat(0x6a3a22)); band.position.y = 0.0; g.add(band);
+  } else if (kind === 'kabuto') {
+    // hełm samuraja: kopuła, szerokie płyty karku i złoty grzebień
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), metal(0x2a2226)); dome.position.y = -0.02; g.add(dome);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.165, 0.035, 14, 1, true), c(0x9a2a24)); (brim.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; brim.position.y = -0.03; g.add(brim);
+    for (const sx of [-1, 1]) { const horn = box(0.025, 0.12, 0.02, metal(0xe0b040), sx * 0.05, 0.12, 0.12); horn.rotation.z = -sx * 0.45; g.add(horn); }
+  } else if (kind === 'turban') {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.05, 8, 16), c(0xf4ecd8)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; g.add(ring);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), c(0xf4ecd8)); top.position.y = 0.03; g.add(top);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.022), flat(0x2a8a5a, 0.2, 0.3)); gem.position.set(0, 0.05, 0.15); g.add(gem);
+  } else if (kind === 'szyszak') {
+    // spiczasty hełm wschodni z kolcem i czerwoną kitą
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 12), metal(0xb8b0a0)); cone.position.y = 0.08; g.add(cone);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.04, 12), metal(0xc9a24a)); rim.position.y = -0.01; g.add(rim);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.09, 6), metal(0xc9a24a)); spike.position.y = 0.22; g.add(spike);
+  } else if (kind === 'rogaty') {
+    // krasnoludzki hełm z rogami
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), metal(0x8a8e94)); dome.position.y = -0.02; g.add(dome);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.15, 0.035, 12), metal(0xb08a3a)); rim.position.y = -0.02; g.add(rim);
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 8), flat(0xeee2c8, 0.6));
+      horn.position.set(sx * 0.16, 0.06, 0); horn.rotation.z = -sx * 1.0; g.add(horn);
+    }
+  } else if (kind === 'lisc') {
+    // kaptur z liści (Królestwo Natury)
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), c(0x4f7a3a)); hood.position.y = -0.04; g.add(hood);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2, leaf = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.09, 4), flat(i % 2 ? 0x6fa84a : 0x3f6a2e));
+      leaf.position.set(Math.cos(a) * 0.09, 0.1, Math.sin(a) * 0.09); leaf.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); g.add(leaf);
+    }
+  } else {
+    // kapalin: żelazny kapelusz z rondem
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), metal(0x9aa0a8)); dome.position.y = -0.01; g.add(dome);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.17, 0.025, 16), metal(0x8a9098)); brim.position.y = -0.01; g.add(brim);
+  }
+  return g;
+}
+
+type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear';
+/** Broń w skali modelu (H: wysokość postaci w jednostkach pliku); rękojeść w (0, 0, 0), ostrze w stronę +Y. */
+function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
+  const g = new THREE.Group(), k = H / 2.6;
+  const wood = flat(color ? new THREE.Color(color).getHex() : 0x7a5230), steel = flat(0xc8ccd2, 0.3, 0.8), gold = flat(0xd8a838, 0.35, 0.7);
+  const cyl = (r: number, h: number, m: THREE.Material, y: number) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r * k, r * k, h * k, 6), m); c.position.y = y * k; g.add(c); return c; };
+  if (kind === 'spear' || kind === 'yari' || kind === 'woodspear') {
+    cyl(0.035, 2.6, wood, 0.6);
+    const head = new THREE.Mesh(kind === 'yari' ? new THREE.ConeGeometry(0.045 * k, 0.42 * k, 4) : new THREE.ConeGeometry(0.08 * k, 0.32 * k, 4), kind === 'woodspear' ? flat(0x5a4a3a) : steel);
+    head.position.y = (1.9 + (kind === 'yari' ? 0.21 : 0.16)) * k; g.add(head);
+  } else if (kind === 'bow') {
+    // łuk: łuk torusa i cięciwa
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.55 * k, 0.03 * k, 6, 16, Math.PI * 0.9), wood);
+    arc.rotation.z = Math.PI / 2 - Math.PI * 0.45; arc.position.x = -0.25 * k; g.add(arc);
+    const str = new THREE.Mesh(new THREE.CylinderGeometry(0.006 * k, 0.006 * k, 1.08 * k, 4), flat(0xeeeeee)); str.position.x = -0.25 * k + 0.55 * k * Math.cos(Math.PI * 0.45) * 0.0 + 0.02 * k; g.add(str);
+  } else if (kind === 'scimitar' || kind === 'katana') {
+    cyl(0.04, 0.32, flat(0x3a2418), 0.1);
+    g.add(box(0.22 * k, 0.04 * k, 0.07 * k, gold, 0, 0.28 * k, 0));
+    const n = kind === 'katana' ? 1.2 : 1.0;
+    for (let i = 0; i < 6; i++) {
+      // ostrze z odcinków lekko wygiętych (szabla mocniej)
+      const seg = box(0.08 * k * (kind === 'scimitar' ? 1 + i * 0.12 : 0.85), (n / 6) * k, 0.02 * k, steel, (kind === 'scimitar' ? 0.012 * i * i : 0.004 * i * i) * k, (0.3 + (i + 0.5) * n / 6) * k, 0);
+      seg.rotation.z = -(kind === 'scimitar' ? 0.06 : 0.025) * i; g.add(seg);
+    }
+  } else if (kind === 'hammer') {
+    cyl(0.04, 1.1, wood, 0.35);
+    g.add(box(0.42 * k, 0.24 * k, 0.24 * k, flat(0x8a8e94, 0.35, 0.7), 0, 0.95 * k, 0));
+    g.add(box(0.46 * k, 0.05 * k, 0.26 * k, gold, 0, 0.95 * k, 0));
+  } else {
+    cyl(0.04, 2.2, wood, 0.6);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.11 * k), gold); orb.position.y = 1.78 * k; g.add(orb);
+  }
+  return g;
+}
+
+/** Taran: rama na czterech kołach, daszek ze skór (barwa drużyny) i belka z żelazną głowicą. */
+function makeRam(): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const wood = flat(0x7a5230), woodD = flat(0x4e3420), iron = flat(0x45464c, 0.45, 0.6);
+  body.add(box(0.5, 0.06, 1.1, woodD, 0, 0.3, 0));
+  for (const [x, z] of [[-0.22, -0.48], [0.22, -0.48], [-0.22, 0.48], [0.22, 0.48]]) body.add(box(0.06, 0.55, 0.06, wood, x, 0.57, z));
+  body.add(box(0.5, 0.05, 1.12, woodD, 0, 0.85, 0));
+  // dach dwuspadowy ze skór w barwie drużyny
+  for (const sd of [-1, 1]) { const r = box(0.34, 0.03, 1.2, flat(0xff1a1a, 0.95), sd * 0.15, 0.98, 0, sd < 0 ? 'Roof1' : 'Roof2'); r.rotation.z = sd * 0.75; body.add(r); }
+  // belka na łańcuchach: kołysze się przy uderzeniu
+  const log = new THREE.Group(); log.position.set(0, 0.6, 0); body.add(log);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.25, 8), flat(0x6a4426)); beam.rotation.x = Math.PI / 2; log.add(beam);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 8), iron); tip.rotation.x = Math.PI / 2; tip.position.z = 0.68; log.add(tip);
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-0.3, -0.38], [0.3, -0.38], [-0.3, 0.38], [0.3, 0.38]]) {
+    const p = new THREE.Group(); p.position.set(x, 0.17, z); body.add(p);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), woodD); w.rotation.z = Math.PI / 2; p.add(w);
+    p.add(box(0.07, 0.3, 0.04, wood, 0, 0, 0));
+    legs.push(p);
+  }
+  return { root, body, head: log, legs, arms: [], biped: false, teamNames: ['Roof1', 'Roof2'], wheels: true,
+    act: a => { log.position.z = a === null ? 0 : (a < 0.5 ? -0.25 * (a / 0.5) : -0.25 + 0.45 * Math.min(1, (a - 0.5) / 0.2)); } };
+}
+
+/** Katapulta: rama na kołach, ramię miotające z łyżką i przeciwwaga; chorągiewka drużyny. */
+function makeCatapult(): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const wood = flat(0x7a5230), woodD = flat(0x4e3420), rope = flat(0xcdb27a, 1);
+  body.add(box(0.12, 0.08, 1.0, woodD, -0.25, 0.3, 0), box(0.12, 0.08, 1.0, woodD, 0.25, 0.3, 0));
+  body.add(box(0.6, 0.08, 0.12, woodD, 0, 0.3, 0.4), box(0.6, 0.08, 0.12, woodD, 0, 0.3, -0.4));
+  for (const x of [-0.25, 0.25]) { const a = box(0.08, 0.6, 0.08, wood, x, 0.58, -0.05); a.rotation.x = 0.25; body.add(a); }
+  body.add(box(0.6, 0.07, 0.07, wood, 0, 0.84, -0.1));
+  const arm = new THREE.Group(); arm.position.set(0, 0.84, -0.1); body.add(arm);
+  const beam = box(0.08, 0.08, 1.1, wood, 0, 0, 0.25); arm.add(beam);
+  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), woodD); cup.rotation.x = Math.PI; cup.position.set(0, 0.05, 0.8); arm.add(cup);
+  arm.add(box(0.2, 0.2, 0.2, flat(0x5a5650), 0, -0.1, -0.32));
+  arm.add(box(0.03, 0.03, 0.4, rope, 0, 0.02, 0.5));
+  body.add(box(0.025, 0.45, 0.025, flat(0x4a3420), 0.3, 0.6, 0.42), box(0.02, 0.12, 0.2, flat(0xff1a1a, 0.95), 0.3, 0.76, 0.52, 'Pennant'));
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-0.34, -0.38], [0.34, -0.38], [-0.34, 0.38], [0.34, 0.38]]) {
+    const p = new THREE.Group(); p.position.set(x, 0.17, z); body.add(p);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), woodD); w.rotation.z = Math.PI / 2; p.add(w);
+    p.add(box(0.07, 0.3, 0.04, wood, 0, 0, 0));
+    legs.push(p);
+  }
+  arm.rotation.x = 0.45;
+  return { root, body, head: arm, legs, arms: [], biped: false, teamNames: ['Pennant'], wheels: true,
+    act: a => { arm.rotation.x = a === null ? 0.45 : a < 0.35 ? 0.45 + 0.3 * (a / 0.35) : 0.75 - 2.1 * Math.min(1, (a - 0.35) / 0.25); } };
+}
 
 /** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
 function quadruped(o: { len: number; w: number; h: number; y: number; leg: number; legW: number; coat: number; dark: number; head: [number, number, number]; neck?: number }): Creature {
@@ -343,6 +486,8 @@ function makeSpruce(seed: number): THREE.Group {
 function makeCreature(kind: ProcKind): Creature {
   switch (kind) {
     case 'wagon': return makeWagon();
+    case 'ram': return makeRam();
+    case 'catapult': return makeCatapult();
     case 'snowwolf': {
       // wilk śnieżny: większy, biało-srebrny, z niebieskimi oczami
       const c = quadruped({ len: 0.56, w: 0.19, h: 0.21, y: 0.38, leg: 0.28, legW: 0.06, coat: 0xe9edf2, dark: 0x9aa6b4, head: [0.15, 0.15, 0.22], neck: 0.07 });
@@ -544,6 +689,12 @@ function makeCreature(kind: ProcKind): Creature {
 /** Poza stworzenia: t = faza marszu (null: stoi), act = faza akcji 0..1 (null: brak). */
 function poseCreature(c: Creature, t: number | null, act: number | null) {
   const s = t === null ? 0 : Math.sin(t * Math.PI * 2);
+  if (c.wheels) {
+    for (const w of c.legs) w.rotation.x = t === null ? 0 : t * Math.PI * 2;
+    c.body.position.y = t === null ? 0 : Math.abs(s) * 0.01;
+    c.act?.(act);
+    return;
+  }
   if (c.biped) {
     c.legs[0].rotation.x = s * 0.5; c.legs[1].rotation.x = -s * 0.5;
     c.arms[0].rotation.x = -s * 0.35; c.arms[1].rotation.x = s * 0.35;
@@ -659,6 +810,27 @@ function makeWieza(): THREE.Group {
   return g;
 }
 
+/** Warsztat oblężniczy 3×3: szopa z bali, sterty drewna, rama budowanej katapulty i chorągiew. */
+function makeWarsztat(): THREE.Group {
+  const g = new THREE.Group(), wood = flat(0x8a5f36), woodD = flat(0x5e4024), roof = flat(0x6f5a46), stone = flat(0x8d877c);
+  g.add(box(2.7, 0.06, 2.6, flat(0x8a7350, 1), 1.5, 0.03, 1.5));
+  for (const [x, z] of [[0.35, 0.4], [2.65, 0.4], [0.35, 1.7], [2.65, 1.7]]) g.add(box(0.12, 1.1, 0.12, woodD, x, 0.55, z));
+  g.add(box(2.5, 0.9, 0.08, wood, 1.5, 0.45, 0.4));
+  for (const sd of [-1, 1]) { const r = box(2.8, 0.06, 0.95, roof, 1.5, 1.28, 1.05 + sd * 0.38); r.rotation.x = sd * 0.5; g.add(r); }
+  // budowana rama katapulty przed szopą
+  g.add(box(0.1, 0.08, 0.8, woodD, 1.15, 0.12, 2.3), box(0.1, 0.08, 0.8, woodD, 1.65, 0.12, 2.3));
+  for (const x of [1.15, 1.65]) { const a = box(0.07, 0.5, 0.07, wood, x, 0.38, 2.25); a.rotation.x = 0.25; g.add(a); }
+  const arm = box(0.07, 0.07, 0.9, wood, 1.4, 0.6, 2.35); arm.rotation.x = 0.5; g.add(arm);
+  // stos bali i koło
+  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.9, 8), flat(0x7a5230)); l.rotation.z = Math.PI / 2; l.position.set(2.35, 0.09 + i * 0.15, 2.3 + (i % 2) * 0.08); g.add(l); }
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 10), woodD); w.rotation.x = Math.PI / 2; w.position.set(0.55, 0.22, 2.4); g.add(w);
+  g.add(box(0.3, 0.2, 0.3, stone, 0.6, 0.1, 1.95));
+  // chorągiew w czystej czerwieni: maska zamieni ją na barwy drużyny
+  g.add(box(0.03, 0.8, 0.03, flat(0x4a3420), 2.65, 1.7, 0.4));
+  g.add(box(0.3, 0.18, 0.02, flat(0xff1a1a, 0.95), 2.82, 1.95, 0.4));
+  return g;
+}
+
 /** Zagroda 3×3: drewniany płot z furtką, stóg siana i koryto. */
 function makePen(): THREE.Group {
   const g = new THREE.Group(), wood = flat(0x8a5f36), woodD = flat(0x6b4526), hay = flat(0xd9b44a, 1);
@@ -722,10 +894,19 @@ function wallGate(along: number): THREE.Group {
 async function build(manifest: Manifest, files: Record<string, string>): Promise<PackResult> {
   const log: string[] = [];
   const color = new Packer('color'), mask = new Packer('mask');
+  // osobne arkusze dla grup (nacje): wczytywane w grze tylko dla nacji, które w niej są
+  const groups = new Map<string, { color: Packer; mask: Packer }>();
+  const packOf = (grp?: string) => {
+    if (!grp) return { color, mask };
+    let p = groups.get(grp);
+    if (!p) groups.set(grp, p = { color: new Packer(grp + '-color'), mask: new Packer(grp + '-mask') });
+    return p;
+  };
   const json: Record<string, unknown> = { version: 1, art: ART };
   const units: Record<string, unknown> = {}, buildings: Record<string, unknown> = {}, objects: Record<string, unknown[]> = {};
 
   for (const [type, spec] of Object.entries(manifest.units ?? {})) {
+    const { color: uc, mask: um } = packOf(spec.group);
     if (spec.proc) {
       // model narysowany kodem: te same 8 kierunków × 8 klatek co postacie z plików
       const c = makeCreature(spec.proc);
@@ -743,10 +924,10 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
           const sp = shoot(s, bw, bh, bax, bay);
           const m = teamNames.size ? meshMask(s, sp, teamNames) : null;
           s.remove(holder);
-          frames.push({ c: color.add(sp.img), m: m ? mask.add(m) : null });
+          frames.push({ c: uc.add(sp.img), m: m ? um.add(m) : null });
         }
       }
-      units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames };
+      units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames, ...(spec.group ? { g: spec.group } : {}) };
       log.push(`jednostka ${type}: ${frames.length} klatek, model z kodu (${spec.proc})`);
       continue;
     }
@@ -762,6 +943,13 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(mt => { const c = mt.clone() as THREE.MeshStandardMaterial; c.color.multiply(new THREE.Color(col)); return c; });
       mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
     });
+    if (spec.paint) root.traverse(o => {
+      const col = spec.paint![o.name];
+      const mesh = o as THREE.Mesh;
+      if (!col || !mesh.isMesh) return;
+      const mats = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(mt => { const c = mt.clone() as THREE.MeshStandardMaterial; c.map = null; c.color = new THREE.Color(col); c.needsUpdate = true; return c; });
+      mesh.material = Array.isArray(mesh.material) ? mats : mats[0];
+    });
     // broń z osobnych plików: przypięta do kości dłoni, porusza się razem z animacją
     for (const a of spec.attach ?? []) {
       if (!files[a.file]) { log.push(`${type}: brak ${a.file}`); continue; }
@@ -769,6 +957,19 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const bone = root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(a.bone));
       if (!bone) { log.push(`${type}: brak kości ${a.bone}`); continue; }
       bone.add((await load(files, a.file)).scene);
+    }
+    // broń narysowana kodem (włócznia, łuk, szabla, katana, młot) w skali postaci z pliku
+    if (spec.props?.length) {
+      root.updateMatrixWorld(true);
+      const H = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y || 2.6;
+      for (const pr of spec.props) {
+        const bone = root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(pr.bone ?? 'handslot.r'));
+        if (!bone) { log.push(`${type}: brak kości ${pr.bone}`); continue; }
+        const prop = makeProp(pr.kind, H, pr.color);
+        // kość ma własną skalę: rekwizyt w skali świata pliku
+        const sc = bone.getWorldScale(new THREE.Vector3()); prop.scale.set(1 / sc.x, 1 / sc.y, 1 / sc.z);
+        bone.add(prop);
+      }
     }
     const teamNames = new Set(spec.teamMeshes ?? []);
     const holder = new THREE.Group();
@@ -828,6 +1029,21 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         head.attach(crown);
       }
     }
+    if (spec.hat) {
+      pose(idle ?? walk, 0);
+      holder.updateMatrixWorld(true);
+      const head = root.getObjectByName('head');
+      const hm = root.getObjectByName(spec.file.replace('.glb', '') + '_Head') ?? root.getObjectByName(spec.file.replace('.glb', '') + '_Head_Hooded') ?? head;
+      if (head && hm) {
+        const bb = new THREE.Box3().setFromObject(hm);
+        const hat = makeHat(spec.hat.kind, spec.hat.color);
+        const k = (bb.max.x - bb.min.x) / 0.26;
+        hat.scale.setScalar(k);
+        hat.position.set((bb.min.x + bb.max.x) / 2, bb.max.y - 0.05 * k, (bb.min.z + bb.max.z) / 2);
+        holder.add(hat); holder.updateMatrixWorld(true);
+        head.attach(hat);
+      }
+    }
     const [bw, bh, bax, bay] = spec.box ?? (spec.mount ? [60, 60, 30, 48] : [36, 48, 18, 42]);
     const frames: unknown[] = [];
     for (let dir = 0; dir < 8; dir++) {
@@ -843,10 +1059,10 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         const sp = shoot(s, bw, bh, bax, bay);
         const m = teamNames.size ? meshMask(s, sp, teamNames) : spec.team === null ? null : teamMask(sp, spec.team ?? DEFAULT_TEAM).mask;
         s.remove(holder);
-        frames.push({ c: color.add(sp.img), m: m ? mask.add(m) : null });
+        frames.push({ c: uc.add(sp.img), m: m ? um.add(m) : null });
       }
     }
-    units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames };
+    units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames, ...(spec.group ? { g: spec.group } : {}) };
     const used = [walk, idle, action].map(c => c?.name ?? '—').join(' / ');
     log.push(`jednostka ${type}: ${frames.length} klatek${spec.mount ? ', na koniu' : ''}, animacje marsz/postój/akcja: ${used}`);
   }
@@ -867,7 +1083,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
-    if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot' || spec.proc === 'wieza') {
+    if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot' || spec.proc === 'wieza' || spec.proc === 'warsztat') {
       const n = BUILDING_SIZE[kind] ?? 3;
       let g: THREE.Group;
       if (spec.proc === 'dwor') g = makeDwor();
@@ -875,6 +1091,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       else if (spec.proc === 'chata') g = makeChata();
       else if (spec.proc === 'namiot') g = makeNamiot(false);
       else if (spec.proc === 'wieza') g = makeWieza();
+      else if (spec.proc === 'warsztat') g = makeWarsztat();
       else {
         // obóz szejka: duży namiot, chorągiew i skrzynie z kadzidłem
         g = makeNamiot(true);
@@ -888,7 +1105,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const bb = new THREE.Box3().setFromObject(g);
       const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
       const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
-      const tm = spec.proc === 'wieza' ? teamMask(sp, DEFAULT_TEAM).mask : null;
+      const tm = spec.proc === 'wieza' || spec.proc === 'warsztat' ? teamMask(sp, DEFAULT_TEAM).mask : null;
       buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: tm ? mask.add(tm) : null };
       log.push(`budynek ${kind}: z kodu (${spec.proc})`);
       continue;
@@ -996,6 +1213,14 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   color.finish().forEach((c, i) => sheets.push({ name: `color-${i}.png`, url: c.toDataURL('image/png') }));
   mask.finish().forEach((c, i) => sheets.push({ name: `mask-${i}.png`, url: c.toDataURL('image/png') }));
   json.sheets = sheets.map(s => s.name);
+  const groupSheets: Record<string, string[]> = {};
+  for (const [grp, p] of groups) {
+    const names: string[] = [];
+    p.color.finish().forEach((c, i) => { const name = `${grp}-color-${i}.png`; sheets.push({ name, url: c.toDataURL('image/png') }); names.push(name); });
+    p.mask.finish().forEach((c, i) => { const name = `${grp}-mask-${i}.png`; sheets.push({ name, url: c.toDataURL('image/png') }); names.push(name); });
+    groupSheets[grp] = names;
+  }
+  json.groups = groupSheets;
   return { sheets, json, log };
 }
 

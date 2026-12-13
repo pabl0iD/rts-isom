@@ -29,7 +29,7 @@ import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
-import { loadSpritePack } from './pack';
+import { loadSpriteGroup, loadSpritePack } from './pack';
 import { GameAudio } from './audio';
 
 {
@@ -149,7 +149,11 @@ import { GameAudio } from './audio';
   }
   let endShown = false;
 
-  const modal = (box: HTMLElement, on: boolean) => box.classList.toggle('hidden', !on);
+  const modal = (box: HTMLElement, on: boolean) => {
+    // menu zawsze otwiera się na stronie głównej
+    if (on && box.id === 'menu' && box.classList.contains('hidden')) $('menuFrame').dataset.page = 'main';
+    box.classList.toggle('hidden', !on);
+  };
   const isOpen = (box: HTMLElement) => !box.classList.contains('hidden');
 
   // ---------- ustawienia: frakcja, tryb, mapa ----------
@@ -224,7 +228,24 @@ import { GameAudio } from './audio';
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
     $('tabLocal').classList.toggle('on', !netTab); $('tabNet').classList.toggle('on', netTab);
     $('gen').textContent = `Graj: ${MODE_NAMES[localMode].toLowerCase()}`;
+    $('factionInfo').textContent = FACTIONS[faction].bonus;
+    $('modeInfo').textContent = MODE_INFO[cur];
+    $('campNav').classList.toggle('hidden', netTab);
+    // podsumowanie ustawień na stronie głównej (szczegóły na podstronach)
+    const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
+    const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje'].filter(Boolean).join(', ');
+    const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.max(1, opts.bots)}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
+    $('menuSummary').innerHTML = `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
+  // podstrony menu: ustawienia, mapa, kampania, zapisy
+  $('menu').addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-go]');
+    if (!b) return;
+    $('menuFrame').dataset.page = b.dataset.go!;
+    $('menuFrame').scrollTop = 0;
+    renderMenu();
+  });
+  for (const id of ['seed', 'size', 'type']) $(id).addEventListener('change', () => { savePrefs(); renderMenu(); });
   $<HTMLInputElement>('fog').addEventListener('change', e => { opts.fog = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('regicide').addEventListener('change', e => { opts.regicide = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('beasts').addEventListener('change', e => { opts.beasts = (e.target as HTMLInputElement).checked; savePrefs(); });
@@ -243,9 +264,25 @@ import { GameAudio } from './audio';
   let exportNext = false, netPaused = false;
   /** Zapis do kontynuacji przez sieć: wysyłany gospodarzowi pokoju zaraz po jego utworzeniu. */
   let pendingLoad: SaveData | null = null;
+  /** Stroje nacji obecnych w grze: wczytywane w tle po starcie (do tego czasu wygląd podstawowy). */
+  const looksLoaded = new Set<string>();
+  let looksQueue = Promise.resolve();
+  function ensureLooks(s: Session) {
+    const need = new Set<string>(s.factions.filter(f => f && f !== 'europa'));
+    renderer.dropLooks(need);
+    for (const f of [...looksLoaded]) if (!need.has(f)) looksLoaded.delete(f);
+    for (const f of need) {
+      if (looksLoaded.has(f)) continue;
+      looksLoaded.add(f);
+      looksQueue = looksQueue.then(() => packReady).then(() => loadSpriteGroup(f)).then(u => { if (game === s || (s.factions as string[]).includes(f)) { renderer.addLooks(u); cmdSig = ''; selSig = ''; } })
+        .catch(e => { console.warn('Stroje nacji', f, e); looksLoaded.delete(f); });
+    }
+  }
+
   function startSession(s: Session, keepMenu = false) {
     game = s;
     preview = false;
+    ensureLooks(s);
     endShown = false;
     renderer.setGame(s);
     minimap.build(s.world);
@@ -635,7 +672,7 @@ import { GameAudio } from './audio';
     const c = el('canvas'); c.width = w * 2; c.height = h * 2;
     const g = c.getContext('2d')!;
     if (kind === 'unit') {
-      const set = renderer.unitSprites[id as UnitType] ?? renderer.unitSprites.swordsman;
+      const set = game ? renderer.unitSet(id, game.me) : renderer.unitSprites[id as UnitType] ?? renderer.unitSprites.swordsman;
       const sp = (set[color] ?? set[0])[2 * UNIT_FRAMES + 4];
       // kadr: górna część postaci (popiersie), wyśrodkowana
       const k = Math.min((w * 2) / (sp.w * 0.8), (h * 2) / (sp.h * 0.75));
@@ -691,6 +728,7 @@ import { GameAudio } from './audio';
   const GRID_KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
   /** Strona menu budowy chłopa (0: domy, gospodarka, wojsko; 1: zamek, mury, brama). */
   let buildPage = 0;
+  let stewardOff = -1e9;
   interface Btn { label: string; tip: string; cost?: Cost; icon: () => Element; poor?: boolean; active?: boolean; act: () => void; }
   let grid: (Btn | null)[] = [];
   let cmdSig = '';
@@ -751,7 +789,7 @@ import { GameAudio } from './audio';
       // z epok pokazujemy tylko następną; badania z późniejszych epok są widoczne, ale zablokowane
       const techs = (def.research || []).filter(t => !game.player.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1));
       techs.forEach((t, i) => {
-        const tech = TECHS[t], at = (trains.length ? 4 : 0) + i;
+        const tech = TECHS[t], at = (trains.length ? Math.max(4, trains.length) : 0) + i;
         if (at > 10) return;
         const needs = tech.era ? game.dev.needs : [];
         const early = (tech.epoch ?? 0) > game.dev.era;
@@ -1814,6 +1852,8 @@ import { GameAudio } from './audio';
       if (uiT > 0.2) {
         uiT = 0;
         $('musicBtn').title = audio.musicOn ? `Muzyka: ${audio.theme}` : 'Muzyka (wyłączona)';
+        // automatyczny zarządca został wycofany (zbyt ułatwiał grę): stare zapisy z włączonym wyłączamy
+        if (game.econ.st.on && !game.outcome && (performance.now() - stewardOff > 3000)) { stewardOff = performance.now(); send({ t: 'steward', on: false, want: game.econ.st.want, rest: null }); }
         updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
@@ -2094,12 +2134,6 @@ import { GameAudio } from './audio';
   /** Próbki zebranych surowców (czas gry, suma) do tempa na minutę. */
   let gotHist: { t: number; got: Record<Res, number> }[] = [];
   /** Szybkie układy: udział chłopów w surowcach (ułamki). */
-  const ECON_PRESETS: [string, string, Partial<Record<Res, number>>][] = [
-    ['Rozwój', 'żywność i drewno na nowych chłopów i domy', { food: 0.5, wood: 0.35, stone: 0.05, gold: 0.1 }],
-    ['Budowa', 'drewno i kamień na budynki i mury', { food: 0.3, wood: 0.4, stone: 0.25, gold: 0.05 }],
-    ['Wojna', 'złoto i żelazo na wojsko', { food: 0.35, wood: 0.15, gold: 0.3, iron: 0.2 }],
-    ['Po równo', 'każdy surowiec tyle samo', { food: 0.2, wood: 0.2, gold: 0.2, stone: 0.2, iron: 0.2 }],
-  ];
   function econRates(): Record<Res, number> | null {
     const e = game.econ;
     if (!gotHist.length || gotHist[gotHist.length - 1].t !== e.t) gotHist.push({ t: e.t, got: e.got });
@@ -2121,64 +2155,24 @@ import { GameAudio } from './audio';
     const total = RES_LIST.reduce((s, r) => s + j[r], 0) + j.build + j.idle + j.other;
     const kids: Node[] = [];
     kids.push(el('div', { className: 'sum', innerHTML: `Chłopów <b>${total}</b> · przy surowcach <b>${RES_LIST.reduce((s, r) => s + j[r], 0)}</b> · przy budowie <b>${j.build}</b> · bezczynnych <b>${j.idle}</b>${j.other ? ` · w drodze lub w walce <b>${j.other}</b>` : ''}` }));
-    const sw = el('input', { type: 'checkbox', checked: st.on }) as HTMLInputElement;
-    sw.addEventListener('change', () => {
-      // włączając zarządcę zaczynamy od obecnego układu, żeby nikt nie został nagle przesunięty
-      const want = { ...st.want };
-      if (sw.checked && RES_LIST.every(r => !st.want[r])) for (const r of RES_LIST) want[r] = j[r];
-      send({ t: 'steward', on: sw.checked, want, rest: st.rest ?? null });
-    });
-    kids.push(el('label', { className: 'sw', title: 'Zarządca co 2 s kieruje bezczynnych i nowych chłopów tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym' }, sw, el('span', { innerHTML: '<b>Zarządca</b> pilnuje przydziału: +/− ustawiają, ilu chłopów ma być przy surowcu' })));
-    if (st.on) {
-      const rest = el('select', { title: 'Dokąd idą chłopi ponad przydział, np. nowo wyszkoleni' }) as HTMLSelectElement;
-      rest.append(...RES_LIST.map(r => el('option', { value: r, textContent: `do: ${RES_NAMES[r].toLowerCase()}` })), el('option', { value: '', textContent: 'zostają bezczynni' }));
-      rest.value = st.rest ?? '';
-      rest.addEventListener('change', () => send({ t: 'steward', on: true, want: st.want, rest: (rest.value || null) as Res | null }));
-      kids.push(el('div', { className: 'sum' }, 'Chłopi ponad przydział (np. nowi): ', rest));
-    }
-    const maxN = Math.max(1, ...RES_LIST.map(r => Math.max(j[r], st.on ? st.want[r] : 0)));
+    const maxN = Math.max(1, ...RES_LIST.map(r => j[r]));
     for (const r of RES_LIST) {
-      const n = j[r], want = st.want[r];
+      const n = j[r];
       const bar = el('div', { className: 'bar2' }), fill = el('i');
       fill.style.width = `${(n / maxN) * 100}%`; fill.style.background = RES_COLOR[RES_LIST.indexOf(r)]; bar.append(fill);
       const rate = rates ? `${rates[r]} na minutę` : 'tempo: za chwilę';
       const ctl = el('div', { className: 'ctl' });
       const btn = (label: string, tip: string, f: () => void) => { const b = el('button', { type: 'button', textContent: label, title: tip }); b.addEventListener('click', f); return b; };
-      if (st.on) {
-        const set = (v: number) => send({ t: 'steward', on: true, want: { ...st.want, [r]: Math.max(0, v) }, rest: st.rest ?? null });
-        ctl.append(btn('−', `Mniej chłopów przy: ${RES_NAMES[r].toLowerCase()}`, () => set(want - 1)), el('span', { className: 'want', textContent: String(want), title: 'Ilu chłopów ma tu pracować' }), btn('+', `Więcej chłopów przy: ${RES_NAMES[r].toLowerCase()}`, () => set(want + 1)), btn('+5', '', () => set(want + 5)));
-      } else {
-        ctl.append(btn('−', 'Odwołaj jednego chłopa (stanie bezczynny)', () => send({ t: 'assign', res: r, n: -1 })), btn('+', 'Dodaj chłopa: najpierw bezczynny, potem z najliczniejszej grupy', () => send({ t: 'assign', res: r, n: 1 })), btn('+5', 'Dodaj pięciu chłopów', () => send({ t: 'assign', res: r, n: 5 })));
-      }
-      const cls = st.on ? (n < want ? 'n lack' : n === want ? 'n ok' : 'n') : 'n';
+      ctl.append(btn('−', 'Odwołaj jednego chłopa (stanie bezczynny)', () => send({ t: 'assign', res: r, n: -1 })), btn('+', 'Dodaj chłopa: najpierw bezczynny, potem z najliczniejszej grupy', () => send({ t: 'assign', res: r, n: 1 })), btn('+5', 'Dodaj pięciu chłopów', () => send({ t: 'assign', res: r, n: 5 })));
+      const cls = 'n';
       kids.push(el('div', { className: 'row' },
         el('span', { className: 'dot', style: `background:${RES_COLOR[RES_LIST.indexOf(r)]}` }),
-        el('div', {}, el('b', { textContent: RES_NAMES[r] }), el('small', { textContent: `${rate} · w skarbcu ${Math.floor(game.player.res[r])}${st.on && n !== want ? ` · ${n < want ? `brakuje ${want - n}` : `nadwyżka ${n - want}`}` : ''}` }),
+        el('div', {}, el('b', { textContent: RES_NAMES[r] }), el('small', { textContent: `${rate} · w skarbcu ${Math.floor(game.player.res[r])}` }),
           ...(e.no.includes(r) ? [el('small', { className: 'nowork', textContent: `⚠ ${NO_WORK[r]}` })] : [])),
-        el('span', { className: cls, textContent: String(n), title: st.on ? `${n} z ${want}` : `${n} chłopów` }),
+        el('span', { className: cls, textContent: String(n), title: `${n} chłopów` }),
         bar, ctl));
     }
-    // szybkie układy: rozdział wszystkich chłopów (poza budowniczymi) według udziałów
-    const pool = total - j.build;
-    const presets = el('div', { className: 'presets' });
-    for (const [name, info, share] of ECON_PRESETS) {
-      const b = el('button', { type: 'button', textContent: name, title: `${info}; włącza zarządcę` });
-      b.addEventListener('click', () => {
-        const want = {} as Record<Res, number>;
-        let left = pool;
-        const rs = RES_LIST.filter(r => share[r]).sort((a, b2) => share[b2]! - share[a]!);
-        for (const r of RES_LIST) want[r] = 0;
-        for (const r of rs) { want[r] = Math.floor(pool * share[r]!); left -= want[r]; }
-        for (let i = 0; left > 0; i++, left--) want[rs[i % rs.length]]++;
-        // nowi chłopi trafią do głównego surowca układu
-        send({ t: 'steward', on: true, want, rest: rs[0] });
-      });
-      presets.append(b);
-    }
-    kids.push(el('div', { className: 'sum', style: 'margin-top:10px', textContent: 'Szybki układ (rozdziela wszystkich chłopów poza budowniczymi):' }), presets);
-    kids.push(el('p', { className: 'sub', textContent: st.on
-      ? 'Zarządca: bezczynni i nowi chłopi idą tam, gdzie brakuje; nadwyżka przechodzi po jednym co 2 s. Żywność to najpierw wolne pola (jeden chłop na pole), potem krzewy. Ręczne rozkazy nadal działają.'
-      : 'Bez zarządcy +/− przesuwają chłopów od razu: najpierw bezczynnych, potem z najliczniejszej grupy. Budowniczych nikt nie rusza.' }));
+    kids.push(el('p', { className: 'sub', textContent: '+/− przesuwają chłopów od razu: najpierw bezczynnych, potem z najliczniejszej grupy. Budowniczych nikt nie rusza. Nowych i bezczynnych chłopów kierujesz sam (przycisk „Bezczynni” na górze).' }));
     $('econBody').replaceChildren(...kids);
   }
 

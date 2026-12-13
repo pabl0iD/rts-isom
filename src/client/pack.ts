@@ -8,7 +8,9 @@ interface Box { w: number; h: number; ax: number; ay: number; }
 interface PackJson {
   version: number;
   sheets: string[];
-  units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[] }>;
+  units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[]; g?: string }>;
+  /** Arkusze nacji (osobne, w znacznikach <script type="text/plain" id="spr:…">): nazwa grupy → pliki. */
+  groups?: Record<string, string[]>;
   buildings: Record<string, Box & { c?: Rect; m?: Rect | null; teams?: Rect[] }>;
   objects: Record<string, (Box & { c: Rect })[]>;
   walls?: Box & { post: Rect; arms: Rect[]; gate: { c: Rect; m: Rect | null }[] };
@@ -45,7 +47,7 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
   // a na telefonie to 1/4 pamięci pełnych 4096×4096
   const imgs = new Map<string, { src: CanvasImageSource; k: number; free(): void }>();
   const sheets = p.json.sheets;
-  const total = Object.keys(p.json.units).length + Object.keys(p.json.buildings).length + Object.keys(p.json.objects).length + 1;
+  const total = Object.values(p.json.units).filter(u => !u.g).length + Object.keys(p.json.buildings).length + Object.keys(p.json.objects).length + 1;
   let done = 0;
   progress(0, 'Wczytuję grafikę');
   const decoded = await Promise.all(sheets.map(name => decodeSheet(p.images[name], S).then(r => { done++; progress(0.55 * done / sheets.length, 'Wczytuję grafikę'); return r; })));
@@ -58,32 +60,12 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
     item++;
     if (performance.now() - slice > 25) { progress(0.55 + 0.45 * item / total, 'Przygotowuję postacie i budynki'); await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
   };
-  const cut = (r: Rect, kind: 'color' | 'mask') => {
-    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r[3] * S)); c.height = Math.max(1, Math.round(r[4] * S));
-    const im = imgs.get(`${kind}-${r[0]}.png`)!, k = im.k;
-    c.getContext('2d')!.drawImage(im.src, r[1] * k, r[2] * k, r[3] * k, r[4] * k, 0, 0, c.width, c.height);
-    return c;
-  };
-  /** Szare miejsca z maski mnożone przez kolor drużyny; przezroczystość zostaje z obrazu bazowego. */
-  const tinted = (base: HTMLCanvasElement, mask: HTMLCanvasElement | null, color: string) => {
-    if (!mask) return base;
-    const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;
-    const g = c.getContext('2d')!;
-    g.drawImage(base, 0, 0);
-    const t = document.createElement('canvas'); t.width = base.width; t.height = base.height;
-    const tg = t.getContext('2d')!;
-    tg.drawImage(mask, 0, 0);
-    tg.globalCompositeOperation = 'source-in'; tg.fillStyle = color; tg.fillRect(0, 0, t.width, t.height);
-    g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(base, 0, 0);
-    t.width = t.height = 0; // pomocnicze płótno zwalniamy od razu (na Androidzie trzyma pamięć karty graficznej)
-    return c;
-  };
+  const cut = cutter(imgs, S, '');
   const pack: SpritePack = { units: {}, buildings: {}, objects: {}, walls: null, count: 0 };
   for (const [type, u] of Object.entries(p.json.units)) {
+    if (u.g) continue; // stroje nacji: osobno, dopiero gdy nacja jest w grze
     await step();
-    const frames = u.frames.map(f => ({ base: cut(f.c, 'color'), mask: f.m ? cut(f.m, 'mask') : null }));
-    pack.units[type as UnitType] = lazyArray(TEAM_COLORS.length, ci => frames.map(f => ({ img: tinted(f.base, f.mask, TEAM_COLORS[ci]), ax: u.ax, ay: u.ay, w: u.w, h: u.h })));
+    pack.units[type as UnitType] = unitFrames(u, cut);
     pack.count++;
   }
   for (const [kind, b] of Object.entries(p.json.buildings)) {
@@ -120,6 +102,65 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
   p.images = {}; // napisy base64 (kilka MB) nie są już potrzebne
   progress(1, 'Gotowe');
   return pack;
+}
+
+type Img = { src: CanvasImageSource; k: number; free(): void };
+/** Wycinanie prostokąta z arkusza (prefix: grupa nacji, np. „azja-”). */
+function cutter(imgs: Map<string, Img>, S: number, prefix: string) {
+  return (r: Rect, kind: 'color' | 'mask') => {
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r[3] * S)); c.height = Math.max(1, Math.round(r[4] * S));
+    const im = imgs.get(`${prefix}${kind}-${r[0]}.png`)!, k = im.k;
+    c.getContext('2d')!.drawImage(im.src, r[1] * k, r[2] * k, r[3] * k, r[4] * k, 0, 0, c.width, c.height);
+    return c;
+  };
+}
+/** Szare miejsca z maski mnożone przez kolor drużyny; przezroczystość zostaje z obrazu bazowego. */
+function tinted(base: HTMLCanvasElement, mask: HTMLCanvasElement | null, color: string) {
+  if (!mask) return base;
+  const c = document.createElement('canvas'); c.width = base.width; c.height = base.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(base, 0, 0);
+  const t = document.createElement('canvas'); t.width = base.width; t.height = base.height;
+  const tg = t.getContext('2d')!;
+  tg.drawImage(mask, 0, 0);
+  tg.globalCompositeOperation = 'source-in'; tg.fillStyle = color; tg.fillRect(0, 0, t.width, t.height);
+  g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(base, 0, 0);
+  t.width = t.height = 0; // pomocnicze płótno zwalniamy od razu (na Androidzie trzyma pamięć karty graficznej)
+  return c;
+}
+/** Klatki jednostki dla wszystkich barw drużyn (barwy liczone przy pierwszym użyciu). */
+function unitFrames(u: Box & { frames: { c: Rect; m: Rect | null }[] }, cut: ReturnType<typeof cutter>): Sprite[][] {
+  const frames = u.frames.map(f => ({ base: cut(f.c, 'color'), mask: f.m ? cut(f.m, 'mask') : null }));
+  return lazyArray(TEAM_COLORS.length, ci => frames.map(f => ({ img: tinted(f.base, f.mask, TEAM_COLORS[ci]), ax: u.ax, ay: u.ay, w: u.w, h: u.h })));
+}
+
+/**
+ * Stroje jednej nacji (np. „azja”): dekoduje jej arkusze (zapisane w stronie jako tekst) i tnie klatki.
+ * Zwraca jednostki pod kluczami „typ@nacja”. Wołane przy starcie gry tylko dla nacji, które w niej są.
+ */
+export async function loadSpriteGroup(group: string): Promise<Record<string, Sprite[][]>> {
+  const p = window.__SPRITES__;
+  const names = p?.json.groups?.[group];
+  if (!p || !names?.length) return {};
+  const S = spriteScale();
+  const imgs = new Map<string, Img>();
+  for (const name of names) {
+    const url = document.getElementById(`spr:${name}`)?.textContent?.trim();
+    if (url) imgs.set(name, await decodeSheet(url, S));
+  }
+  if (worker) { worker.terminate(); worker = undefined; }
+  const cut = cutter(imgs, S, `${group}-`);
+  const out: Record<string, Sprite[][]> = {};
+  let slice = performance.now();
+  for (const [type, u] of Object.entries(p.json.units)) {
+    if (u.g !== group) continue;
+    if (!imgs.has(`${group}-color-${u.frames[0].c[0]}.png`)) continue;
+    out[type] = unitFrames(u, cut);
+    if (performance.now() - slice > 25) { await new Promise(r => setTimeout(r, 0)); slice = performance.now(); }
+  }
+  for (const im of imgs.values()) im.free();
+  return out;
 }
 
 /** Kod wątku dekodującego: base64 → Blob → ImageBitmap w docelowej skali (bez blokowania strony). */

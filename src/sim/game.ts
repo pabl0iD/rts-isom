@@ -189,7 +189,7 @@ export interface Projectile {
   unit?: number; bld?: number; from: number;
   tx: number; ty: number; tz: number;
   dmg: number; t: number; dur: number; team: number;
-  /** 0 bełt, 1 czar. */
+  /** 0 bełt, 1 czar, 2 strzała, 3 kamień z katapulty. */
   kind: number;
   splash?: number;
   /** Czar bohatera: pełne obrażenia obszarowe i wybuch. */
@@ -1507,7 +1507,7 @@ export class Game {
   private lastRetreatMsg: number[] = [];
 
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
-  canHit(u: Unit, v: Unit): boolean { return !v.air || !!UNITS[u.type].ranged; }
+  canHit(u: Unit, v: Unit): boolean { const d = UNITS[u.type]; return !d.siegeOnly && (!v.air || !!d.ranged); }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
   maxEpoch(): number { return Math.max(0, ...this.players.filter((_, t) => this.contender(t)).map(p => epochOf(p))); }
   /** Cel dla ognia smoka: najbliższy wrogi budynek, a gdy go brak, jednostka. */
@@ -2258,11 +2258,12 @@ export class Game {
         const arm = t ? this.armorOf(t) : armor;
         let dmg = damage(this.atkOf(u), arm, { rangedVsBuilding: !!def.ranged && !!b, mountedVsRanged: !!def.mounted && !!t && !!UNITS[t.type].ranged });
         if (b && def.siege) dmg = Math.round(dmg * def.siege);
+        if (t && def.vsMounted && UNITS[t.type].mounted) dmg = Math.round(dmg * def.vsMounted);
         if (u.charge && t) { dmg *= 2; u.charge = false; }
         if (def.ranged) {
           this.projectiles.push({
             sx: u.x, sy: u.y, sz: u.z, unit: t?.id, bld: b?.id, tx, ty, tz: t ? t.z : this.world.footprint(b!.x, b!.y, b!.size).h,
-            dmg, t: 0, dur: 0.12 + dist / (def.splash ? 7 : 10), team: u.team, from: u.id, kind: def.splash ? 1 : 0, splash: def.splash,
+            dmg, t: 0, dur: 0.12 + dist / (def.proj === 3 ? 5 : def.splash ? 7 : 10), team: u.team, from: u.id, kind: def.proj ?? (def.splash ? 1 : 0), splash: def.splash,
           });
         } else if (t) this.hitUnit(t, dmg, u);
         else this.hitBuilding(b!, dmg, u);
@@ -2714,9 +2715,11 @@ export class Game {
           // czar rani też innych wrogów wokół celu (kula ognia bohatera: pełne obrażenia)
           for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
             if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || UNITS[v.type].animal) continue;
-            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) this.hitUnit(v, p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(p.dmg * 0.6)), p.spell ? from : null);
+            // głaz z katapulty wymierzony w budynek: odłamki ranią jak zwykły cios (bez mnożnika oblężniczego)
+            const base = p.kind === 3 && tb ? p.dmg / (UNITS.katapulta.siege ?? 1) : p.dmg;
+            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) this.hitUnit(v, p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(base * 0.6)), p.spell ? from : null);
           }
-          if (p.spell) this.fx(EFFECT.wybuch, p.tx, p.ty, p.splash);
+          if (p.spell || p.kind === 3) this.fx(EFFECT.wybuch, p.tx, p.ty, p.kind === 3 ? 0.8 : p.splash);
         }
       }
     }

@@ -195,6 +195,22 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .cards button b{font-family:Cinzel,Georgia,serif;font-size:14px;color:#f4dfa8}
 .cards button small{font-size:12px;color:var(--muted);line-height:1.25}
 .cards button.on{background:#3b2a16;border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass)}
+.cards.chips button{min-height:38px;padding:6px 8px;justify-content:center;align-items:center;text-align:center}.cards.chips button small{display:none}
+.cards.chips.five{grid-template-columns:repeat(5,minmax(0,1fr))}.cards.chips.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cards.chips button b{font-size:13px}
+#menu .info{margin:3px 0 6px;font-size:13px;color:var(--muted);min-height:1.2em}
+#menu h2 .ver{font-family:Inter,system-ui,sans-serif;font-size:12px;opacity:.55;font-weight:400}
+#menu .pg{display:none}
+#menuFrame[data-page=main] .pg-main,#menuFrame[data-page=opts] .pg-opts,#menuFrame[data-page=map] .pg-map,#menuFrame[data-page=camp] .pg-camp,#menuFrame[data-page=saves] .pg-saves{display:block}
+#menu .pghead{display:flex;align-items:center;gap:10px;margin-bottom:8px}#menu .pghead h3{margin:0;font-family:Cinzel,Georgia,serif;font-size:18px;color:#f4dfa8}
+#menu .pghead .back{min-height:34px;padding:0 12px}
+#menu .pg > .primary{margin-top:12px}
+#menu .summary{display:block;width:100%;margin-top:8px;min-height:0;padding:7px 10px;text-align:left;font-size:13px;line-height:1.35;color:var(--muted);background:rgba(0,0,0,.18);border-style:dashed;white-space:normal}
+#menu .summary b{color:var(--ink);font-weight:600}
+.menunav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}.menunav button{min-height:38px;font-size:13px;padding:0 4px}
+.menunav button.hidden{display:none}
+@media (max-width:560px){.cards.chips.five{grid-template-columns:repeat(3,minmax(0,1fr))}.menunav{grid-template-columns:repeat(3,minmax(0,1fr))}#menu .grid2{grid-template-columns:1fr}}
+
 .modes{grid-template-columns:repeat(2,minmax(0,1fr))}
 .grid2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .checks{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px}
@@ -262,7 +278,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb hidden" id="pauseBtn" type="button" title="Pauza w grze sieciowej (dla wszystkich graczy)">Pauza</button>
   <button class="tb" id="armyBtn" type="button" title="Dowództwo: wojsko według rodzajów, oddziały, posiłki, odwrót rannych (klawisz K)">Dowództwo</button>
-  <button class="tb" id="econBtn" type="button" title="Gospodarka: ilu chłopów przy którym surowcu, przydział i zarządca (klawisz J)">Gospodarka</button>
+  <button class="tb" id="econBtn" type="button" title="Gospodarka: ilu chłopów przy którym surowcu i przydział (klawisz J)">Gospodarka</button>
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
   <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
   <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
@@ -290,45 +306,22 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 <div class="tip frame" id="tip"></div>
 
 <div class="modal" id="menu">
-  <div class="frame">
-    <h2>Korona</h2>
-    <p class="sub">Strategia w rzucie izometrycznym: wybierz frakcję, tryb i mapę <span id="ver" style="opacity:.55"></span></p>
+  <div class="frame" id="menuFrame" data-page="main">
+    <div class="pg pg-main">
+    <h2>Korona <span id="ver" class="ver"></span></h2>
     <button type="button" class="continue hidden" id="continueBtn"></button>
     <div class="tabs" role="tablist">
       <button id="tabLocal" class="on" type="button">Z komputerem</button>
       <button id="tabNet" type="button">Przez sieć</button>
     </div>
     <label>Frakcja</label>
-    <div class="cards" id="factions"></div>
+    <div class="cards chips five" id="factions"></div>
+    <p class="info" id="factionInfo"></p>
     <label>Tryb gry</label>
-    <div class="cards modes" id="modes"></div>
-    <div class="checks" id="opts">
-      <label id="optFog"><input type="checkbox" id="fog" checked> Mgła wojny</label>
-      <label id="optRegicide"><input type="checkbox" id="regicide" checked> Królobójstwo</label>
-      <label id="optWaves">Fal: <input type="number" id="waves" min="3" max="30" value="12"></label>
-      <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
-      <label id="optNations"><input type="checkbox" id="nations" checked> Ludy niezależne</label>
-      <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
-      <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
-      <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
-      <label id="optGfx" title="Auto: obniża rozdzielczość sama, gdy urządzenie nie nadąża. Oszczędna: 1× rozdzielczość i 30 klatek na sekundę (mniej baterii)">Grafika: <select id="gfx"><option value="auto">auto</option><option value="pelna">pełna</option><option value="oszczedna">oszczędna</option></select></label>
-      <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
-    </div>
-    <div id="optDiff">
-      <label>Poziom komputera</label>
-      <div class="cards modes" id="diffs"></div>
-    </div>
-    <div class="grid2" style="margin-top:4px">
-      <div><label for="seed">Seed mapy</label><div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed" style="min-height:40px">⟳</button></div></div>
-      <div><label for="size">Rozmiar</label><select id="size"></select></div>
-      <div><label for="type">Typ mapy</label><select id="type"></select></div>
-    </div>
+    <div class="cards chips two" id="modes"></div>
+    <p class="info" id="modeInfo"></p>
     <div id="paneLocal">
       <button id="gen" class="primary" type="button">Graj</button>
-      <section id="campaign">
-        <label>Kampania „Korona Północy”</label>
-        <div class="cards camp" id="campCards"></div>
-      </section>
     </div>
     <div id="paneNet" hidden>
       <div class="grid2" style="grid-template-columns:1fr 1.4fr">
@@ -339,12 +332,56 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <p class="sub" id="viaInfo"></p>
       <button id="create" class="primary" type="button">Załóż pokój</button>
       <button id="netContinue" class="primary hidden" type="button" style="margin-top:6px"></button>
-      <label for="code">albo dołącz kodem pokoju</label>
-      <div class="row"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="np. KRAK"><button id="join" type="button">Dołącz</button></div>
+      <div class="row" style="margin-top:6px"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="kod pokoju, np. KRAK" aria-label="Kod pokoju"><button id="join" type="button">Dołącz</button></div>
     </div>
+    <button type="button" class="summary" id="menuSummary" data-go="opts" title="Zmień ustawienia gry"></button>
     <p class="stat" id="genStat"></p>
+    <nav class="menunav">
+      <button type="button" data-go="opts">Ustawienia</button>
+      <button type="button" data-go="map">Mapa</button>
+      <button type="button" data-go="camp" id="campNav">Kampania</button>
+      <button type="button" data-go="saves">Zapisy</button>
+      <button type="button" id="menuHelp">Sterowanie</button>
+      <button type="button" class="hidden" id="installBtn">Zainstaluj</button>
+    </nav>
+    </div>
+    <div class="pg pg-opts">
+      <div class="pghead"><button type="button" class="back" data-go="main">‹ Wróć</button><h3>Ustawienia gry</h3></div>
+      <div class="checks" id="opts">
+        <label id="optFog"><input type="checkbox" id="fog" checked> Mgła wojny</label>
+        <label id="optRegicide"><input type="checkbox" id="regicide" checked> Królobójstwo</label>
+        <label id="optWaves">Fal: <input type="number" id="waves" min="3" max="30" value="12"></label>
+        <label id="optBeasts"><input type="checkbox" id="beasts" checked> Bestie i artefakty</label>
+        <label id="optNations"><input type="checkbox" id="nations" checked> Ludy niezależne</label>
+        <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
+        <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
+        <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
+        <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label id="optGfx" title="Auto: obniża rozdzielczość sama, gdy urządzenie nie nadąża. Oszczędna: 1× rozdzielczość i 30 klatek na sekundę (mniej baterii)">Grafika: <select id="gfx"><option value="auto">auto</option><option value="pelna">pełna</option><option value="oszczedna">oszczędna</option></select></label>
+      </div>
+      <div id="optDiff">
+        <label>Poziom komputera</label>
+        <div class="cards modes" id="diffs"></div>
+      </div>
+      <button type="button" class="primary" data-go="main">Gotowe</button>
+    </div>
+    <div class="pg pg-map">
+      <div class="pghead"><button type="button" class="back" data-go="main">‹ Wróć</button><h3>Mapa</h3></div>
+      <div class="grid2">
+        <div><label for="seed">Seed mapy</label><div class="row"><input id="seed" spellcheck="false" autocomplete="off"><button id="rand" type="button" title="Losowy seed" style="min-height:40px">⟳</button></div></div>
+        <div><label for="size">Rozmiar</label><select id="size"></select></div>
+        <div><label for="type">Typ mapy</label><select id="type"></select></div>
+      </div>
+      <p class="sub">Ten sam seed, rozmiar i typ zawsze dają tę samą mapę. Duże mapy (1024 i więcej) wczytują się dłużej.</p>
+      <button type="button" class="primary" data-go="main">Gotowe</button>
+    </div>
+    <div class="pg pg-camp">
+      <div class="pghead"><button type="button" class="back" data-go="main">‹ Wróć</button><h3>Kampania „Korona Północy”</h3></div>
+      <section id="campaign"><div class="cards camp" id="campCards"></div></section>
+    </div>
+    <div class="pg pg-saves">
+      <div class="pghead"><button type="button" class="back" data-go="main">‹ Wróć</button><h3>Zapisy</h3></div>
     <section class="saves" id="saves">
-      <label>Zapis gry</label>
       <div class="row wrap">
         <button type="button" id="saveBtn">Zapisz bieżącą grę</button>
         <button type="button" id="exportBtn" title="Plik do przeniesienia na inne urządzenie">Pobierz plik zapisu</button>
@@ -353,8 +390,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       </div>
       <ul id="saveList"></ul>
     </section>
-    <button type="button" class="hidden" id="installBtn" style="margin-top:6px;font-size:14px;min-height:34px">Zainstaluj grę na tym urządzeniu</button>
-    <button type="button" id="menuHelp" style="margin-top:6px;font-size:14px;min-height:34px">Sterowanie</button>
+    </div>
   </div>
 </div>
 
@@ -410,7 +446,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Zjednoczenie</dt><dd>w Podboju wygrywa też ten, kto ma po swojej stronie więcej niż połowę ludów niezależnych (sojusz albo hołd) i o 25% więcej ziem niż każdy rywal, i utrzyma to przez 4 minuty</dd>
       <dt>Postawa · Szyk</dt><dd>w siatce rozkazów wojska: postawa agresywna (goni), obronna (wraca na miejsce) albo w miejscu (nie rusza się); szyk linia, klin albo kolumna ustawia oddział przy marszu, strzelcy z tyłu</dd>
       <dt>Patrol · Straż</dt><dd>Patrol: wskaż punkt, oddział chodzi tam i z powrotem. Straż: wskaż swoją jednostkę albo budynek, oddział go pilnuje</dd>
-      <dt>Gospodarka (J)</dt><dd>na farmie pracuje dwóch chłopów; gdy przy surowcu nie ma już miejsca do pracy, panel to pokazuje, a zarządca wysyła chłopów gdzie indziej zamiast zostawiać ich bezczynnych. Ilu chłopów pracuje przy każdym surowcu, ile zbierają na minutę i przyciski +/− do przesuwania ich między zadaniami (najpierw idą bezczynni, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Zarządca pilnuje ustawionych liczb: bezczynnych i nowych chłopów kieruje tam, gdzie brakuje rąk, a nadwyżki przesuwa po jednym co 2 s. Szybkie układy: Rozwój, Budowa, Wojna, Po równo</dd>
+      <dt>Gospodarka (J)</dt><dd>ilu chłopów pracuje przy każdym surowcu i ile zbierają na minutę. Przyciski +/− przesuwają chłopów od razu (najpierw bezczynnych, potem z najliczniejszej grupy; budowniczych nikt nie rusza). Na farmie pracuje dwóch chłopów; gdy przy surowcu nie ma już miejsca do pracy, panel to pokazuje. Nowych i bezczynnych chłopów kierujesz sam: automatycznego zarządcy już nie ma</dd>
       <dt>Dowództwo (K)</dt><dd>całe wojsko według rodzajów: ilu stoi bez zajęcia, ilu jest rannych; zaznaczanie jednym przyciskiem, zbiórka przy zamku, ranni na odpoczynek, postawa dla wszystkich. Oddziały 1–9 ze składem i zdrowiem. Posiłki: nowi żołnierze sami dołączają do wybranego oddziału. Odwrót rannych: poniżej 30% zdrowia żołnierz sam wraca pod zamek, koszary albo świątynię i czeka, aż wydobrzeje. Przy zamku, koszarach i stajni stojący powoli się leczą. Przecinek (,) zaznacza stojących bez zajęcia żołnierzy</dd>
       <dt>Wieża magów</dt><dd>szkoli czarodziejów i bada ich czary: Kula ognia, Leczenie, Burza lodowa, Petryfikacja. Czarodzieje rzucają je sami, gdy jest okazja (skupisko wrogów, ranni sojusznicy, silny wróg), a z paska możesz rzucić czar ręcznie: rzuca ten, kto ma manę. Po zbadaniu Run wieża zaklina broń żołnierzy stojących obok (do 6 kafelków): runa ognia (+2 ataku, mocniej w budynki), lodu (spowalnia trafionych), krwi (leczy żołnierza). Sprzedaje też mikstury i zwoje dla bohatera</dd>
       <dt>Czwarty czar</dt><dd>na 5. poziomie bohater wybiera jeden z dwóch czarów (w panelu bohatera): Wojownik – Tarcza Swaroga albo Grom Peruna, Mag – Petryfikacja albo Przyzwanie golema, Łowca – Sidła albo Deszcz strzał. Mikstury i zwoje używa się kliknięciem w przedmiot</dd>
@@ -420,7 +456,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Łowy na artefakt</dt><dd>co kilkanaście minut rozchodzi się pogłoska o artefakcie (niebieska gwiazdka). Pierwszy, kto dotrze do kamienia wróżebnego, pozna kryjówkę i ma dwie minuty przewagi. Potem wieść rozchodzi się po krainie. Kryjówki strzegą potwory: artefakt zabiera ten, kto przy nim stanie, gdy strażników już nie ma. W grze są najwyżej trzy łowy. Misje włączasz w opcjach</dd>
       <dt>Muzyka</dt><dd>sześć motywów zmienia się samo: osada za dnia, noc, bitwa (walka w widoku kamery), groza (smok, Grambuar albo Liściec w pobliżu), mroźna północ (kamera na śniegu) i święto (turniej, nowa epoka, zwycięstwo). Nazwę bieżącego motywu pokazuje podpowiedź przycisku Muzyka</dd>
       <dt>Grafika</dt><dd>w menu: auto, pełna albo oszczędna. Oszczędna rysuje w zwykłej rozdzielczości i najwyżej 30 klatkach na sekundę (mniej pracy i baterii na telefonie). Auto przełącza się na nią samo, gdy urządzenie nie nadąża</dd>
-      <dt>Budowa</dt><dd>chłop ma dwie strony budynków: na pierwszej dom, farma, magazyn, zagroda, koszary, stajnia, kuźnia, targ, świątynia i wieża magów, a pod „Więcej” (C) zamek, mur i brama</dd>
+      <dt>Budowa</dt><dd>chłop ma dwie strony budynków: na pierwszej dom, farma, magazyn, zagroda, koszary, stajnia, kuźnia, targ, świątynia i wieża magów, a pod „Więcej” (C) zamek, mur, brama i warsztat oblężniczy</dd>
+      <dt>Wojsko</dt><dd>koszary: miecznik, włócznik (tani, dwa i pół raza mocniej w jeźdźców), łucznik (dalej i szybciej niż kusznik, słabiej, bez żelaza), kusznik i jednostka nacji. Stajnia: jeździec, konny łucznik, rycerz. Świątynia: kapłan, który leczy rannych w pobliżu. Warsztat oblężniczy (epoka Księstwo): taran kruszy budynki i nie atakuje ludzi; katapulta (Królestwo) miota głazy z daleka</dd>
+      <dt>Stroje nacji</dt><dd>chłopi i wojsko wyglądają inaczej w każdej nacji: Azjaci w kapeluszach kasa i hełmach kabuto z kataną, Arabowie w turbanach i szyszakach z szablą, Królestwo Natury w kapturach z liści, Krasnoludy krępe i brodate, w rogatych hełmach z młotem</dd>
       <dt>Kampania</dt><dd>„Korona Północy”: trzy scenariusze z opowieścią i celami (menu, pod przyciskiem Graj). Kolejny odblokowuje się po zwycięstwie, a postęp pamięta przeglądarka. Cele widać w ramce w prawym górnym rogu</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
       <dt>Mroźna północ</dt><dd>śnieżny róg mapy ze świerkami, wilkami śnieżnymi i stadami reniferów (chłopi polują na nie jak na zwierzęta z zagrody). Lód na jeziorach da się przejść</dd>

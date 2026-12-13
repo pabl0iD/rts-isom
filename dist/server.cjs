@@ -3737,15 +3737,22 @@ var UNITS = {
   lisciec: { name: "Li\u015Bciec", hp: 2200, atk: 40, armor: 4, range: 1.4, cooldown: 2, speed: 1.15, sight: 7, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.1, siege: 2, regen: 5, info: "Ogromny ent, pan puszczy: w lesie si\u0119 leczy, a m\u015Bci si\u0119 na tych, kt\xF3rzy wycinaj\u0105 jego drzewa" },
   grambuar: { name: "Grambuar", hp: 3200, atk: 52, armor: 5, range: 1.4, cooldown: 1.9, speed: 1.7, sight: 9, cost: {}, time: 0, beast: true, radius: 1.1, splash: 1.3, siege: 3, boss: true, info: "Ogromny maruder: w\u0142\xF3czy si\u0119 po krainie, \u0142upi spichlerze i karawany, a \u0142up nosi przy sobie" },
   czarodziej: { name: "Czarodziej", epoch: 1, hp: 75, atk: 8, armor: 0, range: 6, cooldown: 2.2, speed: 1.8, sight: 8, cost: { food: 60, gold: 110 }, time: 26, ranged: true, caster: true, info: "Ucze\u0144 wie\u017Cy mag\xF3w: s\u0142aby w walce, ale sam rzuca czary zbadane w wie\u017Cy (kula ognia, burza lodowa, leczenie, petryfikacja), gdy tylko jest okazja" },
-  eenhedver: { name: "Eenhedver", hp: 7e3, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: "Czarny Smok z mro\u017Anej p\xF3\u0142nocy: \u015Bpi na skarbie w swojej jamie i co jaki\u015B czas wylatuje pali\u0107 osady" }
+  eenhedver: { name: "Eenhedver", hp: 7e3, atk: 58, armor: 6, range: 4, cooldown: 2.6, speed: 2.6, sight: 10, cost: {}, time: 0, beast: true, ranged: true, splash: 2.2, radius: 1.5, siege: 3, flier: true, boss: true, regen: 12, info: "Czarny Smok z mro\u017Anej p\xF3\u0142nocy: \u015Bpi na skarbie w swojej jamie i co jaki\u015B czas wylatuje pali\u0107 osady" },
+  // ---------- wersja 0.22: nowe jednostki ----------
+  spearman: { name: "W\u0142\xF3cznik", hp: 85, atk: 7, armor: 1, range: 1.2, cooldown: 1.2, speed: 1.9, sight: 6, cost: { food: 45, wood: 25 }, time: 12, vsMounted: 2.5, info: "Tani; d\u0142uga w\u0142\xF3cznia: dwa i p\xF3\u0142 raza mocniej w je\u017Ad\u017Ac\xF3w" },
+  archer: { name: "\u0141ucznik", hp: 45, atk: 6, armor: 0, range: 6.5, cooldown: 1.6, speed: 2.1, sight: 8, cost: { food: 35, wood: 40 }, time: 11, ranged: true, proj: 2, info: "Strzela dalej i szybciej ni\u017C kusznik, ale s\u0142abiej; nie potrzebuje \u017Celaza" },
+  horsearcher: { name: "Konny \u0142ucznik", epoch: 1, hp: 95, atk: 7, armor: 0, range: 5.5, cooldown: 1.7, speed: 3.3, sight: 8, cost: { food: 70, wood: 40, gold: 40 }, time: 18, ranged: true, mounted: true, radius: 0.65, proj: 2, info: "Szybki strzelec w siodle: n\u0119ka i ucieka" },
+  kaplan: { name: "Kap\u0142an", epoch: 1, hp: 60, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.8, sight: 7, cost: { food: 40, gold: 80 }, time: 20, civil: true, heals: 5, info: "Leczy rannych w pobli\u017Cu; nie walczy" },
+  taran: { name: "Taran", epoch: 2, hp: 650, atk: 30, armor: 6, range: 0.95, cooldown: 2.4, speed: 1.3, sight: 5, cost: { wood: 220, iron: 60 }, time: 30, siege: 4, siegeOnly: true, radius: 0.8, info: "Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strza\u0142y" },
+  katapulta: { name: "Katapulta", epoch: 3, hp: 260, atk: 36, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, info: "Miota g\u0142azy z daleka: burzy budynki i rani skupiska wojska" }
 };
 var UNIT_TYPE_LIST = Object.keys(UNITS);
 var BUILDINGS = {
   house: { name: "Dom", size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: "+10 do limitu ludno\u015Bci" },
   storehouse: { name: "Magazyn", size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: "Ch\u0142opi oddaj\u0105 tu surowce" },
   farm: { name: "Farma", size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: "Niewyczerpana \u017Cywno\u015B\u0107 dla jednego ch\u0142opa" },
-  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "crossbowman", "ninja", "sorcerer", "treant", "axeman"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
-  stable: { epoch: 1, name: "Stajnia", size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ["horseman", "knight"], research: ["ciezkajazda", "podkowy"], info: "Szkoli jazd\u0119" },
+  barracks: { name: "Koszary", size: 3, hp: 1e3, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ["swordsman", "spearman", "archer", "crossbowman", "ninja", "sorcerer", "treant", "axeman"], research: ["gwardia"], info: "Szkoli piechot\u0119 i kusznik\xF3w" },
+  stable: { epoch: 1, name: "Stajnia", size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ["horseman", "horsearcher", "knight"], research: ["ciezkajazda", "podkowy"], info: "Szkoli jazd\u0119" },
   forge: { epoch: 1, name: "Ku\u017Ania", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ["ostrza1", "ostrza2", "pancerz1", "pancerz2", "belty"], info: "Badania: lepsza bro\u0144 i zbroje" },
   pen: { name: "Zagroda", size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ["cow", "pig", "sheep"], research: ["hodowla"], info: "Hodowla kr\xF3w, \u015Bwi\u0144 i owiec (do 6 zwierz\u0105t); PPM ch\u0142opami na doros\u0142e zwierz\u0119: ub\xF3j" },
   townhall: { epoch: 2, name: "Zamek", size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ["peasant", "hwarrior", "hmage", "hhunter"], research: ["epoka1", "epoka2", "epoka3", "epoka4", "narzedzia", "taczki", "murarstwo", "medycyna"], info: "Szkoli ch\u0142op\xF3w i bohater\xF3w, przyjmuje surowce, +20 ludno\u015Bci; tu przechodzi si\u0119 do kolejnej epoki" },
@@ -3759,8 +3766,9 @@ var BUILDINGS = {
   market: { epoch: 1, name: "Targ", size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: "Kupno i sprzeda\u017C surowc\xF3w za z\u0142oto (ceny rosn\u0105 z popytem) oraz przedmioty dla bohatera" },
   wall: { name: "Mur", size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: "Przeci\u0105gnij, \u017Ceby postawi\u0107 lini\u0119 muru" },
   wieza: { epoch: 1, name: "Wie\u017Ca mag\xF3w", size: 2, hp: 800, armor: 3, cost: { wood: 100, stone: 200, gold: 100 }, buildTime: 40, pop: 0, trains: ["czarodziej"], research: ["cz_ogien", "cz_lod", "cz_leczenie", "cz_kamien", "runy"], info: "Szkoli czarodziej\xF3w i bada ich czary; zaklina bro\u0144 oddzia\u0142\xF3w runami; sprzedaje mikstury i zwoje bohaterom" },
-  swiatynia: { epoch: 1, name: "\u015Awi\u0105tynia", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ["woj", "mnich"], info: "Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiar\u0119 i szkolisz jej wojownik\xF3w" },
-  gate: { epoch: 1, name: "Brama", size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: "Przepuszcza tylko twoje i sojusznicze wojska; mo\u017Cna j\u0105 postawi\u0107 na murze" }
+  swiatynia: { epoch: 1, name: "\u015Awi\u0105tynia", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ["kaplan", "woj", "mnich"], info: "Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiar\u0119 i szkolisz jej wojownik\xF3w" },
+  gate: { epoch: 1, name: "Brama", size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: "Przepuszcza tylko twoje i sojusznicze wojska; mo\u017Cna j\u0105 postawi\u0107 na murze" },
+  warsztat: { epoch: 2, name: "Warsztat obl\u0119\u017Cniczy", size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ["taran", "katapulta"], info: "Buduje tarany (epoka Ksi\u0119stwo) i katapulty (epoka Kr\xF3lestwo)" }
 };
 var BUILDING_LIST = Object.keys(BUILDINGS);
 var PEN_CAPACITY = 6;
@@ -6912,7 +6920,8 @@ var SkirmishAI = class {
         [barracks > 0 && barracks < this.p.barracks && t > 400, "barracks"],
         [era >= 1 && this.p.market && count("market") === 0 && t > 540, "market"],
         [era >= 1 && this.diff !== "latwy" && count("swiatynia") === 0 && t > 600, "swiatynia"],
-        [era >= 2 && this.diff !== "latwy" && count("wieza") === 0 && t > 780, "wieza"]
+        [era >= 2 && this.diff !== "latwy" && count("wieza") === 0 && t > 780, "wieza"],
+        [era >= 2 && this.diff !== "latwy" && count("warsztat") === 0 && t > 900, "warsztat"]
       ];
       for (const [want, kind] of plan) {
         if (!want) continue;
@@ -7081,15 +7090,23 @@ var SkirmishAI = class {
         if (!b.done || b.queue.length >= 2) continue;
         if (b.kind === "barracks") {
           const roll = this.rng.next();
-          let pick2 = roll < 0.45 ? "swordsman" : roll < 0.75 ? "crossbowman" : uniq;
+          const foeHorse = g.units.some((v) => v.hp > 0 && g.isEnemy(v.team, me) && g.contender(v.team) && UNITS[v.type].mounted);
+          let pick2 = roll < 0.3 ? "swordsman" : roll < (foeHorse ? 0.5 : 0.4) ? "spearman" : roll < 0.58 ? "crossbowman" : roll < 0.76 ? "archer" : uniq;
           if (!BUILDINGS.barracks.trains.includes(pick2) || !g.epochOk(me, UNITS[pick2].epoch)) pick2 = "swordsman";
           if (!this.afford(g, UNITS[pick2].cost, reserve)) pick2 = this.afford(g, UNITS.crossbowman.cost, reserve) ? "crossbowman" : "swordsman";
           if (this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
+        } else if (b.kind === "swiatynia" && this.diff !== "latwy") {
+          if (army2.filter((u) => u.type === "kaplan").length + b.queue.filter((q) => q === "kaplan").length < 2 && g.epochOk(me, 1) && this.afford(g, UNITS.kaplan.cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: "kaplan" });
+        } else if (b.kind === "warsztat") {
+          const rams = army2.filter((u) => u.type === "taran").length, cats = army2.filter((u) => u.type === "katapulta").length;
+          const pick2 = rams < 2 ? "taran" : cats < (this.diff === "trudny" ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) ? "katapulta" : null;
+          if (pick2 && b.queue.length === 0 && this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
         } else if (b.kind === "wieza") {
           const mages = army2.filter((u) => u.type === "czarodziej").length;
           if (g.spellsOf({ type: "czarodziej", team: me }).length && mages < 2 + this.s.waves && this.afford(g, UNITS.czarodziej.cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: "czarodziej" });
         } else if (b.kind === "stable") {
-          const pick2 = uniq === "knight" && this.rng.next() < 0.5 && g.epochOk(me, UNITS.knight.epoch) ? "knight" : "horseman";
+          const r2 = this.rng.next();
+          const pick2 = uniq === "knight" && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) ? "knight" : r2 > 0.7 ? "horsearcher" : "horseman";
           if (this.afford(g, UNITS[pick2].cost, reserve) && P.pop < P.popCap) g.command(me, { t: "train", bld: b.id, unit: pick2 });
         } else if (b.kind === "townhall" && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some((x) => x.queue.some((q) => UNITS[q].hero))) {
           const cls = ["hwarrior", "hmage", "hhunter"][Math.floor(this.rng.next() * 3)];
@@ -9856,7 +9873,8 @@ var Game = class _Game {
   lastRetreatMsg = [];
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
   canHit(u, v) {
-    return !v.air || !!UNITS[u.type].ranged;
+    const d = UNITS[u.type];
+    return !d.siegeOnly && (!v.air || !!d.ranged);
   }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
   maxEpoch() {
@@ -10768,6 +10786,7 @@ var Game = class _Game {
         const arm = t ? this.armorOf(t) : armor;
         let dmg = damage(this.atkOf(u), arm, { rangedVsBuilding: !!def.ranged && !!b, mountedVsRanged: !!def.mounted && !!t && !!UNITS[t.type].ranged });
         if (b && def.siege) dmg = Math.round(dmg * def.siege);
+        if (t && def.vsMounted && UNITS[t.type].mounted) dmg = Math.round(dmg * def.vsMounted);
         if (u.charge && t) {
           dmg *= 2;
           u.charge = false;
@@ -10784,10 +10803,10 @@ var Game = class _Game {
             tz: t ? t.z : this.world.footprint(b.x, b.y, b.size).h,
             dmg,
             t: 0,
-            dur: 0.12 + dist / (def.splash ? 7 : 10),
+            dur: 0.12 + dist / (def.proj === 3 ? 5 : def.splash ? 7 : 10),
             team: u.team,
             from: u.id,
-            kind: def.splash ? 1 : 0,
+            kind: def.proj ?? (def.splash ? 1 : 0),
             splash: def.splash
           });
         } else if (t) this.hitUnit(t, dmg, u);
@@ -11382,9 +11401,10 @@ var Game = class _Game {
         if (p.splash) {
           for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
             if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || UNITS[v.type].animal) continue;
-            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) this.hitUnit(v, p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(p.dmg * 0.6)), p.spell ? from : null);
+            const base = p.kind === 3 && tb ? p.dmg / (UNITS.katapulta.siege ?? 1) : p.dmg;
+            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) this.hitUnit(v, p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(base * 0.6)), p.spell ? from : null);
           }
-          if (p.spell) this.fx(EFFECT.wybuch, p.tx, p.ty, p.splash);
+          if (p.spell || p.kind === 3) this.fx(EFFECT.wybuch, p.tx, p.ty, p.kind === 3 ? 0.8 : p.splash);
         }
       }
     }

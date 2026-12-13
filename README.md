@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.21)
+# Korona: izometryczny RTS (wersja 0.22)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,14 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.22: **nowe jednostki, stroje nacji, nowe menu.** Włócznik (mocny przeciw jeździe), łucznik, konny łucznik,
+kapłan (leczy), taran i katapulta z nowego warsztatu oblężniczego; komputer też ich używa. Chłopi i wojsko mają stroje
+swojej nacji (kapelusze kasa i kabuto, turbany i szyszaki, kaptury z liści, rogate hełmy krasnoludów; katany, szable,
+młoty, włócznie, łuki). Stroje nacji są w osobnych arkuszach, wczytywanych tylko dla nacji obecnych w grze, a arkusze
+barw są kompresowane stratnie, więc strona nie urosła. Menu główne bez przewijania: frakcja, tryb, „Graj” i podsumowanie
+ustawień na wierzchu, a Ustawienia, Mapa, Kampania i Zapisy jako podstrony. Automatyczny zarządca gospodarki usunięty:
+chłopów przesuwasz sam przyciskami +/−.
 
 W wersji 0.21: **szybszy start i stabilność na telefonie.** Ekran wczytywania z paskiem postępu; arkusze grafiki
 dekodowane w osobnym wątku (Web Worker) i krojone porcjami, więc strona nie zamiera; tło menu to mała mapa 128×128,
