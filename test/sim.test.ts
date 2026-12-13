@@ -1660,20 +1660,22 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(!!g.war, 'Wielka Wojna włączona na mapie 512');
   for (let i = 0; i < 30 * 11; i++) g.step(1 / 30);
   const v0 = g.war!.view(g);
-  const home = g.world.gen.realm.regionAt(g.spawns[0][0], g.spawns[0][1]).id;
-  check(g.war!.s.owner[home] === 0 && v0.own.some(([t]) => t === 0), `kraina z grodem należy do gracza (${v0.own.map(([t, n]) => `${t}:${n}`).join(' ')} z ${v0.total})`);
+  const W = g.war as unknown as { terr(g: Game, x: number, y: number): number; lands(g: Game): number[]; landInfo: { at: [number, number][] } };
+  const home = W.terr(g, g.spawns[0][0], g.spawns[0][1]);
+  check(g.war!.s.owner[home] === 0 && v0.own.some(([t]) => t === 0) && v0.total >= 20, `ziemia z grodem należy do gracza (${v0.own.map(([t, n]) => `${t}:${n}`).join(' ')} z ${v0.total})`);
   // koniec wieczoru: raport w kronice, numer wieczoru rośnie, zapis go pamięta
   g.external(0, { t: 'evening' });
   check(g.war!.s.evening === 2 && g.chronicle.entries.some(e => e.k === 'session'), 'koniec wieczoru: raport w kronice');
   const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
   check(!!copy.war && copy.war.s.evening === 2 && copy.chronicle.entries.at(-1)?.k === 'session', 'wczytana Wielka Wojna: wieczór 2 i wpis w kronice');
   // korona: 60% krain przez 5 minut
-  const lands = g.world.gen.realm.regions.filter(r => r.land && r.kind !== 'nawia');
+  const lands = W.lands(g);
   let placed = 0;
-  for (const r of lands) {
+  for (const id of lands) {
     if (placed >= Math.ceil(lands.length * 0.62)) break;
+    const [cx, cy] = W.landInfo.at[id];
     let ok = false;
-    for (let k = 0; k < 60 && !ok; k++) { const x = r.x + ((k * 7) % 13) - 6, y = r.y + ((k * 5) % 11) - 5; if (g.world.gen.realm.regionAt(x + 1, y + 1).id === r.id && g.canPlace('baszta', x, y, 0)) { g.addBuilding('baszta', 0, x, y, true); ok = true; } }
+    for (let k = 0; k < 400 && !ok; k++) { const x = cx + ((k * 7) % 29) - 14, y = cy + ((k * 5) % 23) - 11; if (W.terr(g, x + 1, y + 1) === id && g.canPlace('baszta', x, y, 0)) { g.addBuilding('baszta', 0, x, y, true); ok = true; } }
     if (ok) placed++;
   }
   for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
@@ -1694,6 +1696,10 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const tt = g as unknown as { time: number };
   tt.time = SEASON_LEN * 3 + 40; g.updateSeason();
   check(g.world.frozen && g.world.walkCost(ice![0], ice![1]) > 0 && g.world.sailCost(ice![0], ice![1]) === 0, 'zimą lód: przejście pieszo, statki stoją');
+  // jezioro: głęboka woda w środku też zamarza (morze nie)
+  let lake: [number, number] | null = null;
+  for (let y = 10; y < 246 && !lake; y += 2) for (let x = 10; x < 246 && !lake; x += 2) if (g.world.terrain(x, y) === T.DEEP && g.world.lakeAt(x, y)) lake = [x, y];
+  check(!!lake && g.world.walkCost(lake[0], lake[1]) > 0, `zimą zamarza też głębia jeziora (${lake})`);
   const s = g.createUnit('swordsman', 0, ice![0] + 0.5, ice![1] + 0.5);
   g.step(1 / 30);
   const slow = g.speedOf(s);

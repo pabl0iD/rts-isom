@@ -2314,7 +2314,7 @@ export class Game {
       if (d.ship || d.flier || u.hp <= 0) continue;
       const tx = Math.floor(u.x), ty = Math.floor(u.y);
       if (this.world.walkCost(tx, ty, this.passOf(u)) > 0) continue;
-      const spot = freeTilesAround(this.world, tx, ty, 1, 12, this.passOf(u))[0];
+      const spot = freeTilesAround(this.world, tx, ty, 1, 40, this.passOf(u))[0];
       if (spot) { u.x = spot[0] + 0.5; u.y = spot[1] + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y; saved++; }
       else u.hp = 0;
     }

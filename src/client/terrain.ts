@@ -95,7 +95,7 @@ void main() {
     uvec4 ti = info(i0 + o);
     if (ti.r == 255u) ti = center;
     // zima: płycizny i brody skute lodem
-    bool ice = uFrozen > 0.5 && (ti.r == 1u || ti.r == 10u);
+    bool ice = uFrozen > 0.5 && (ti.r == 1u || ti.r == 10u || (ti.r == 0u && ti.b == 1u));
     vec3 c = ice ? texture(uTex, vec3(p * 0.5, 12.0)).rgb * (0.96 + 0.06 * vnoise(p * 1.7)) : ground(ti.r, ti.g, p);
     float wk = wk0 * wk0 * (0.55 + dot(c, vec3(0.4)));
     col += c * wk; sum += wk;
@@ -317,7 +317,11 @@ export class TerrainGL {
     const gl = this.gl, w = this.world!, c = w.chunk(cx, cy);
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
     const info = new Uint8Array(CHUNK * CHUNK * 4);
-    for (let i = 0; i < CHUNK * CHUNK; i++) { info[i * 4] = c.terrain[i]; info[i * 4 + 1] = c.look[i]; }
+    for (let i = 0; i < CHUNK * CHUNK; i++) {
+      info[i * 4] = c.terrain[i]; info[i * 4 + 1] = c.look[i];
+      // jezioro (zimą skute lodem, w przeciwieństwie do morza)
+      if (c.terrain[i] === 0 && w.lakeAt(x0 + (i % CHUNK), y0 + Math.floor(i / CHUNK))) info[i * 4 + 2] = 1;
+    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.bindTexture(gl.TEXTURE_2D, this.infoTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, CHUNK, CHUNK, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, info);

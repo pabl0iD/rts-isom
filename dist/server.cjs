@@ -6398,11 +6398,61 @@ var World = class {
    * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
-  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
+  /** Zima: płycizny, brody i jeziora skute lodem (przejście pieszo, statki stoją). */
   frozen = false;
+  /** Czy kafelek zamarza zimą: płycizna, bród albo głęboka woda jeziora (nie morza). */
+  freezes(t, x, y) {
+    return t === T.SHALLOW || t === T.FORD || t === T.DEEP && this.lakeAt(x, y);
+  }
   /** Koszt przejścia przez teren z uwzględnieniem lodu. */
-  tcost(t) {
-    return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost;
+  tcost(t, x, y) {
+    return this.frozen && this.freezes(t, x, y) ? 1.4 : TERRAIN[t].cost;
+  }
+  /**
+   * Jeziora: zbiorniki wody, które nie sięgają brzegu mapy i są nie większe niż 1/30 mapy (liczone raz, przy pierwszym pytaniu).
+   * Tylko mapy do 512×512: na większych przeszukanie całej wody trwałoby za długo; tam zamarzają płycizny i brody.
+   */
+  lakes = null;
+  lakeAt(x, y) {
+    if (this.size > 512 || !this.inBounds(x, y)) return false;
+    if (!this.lakes) this.lakes = this.findLakes();
+    return this.lakes[y * this.size + x] === 1;
+  }
+  findLakes() {
+    const S = this.size, mask = new Uint8Array(S * S), seen = new Uint8Array(S * S), q = new Int32Array(S * S);
+    const wet = (k) => {
+      const t = this.terrain(k % S, k / S | 0);
+      return t === T.DEEP || t === T.SHALLOW || t === T.FORD;
+    };
+    const max = S * S / 30;
+    for (let k0 = 0; k0 < S * S; k0++) {
+      if (seen[k0] || !wet(k0)) continue;
+      let head = 0, tail = 0, edge = false;
+      q[tail++] = k0;
+      seen[k0] = 1;
+      while (head < tail) {
+        const k = q[head++], x = k % S, y = k / S | 0;
+        if (x === 0 || y === 0 || x === S - 1 || y === S - 1) edge = true;
+        if (x > 0 && !seen[k - 1] && wet(k - 1)) {
+          seen[k - 1] = 1;
+          q[tail++] = k - 1;
+        }
+        if (x < S - 1 && !seen[k + 1] && wet(k + 1)) {
+          seen[k + 1] = 1;
+          q[tail++] = k + 1;
+        }
+        if (y > 0 && !seen[k - S] && wet(k - S)) {
+          seen[k - S] = 1;
+          q[tail++] = k - S;
+        }
+        if (y < S - 1 && !seen[k + S] && wet(k + S)) {
+          seen[k + S] = 1;
+          q[tail++] = k + S;
+        }
+      }
+      if (!edge && tail <= max) for (let i = 0; i < tail; i++) mask[q[i]] = 1;
+    }
+    return mask;
   }
   walkCost(x, y, pass = 0) {
     if (pass & NAVAL) return this.sailCost(x, y);
@@ -6411,7 +6461,7 @@ var World = class {
     const b = c.block[i];
     if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
   }
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
   sailCost(x, y) {
@@ -6419,7 +6469,7 @@ var World = class {
     const [c, i] = this.at(x, y);
     const t = c.terrain[i];
     if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD || c.block[i] || objectBlocks(c.obj[i])) return 0;
-    if (this.frozen && t !== T.DEEP) return 0;
+    if (this.frozen && this.freezes(t, x, y)) return 0;
     return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
   /** Ruch między sąsiednimi kafelkami: zbocze stromsze niż 1 poziom na kafelek jest nie do przejścia. */
@@ -6428,7 +6478,7 @@ var World = class {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
-    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
+    if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i], x1, y1) === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 };
@@ -10199,7 +10249,7 @@ function chronText(e, names) {
       const [ev, st, ...r] = e.n;
       if (st) return `Wiecz\xF3r ${ev} Wielkiej Wojny: gra toczy si\u0119 dalej.`;
       const rows = [];
-      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: krainy ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, z\u0142oto ${r[i + 4]}`);
+      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: ziemie ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, z\u0142oto ${r[i + 4]}`);
       return `Koniec wieczoru ${ev}. ${rows.join("; ")}.`;
     }
     case "trade":
@@ -10226,8 +10276,35 @@ var GreatWar = class _GreatWar {
   load(d) {
     if (d) this.s = JSON.parse(JSON.stringify(d));
   }
+  /** Ziemia kafelka: kraina × 4 + strona (góra ekranu: malejące x + y). */
+  terr(g, x, y) {
+    const r = g.world.gen.realm.regionAt(x, y), dx = x - r.x, dy = y - r.y, sx = dx - dy, sy = dx + dy;
+    const q = Math.abs(sx) > Math.abs(sy) ? sx > 0 ? 1 : 3 : sy > 0 ? 2 : 0;
+    return r.id * 4 + q;
+  }
+  /** Ziemie lądowe (poza Nawią) i ich środki: z siatki próbek terenu, liczone raz. */
+  landInfo = null;
   lands(g) {
-    return g.world.gen.realm.regions.filter((r) => r.land && r.kind !== "nawia");
+    if (this.landInfo) return this.landInfo.ids;
+    const R = g.world.gen.realm, S = g.world.size, step = Math.max(4, Math.floor(S / 96));
+    const n = R.regions.length * 4, cnt = new Uint16Array(n), sx = new Float64Array(n), sy = new Float64Array(n);
+    for (let y = step >> 1; y < S; y += step) for (let x = step >> 1; x < S; x += step) {
+      const r = R.regionAt(x, y);
+      if (!r.land || r.kind === "nawia") continue;
+      const t = g.world.gen.base(x, y).terrain;
+      if (t === 0 || t === 1 || t === 8 || t === 9) continue;
+      const id = this.terr(g, x, y);
+      cnt[id]++;
+      sx[id] += x;
+      sy[id] += y;
+    }
+    const ids = [], at = [];
+    for (let i = 0; i < n; i++) {
+      at.push(cnt[i] ? [Math.round(sx[i] / cnt[i]), Math.round(sy[i] / cnt[i])] : [-1, -1]);
+      if (cnt[i] >= 3) ids.push(i);
+    }
+    this.landInfo = { ids, at };
+    return ids;
   }
   /** Co 10 sekund: kto trzyma które krainy i czy któryś sojusz zdobywa koronę. */
   update(g) {
@@ -10238,7 +10315,7 @@ var GreatWar = class _GreatWar {
       if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
       const w = weight(b.kind);
       if (!w) continue;
-      const r = R.regionAt(b.x + 1, b.y + 1).id;
+      const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);
       if (!row) {
         row = new Float32Array(n);
@@ -10246,8 +10323,9 @@ var GreatWar = class _GreatWar {
       }
       row[b.team] += w;
     }
-    this.s.owner = R.regions.map((r) => {
-      const row = score.get(r.id);
+    this.lands(g);
+    this.s.owner = Array.from({ length: R.regions.length * 4 }, (_, id) => {
+      const row = score.get(id);
       if (!row) return -1;
       let best = -1, bv = 0, second = 0;
       for (let t = 0; t < n; t++) {
@@ -10261,8 +10339,8 @@ var GreatWar = class _GreatWar {
     });
     const lands = this.lands(g), total = lands.length;
     const counted = /* @__PURE__ */ new Map();
-    for (const r of lands) {
-      const o = this.s.owner[r.id];
+    for (const id of lands) {
+      const o = this.s.owner[id] ?? -1;
       if (o >= 0) counted.set(o, (counted.get(o) ?? 0) + 1);
     }
     let lead = -1, leadN = 0;
@@ -10278,20 +10356,20 @@ var GreatWar = class _GreatWar {
     if (holds && (this.s.holder < 0 || !g.friends(this.s.holder, lead))) {
       this.s.holder = lead;
       this.s.since = g.time;
-      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} krain. Je\u015Bli utrzyma je przez ${WAR_HOLD / 60} minut, zdob\u0119dzie koron\u0119!`, "alert");
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} ziem. Je\u015Bli utrzyma je przez ${WAR_HOLD / 60} minut, zdob\u0119dzie koron\u0119!`, "alert");
     } else if (!holds && this.s.holder >= 0) {
-      g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewag\u0119 w krainach; walka o koron\u0119 trwa.`, "info");
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewag\u0119 w ziemiach; walka o koron\u0119 trwa.`, "info");
       this.s.holder = -1;
     }
     if (this.s.holder >= 0 && g.time - this.s.since >= WAR_HOLD) {
       const h = this.s.holder;
-      g.crown(g.contenders().filter((t) => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygni\u0119ta: ${allianceName(g, h)} zdobywa koron\u0119, trzymaj\u0105c ${leadN} z ${total} krain.`);
+      g.crown(g.contenders().filter((t) => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygni\u0119ta: ${allianceName(g, h)} zdobywa koron\u0119, trzymaj\u0105c ${leadN} z ${total} ziem.`);
     }
   }
   view(g) {
     const lands = this.lands(g), counts = /* @__PURE__ */ new Map();
-    for (const r of lands) {
-      const o = this.s.owner[r.id] ?? -1;
+    for (const id of lands) {
+      const o = this.s.owner[id] ?? -1;
       if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1);
     }
     return {
@@ -10301,7 +10379,8 @@ var GreatWar = class _GreatWar {
       holder: this.s.holder,
       left: this.s.holder >= 0 ? Math.max(0, Math.ceil(WAR_HOLD - (g.time - this.s.since))) : -1,
       evening: this.s.evening,
-      reg: this.s.owner
+      reg: this.s.owner,
+      at: this.landInfo?.at
     };
   }
   /** Raport stanu: krainy, budowle, wojsko i złoto każdej strony (do kroniki na koniec wieczoru). */
@@ -10309,7 +10388,7 @@ var GreatWar = class _GreatWar {
     const lands = this.lands(g), out = [];
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
-      const regions = lands.filter((r) => this.s.owner[r.id] === t).length;
+      const regions = lands.filter((id) => this.s.owner[id] === t).length;
       const blds = g.buildings.filter((b) => b.team === t && b.done && !BUILDINGS[b.kind].wall).length;
       const army2 = g.units.filter((u) => u.team === t && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil).length;
       out.push(t, regions, blds, army2, Math.round(g.players[t].res.gold));
@@ -12714,7 +12793,7 @@ var Game = class _Game {
       if (d.ship || d.flier || u.hp <= 0) continue;
       const tx = Math.floor(u.x), ty = Math.floor(u.y);
       if (this.world.walkCost(tx, ty, this.passOf(u)) > 0) continue;
-      const spot = freeTilesAround(this.world, tx, ty, 1, 12, this.passOf(u))[0];
+      const spot = freeTilesAround(this.world, tx, ty, 1, 40, this.passOf(u))[0];
       if (spot) {
         u.x = spot[0] + 0.5;
         u.y = spot[1] + 0.5;

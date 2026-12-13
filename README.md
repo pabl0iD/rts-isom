@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.37)
+# Korona: izometryczny RTS (wersja 0.38)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,11 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.38: **porządki.** Wielka Wojna liczy teraz ziemie: każda kraina dzieli się na cztery (północ, wschód,
+południe, zachód od jej środka), więc na mapie 512 jest ok. 36 ziem zamiast 9 krain i walka o koronę jest drobniejsza;
+chorągiewki na minimapie stoją w środkach ziem. Zimą zamarzają też jeziora w całości (na mapach do 512×512; morze
+zostaje otwarte), a lód na jeziorach widać na mapie. Kto przy odwilży stoi daleko na jeziorze, wychodzi na najbliższy brzeg.
 
 W wersji 0.37: **samouczek.** W menu „Samouczek i kampania” są cztery krótkie lekcje: osada (dom, farma, drewno,
 chłopi), wojsko (koszary, łucznicy, drużyna, baszta), walka (rozbójnik Wilczur: atak, marsz z walką, szyki, morale)

@@ -1312,7 +1312,7 @@ import { GameAudio } from './audio';
     if (wr) {
       const mine = wr.own.filter(([t]) => game.friendly(t, game.me)).reduce((s, [, n]) => s + n, 0);
       const top = wr.own.slice(0, 3).map(([t, n]) => `${name(t)} ${n}`).join(', ') || 'nikt';
-      rows.push(`<ul><li class="${wr.holder >= 0 ? 'now' : 'todo'}" title="Kraina należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Korona: ${wr.need} z ${wr.total} krain przez 5 minut">⚔ Wielka Wojna, wieczór ${wr.evening}: twój sojusz ${mine}/${wr.total} krain (korona: ${wr.need}) · ${top}${wr.holder >= 0 ? ` · <b>korona dla: ${name(wr.holder)} za ${Math.floor(wr.left / 60)}:${String(wr.left % 60).padStart(2, '0')}</b>` : ''}</li></ul>`);
+      rows.push(`<ul><li class="${wr.holder >= 0 ? 'now' : 'todo'}" title="Każda kraina dzieli się na cztery ziemie; ziemia należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1). Korona: ${wr.need} z ${wr.total} ziem przez 5 minut">⚔ Wielka Wojna, wieczór ${wr.evening}: twój sojusz ${mine}/${wr.total} ziem (korona: ${wr.need}) · ${top}${wr.holder >= 0 ? ` · <b>korona dla: ${name(wr.holder)} za ${Math.floor(wr.left / 60)}:${String(wr.left % 60).padStart(2, '0')}</b>` : ''}</li></ul>`);
     }
     if (nw) rows.push(`<ul><li data-x="${nw.x}" data-y="${nw.y}" class="${nw.necro ? 'now' : 'done'}">☠ ${nw.necro ? `Nawia: nekropolia stoi, krypt: ${nw.crypts}${nw.raidIn !== null ? ` · pochód umarłych za ${Math.floor(nw.raidIn / 60)}:${String(nw.raidIn % 60).padStart(2, '0')}` : ''}` : `Nawia oczyszczona (${nw.cleansed === game.names[game.me] ? 'przez ciebie' : nw.cleansed ?? '?'})`}</li></ul>`);
     if (lg?.crusade) rows.push(`<ul><li class="now">✠ Krucjata przeciw: ${lg.crusade.what} · ${lg.crusade.score}/${lg.crusade.need} · ${Math.floor(lg.crusade.left / 60)}:${String(lg.crusade.left % 60).padStart(2, '0')}</li></ul>`);
@@ -2175,7 +2175,8 @@ import { GameAudio } from './audio';
       minimap.marks = [...(mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : []),
         ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : []),
         ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : [])];
-      minimap.flags = game.dev.wr?.reg ? game.world.gen.realm.regions.map(r => ({ x: r.x, y: r.y, o: game.dev.wr!.reg![r.id] ?? -1 })).filter(f => f.o >= 0).map(f => ({ x: f.x, y: f.y, c: TEAM_COLORS[game.color(f.o)] })) : [];
+      const wv = game.dev.wr;
+      minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 

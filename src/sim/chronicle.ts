@@ -239,7 +239,7 @@ export function chronText(e: ChronEntry, names: string[]): string {
       const [ev, st, ...r] = e.n!;
       if (st) return `Wieczór ${ev} Wielkiej Wojny: gra toczy się dalej.`;
       const rows: string[] = [];
-      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: krainy ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, złoto ${r[i + 4]}`);
+      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: ziemie ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, złoto ${r[i + 4]}`);
       return `Koniec wieczoru ${ev}. ${rows.join('; ')}.`;
     }
     case 'trade': return `${nm(e.tm![0])}: otwarto szlak kupiecki do portu (${e.pl}).`;

@@ -1,5 +1,6 @@
-// Wielka Wojna: jedna mapa ultra na kilka wieczorów. Krainy należą do tego, kto ma w nich najwięcej budowli
-// (gród liczy się najbardziej, potem umocnienia); sojusz, który utrzyma 60% krain lądowych przez 5 minut, zdobywa koronę.
+// Wielka Wojna: jedna mapa ultra na kilka wieczorów. Każda kraina dzieli się na cztery ziemie (północ, wschód, południe,
+// zachód od jej środka); ziemia należy do tego, kto ma w niej najwięcej budowli (gród liczy się najbardziej, potem umocnienia).
+// Sojusz, który utrzyma 60% ziem przez 5 minut, zdobywa koronę.
 // Wieczór kończy się zapisem i raportem w kronice; nieobecnych w kolejnym wieczorze prowadzi namiestnik.
 import type { Game } from './game';
 import { BUILDINGS, UNITS } from './rules';
@@ -9,7 +10,7 @@ export const WAR_SHARE = 0.6;
 export const WAR_HOLD = 300;
 
 export interface WarState {
-  /** Właściciel każdej krainy (−1: niczyja albo sporna). */
+  /** Właściciel każdej ziemi (kraina × 4 strony; −1: niczyja albo sporna). */
   owner: number[];
   /** Kto trzyma przewagę (najsilniejsza drużyna sojuszu) i od kiedy; −1: nikt. */
   holder: number;
@@ -26,9 +27,13 @@ export interface WarView {
   holder: number;
   left: number;
   evening: number;
-  /** Właściciel każdej krainy (do chorągiewek na minimapie). */
+  /** Właściciel każdej ziemi i jej środek (do chorągiewek na minimapie). */
   reg?: number[];
+  at?: [number, number][];
 }
+
+/** Strony ziemi względem środka krainy (tak, jak widzi je gracz w widoku izometrycznym). */
+export const QUARTERS = ['północ', 'wschód', 'południe', 'zachód'];
 
 /** Waga budowli w krainie: gród 10, umocnienia 5, zwykły budynek 1; mury i bramy nie liczą się. */
 const weight = (k: keyof typeof BUILDINGS) => (k === 'townhall' ? 10 : BUILDINGS[k].fort ? 5 : BUILDINGS[k].wall || BUILDINGS[k].gate ? 0 : 1);
@@ -40,7 +45,31 @@ export class GreatWar {
   save(): WarState { return JSON.parse(JSON.stringify(this.s)); }
   load(d: WarState | undefined) { if (d) this.s = JSON.parse(JSON.stringify(d)); }
 
-  private lands(g: Game) { return g.world.gen.realm.regions.filter(r => r.land && r.kind !== 'nawia'); }
+  /** Ziemia kafelka: kraina × 4 + strona (góra ekranu: malejące x + y). */
+  private terr(g: Game, x: number, y: number): number {
+    const r = g.world.gen.realm.regionAt(x, y), dx = x - r.x, dy = y - r.y, sx = dx - dy, sy = dx + dy;
+    const q = Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 1 : 3) : (sy > 0 ? 2 : 0);
+    return r.id * 4 + q;
+  }
+  /** Ziemie lądowe (poza Nawią) i ich środki: z siatki próbek terenu, liczone raz. */
+  private landInfo: { ids: number[]; at: [number, number][] } | null = null;
+  private lands(g: Game): number[] {
+    if (this.landInfo) return this.landInfo.ids;
+    const R = g.world.gen.realm, S = g.world.size, step = Math.max(4, Math.floor(S / 96));
+    const n = R.regions.length * 4, cnt = new Uint16Array(n), sx = new Float64Array(n), sy = new Float64Array(n);
+    for (let y = step >> 1; y < S; y += step) for (let x = step >> 1; x < S; x += step) {
+      const r = R.regionAt(x, y);
+      if (!r.land || r.kind === 'nawia') continue;
+      const t = g.world.gen.base(x, y).terrain;
+      if (t === 0 || t === 1 || t === 8 || t === 9) continue;
+      const id = this.terr(g, x, y);
+      cnt[id]++; sx[id] += x; sy[id] += y;
+    }
+    const ids: number[] = [], at: [number, number][] = [];
+    for (let i = 0; i < n; i++) { at.push(cnt[i] ? [Math.round(sx[i] / cnt[i]), Math.round(sy[i] / cnt[i])] : [-1, -1]); if (cnt[i] >= 3) ids.push(i); }
+    this.landInfo = { ids, at };
+    return ids;
+  }
 
   /** Co 10 sekund: kto trzyma które krainy i czy któryś sojusz zdobywa koronę. */
   update(g: Game) {
@@ -51,22 +80,23 @@ export class GreatWar {
       if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
       const w = weight(b.kind);
       if (!w) continue;
-      const r = R.regionAt(b.x + 1, b.y + 1).id;
+      const r = this.terr(g, b.x + 1, b.y + 1);
       let row = score.get(r);
       if (!row) { row = new Float32Array(n); score.set(r, row); }
       row[b.team] += w;
     }
-    this.s.owner = R.regions.map(r => {
-      const row = score.get(r.id);
+    this.lands(g);
+    this.s.owner = Array.from({ length: R.regions.length * 4 }, (_, id) => {
+      const row = score.get(id);
       if (!row) return -1;
       let best = -1, bv = 0, second = 0;
       for (let t = 0; t < n; t++) { if (row[t] > bv) { second = bv; bv = row[t]; best = t; } else if (row[t] > second) second = row[t]; }
       return bv > second ? best : -1;
     });
-    // sojusz z największą liczbą krain
+    // sojusz z największą liczbą ziem
     const lands = this.lands(g), total = lands.length;
     const counted = new Map<number, number>();
-    for (const r of lands) { const o = this.s.owner[r.id]; if (o >= 0) counted.set(o, (counted.get(o) ?? 0) + 1); }
+    for (const id of lands) { const o = this.s.owner[id] ?? -1; if (o >= 0) counted.set(o, (counted.get(o) ?? 0) + 1); }
     let lead = -1, leadN = 0;
     for (const [t] of counted) {
       const sum = [...counted].filter(([u]) => g.friends(t, u)).reduce((s, [, k]) => s + k, 0);
@@ -76,23 +106,23 @@ export class GreatWar {
     const holds = lead >= 0 && leadN >= need;
     if (holds && (this.s.holder < 0 || !g.friends(this.s.holder, lead))) {
       this.s.holder = lead; this.s.since = g.time;
-      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} krain. Jeśli utrzyma je przez ${WAR_HOLD / 60} minut, zdobędzie koronę!`, 'alert');
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} ziem. Jeśli utrzyma je przez ${WAR_HOLD / 60} minut, zdobędzie koronę!`, 'alert');
     } else if (!holds && this.s.holder >= 0) {
-      g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewagę w krainach; walka o koronę trwa.`, 'info');
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewagę w ziemiach; walka o koronę trwa.`, 'info');
       this.s.holder = -1;
     }
     if (this.s.holder >= 0 && g.time - this.s.since >= WAR_HOLD) {
       const h = this.s.holder;
-      g.crown(g.contenders().filter(t => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygnięta: ${allianceName(g, h)} zdobywa koronę, trzymając ${leadN} z ${total} krain.`);
+      g.crown(g.contenders().filter(t => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygnięta: ${allianceName(g, h)} zdobywa koronę, trzymając ${leadN} z ${total} ziem.`);
     }
   }
 
   view(g: Game): WarView {
     const lands = this.lands(g), counts = new Map<number, number>();
-    for (const r of lands) { const o = this.s.owner[r.id] ?? -1; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1); }
+    for (const id of lands) { const o = this.s.owner[id] ?? -1; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1); }
     return {
       own: [...counts].sort((a, b) => b[1] - a[1]), total: lands.length, need: Math.ceil(lands.length * WAR_SHARE),
-      holder: this.s.holder, left: this.s.holder >= 0 ? Math.max(0, Math.ceil(WAR_HOLD - (g.time - this.s.since))) : -1, evening: this.s.evening, reg: this.s.owner,
+      holder: this.s.holder, left: this.s.holder >= 0 ? Math.max(0, Math.ceil(WAR_HOLD - (g.time - this.s.since))) : -1, evening: this.s.evening, reg: this.s.owner, at: this.landInfo?.at,
     };
   }
 
@@ -101,7 +131,7 @@ export class GreatWar {
     const lands = this.lands(g), out: number[] = [];
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
-      const regions = lands.filter(r => this.s.owner[r.id] === t).length;
+      const regions = lands.filter(id => this.s.owner[id] === t).length;
       const blds = g.buildings.filter(b => b.team === t && b.done && !BUILDINGS[b.kind].wall).length;
       const army = g.units.filter(u => u.team === t && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil).length;
       out.push(t, regions, blds, army, Math.round(g.players[t].res.gold));

@@ -194,10 +194,42 @@ export class World {
    * Koszt wejścia na kafelek; 0 oznacza przeszkodę. `pass`: maska bitowa drużyn, których bramy są otwarte
    * dla idącego (on sam i jego sojusznicy); 0 = wszystkie bramy zamknięte.
    */
-  /** Zima: płycizny i brody skute lodem (przejście pieszo, statki stoją). */
+  /** Zima: płycizny, brody i jeziora skute lodem (przejście pieszo, statki stoją). */
   frozen = false;
+  /** Czy kafelek zamarza zimą: płycizna, bród albo głęboka woda jeziora (nie morza). */
+  freezes(t: number, x: number, y: number): boolean { return t === T.SHALLOW || t === T.FORD || (t === T.DEEP && this.lakeAt(x, y)); }
   /** Koszt przejścia przez teren z uwzględnieniem lodu. */
-  tcost(t: number): number { return this.frozen && (t === T.SHALLOW || t === T.FORD) ? 1.4 : TERRAIN[t].cost; }
+  tcost(t: number, x: number, y: number): number { return this.frozen && this.freezes(t, x, y) ? 1.4 : TERRAIN[t].cost; }
+  /**
+   * Jeziora: zbiorniki wody, które nie sięgają brzegu mapy i są nie większe niż 1/30 mapy (liczone raz, przy pierwszym pytaniu).
+   * Tylko mapy do 512×512: na większych przeszukanie całej wody trwałoby za długo; tam zamarzają płycizny i brody.
+   */
+  private lakes: Uint8Array | null = null;
+  lakeAt(x: number, y: number): boolean {
+    if (this.size > 512 || !this.inBounds(x, y)) return false;
+    if (!this.lakes) this.lakes = this.findLakes();
+    return this.lakes[y * this.size + x] === 1;
+  }
+  private findLakes(): Uint8Array {
+    const S = this.size, mask = new Uint8Array(S * S), seen = new Uint8Array(S * S), q = new Int32Array(S * S);
+    const wet = (k: number) => { const t = this.terrain(k % S, (k / S) | 0); return t === T.DEEP || t === T.SHALLOW || t === T.FORD; };
+    const max = (S * S) / 30;
+    for (let k0 = 0; k0 < S * S; k0++) {
+      if (seen[k0] || !wet(k0)) continue;
+      let head = 0, tail = 0, edge = false;
+      q[tail++] = k0; seen[k0] = 1;
+      while (head < tail) {
+        const k = q[head++], x = k % S, y = (k / S) | 0;
+        if (x === 0 || y === 0 || x === S - 1 || y === S - 1) edge = true;
+        if (x > 0 && !seen[k - 1] && wet(k - 1)) { seen[k - 1] = 1; q[tail++] = k - 1; }
+        if (x < S - 1 && !seen[k + 1] && wet(k + 1)) { seen[k + 1] = 1; q[tail++] = k + 1; }
+        if (y > 0 && !seen[k - S] && wet(k - S)) { seen[k - S] = 1; q[tail++] = k - S; }
+        if (y < S - 1 && !seen[k + S] && wet(k + S)) { seen[k + S] = 1; q[tail++] = k + S; }
+      }
+      if (!edge && tail <= max) for (let i = 0; i < tail; i++) mask[q[i]] = 1;
+    }
+    return mask;
+  }
   walkCost(x: number, y: number, pass = 0): number {
     if (pass & NAVAL) return this.sailCost(x, y);
     if (!this.inBounds(x, y)) return 0;
@@ -205,7 +237,7 @@ export class World {
     const b = c.block[i];
     if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t);
+    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
   }
 
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
@@ -214,7 +246,7 @@ export class World {
     const [c, i] = this.at(x, y);
     const t = c.terrain[i];
     if ((t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD) || c.block[i] || objectBlocks(c.obj[i])) return 0;
-    if (this.frozen && t !== T.DEEP) return 0;
+    if (this.frozen && this.freezes(t, x, y)) return 0;
     return t === T.DEEP ? 1 : t === T.SHALLOW ? 1.15 : 1.6;
   }
 
@@ -224,7 +256,7 @@ export class World {
     if (x1 < 0 || y1 < 0 || x1 >= this.size || y1 >= this.size) return false;
     const c = this.chunk(x1 >> 5, y1 >> 5), i = (y1 & 31) * CHUNK + (x1 & 31);
     const b = c.block[i];
-    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i]) === 0) return false;
+    if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i]) || this.tcost(c.terrain[i], x1, y1) === 0) return false;
     return Math.abs(c.h[i] - this.height(x0, y0)) <= 1;
   }
 }
