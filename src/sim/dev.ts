@@ -1,3 +1,4 @@
+import { LegendsView, legendsView } from './legends';
 import { MissionsView, missionsView } from './missions';
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
@@ -155,6 +156,8 @@ export interface DevView {
   pl: PlacesView | null;
   /** Misje: łowy na artefakt, złoża i cele kampanii. */
   mi: MissionsView | null;
+  /** Pogłoski, pielgrzymki, krucjata. */
+  lg: LegendsView | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -171,6 +174,7 @@ export function devView(g: Game, team: number): DevView {
     dyn: dynView(g, team),
     pl: placesView(g, team),
     mi: missionsView(g, team),
+    lg: legendsView(g, team),
   };
 }
 

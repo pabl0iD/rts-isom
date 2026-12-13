@@ -1774,6 +1774,34 @@
         0.8
       ],
       "group": "krasnoludy"
+    },
+    "pielgrzym": {
+      "file": "Mage.glb",
+      "height": 0.66,
+      "hide": [
+        "Spellbook",
+        "Spellbook_open",
+        "1H_Wand",
+        "Mage_Hat"
+      ],
+      "paint": {
+        "Mage_Body": "#7a5a3a",
+        "Mage_ArmLeft": "#7a5a3a",
+        "Mage_ArmRight": "#7a5a3a",
+        "Mage_LegLeft": "#5e4630",
+        "Mage_LegRight": "#5e4630",
+        "2H_Staff": "#8a6a40"
+      },
+      "hat": {
+        "kind": "kasa",
+        "color": "#5a4028"
+      },
+      "team": null,
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Idle"
+      }
     }
   },
   "buildings": {

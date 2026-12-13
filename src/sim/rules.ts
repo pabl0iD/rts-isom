@@ -41,7 +41,8 @@ export type UnitType =
   | 'wolf' | 'bear' | 'golem'
   | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver'
   | 'czarodziej'
-  | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta';
+  | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta'
+  | 'pielgrzym';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -152,6 +153,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   kaplan: { name: 'Kapłan', epoch: 1, hp: 60, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.8, sight: 7, cost: { food: 40, gold: 80 }, time: 20, civil: true, heals: 5, info: 'Leczy rannych w pobliżu; nie walczy' },
   taran: { name: 'Taran', epoch: 2, hp: 650, atk: 30, armor: 6, range: 0.95, cooldown: 2.4, speed: 1.3, sight: 5, cost: { wood: 220, iron: 60 }, time: 30, siege: 4, siegeOnly: true, radius: 0.8, info: 'Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strzały' },
   katapulta: { name: 'Katapulta', epoch: 3, hp: 260, atk: 36, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, info: 'Miota głazy z daleka: burzy budynki i rani skupiska wojska' },
+  pielgrzym: { name: 'Pielgrzym', hp: 45, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.7, sight: 5, cost: {}, time: 0, nation: true, civil: true, info: 'Wędruje do świątyni z darami; bezbronny' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];

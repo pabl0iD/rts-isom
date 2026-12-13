@@ -17,6 +17,7 @@ import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
 import { Places, PlacesState } from './places';
 import { CAMPAIGN, Missions, MissionsState } from './missions';
+import { Legends, LegendsState } from './legends';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
@@ -252,6 +253,9 @@ export type Command =
   | { t: 'capture'; ids: number[]; bld: number }
   /** Gospodarka: n chłopów do surowca (n < 0: odwołaj), zarządca z liczbą chłopów na surowiec. */
   | { t: 'assign'; res: Res; n: number }
+  /** Pogłoska kupiona na targu; krucjata ogłoszona w świątyni (cel: drużyna, −2 potwory, −3 Horda). */
+  | { t: 'rumour' }
+  | { t: 'crusade'; target: number }
   | { t: 'steward'; on: boolean; want: Record<Res, number>; rest?: Res | null }
   /** Dowództwo: ranni sami wracają na odpoczynek. */
   | { t: 'retreat'; on: boolean }
@@ -407,6 +411,7 @@ export class Game {
   /** Dzicz: odradzające się legowiska, nocne wędrówki, Grambuar, Eenhedver. */
   wilds: Wilds | null = null;
   missions: Missions | null = null;
+  legends: Legends | null = null;
   /** Kto jednoczy ludy (zwycięstwo przez zjednoczenie) i od kiedy. */
   unity: UnityState | null = null;
   /** Jednostki, które odchodzą bez śladu (karawana opuszcza mapę). */
@@ -492,6 +497,7 @@ export class Game {
     if (opts.mode !== 'bitwa') this.places = new Places(seed, n);
     if (opts.mode !== 'bitwa' && this.beasts) this.wilds = new Wilds(seed, n);
     if (opts.mode !== 'bitwa' && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
+    if (opts.mode !== 'bitwa') this.legends = new Legends(seed, n);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -516,6 +522,7 @@ export class Game {
     if (save && this.places && save.places) this.places.load(save.places);
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.missions && save.missions) this.missions.load(save.missions);
+    if (save && this.legends && save.legends) this.legends.load(save.legends);
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     this.world.gen.dropCache();
     // widok liczony tylko dla ludzi; komputer gra uczciwie wyłącznie rozkazami
@@ -980,6 +987,8 @@ export class Game {
       }
       case 'assign': if (RES_LIST.includes(c.res) && Number.isFinite(c.n)) assign(this, team, c.res, Math.max(-50, Math.min(50, Math.round(c.n)))); break;
       case 'retreat': this.players[team].retreat = !!c.on; break;
+      case 'rumour': this.legends?.buy(this, team); break;
+      case 'crusade': if (Number.isFinite(c.target)) this.legends?.proclaim(this, team, Math.round(c.target)); break;
       case 'learn': {
         const u = this.unitById.get(c.id), ch = u ? HERO_CHOICE[u.type] : undefined;
         if (!u || u.team !== team || !ch || !ch.includes(c.spell) || u.learn || u.lvl < HERO_CHOICE_LEVEL) break;
@@ -1507,6 +1516,8 @@ export class Game {
   private lastRetreatMsg: number[] = [];
 
   /** Czy u może zaatakować v: w lecącego smoka trafiają tylko strzelcy. */
+  /** Komputerowy gracz drużyny (stan ataku: dla pogłosek). */
+  botOf(team: number): { target: number; attackAt: number } | undefined { const b = this.bots.find(x => x.team === team); return b ? { target: b.targetTeam, attackAt: b.nextAttack } : undefined; }
   canHit(u: Unit, v: Unit): boolean { const d = UNITS[u.type]; return !d.siegeOnly && (!v.air || !!d.ranged); }
   /** Najdalsza epoka wśród władców (siła dziczy rośnie razem z nimi). */
   maxEpoch(): number { return Math.max(0, ...this.players.filter((_, t) => this.contender(t)).map(p => epochOf(p))); }
@@ -1986,6 +1997,7 @@ export class Game {
     updateDynasty(this);
     this.places?.update(this);
     this.missions?.update(this);
+    this.legends?.update(this);
     this.wilds?.update(this, dt);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
@@ -2477,6 +2489,8 @@ export class Game {
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
     if (u.rune === 'ogien') a += 2;
+    // krucjata: zapał wojska
+    if (this.legends && !d.civil && !d.gatherer) a *= this.legends.atkMul(u.team);
     return Math.round(a);
   }
 
@@ -2854,6 +2868,7 @@ export class Game {
         this.nations?.unitDied(this, u);
         this.director?.unitDied(this, u);
         this.wilds?.unitDied(this, u, u.by ?? -1);
+        this.legends?.unitDied(this, u);
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, 'król poległ – koniec panowania');
@@ -2871,6 +2886,7 @@ export class Game {
       for (const b of this.buildings) if (b.hp <= 0) {
         this.removeBuilding(b);
         this.nations?.buildingDestroyed(this, b);
+        this.legends?.buildingDestroyed(this, b);
         if (!this.defeated[b.team] && !BUILDINGS[b.kind].wall) this.msg(b.team, `Stracono: ${BUILDINGS[b.kind].name}`, 'alert', [b.x, b.y]);
       }
       this.buildings = this.buildings.filter(b => b.hp > 0);
@@ -3052,6 +3068,7 @@ export class Game {
       places: this.places ? this.places.save() : undefined,
       wilds: this.wilds ? this.wilds.save() : undefined,
       missions: this.missions ? this.missions.save() : undefined,
+      legends: this.legends ? this.legends.save() : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
@@ -3130,6 +3147,7 @@ export interface SaveData {
   places?: PlacesState;
   wilds?: WildsState;
   missions?: MissionsState;
+  legends?: LegendsState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.22)
+# Korona: izometryczny RTS (wersja 0.23)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,12 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.23: **pogłoski, pielgrzymki i krucjaty.** Co kilka minut przychodzą pogłoski o rudzie, legowiskach,
+ruinach, artefaktach, potworach i wojsku rywali; źródło (zwiadowcy, kupcy, karczma, pijany wędrowiec) mówi, ile im
+wierzyć, a na targu można je kupić. Pielgrzymi wędrują do świątyń graczy: osłonięci przynoszą dary, napadnięci przez
+zbójców albo gracza giną, a napastnik okrywa się hańbą. Krucjata ogłaszana w świątyni (przeciw rywalowi, potworom
+albo Hordzie) daje ochotników, zapał wojska i nagrodę za zwycięstwo; komputer też je ogłasza.
 
 W wersji 0.22: **nowe jednostki, stroje nacji, nowe menu.** Włócznik (mocny przeciw jeździe), łucznik, konny łucznik,
 kapłan (leczy), taran i katapulta z nowego warsztatu oblężniczego; komputer też ich używa. Chłopi i wojsko mają stroje
@@ -233,6 +239,7 @@ src/
     pathfinding.ts     A* (8 kierunków, uskoki > 1 poziomu nieprzechodnie)
     rules.ts           zasady i balans: koszty, statystyki, budynki
     missions.ts        misje: złoża, łowy na artefakt, kampania z celami
+    legends.ts         pogłoski, pielgrzymki i krucjaty
     game.ts            stan gry, tryby, komendy graczy, zbieranie, budowa, produkcja, walka, AI fal
   net/
     protocol.ts        wiadomości klient ↔ serwer, kodowanie migawek

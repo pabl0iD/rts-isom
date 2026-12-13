@@ -78,6 +78,9 @@ export class SkirmishAI {
   }
 
   save(): BotState { return { ...this.s, rng: this.rng.state }; }
+  /** Na kogo idzie atak (−1: nikt) i kiedy najwcześniej ruszy fala. */
+  get targetTeam(): number { return this.s.target; }
+  get nextAttack(): number { return this.s.attackAt; }
   /** Czas pokoju na start: pierwszy atak nie wcześniej. */
   delay(t: number) { this.s.attackAt = Math.max(this.s.attackAt, t); }
   load(st: BotState) { this.s = { ...st }; this.rng.state = st.rng >>> 0; }
@@ -100,6 +103,14 @@ export class SkirmishAI {
     if (!this.keeper && this.diff !== 'latwy') this.captures(g, army);
     if (!battle && !this.keeper) this.adventures(g, home, army, peasants);
     if (!battle && !this.keeper) this.missions(g, home, army);
+    // krucjata: zamożny komputer ze świątynią ogłasza ją przeciw celowi swoich wypraw
+    if (!battle && !this.keeper && this.diff !== 'latwy' && g.legends && g.time > 1200 && !g.legends.active(me) && this.rng.next() < 0.004) {
+      const P = g.players[me];
+      if (P.res.gold > 700 && P.res.food > 500 && epochOf(P) >= 2 && blds.some(b => b.kind === 'swiatynia' && b.done)) {
+        const target = this.s.target >= 0 ? this.s.target : this.pickTarget(g, home);
+        if (target >= 0) g.command(me, { t: 'crusade', target });
+      }
+    }
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
   }

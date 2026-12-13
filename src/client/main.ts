@@ -10,6 +10,7 @@ import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
 import { NO_WORK } from '../sim/steward';
 import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
+import { CRUSADE_COST, RUMOUR_COST } from '../sim/legends';
 import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
@@ -372,6 +373,24 @@ import { GameAudio } from './audio';
     modal($('campBox'), true);
   }
   $('campOk').addEventListener('click', () => modal($('campBox'), false));
+
+  // ---------- krucjata: wybór celu ----------
+  function openCrusade() {
+    const lg = game.dev.lg;
+    if (!lg) return;
+    const opts: [string, string, number][] = [
+      ...lg.targets.map(t => [`Przeciw: ${t.name}`, 'Burz jego budowle i rozbijaj wojsko (zamek liczy się potrójnie)', t.team] as [string, string, number]),
+      ['Przeciw potworom', 'Ubij potwora (smok, Grambuar, Liściec…) albo osiem bestii', -2],
+      ...(lg.najazd ? [['Przeciw Hordzie', 'Rozbij czterdziestu wrogów z Hordy', -3] as [string, string, number]] : []),
+    ];
+    $('crusadeList').replaceChildren(...opts.map(([name, info, target]) => {
+      const b = el('button', { type: 'button' }, el('b', { textContent: name }), el('small', { textContent: info }));
+      b.addEventListener('click', () => { send({ t: 'crusade', target }); audio.play('horn', 0.8); modal($('crusadeBox'), false); });
+      return b;
+    }));
+    modal($('crusadeBox'), true);
+  }
+  $('crusadeClose').addEventListener('click', () => modal($('crusadeBox'), false));
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !netTab) newGame(); });
   $('menuBtn').addEventListener('click', () => { renderMenu(); modal(menu, !isOpen(menu)); });
@@ -691,6 +710,8 @@ import { GameAudio } from './audio';
     amove: '<path d="M4 4l10 10M4 4h4M4 4v4M20 4L10 14M20 4h-4M20 4v4M7 17l-3 3M17 17l3 3"/>',
     cancel: '<path d="M6 6l12 12M18 6L6 18"/>',
     more: '<path d="M5 6h9M5 12h9M5 18h9M17 8l4 4-4 4"/>',
+    pogloska: '<path d="M4 6h16v9H10l-4 4v-4H4z"/><path d="M9 10h6"/>',
+    krucjata: '<path d="M12 3v18M7 8h10"/><path d="M6 21h12"/>',
     back: '<path d="M10 8l-4 4 4 4M6 12h13M19 6v12"/>',
     wall: '<path d="M3 8h18v10H3zM3 13h18M8 8v5M14 8v5M11 13v5M17 13v5M3 8V5h3v3M10.5 8V5h3v3M18 8V5h3v3"/>',
     gate: '<path d="M4 20V7l8-3 8 3v13M9 20v-6a3 3 0 016 0v6"/>',
@@ -733,6 +754,20 @@ import { GameAudio } from './audio';
   let grid: (Btn | null)[] = [];
   let cmdSig = '';
 
+  /** Świątynia: przycisk krucjaty (przeciw rywalowi, potworom albo Hordzie). */
+  function crusadeCell(b: Game["buildings"][number], cells: (Btn | null)[]) {
+      if (b.kind === 'swiatynia' && b.team === game.me && b.done && game.dev.lg) {
+        const lg = game.dev.lg;
+        cells[10] = {
+          label: lg.crusade ? `Krucjata ${Math.floor(lg.crusade.left / 60)}:${String(lg.crusade.left % 60).padStart(2, '0')}` : 'Krucjata',
+          tip: lg.crusade ? `Trwa krucjata przeciw: ${lg.crusade.what} (${lg.crusade.score}/${lg.crusade.need})` : `Ogłoś krucjatę: ochotnicy i +20% ataku przez 5 minut; za zwycięstwo 500 złota i czyny Wiary${lg.canCrusade ? ` · ${lg.canCrusade}` : ''}`,
+          cost: CRUSADE_COST, poor: !!lg.canCrusade || !affordable(CRUSADE_COST), active: !!lg.crusade,
+          icon: () => svgIcon('krucjata', '#ffd36a'),
+          act: () => { if (lg.canCrusade) { flashTip(`Krucjata: ${lg.canCrusade}`); return; } openCrusade(); },
+        };
+      }
+  }
+
   function gridModel(): (Btn | null)[] {
     const cells: (Btn | null)[] = Array(12).fill(null);
     const b = sel.building !== null ? game.building(sel.building) : undefined;
@@ -765,6 +800,10 @@ import { GameAudio } from './audio';
             icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
           };
         });
+        if (b.team === game.me && b.done && game.dev.lg) cells[12 - 1] = {
+          label: 'Pogłoska', tip: `Kupcy opowiedzą, co słychać w krainie (${RUMOUR_COST} złota; kupcy mówią prawdę cztery razy na pięć)`, cost: { gold: RUMOUR_COST }, poor: game.player.res.gold < RUMOUR_COST,
+          icon: () => svgIcon('pogloska', '#f2d46a'), act: () => { send({ t: 'rumour' }); audio.play('order', 0.5); },
+        };
         return cells;
       }
       const faith = game.dev.dyn?.faith ?? null;
@@ -772,6 +811,7 @@ import { GameAudio } from './audio';
         FAITH_LIST.forEach((f, i) => {
           cells[i] = { label: FAITHS[f].name, tip: `Wybór wiary (raz na całą grę): ${FAITHS[f].info}`, icon: () => svgIcon(f === 'dawni' ? 'wilki' : 'leczenie', '#ffd36a'), act: () => { send({ t: 'faith', f }); audio.play('order', 0.6); } };
         });
+        crusadeCell(b, cells);
         return cells;
       }
       const trains = (def.trains || []).filter(t => canTrain(t, game.player.faction) || (!!b.fac && canTrain(t, b.fac)) || (b.kind === 'swiatynia' && faith && FAITHS[faith].unit === t));
@@ -785,6 +825,7 @@ import { GameAudio } from './audio';
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });
+      crusadeCell(b, cells);
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
       // z epok pokazujemy tylko następną; badania z późniejszych epok są widoczne, ale zablokowane
       const techs = (def.research || []).filter(t => !game.player.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1));
@@ -1028,17 +1069,21 @@ import { GameAudio } from './audio';
     if (li) { const x = Number(li.dataset.x), y = Number(li.dataset.y); centerAt(x + 0.5, y + 0.5, game.world.height(x, y)); }
   });
   function renderQuest() {
-    const box = $('quest'), mi = game?.dev.mi;
-    const has = !!mi && (!!mi.camp || mi.points.length > 0 || mi.hunts.length > 0) && game.mode !== 'bitwa';
+    const box = $('quest'), mi = game?.dev.mi, lg = game?.dev.lg;
+    const lgHas = !!lg && (lg.rumours.length > 0 || lg.pilgrims.some(p => p.mine) || !!lg.crusade);
+    const has = ((!!mi && (!!mi.camp || mi.points.length > 0 || mi.hunts.length > 0)) || lgHas) && game.mode !== 'bitwa';
     box.classList.toggle('hidden', !has);
-    if (!has || !mi) return;
+    if (!has) return;
     const name = (t: number) => t === game.me ? 'ty' : game.names[t] ?? '?';
     const rows: string[] = [];
-    if (mi.camp) {
+    if (mi?.camp) {
       const cur = mi.camp.goals.findIndex(g => !g.done);
       rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${g.text}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
     } else rows.push(`<h3>Misje<span>${questFold ? '▸' : '▾'}</span></h3>`);
-    if (mi.hunts.length || mi.points.length) {
+    if (lg?.crusade) rows.push(`<ul><li class="now">✠ Krucjata przeciw: ${lg.crusade.what} · ${lg.crusade.score}/${lg.crusade.need} · ${Math.floor(lg.crusade.left / 60)}:${String(lg.crusade.left % 60).padStart(2, '0')}</li></ul>`);
+    if (lg) for (const p of lg.pilgrims.filter(p => p.mine)) rows.push(`<ul><li class="now" data-x="${p.x}" data-y="${p.y}">⛪ Pielgrzymi (${p.n}) idą do twojej świątyni: osłoń ich</li></ul>`);
+    if (lg?.rumours.length) rows.push(`<ul>${lg.rumours.slice(-2).map(r => `<li class="todo" data-x="${r.x}" data-y="${r.y}" title="${r.text.replace(/"/g, '&quot;')}">? ${r.text.replace(/^Pogłoska\. /, '').slice(0, 70)}${r.text.length > 80 ? '…' : ''}</li>`).join('')}</ul>`);
+    if (mi && (mi.hunts.length || mi.points.length)) {
       rows.push('<ul>');
       for (const h of mi.hunts) rows.push(`<li data-x="${h.x}" data-y="${h.y}" class="now">✦ Łowy (${ARTIFACTS[h.kind].name}): ${h.stage === 'clue' ? 'idź do kamienia wróżebnego' : h.mine ? 'kryjówka znana tylko tobie' : 'kryjówka odkryta'}</li>`);
       for (const p of mi.points) {
@@ -1842,7 +1887,9 @@ import { GameAudio } from './audio';
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
       const mi = game.dev.mi;
-      minimap.marks = mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : [];
+      const lgv = game.dev.lg;
+      minimap.marks = [...(mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : []),
+        ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : [])];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 

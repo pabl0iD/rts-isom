@@ -1137,5 +1137,68 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(hurt.hp > 40, `kapłan leczy (${Math.round(hurt.hp)})`);
 }
 
+// ---------- pogłoski, pielgrzymki i krucjaty ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'legendy', size: 192, type: 'lad' }, { mode: 'podboj', players: 2, bots: 0 });
+  const L = g.legends!;
+  const P = g.players[0];
+  P.res.food = P.res.wood = P.res.gold = P.res.stone = P.res.iron = 9000;
+  const place = (kind: 'market' | 'swiatynia' | 'house', team = 0) => {
+    const [hx, hy] = g.spawns[team];
+    for (let r = 5; r < 26; r++) for (let k = 0; k < 24; k++) { const x = Math.round(hx + Math.cos(k / 24 * 6.283) * r), y = Math.round(hy + Math.sin(k / 24 * 6.283) * r); if (g.canPlace(kind, x, y, team)) return g.addBuilding(kind, team, x, y, true); }
+    throw new Error('brak miejsca: ' + kind);
+  };
+  // pogłoski: same z czasem, a na targu za złoto
+  for (let i = 0; i < 30 * 250; i++) g.step(1 / 30);
+  check(L.s.rumours.some(r => r.team === 0) && g.messages.some(m => m.team === 0 && m.text.startsWith('Pogłoska')), 'pogłoska przychodzi sama');
+  const gold0 = P.res.gold;
+  g.command(0, { t: 'rumour' });
+  check(P.res.gold === gold0, 'bez targu nie ma pogłosek na sprzedaż');
+  place('market');
+  const n0 = L.s.rumours.length;
+  g.command(0, { t: 'rumour' });
+  check(L.s.rumours.length === n0 + 1 && P.res.gold === gold0 - 40, 'pogłoska kupiona na targu');
+  // pielgrzymka do świątyni gracza
+  const temple = place('swiatynia');
+  L.s.nextPilg = 0;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  const pil = L.s.pilgrims[0];
+  check(!!pil && pil.owner === 0 && pil.ids.length === 5, `pielgrzymka wyrusza do świątyni (${pil?.ids.length})`);
+  if (pil) {
+    // zbójcy zostają w miejscu, a pielgrzymi idą (przyspieszamy: przenosimy ich pod świątynię)
+    for (const u of g.units) if (u.team === g.rebel) u.hp = 0;
+    const ids = pil.ids.slice();
+    for (const id of ids) { const u = g.unit(id)!; u.x = temple.x + 3.2; u.y = temple.y + 3.2; u.path = []; }
+    const f0 = P.res.gold;
+    for (let i = 0; i < 30 * 15 && L.s.pilgrims.length; i++) g.step(1 / 30);
+    check(!L.s.pilgrims.length && P.res.gold >= f0 + 200, `pielgrzymi dotarli z darami (+${Math.round(P.res.gold - f0)})`);
+  }
+  // krucjata: wymaga epoki Księstwo
+  g.command(0, { t: 'crusade', target: 1 });
+  check(!L.active(0), 'krucjata wymaga epoki Księstwo');
+  P.techs.push('epoka1', 'epoka2');
+  const army0 = g.units.filter(u => u.team === 0).length;
+  g.command(0, { t: 'crusade', target: 1 });
+  const c = L.active(0);
+  check(!!c && g.units.filter(u => u.team === 0).length > army0, 'krucjata ogłoszona, ochotnicy przybyli');
+  const sw = g.units.find(u => u.team === 0 && u.type === 'swordsman')!;
+  const base = UNITS.swordsman.atk;
+  check(g.atkOf(sw) > base * 1.1, `zapał krucjaty: atak ${g.atkOf(sw)} (bez niej ${base})`);
+  check(g.messages.some(m => m.team === 1 && m.text.includes('krucjatę przeciw tobie')), 'rywal dowiaduje się o krucjacie');
+  // zwycięstwo: burzymy budowle rywala
+  // zamek (3) i trzy domy (po 1) rywala: cel krucjaty osiągnięty, rywal jeszcze żyje (ma wojsko)
+  for (let i = 0; i < 3; i++) place('house', 1);
+  for (const b of g.buildings.filter(b => b.team === 1)) b.hp = 0;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(!L.active(0) && g.messages.some(m => m.team === 0 && m.text.startsWith('Krucjata zwycięska')), 'krucjata zwycięska');
+  g.command(0, { t: 'crusade', target: 1 });
+  check(!L.active(0), 'kolejna krucjata dopiero po przerwie');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  for (let i = 0; i < 30 * 20; i++) { g.step(1 / 30); copy.step(1 / 30); }
+  check(JSON.stringify(g.legends!.save()) === JSON.stringify(copy.legends!.save()), 'zapis pogłosek i krucjat jest deterministyczny');
+  console.log(`legendy: ${Date.now() - t0} ms`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);
