@@ -99,6 +99,8 @@ export class Minimap {
     return [(a + b) / 2, (b - a) / 2];
   }
 
+  /** Chorągiewki właścicieli krain (Wielka Wojna). */
+  flags: { x: number; y: number; c: string }[] = [];
   /** Znaczniki misji (ustawia je klient przed rysowaniem). */
   marks: { x: number; y: number; c: string; star?: boolean; dot?: boolean }[] = [];
   render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
@@ -127,6 +129,13 @@ export class Minimap {
       const [mx, my] = this.tileToMini(u.x, u.y);
       g.fillStyle = TEAM_COLORS[color(u.team)];
       g.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    }
+    // Wielka Wojna: chorągiewka właściciela w środku krainy
+    for (const f of this.flags) {
+      const [mx, my] = this.tileToMini(f.x + 0.5, f.y + 0.5);
+      g.strokeStyle = 'rgba(20,12,4,.95)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(mx, my + 4); g.lineTo(mx, my - 6); g.stroke();
+      g.fillStyle = f.c; g.beginPath(); g.moveTo(mx, my - 6); g.lineTo(mx + 7, my - 4); g.lineTo(mx, my - 1.5); g.closePath(); g.fill(); g.stroke();
     }
     // misje: złoża (romby w barwie właściciela) i cele łowów (niebieska gwiazdka)
     for (const m of this.marks) {

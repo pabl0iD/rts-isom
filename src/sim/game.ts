@@ -29,6 +29,7 @@ import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { AVOID, NAVAL, World } from './world';
 import { Chronicle, ChronicleSave } from './chronicle';
+import { GreatWar, WarState } from './war';
 import { RARE_CHANCE, TRADE_GOODS, TRADE_REP_CAP, marketTarget, tradeLoad, tradePartner } from './trade';
 
 export const HUMAN = 0;
@@ -297,6 +298,8 @@ export interface GameOptions {
   campaign?: number;
   /** Nawia, kraina nieumarłych w środku mapy (Podbój poza kampanią; domyślnie włączona). */
   nawia?: boolean;
+  /** Wielka Wojna: krainy do zdobycia, wieczory z raportem (Podbój na mapach od 512). */
+  war?: boolean;
 }
 export const MAX_PLAYERS = 8;
 /** Parametry mapy dla gry: Nawia tylko w Podboju (poza kampanią), gdy nie wyłączona. Zmienia teren, więc liczona przed światem. */
@@ -317,6 +320,8 @@ export type Command =
   | { t: 'ungarrison'; bld: number }
   /** Wycieczka załogi: wychodzi, bije wroga w pobliżu i sama wraca. */
   | { t: 'sortie'; bld: number }
+  /** Wielka Wojna: koniec wieczoru (raport w kronice). */
+  | { t: 'evening' }
   /** Wejście oddziału na pokład własnego transportowca. */
   | { t: 'board'; ids: number[]; ship: number }
   /** Handel morski: koga kursuje do portu ludu albo sojusznika i z powrotem. */
@@ -512,6 +517,8 @@ export class Game {
   /** Nieumarli z Nawii (−1: brak Nawii). */
   deadTeam = -1;
   nawia: Nawia | null = null;
+  /** Wielka Wojna (krainy i wieczory); null poza nią. */
+  war: GreatWar | null = null;
   readonly beasts: boolean;
   readonly params: MapParams;
   readonly waves: number;
@@ -606,6 +613,7 @@ export class Game {
     if (opts.mode !== 'bitwa' && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
     if (opts.mode !== 'bitwa') this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
+    if (opts.war && opts.mode === 'podboj' && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -635,6 +643,7 @@ export class Game {
     if (save && this.nawia && save.nawia) this.nawia.load(save.nawia);
     if (save?.realmSeen) this.realmSeen = save.realmSeen.map(a => new Set(a));
     if (save) this.chronicle.load(save.chron, this); else this.chronicle.start(this);
+    if (save && this.war) { this.war.load(save.war); if (save.war) this.chronicle.session(this, this.war.s.evening, true, []); }
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     this.world.gen.dropCache();
     this.preparing = false; this.dropLabels();
@@ -1178,6 +1187,14 @@ export class Game {
       case 'ungarrison': {
         const b = this.bldById.get(c.bld);
         if (b && b.team === team) this.releaseCrew(b);
+        break;
+      }
+      case 'evening': {
+        // koniec wieczoru Wielkiej Wojny: raport do kroniki (zapis i pauzę robi serwer albo klient)
+        if (!this.war || this.over) break;
+        this.war.update(this);
+        this.chronicle.session(this, this.war.s.evening, false, this.war.report(this));
+        this.war.s.evening++;
         break;
       }
       case 'sortie': {
@@ -2603,6 +2620,7 @@ export class Game {
     if (this.steps % 60 === 41) this.chronicle.update(this);
     if (this.steps % 15 === 4) this.updateFires(0.5);
     if (this.steps % 30 === 19) this.updateSorties();
+    if (this.war && this.steps % 300 === 77) this.war.update(this);
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -3727,6 +3745,12 @@ export class Game {
   humanTeams(): number[] { return this.players.map((_, t) => t).filter(t => !this.players[t].ai && this.active[t]); }
   /** Uczestnik walki o zwycięstwo: człowiek albo komputerowy przeciwnik. */
   contender(t: number): boolean { const p = this.players[t]; return !!p && (!p.ai || !!p.bot); }
+  /** Zwycięstwo z celu innego niż podbój (Wielka Wojna): wygrani i komunikat. */
+  crown(winners: number[], text: string) {
+    if (this.winners || !winners.length) return;
+    this.winners = winners;
+    this.msg(-1, text, 'story');
+  }
   contenders(): number[] { return this.players.map((_, t) => t).filter(t => this.contender(t) && this.active[t]); }
 
   private checkVictory() {
@@ -3870,7 +3894,7 @@ export class Game {
     const w = this.world;
     return {
       v: SAVE_VERSION, params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
       players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined })),
       unity: this.unity ? { ...this.unity } : null,
@@ -3892,6 +3916,7 @@ export class Game {
       nawia: this.nawia ? this.nawia.save() : undefined,
       realmSeen: this.realmSeen.length ? this.realmSeen.map(s => [...s]) : undefined,
       chron: this.chronicle.save(),
+      war: this.war ? this.war.save() : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
   }
@@ -4029,6 +4054,8 @@ export interface SaveData {
   realmSeen?: number[][];
   /** Kronika królestwa (od wersji 0.30). */
   chron?: ChronicleSave;
+  /** Wielka Wojna: właściciele krain, przewaga, numer wieczoru (od 0.34). */
+  war?: WarState;
   nawia?: NawiaState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];

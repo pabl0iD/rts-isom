@@ -47,6 +47,7 @@ export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions
     events: o?.events ?? DEFAULT_OPTIONS.events,
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     nawia: o?.nawia ?? DEFAULT_OPTIONS.nawia,
+    war: !!o?.war,
     pace: PACE_LIST.includes(o?.pace as Pace) ? o!.pace! : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
@@ -135,7 +136,7 @@ export class RoomServer {
     if (room.load) this.startFromSave(room, room.load);
     else room.game = new Game(room.params, {
       mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-      regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, nawia: room.opts.nawia !== false, bots: room.opts.bots, difficulty: room.opts.difficulty,
+      regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, nawia: room.opts.nawia !== false, war: !!room.opts.war, bots: room.opts.bots, difficulty: room.opts.difficulty,
     });
     room.saveAt = room.game!.time + AUTOSAVE_EVERY;
     room.game!.world.dirty = [];
@@ -404,6 +405,18 @@ export class RoomServer {
       case 'replay': if (c?.room.game) this.sendReplay(c.room, conn); break;
       case 'cmd': {
         if (!c || !c.room.game || !m.c || typeof m.c !== 'object') return;
+        // koniec wieczoru Wielkiej Wojny ogłasza tylko gospodarz: raport w kronice, zapis u każdego i pauza
+        if (m.c.t === 'evening') {
+          const g = c.room.game;
+          if (c.index !== c.room.host || !g.war || g.over) return;
+          const ev = g.war.s.evening;
+          g.external(c.index, m.c);
+          this.sendSave(c.room, null, false);
+          c.room.paused = true;
+          c.room.players.forEach(p => this.send(p.conn, { t: 'paused', on: true, by: c.room.players[c.index].name }));
+          this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u każdego gracza: następnym razem gospodarz wczyta go w poczekalni (Menu → Zapisy), a każdy dołączy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
+          return;
+        }
         try { c.room.game.external(c.index, m.c); } catch (e) { this.log('zła komenda', e); }
         break;
       }

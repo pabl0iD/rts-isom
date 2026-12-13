@@ -6981,7 +6981,8 @@ function devView(g, team) {
     pl: placesView(g, team),
     mi: missionsView(g, team),
     lg: legendsView(g, team),
-    nw: g.nawia ? g.nawia.view(g) : null
+    nw: g.nawia ? g.nawia.view(g) : null,
+    wr: g.war ? g.war.view(g) : null
   };
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
@@ -9975,6 +9976,10 @@ var Chronicle = class {
       if (g.winners.length) this.add(g, { t: g.time, k: "win", w: 3, tm: [...g.winners] });
     }
   }
+  /** Wieczór Wielkiej Wojny: początek albo koniec z raportem [drużyna, krainy, budowle, wojsko, złoto]×n. */
+  session(g, evening, start, report) {
+    this.add(g, { t: g.time, k: "session", w: start ? 2 : 3, n: [evening, start ? 1 : 0, ...report] });
+  }
   /** Pierwszy kurs kupiecki drużyny do danego portu. */
   trade(g, team, port, partner) {
     if (!g.contender(team)) return;
@@ -10052,6 +10057,13 @@ function chronText(e, names) {
       return `${e.n?.[0] ? "Strawi\u0142 ogie\u0144" : "Zburzono"}: ${bname(e.s).toLowerCase()} (${nm(e.tm[0])}), ${w}${by ? `. Zdobywca: ${by}` : ""}.`;
     case "defeat":
       return `${nm(e.tm[0])} odpada z gry: ${e.s}.`;
+    case "session": {
+      const [ev, st, ...r] = e.n;
+      if (st) return `Wiecz\xF3r ${ev} Wielkiej Wojny: gra toczy si\u0119 dalej.`;
+      const rows = [];
+      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: krainy ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, z\u0142oto ${r[i + 4]}`);
+      return `Koniec wieczoru ${ev}. ${rows.join("; ")}.`;
+    }
     case "trade":
       return `${nm(e.tm[0])}: otwarto szlak kupiecki do portu (${e.pl}).`;
     case "win":
@@ -10059,6 +10071,117 @@ function chronText(e, names) {
     case "news":
       return e.s ?? "";
   }
+}
+
+// src/sim/war.ts
+var WAR_SHARE = 0.6;
+var WAR_HOLD = 300;
+var weight = (k) => k === "townhall" ? 10 : BUILDINGS[k].fort ? 5 : BUILDINGS[k].wall || BUILDINGS[k].gate ? 0 : 1;
+var GreatWar = class _GreatWar {
+  s = { owner: [], holder: -1, since: 0, evening: 1 };
+  static possible(size) {
+    return size >= REALM_FROM;
+  }
+  save() {
+    return JSON.parse(JSON.stringify(this.s));
+  }
+  load(d) {
+    if (d) this.s = JSON.parse(JSON.stringify(d));
+  }
+  lands(g) {
+    return g.world.gen.realm.regions.filter((r) => r.land && r.kind !== "nawia");
+  }
+  /** Co 10 sekund: kto trzyma które krainy i czy któryś sojusz zdobywa koronę. */
+  update(g) {
+    if (g.over || !_GreatWar.possible(g.world.size)) return;
+    const R = g.world.gen.realm, n = g.players.length;
+    const score = /* @__PURE__ */ new Map();
+    for (const b of g.buildings) {
+      if (!b.done || b.hp <= 0 || !g.contender(b.team) || g.defeated[b.team]) continue;
+      const w = weight(b.kind);
+      if (!w) continue;
+      const r = R.regionAt(b.x + 1, b.y + 1).id;
+      let row = score.get(r);
+      if (!row) {
+        row = new Float32Array(n);
+        score.set(r, row);
+      }
+      row[b.team] += w;
+    }
+    this.s.owner = R.regions.map((r) => {
+      const row = score.get(r.id);
+      if (!row) return -1;
+      let best = -1, bv = 0, second = 0;
+      for (let t = 0; t < n; t++) {
+        if (row[t] > bv) {
+          second = bv;
+          bv = row[t];
+          best = t;
+        } else if (row[t] > second) second = row[t];
+      }
+      return bv > second ? best : -1;
+    });
+    const lands = this.lands(g), total = lands.length;
+    const counted = /* @__PURE__ */ new Map();
+    for (const r of lands) {
+      const o = this.s.owner[r.id];
+      if (o >= 0) counted.set(o, (counted.get(o) ?? 0) + 1);
+    }
+    let lead = -1, leadN = 0;
+    for (const [t] of counted) {
+      const sum = [...counted].filter(([u]) => g.friends(t, u)).reduce((s, [, k]) => s + k, 0);
+      if (sum > leadN) {
+        leadN = sum;
+        lead = t;
+      }
+    }
+    const need = Math.ceil(total * WAR_SHARE);
+    const holds = lead >= 0 && leadN >= need;
+    if (holds && (this.s.holder < 0 || !g.friends(this.s.holder, lead))) {
+      this.s.holder = lead;
+      this.s.since = g.time;
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, lead)} trzyma ${leadN} z ${total} krain. Je\u015Bli utrzyma je przez ${WAR_HOLD / 60} minut, zdob\u0119dzie koron\u0119!`, "alert");
+    } else if (!holds && this.s.holder >= 0) {
+      g.msg(-1, `Wielka Wojna: ${allianceName(g, this.s.holder)} traci przewag\u0119 w krainach; walka o koron\u0119 trwa.`, "info");
+      this.s.holder = -1;
+    }
+    if (this.s.holder >= 0 && g.time - this.s.since >= WAR_HOLD) {
+      const h = this.s.holder;
+      g.crown(g.contenders().filter((t) => !g.defeated[t] && g.friends(t, h)), `Wielka Wojna rozstrzygni\u0119ta: ${allianceName(g, h)} zdobywa koron\u0119, trzymaj\u0105c ${leadN} z ${total} krain.`);
+    }
+  }
+  view(g) {
+    const lands = this.lands(g), counts = /* @__PURE__ */ new Map();
+    for (const r of lands) {
+      const o = this.s.owner[r.id] ?? -1;
+      if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1);
+    }
+    return {
+      own: [...counts].sort((a, b) => b[1] - a[1]),
+      total: lands.length,
+      need: Math.ceil(lands.length * WAR_SHARE),
+      holder: this.s.holder,
+      left: this.s.holder >= 0 ? Math.max(0, Math.ceil(WAR_HOLD - (g.time - this.s.since))) : -1,
+      evening: this.s.evening,
+      reg: this.s.owner
+    };
+  }
+  /** Raport stanu: krainy, budowle, wojsko i złoto każdej strony (do kroniki na koniec wieczoru). */
+  report(g) {
+    const lands = this.lands(g), out = [];
+    for (const t of g.contenders()) {
+      if (g.defeated[t]) continue;
+      const regions = lands.filter((r) => this.s.owner[r.id] === t).length;
+      const blds = g.buildings.filter((b) => b.team === t && b.done && !BUILDINGS[b.kind].wall).length;
+      const army2 = g.units.filter((u) => u.team === t && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil).length;
+      out.push(t, regions, blds, army2, Math.round(g.players[t].res.gold));
+    }
+    return out;
+  }
+};
+function allianceName(g, t) {
+  const all = g.contenders().filter((u) => !g.defeated[u] && g.friends(t, u));
+  return all.map((u) => g.names[u]).join(" i ");
 }
 
 // src/sim/game.ts
@@ -10194,6 +10317,8 @@ var Game = class _Game {
   /** Nieumarli z Nawii (−1: brak Nawii). */
   deadTeam = -1;
   nawia = null;
+  /** Wielka Wojna (krainy i wieczory); null poza nią. */
+  war = null;
   beasts;
   params;
   waves;
@@ -10297,6 +10422,7 @@ var Game = class _Game {
     if (opts.mode !== "bitwa" && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
     if (opts.mode !== "bitwa") this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
+    if (opts.war && opts.mode === "podboj" && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);
       this.names[raidTeam] = this.director.raidersName;
@@ -10332,6 +10458,10 @@ var Game = class _Game {
     if (save?.realmSeen) this.realmSeen = save.realmSeen.map((a) => new Set(a));
     if (save) this.chronicle.load(save.chron, this);
     else this.chronicle.start(this);
+    if (save && this.war) {
+      this.war.load(save.war);
+      if (save.war) this.chronicle.session(this, this.war.s.evening, true, []);
+    }
     if (save && this.director && save.director) {
       this.director.load(save.director);
       this.players.forEach((_, t) => this.applyMods(t));
@@ -10949,6 +11079,13 @@ var Game = class _Game {
       case "ungarrison": {
         const b = this.bldById.get(c.bld);
         if (b && b.team === team) this.releaseCrew(b);
+        break;
+      }
+      case "evening": {
+        if (!this.war || this.over) break;
+        this.war.update(this);
+        this.chronicle.session(this, this.war.s.evening, false, this.war.report(this));
+        this.war.s.evening++;
         break;
       }
       case "sortie": {
@@ -12793,6 +12930,7 @@ var Game = class _Game {
     if (this.steps % 60 === 41) this.chronicle.update(this);
     if (this.steps % 15 === 4) this.updateFires(0.5);
     if (this.steps % 30 === 19) this.updateSorties();
+    if (this.war && this.steps % 300 === 77) this.war.update(this);
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -13885,7 +14023,7 @@ var Game = class _Game {
       head[h] = i;
     }
     const k = Math.min(1, dt * 10);
-    const weight = (a) => a.moving ? 0.15 : a.working || a.order.k !== "idle" ? 0.25 : 1;
+    const weight2 = (a) => a.moving ? 0.15 : a.working || a.order.k !== "idle" ? 0.25 : 1;
     for (let i = 0; i < n; i++) {
       const u = units[i];
       const ux = Math.floor(u.x), uy = Math.floor(u.y);
@@ -13908,7 +14046,7 @@ var Game = class _Game {
             d = Math.hypot(dx, dy);
           }
           const push = (R - d) * 0.5 * k;
-          const wu = weight(u), wv = weight(v), s = wu + wv;
+          const wu = weight2(u), wv = weight2(v), s = wu + wv;
           const nx = dx / d, ny = dy / d;
           this.nudge(u, -nx * push * (2 * wu / s), -ny * push * (2 * wu / s));
           this.nudge(v, nx * push * (2 * wv / s), ny * push * (2 * wv / s));
@@ -14145,6 +14283,12 @@ var Game = class _Game {
     const p = this.players[t];
     return !!p && (!p.ai || !!p.bot);
   }
+  /** Zwycięstwo z celu innego niż podbój (Wielka Wojna): wygrani i komunikat. */
+  crown(winners, text) {
+    if (this.winners || !winners.length) return;
+    this.winners = winners;
+    this.msg(-1, text, "story");
+  }
   contenders() {
     return this.players.map((_, t) => t).filter((t) => this.contender(t) && this.active[t]);
   }
@@ -14285,7 +14429,7 @@ var Game = class _Game {
     return {
       v: SAVE_VERSION,
       params: this.params,
-      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0 },
+      opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0, war: this.war ? true : void 0 },
       time: this.time,
       steps: this.steps,
       nextId: this.nextId,
@@ -14322,6 +14466,7 @@ var Game = class _Game {
       nawia: this.nawia ? this.nawia.save() : void 0,
       realmSeen: this.realmSeen.length ? this.realmSeen.map((s) => [...s]) : void 0,
       chron: this.chronicle.save(),
+      war: this.war ? this.war.save() : void 0,
       projectiles: this.projectiles.map((p) => ({ ...p }))
     };
   }
@@ -14645,6 +14790,7 @@ function sanitizeOpts(o) {
     events: o?.events ?? DEFAULT_OPTIONS.events,
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
     nawia: o?.nawia ?? DEFAULT_OPTIONS.nawia,
+    war: !!o?.war,
     pace: PACE_LIST.includes(o?.pace) ? o.pace : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty) ? o.difficulty : DEFAULT_OPTIONS.difficulty
@@ -14764,6 +14910,7 @@ var RoomServer = class {
       pace: room.opts.pace,
       missions: room.opts.missions !== false,
       nawia: room.opts.nawia !== false,
+      war: !!room.opts.war,
       bots: room.opts.bots,
       difficulty: room.opts.difficulty
     });
@@ -15090,6 +15237,17 @@ var RoomServer = class {
         break;
       case "cmd": {
         if (!c || !c.room.game || !m.c || typeof m.c !== "object") return;
+        if (m.c.t === "evening") {
+          const g = c.room.game;
+          if (c.index !== c.room.host || !g.war || g.over) return;
+          const ev = g.war.s.evening;
+          g.external(c.index, m.c);
+          this.sendSave(c.room, null, false);
+          c.room.paused = true;
+          c.room.players.forEach((p) => this.send(p.conn, { t: "paused", on: true, by: c.room.players[c.index].name }));
+          this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u ka\u017Cdego gracza: nast\u0119pnym razem gospodarz wczyta go w poczekalni (Menu \u2192 Zapisy), a ka\u017Cdy do\u0142\u0105czy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
+          return;
+        }
         try {
           c.room.game.external(c.index, m.c);
         } catch (e) {

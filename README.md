@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.33)
+# Korona: izometryczny RTS (wersja 0.34)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,15 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.34: **Wielka Wojna bez VPS.** Opcja Podboju na mapach od 512×512 (w menu i w poczekalni gry sieciowej):
+jedna mapa na kilka wieczorów. Kraina należy do strony, która ma w niej najwięcej budowli (gród liczy się za 10,
+umocnienie za 5, zwykły budynek za 1); na minimapie stoją chorągiewki właścicieli, a w panelu misji widać, ile krain
+trzyma twój sojusz. Sojusz, który utrzyma 60% krain lądowych przez 5 minut, zdobywa koronę (podbój wszystkich
+rywali też wygrywa). „Zakończ wieczór” (Menu → Zapisy) zapisuje raport w kronice (krainy, budowle, wojsko, złoto
+każdej strony), w grze sieciowej rozsyła zapis do wszystkich i włącza pauzę; następnego wieczoru gospodarz wczytuje
+zapis w poczekalni, gracze dołączają pod swoimi imionami, a za nieobecnych gra namiestnik. Zapis jest u graczy, więc
+serwer w chmurze nie jest potrzebny.
 
 W wersji 0.33: **widz i powtórki.** Gra zapisuje rozkazy graczy z numerem kroku symulacji, a symulacja jest
 deterministyczna, więc cała partia mieści się w małym pliku (kilka kB). „Pobierz powtórkę” (Menu → Zapisy, także

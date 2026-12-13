@@ -374,6 +374,7 @@ body.watching .cmds{visibility:hidden}
         <label id="optNations"><input type="checkbox" id="nations" checked> Ludy niezależne</label>
         <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
         <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
+        <label id="optWar" title="Mapa od 512×512 na kilka wieczorów: krainy należą do tego, kto ma w nich najwięcej budowli; sojusz, który utrzyma 60% krain przez 5 minut, zdobywa koronę. Menu → Zapisy → „Zakończ wieczór” zapisuje grę z raportem w kronice"><input type="checkbox" id="war"> Wielka Wojna</label>
         <label id="optNawia" title="Kraina nieumarłych w środku mapy: nekropolia z liczem, krypty, klątwa i pochody szkieletów (Podbój)"><input type="checkbox" id="nawia" checked> Nawia</label>
         <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
         <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
@@ -407,6 +408,7 @@ body.watching .cmds{visibility:hidden}
         <button type="button" id="saveBtn">Zapisz bieżącą grę</button>
         <button type="button" id="exportBtn" title="Plik do przeniesienia na inne urządzenie">Pobierz plik zapisu</button>
         <button type="button" id="importBtn" title="Zapis gry albo powtórka (.korona)">Wczytaj z pliku</button>
+        <button type="button" id="eveningBtn" class="hidden" title="Wielka Wojna: raport wieczoru w kronice, zapis gry (w grze sieciowej u wszystkich) i pauza">Zakończ wieczór</button>
         <button type="button" id="replayBtn" title="Cała bieżąca gra do obejrzenia od początku: mały plik z rozkazami graczy">Pobierz powtórkę</button>
         <input type="file" id="importFile" accept=".korona,.json,application/json" hidden>
       </div>
@@ -438,6 +440,7 @@ body.watching .cmds{visibility:hidden}
         <label><input type="checkbox" id="lNations"> Ludy niezależne</label>
         <label><input type="checkbox" id="lEvents"> Wydarzenia</label>
         <label id="lNawiaL"><input type="checkbox" id="lNawia"> Nawia (nieumarli)</label>
+        <label id="lWarL" title="Mapa od 512×512 na kilka wieczorów: krainy do zdobycia, korona dla sojuszu, który utrzyma 60% krain przez 5 minut; koniec wieczoru zapisuje grę u wszystkich"><input type="checkbox" id="lWar"> Wielka Wojna</label>
         <label>Najazdy: <select id="lPace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
         <label id="lBotsL">Komputer: <select id="lBots"><option value="0">brak</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></label>
         <label id="lDiffL">Poziom: <select id="lDiff"></select></label>
@@ -486,6 +489,7 @@ body.watching .cmds{visibility:hidden}
       <dt>Umocnienia</dt><dd><b>Baszta</b>, <b>warownia</b> (od Grodu) i <b>forteca</b> (od Księstwa) same strzelają do wrogów w zasięgu (1, 2 i 3 strzały na salwę; forteca co trzecią salwę rzuca głaz). Zaznacz wojsko i kliknij PPM na własne umocnienie, a wejdzie do załogi (4, 8 albo 12 miejsc): każdy strzelec dokłada strzałę, każdych dwóch wojowników też, a ranni leczą się w środku. Przycisk „Załoga” wypuszcza wszystkich; przy zburzeniu wychodzą sami. Forteca szkoli też wojsko</dd>
       <dt>Piraci i blokady</dt><dd>gdy masz przystań, zamiast części najazdów mogą przypłynąć piraci: galery pod czarną banderą polują na twoje łodzie i przystań. Odpędź ich galerami albo strzelcami i basztami z brzegu; zatopieni zostawiają złoto. Wrogi okręt wojenny w pobliżu przystani ją blokuje: nie wodujesz statków, a łodzie nie oddadzą ryb, dopóki go nie przegonisz</dd>
       <dt>Po zwycięstwie</dt><dd>po wygranym Podboju możesz wybrać „Graj dalej”: rywali już nie ma, ale świat żyje dalej. Zwiedzaj krainy, oczyść Nawię, poluj na bestie, Grambuara i czarnego smoka, rozbudowuj królestwo i wyprawiaj turnieje. Zapis działa jak zwykle</dd>
+      <dt>Wielka Wojna</dt><dd>opcja Podboju na mapach od 512×512, na kilka wieczorów. Kraina należy do tego, kto ma w niej najwięcej budowli (gród 10, umocnienie 5, budynek 1); chorągiewki właścicieli są na minimapie, a stan krain w panelu misji. Sojusz, który utrzyma 60% krain przez 5 minut, zdobywa koronę. „Zakończ wieczór” (Menu → Zapisy) zapisuje raport w kronice i grę (w grze sieciowej u wszystkich, z pauzą). Następnym razem gospodarz wczytuje zapis w poczekalni, każdy dołącza pod swoim imieniem; nieobecnych prowadzi namiestnik</dd>
       <dt>Powtórki</dt><dd>„Pobierz powtórkę” (Menu → Zapisy albo ekran końca gry) zapisuje całą partię w małym pliku .korona: gra pamięta tylko rozkazy graczy, a resztę liczy od nowa. „Wczytaj z pliku” odtwarza powtórkę: na pasku u góry pauza, tempo 1–8×, czyimi oczami patrzysz i czy z mgłą wojny</dd>
       <dt>Widz</dt><dd>dołącz kodem pokoju do trwającej gry sieciowej pod nowym imieniem, a zostaniesz widzem: widzisz całą mapę, wybierasz, czyją stronę śledzisz, piszesz na czacie; rozkazy nie działają. Gracz, który wraca po rozłączeniu, podaje swoje dawne imię i odzyskuje osadę</dd>
       <dt>Ogień</dt><dd>kula ognia i runa ognia podpalają budynki, głazy z machin czasem, a po badaniu „Płonące strzały” (kuźnia) także strzelcy i galery. Drewno płonie łatwo, kamień rzadko, mury wcale. Pożar odbiera wytrzymałość i przerzuca się na sąsiadów; deszcz go tłumi. Gaś chłopami: PPM na płonący budynek (wolni chłopi w pobliżu biegną sami); naprawa dopiero po ugaszeniu</dd>

@@ -8,7 +8,7 @@ import { MAP_TYPES } from './mapgen';
 
 export const CHRONICLE_VERSION = 1;
 
-export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'news';
+export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'session' | 'news';
 
 /** Miejsce: kraina (r), gród drużyny pv (c), osada ludu (n), strona mapy pv 0–7 albo środek 8 (d). */
 export type PlaceKind = 'r' | 'c' | 'n' | 'd';
@@ -151,6 +151,11 @@ export class Chronicle {
     }
   }
 
+  /** Wieczór Wielkiej Wojny: początek albo koniec z raportem [drużyna, krainy, budowle, wojsko, złoto]×n. */
+  session(g: Game, evening: number, start: boolean, report: number[]) {
+    this.add(g, { t: g.time, k: 'session', w: start ? 2 : 3, n: [evening, start ? 1 : 0, ...report] });
+  }
+
   /** Pierwszy kurs kupiecki drużyny do danego portu. */
   trade(g: Game, team: number, port: Building, partner: string) {
     if (!g.contender(team)) return;
@@ -230,6 +235,13 @@ export function chronText(e: ChronEntry, names: string[]): string {
     case 'build': return `${nm(e.tm![0])}: ukończona budowla, ${bname(e.s).toLowerCase()}${e.pk === 'c' && e.pv === e.tm![0] ? '' : `, ${w}`}.`;
     case 'fall': return `${e.n?.[0] ? 'Strawił ogień' : 'Zburzono'}: ${bname(e.s).toLowerCase()} (${nm(e.tm![0])}), ${w}${by ? `. Zdobywca: ${by}` : ''}.`;
     case 'defeat': return `${nm(e.tm![0])} odpada z gry: ${e.s}.`;
+    case 'session': {
+      const [ev, st, ...r] = e.n!;
+      if (st) return `Wieczór ${ev} Wielkiej Wojny: gra toczy się dalej.`;
+      const rows: string[] = [];
+      for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: krainy ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, złoto ${r[i + 4]}`);
+      return `Koniec wieczoru ${ev}. ${rows.join('; ')}.`;
+    }
     case 'trade': return `${nm(e.tm![0])}: otwarto szlak kupiecki do portu (${e.pl}).`;
     case 'win': return `Koniec wojny. Zwycięstwo: ${e.tm!.map(nm).join(', ')}.`;
     case 'news': return e.s ?? '';

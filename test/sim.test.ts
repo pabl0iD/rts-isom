@@ -1651,6 +1651,35 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check('save' in r2.base && hash(rerun(r2)) === hash(h), 'powtórka gry wczytanej z zapisu');
   console.log(`powtórki: ${Date.now() - t0} ms`);
 }
+// ---------- 0.34: Wielka Wojna ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'wojna-1', size: 512, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'latwy', beasts: false, nations: false, events: false, missions: false, nawia: false, war: true });
+  check(!!g.war, 'Wielka Wojna włączona na mapie 512');
+  for (let i = 0; i < 30 * 11; i++) g.step(1 / 30);
+  const v0 = g.war!.view(g);
+  const home = g.world.gen.realm.regionAt(g.spawns[0][0], g.spawns[0][1]).id;
+  check(g.war!.s.owner[home] === 0 && v0.own.some(([t]) => t === 0), `kraina z grodem należy do gracza (${v0.own.map(([t, n]) => `${t}:${n}`).join(' ')} z ${v0.total})`);
+  // koniec wieczoru: raport w kronice, numer wieczoru rośnie, zapis go pamięta
+  g.external(0, { t: 'evening' });
+  check(g.war!.s.evening === 2 && g.chronicle.entries.some(e => e.k === 'session'), 'koniec wieczoru: raport w kronice');
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(!!copy.war && copy.war.s.evening === 2 && copy.chronicle.entries.at(-1)?.k === 'session', 'wczytana Wielka Wojna: wieczór 2 i wpis w kronice');
+  // korona: 60% krain przez 5 minut
+  const lands = g.world.gen.realm.regions.filter(r => r.land && r.kind !== 'nawia');
+  let placed = 0;
+  for (const r of lands) {
+    if (placed >= Math.ceil(lands.length * 0.62)) break;
+    let ok = false;
+    for (let k = 0; k < 60 && !ok; k++) { const x = r.x + ((k * 7) % 13) - 6, y = r.y + ((k * 5) % 11) - 5; if (g.world.gen.realm.regionAt(x + 1, y + 1).id === r.id && g.canPlace('baszta', x, y, 0)) { g.addBuilding('baszta', 0, x, y, true); ok = true; } }
+    if (ok) placed++;
+  }
+  for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
+  check(g.war!.s.holder === 0, `przewaga w krainach (postawiono w ${placed} z ${lands.length})`);
+  for (let i = 0; i < 30 * 310 && !g.winners; i++) g.step(1 / 30);
+  check(!!g.winners?.includes(0) && g.chronicle.entries.some(e => e.k === 'win'), `korona po 5 minutach (${g.winners})`);
+  console.log(`wielka wojna: ${Date.now() - t0} ms (krain ${lands.length})`);
+}
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);
