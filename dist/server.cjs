@@ -11787,7 +11787,7 @@ var SNAPSHOT_EVERY = 2;
 var AUTOSAVE_EVERY = 120;
 var MAX_PARTS = 400;
 var MAX_SAVE = MAX_PARTS * CHUNK;
-var MODES = ["podboj", "bitwa", "najazd"];
+var MODES = ["podboj", "najazd"];
 var faction = (f) => FACTION_LIST.includes(f) ? f : "europa";
 function sanitizeOpts(o) {
   return {

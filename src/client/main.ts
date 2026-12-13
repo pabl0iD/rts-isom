@@ -146,21 +146,29 @@ import { GameAudio } from './audio';
   for (const t of MAP_TYPES) typeIn.add(new Option(t.label, t.type));
   const WORDS = ['gniezno', 'grodzisko', 'kurhan', 'bursztyn', 'trakt', 'wiec', 'jantar', 'sokol', 'topor', 'warownia', 'puszcza', 'brod'];
   const randomSeed = () => `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${100 + Math.floor(Math.random() * 900)}`;
-  interface Prefs extends Partial<MapParams> { faction?: FactionId; localMode?: Mode; netMode?: Mode; opts?: MatchOptions; }
+  interface Prefs extends Partial<MapParams> { faction?: FactionId; localMode?: Mode; netMode?: Mode; opts?: MatchOptions; gfx?: Gfx; }
+  /** Jakość grafiki: auto (obniża się sama, gdy telefon nie nadąża), pełna, oszczędna (1× rozdzielczość, 30 klatek). */
+  type Gfx = 'auto' | 'pelna' | 'oszczedna';
   let prefs: Prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('rts-iso-settings') || '{}'); } catch { /* brak pamięci przeglądarki */ }
   seedIn.value = prefs.seed || 'gniezno-966';
   sizeIn.value = String(prefs.size || 256);
   typeIn.value = prefs.type || 'kontynent';
   let faction: FactionId = FACTION_LIST.includes(prefs.faction!) ? prefs.faction! : 'europa';
-  let localMode: Mode = ['obrona', 'podboj', 'bitwa', 'najazd'].includes(prefs.localMode!) ? prefs.localMode! : 'obrona';
-  let netMode: Mode = ['podboj', 'bitwa', 'najazd'].includes(prefs.netMode!) ? prefs.netMode! : 'podboj';
+  // w menu tylko Podbój i Najazd Hord (Obrona i Bitwa zostały w silniku dla starych zapisów)
+  const MENU_MODES: Mode[] = ['podboj', 'najazd'];
+  let localMode: Mode = MENU_MODES.includes(prefs.localMode!) ? prefs.localMode! : 'podboj';
+  let netMode: Mode = MENU_MODES.includes(prefs.netMode!) ? prefs.netMode! : 'podboj';
   const opts: MatchOptions = { ...DEFAULT_OPTIONS, ...prefs.opts };
+  let gfx: Gfx = (['auto', 'pelna', 'oszczedna'] as Gfx[]).includes(prefs.gfx!) ? prefs.gfx! : 'auto';
+  /** Auto: grafika obniżona po pomiarze (do końca wizyty). */
+  let gfxLow = false;
+  const lowPower = () => gfx === 'oszczedna' || (gfx === 'auto' && gfxLow);
   let netTab = false;
   const savePrefs = () => {
     try {
       localStorage.setItem('rts-iso-settings', JSON.stringify({
-        seed: seedIn.value, size: Number(sizeIn.value), type: typeIn.value, faction, localMode, netMode, opts,
+        seed: seedIn.value, size: Number(sizeIn.value), type: typeIn.value, faction, localMode, netMode, opts, gfx,
       }));
     } catch { /* bez zapisu */ }
   };
@@ -175,7 +183,7 @@ import { GameAudio } from './audio';
 
   function renderMenu() {
     cardButtons($('factions'), FACTION_LIST.map(f => ({ id: f, title: FACTIONS[f].name, text: FACTIONS[f].bonus })), faction, f => { faction = f; savePrefs(); renderMenu(); if (net.connected && !lobbyBox.classList.contains('hidden')) net.send({ t: 'faction', faction: f }); });
-    const modes: Mode[] = netTab ? ['podboj', 'bitwa', 'najazd'] : ['obrona', 'podboj', 'bitwa', 'najazd'];
+    const modes: Mode[] = MENU_MODES;
     const cur = netTab ? netMode : localMode;
     cardButtons($('modes'), modes.map(m => ({ id: m, title: MODE_NAMES[m], text: MODE_INFO[m] })), cur, m => { if (netTab) netMode = m; else localMode = m; savePrefs(); renderMenu(); });
     const match = cur === 'podboj' || cur === 'bitwa';
@@ -192,6 +200,7 @@ import { GameAudio } from './audio';
     $<HTMLInputElement>('nations').checked = opts.nations !== false;
     $<HTMLInputElement>('events').checked = opts.events !== false;
     $<HTMLSelectElement>('pace').value = opts.pace ?? 'spokojne';
+    $<HTMLSelectElement>('gfx').value = gfx;
     $('optPace').classList.toggle('hidden', cur === 'bitwa');
     $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
@@ -210,6 +219,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('missions').addEventListener('change', e => { opts.missions = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
+  $<HTMLSelectElement>('gfx').addEventListener('change', e => { gfx = (e.target as HTMLSelectElement).value as Gfx; gfxLow = false; perf.n = 0; perf.sum = 0; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
   $('tabLocal').addEventListener('click', () => { netTab = false; renderMenu(); });
@@ -258,7 +268,7 @@ import { GameAudio } from './audio';
         regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
       })), keepMenu);
       genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
-      if (!game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
+      if (localMode === 'obrona' && !game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
       loading.classList.remove('on');
     }));
   }
@@ -412,7 +422,7 @@ import { GameAudio } from './audio';
     }));
     const host = l.you === l.host;
     const setup = (patch: Partial<{ mode: Mode; opts: MatchOptions }>) => net.send({ t: 'setup', mode: patch.mode ?? l.mode, opts: patch.opts ?? l.opts });
-    cardButtons($('lobbyModes'), (['podboj', 'bitwa', 'najazd'] as Mode[]).map(m => ({ id: m, title: MODE_NAMES[m], text: MODE_INFO[m] })), l.mode, m => setup({ mode: m }), !host);
+    cardButtons($('lobbyModes'), MENU_MODES.map(m => ({ id: m, title: MODE_NAMES[m], text: MODE_INFO[m] })), l.mode, m => setup({ mode: m }), !host);
     const lf = $<HTMLInputElement>('lFog'), lr = $<HTMLInputElement>('lRegicide'), lw = $<HTMLInputElement>('lWaves'), lb = $<HTMLInputElement>('lBeasts');
     lf.checked = l.opts.fog; lr.checked = l.opts.regicide; lw.value = String(l.opts.waves); lb.checked = l.opts.beasts !== false;
     lf.disabled = lr.disabled = lw.disabled = lb.disabled = !host;
@@ -623,6 +633,8 @@ import { GameAudio } from './audio';
     patrol: '<path d="M5 8h12l-3-3M19 16H7l3 3"/>',
     amove: '<path d="M4 4l10 10M4 4h4M4 4v4M20 4L10 14M20 4h-4M20 4v4M7 17l-3 3M17 17l3 3"/>',
     cancel: '<path d="M6 6l12 12M18 6L6 18"/>',
+    more: '<path d="M5 6h9M5 12h9M5 18h9M17 8l4 4-4 4"/>',
+    back: '<path d="M10 8l-4 4 4 4M6 12h13M19 6v12"/>',
     wall: '<path d="M3 8h18v10H3zM3 13h18M8 8v5M14 8v5M11 13v5M17 13v5M3 8V5h3v3M10.5 8V5h3v3M18 8V5h3v3"/>',
     gate: '<path d="M4 20V7l8-3 8 3v13M9 20v-6a3 3 0 016 0v6"/>',
     army: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
@@ -657,6 +669,8 @@ import { GameAudio } from './audio';
 
   // ---------- siatka rozkazów ----------
   const GRID_KEYS = ['q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
+  /** Strona menu budowy chłopa (0: domy, gospodarka, wojsko; 1: zamek, mury, brama). */
+  let buildPage = 0;
   interface Btn { label: string; tip: string; cost?: Cost; icon: () => Element; poor?: boolean; active?: boolean; act: () => void; }
   let grid: (Btn | null)[] = [];
   let cmdSig = '';
@@ -767,7 +781,14 @@ import { GameAudio } from './audio';
     const us = selUnits();
     if (!us.length) return cells;
     if (us.some(u => u.type === 'peasant')) {
-      BUILD_MENU.forEach((k, i) => {
+      // budynków jest więcej niż miejsc w siatce: dwie strony (10 na pierwszej, reszta na drugiej)
+      const PAGE = 10, pages = Math.ceil(BUILD_MENU.length / PAGE);
+      if (buildPage >= pages) buildPage = 0;
+      cells[10] = {
+        label: buildPage ? 'Wróć' : 'Więcej', tip: buildPage ? 'Pierwsza strona budynków' : `Więcej budynków: ${BUILD_MENU.slice(PAGE).map(k => BUILDINGS[k].name).join(', ')}`,
+        icon: () => svgIcon(buildPage ? 'back' : 'more'), act: () => { buildPage = (buildPage + 1) % pages; cmdSig = ''; },
+      };
+      BUILD_MENU.slice(buildPage * PAGE, buildPage * PAGE + PAGE).forEach((k, i) => {
         const d = BUILDINGS[k];
         const locked = (d.epoch ?? 0) > game.dev.era;
         cells[i] = {
@@ -859,7 +880,7 @@ import { GameAudio } from './audio';
     cmdBox.replaceChildren(...m.map((b, i) => {
       if (!b) return el('button', { type: 'button', className: 'empty', tabIndex: -1 });
       const e = el('button', { type: 'button', className: `${b.poor ? 'poor' : ''} ${b.active ? 'active' : ''}`, title: '' },
-        b.icon(), el('kbd', { textContent: GRID_KEYS[i].toUpperCase() }), el('span', { className: 'lb', textContent: b.label }));
+        b.icon(), el('kbd', { textContent: (GRID_KEYS[i] ?? '').toUpperCase() }), el('span', { className: 'lb', textContent: b.label }));
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
       e.addEventListener('click', () => { b.act(); updateGrid(); });
       if (!coarse) {
@@ -1687,7 +1708,7 @@ import { GameAudio } from './audio';
 
   // ---------- pętla ----------
   function resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = lowPower() ? 1 : Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; ground.width = W; ground.height = H; }
     renderer.dpr = dpr;
@@ -1708,7 +1729,22 @@ import { GameAudio } from './audio';
     if (s !== lastInfo) { lastInfo = s; canvas.title = s; }
   }
 
+  /** Pomiar płynności dla trybu auto: średni odstęp klatek w oknach po 4 s. */
+  const perf = { n: 0, sum: 0, slow: 0 };
+  let lastDraw = 0;
   function frame(now: number) {
+    // tryb oszczędny: najwyżej 30 klatek na sekundę (mniej pracy i baterii)
+    if (lowPower() && now - lastDraw < 30) { requestAnimationFrame(frame); return; }
+    lastDraw = now;
+    if (gfx === 'auto' && !gfxLow && game && !document.hidden && !isOpen(menu)) {
+      const d = now - last;
+      if (d < 250) { perf.n++; perf.sum += d; }
+      if (perf.sum > 4000) {
+        const avg = perf.sum / perf.n;
+        perf.slow = avg > 45 ? perf.slow + 1 : 0; perf.n = 0; perf.sum = 0;
+        if (perf.slow >= 2) { gfxLow = true; flashTip('Grafika oszczędna: urządzenie nie nadążało, więc obniżyłem rozdzielczość (zmienisz w menu: Grafika)'); }
+      }
+    }
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now; clock += dt;
     resize();
@@ -1753,6 +1789,7 @@ import { GameAudio } from './audio';
       uiT += dt;
       if (uiT > 0.2) {
         uiT = 0;
+        $('musicBtn').title = audio.musicOn ? `Muzyka: ${audio.theme}` : 'Muzyka (wyłączona)';
         updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (game.outcome && !isOpen(endBox) && !endShown) {
           endShown = true;
@@ -2507,6 +2544,8 @@ import { GameAudio } from './audio';
     selectBuilding: (id: number) => { sel.units.clear(); sel.building = id; selectionChanged(); },
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
     autosave, loadSlot,
+    /** Punkt na ekranie (px CSS) dla kafelka: do testów dotykiem. */
+    screenOf: (x: number, y: number) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
   };
   $('ver').textContent = `· wersja ${__VERSION__}`;
   renderMenu();

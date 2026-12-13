@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.19)
+# Korona: izometryczny RTS (wersja 0.20)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,13 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.20: **telefon, muzyka i porządki.** W menu zostały dwa tryby: Podbój i Najazd Hord. Naprawiony błąd z 0.18:
+menu budowy chłopa miało 13 budynków na 12 polach i siatka rozkazów była pusta (teraz dwie strony: „Więcej” i „Wróć”).
+Na telefonie przyciski paneli tworzą jeden przewijany rząd o wysokości 34 px, więc widać więcej mapy. Ustawienie „Grafika”
+(auto, pełna, oszczędna): w trybie oszczędnym gra rysuje w 1× rozdzielczości i 30 klatkach, a auto przełącza się samo,
+gdy urządzenie nie nadąża. Sześć motywów muzycznych zmienianych według sytuacji: osada, noc, bitwa, groza (potwór
+w pobliżu), mroźna północ i święto (turniej, nowa epoka, zwycięstwo).
 
 W wersji 0.19: **misje i kampania.** Złoża do zajęcia (złota żyła, bogata ruda, kamieniołom): żołnierze przy maszcie
 zajmują je w 10–20 s, właściciel ma stały dochód, a wróg może je odbić. Łowy na artefakt: pogłoska, kamień wróżebny,
@@ -89,17 +96,17 @@ W wersji 0.5: zapis gry, hodowla, 13 technologii, awanse, Królestwo Natury, bes
 
 ## Tryby gry
 
+W menu są dwa tryby: Podbój i Najazd Hord (Obronę i Bitwę usunięto z menu w wersji 0.20; ich zapisy nadal się wczytują).
+
 | Tryb | Gdzie | Gracze | Cel |
 |---|---|---|---|
-| Obrona przed falami | z komputerem | 1 | przetrwaj fale z obozu wroga i zniszcz go |
 | Najazd Hord | z komputerem lub przez sieć | 1–4 razem | przetrwajcie wszystkie fale Hordy (3–30, domyślnie 12); co piąta fala ma olbrzyma |
 | Podbój | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | każdy na każdego, pełna ekonomia |
-| Bitwa | z komputerem lub przez sieć | 1–4 ludzi + 0–3 komputerów | same armie, szybki mecz |
 
 **Kampania „Korona Północy”** (z komputerem, menu pod przyciskiem Graj): trzy scenariusze z celami i opowieścią.
-**Misje** (opcja, poza Bitwą): złoża do zajęcia i łowy na artefakt, także w grze przez sieć.
+**Misje** (opcja): złoża do zajęcia i łowy na artefakt, także w grze przez sieć.
 
-**Królobójstwo** (Podbój, Bitwa): każdy ma króla; jego śmierć to koniec gry dla właściciela.
+**Królobójstwo** (Podbój): każdy ma króla; jego śmierć to koniec gry dla właściciela.
 **Mgła wojny:** nieodkryty teren jest czarny, odkryty przygaszony, a wrogów widać tylko w zasięgu wzroku twoich
 jednostek i budynków. Sojusznicy w Najeździe dzielą widok. W grze sieciowej mgłę liczy serwer i nie wysyła
 wrogów, których gracz nie widzi.

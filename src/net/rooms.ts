@@ -30,7 +30,7 @@ interface Room {
   paused?: boolean; saveAt?: number; saveId?: number;
 }
 
-const MODES: Mode[] = ['podboj', 'bitwa', 'najazd'];
+const MODES: Mode[] = ['podboj', 'najazd'];
 const faction = (f: unknown): FactionId => (FACTION_LIST.includes(f as FactionId) ? f as FactionId : 'europa');
 export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
   return {

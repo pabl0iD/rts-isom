@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Korona">
 <title>Korona: izometryczny RTS</title>
-<meta name="claude:search" content="Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym w stylu Tzara. Trzy frakcje (Europejczycy, Azjaci, Arabowie), pięć surowców z żelazem, jazda, mury i bramy, mgła wojny, królobójstwo. Tryby: obrona przed falami, Najazd Hord w kooperacji do 4 graczy, Podbój i Bitwa przez sieć. Proceduralne mapy do 2048×2048, klasyczny dolny pasek z minimapą, czat, dźwięk i muzyka, sterowanie dotykiem.">
+<meta name="claude:search" content="Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym w stylu Tzara. Trzy frakcje (Europejczycy, Azjaci, Arabowie), pięć surowców z żelazem, jazda, mury i bramy, mgła wojny, królobójstwo. Tryby: Podbój (z komputerem i przez sieć) i Najazd Hord w kooperacji do 4 graczy, kampania z fabułą. Proceduralne mapy do 2048×2048, klasyczny dolny pasek z minimapą, czat, dźwięk i muzyka, sterowanie dotykiem.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
@@ -57,6 +57,10 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 
 /* ---------- dolna listwa (jak w Tzarze) ---------- */
 .topbar,.bar,.msgs,.chatbox,.tip{touch-action:manipulation}
+.tbs{display:contents}
+/* telefon: przyciski paneli w jednym przewijanym rzędzie, wygodne do palca */
+@media (max-width:560px){.tbs{display:flex;gap:5px;flex:1 1 100%;order:1;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);padding-right:24px}
+  .tbs::-webkit-scrollbar{display:none}.tbs .tb{flex:0 0 auto;height:34px;min-height:34px;padding:0 10px;font-size:13px}.tbs #menuBtn{order:-1}}
 .modal{touch-action:pan-y;overscroll-behavior:contain}
 .bar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--bar) + var(--safe-b));padding-bottom:var(--safe-b);z-index:3;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding-left:8px;padding-right:8px;padding-top:8px;border-radius:0;border-width:1px 0 0}
 .mini{position:relative;align-self:start;background:#0d0a06;border:1px solid var(--brass2);border-radius:4px;padding:3px}
@@ -243,6 +247,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 
 <header class="topbar frame">
   <div class="res" id="res"></div>
+  <nav class="tbs" id="tbs" aria-label="Panele">
   <button class="tb" id="idleBtn" type="button" title="Następny bezczynny chłop (klawisz .)">Bezczynni</button>
   <button class="tb hidden" id="mapBtn" type="button">Mapa</button>
   <button class="tb hidden" id="pauseBtn" type="button" title="Pauza w grze sieciowej (dla wszystkich graczy)">Pauza</button>
@@ -256,6 +261,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
   <button class="tb" id="musicBtn" type="button" title="Muzyka">Muzyka</button>
   <button class="tb" id="helpBtn" type="button">Sterowanie</button>
   <button class="tb on" id="menuBtn" type="button">Menu</button>
+  </nav>
 </header>
 
 <footer class="bar frame" id="bar">
@@ -295,6 +301,7 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <label id="optEvents"><input type="checkbox" id="events" checked> Wydarzenia</label>
       <label id="optMissions" title="Złoża do zajęcia i łowy na artefakty"><input type="checkbox" id="missions" checked> Misje</label>
       <label id="optPace" title="Spokojne: 15 minut pokoju na start, potem rzadkie najazdy">Najazdy: <select id="pace"><option value="brak">bez najazdów</option><option value="spokojne">spokojne</option><option value="umiarkowane">umiarkowane</option></select></label>
+      <label id="optGfx" title="Auto: obniża rozdzielczość sama, gdy urządzenie nie nadąża. Oszczędna: 1× rozdzielczość i 30 klatek na sekundę (mniej baterii)">Grafika: <select id="gfx"><option value="auto">auto</option><option value="pelna">pełna</option><option value="oszczedna">oszczędna</option></select></label>
       <label id="optBots">Przeciwników: <select id="bots"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
     </div>
     <div id="optDiff">
@@ -401,6 +408,9 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
       <dt>Przejmij</dt><dd>wojsko: „Przejmij” i wskaż wrogi budynek. Oddział osłabia go do 1/3 życia, nie burząc, i zajmuje, gdy w promieniu 6 kafelków nie ma obrońców. Pięciu żołnierzy zdobywa koszary w ok. 9 s. Zdobyty budynek szkoli też jednostki frakcji wroga. Murów, bram i budów nie da się przejąć. Komputer też to potrafi</dd>
       <dt>Złoża</dt><dd>złota żyła, bogata ruda i kamieniołom z chorągwią (romby na minimapie, lista w ramce Misje w prawym górnym rogu). Postaw przy maszcie żołnierzy, gdy nikt inny tam nie stoi: zajmujesz złoże w ok. 10–20 s (im więcej żołnierzy, tym szybciej, do czterech). Właściciel dostaje stały dochód, a wróg może je odbić. Strzegą ich bestie, a komputer też o nie walczy</dd>
       <dt>Łowy na artefakt</dt><dd>co kilkanaście minut rozchodzi się pogłoska o artefakcie (niebieska gwiazdka). Pierwszy, kto dotrze do kamienia wróżebnego, pozna kryjówkę i ma dwie minuty przewagi. Potem wieść rozchodzi się po krainie. Kryjówki strzegą potwory: artefakt zabiera ten, kto przy nim stanie, gdy strażników już nie ma. W grze są najwyżej trzy łowy. Misje włączasz w opcjach</dd>
+      <dt>Muzyka</dt><dd>sześć motywów zmienia się samo: osada za dnia, noc, bitwa (walka w widoku kamery), groza (smok, Grambuar albo Liściec w pobliżu), mroźna północ (kamera na śniegu) i święto (turniej, nowa epoka, zwycięstwo). Nazwę bieżącego motywu pokazuje podpowiedź przycisku Muzyka</dd>
+      <dt>Grafika</dt><dd>w menu: auto, pełna albo oszczędna. Oszczędna rysuje w zwykłej rozdzielczości i najwyżej 30 klatkach na sekundę (mniej pracy i baterii na telefonie). Auto przełącza się na nią samo, gdy urządzenie nie nadąża</dd>
+      <dt>Budowa</dt><dd>chłop ma dwie strony budynków: na pierwszej dom, farma, magazyn, zagroda, koszary, stajnia, kuźnia, targ, świątynia i wieża magów, a pod „Więcej” (C) zamek, mur i brama</dd>
       <dt>Kampania</dt><dd>„Korona Północy”: trzy scenariusze z opowieścią i celami (menu, pod przyciskiem Graj). Kolejny odblokowuje się po zwycięstwie, a postęp pamięta przeglądarka. Cele widać w ramce w prawym górnym rogu</dd>
       <dt>Dzicz</dt><dd>legowiska stworów odradzają się po kilku minutach, coraz silniejsze z epokami, chyba że stoi przy nich twoja osada. Nocą wilki, niedźwiedzie i golemy błotne wychodzą na żer, o świcie wracają</dd>
       <dt>Mroźna północ</dt><dd>śnieżny róg mapy ze świerkami, wilkami śnieżnymi i stadami reniferów (chłopi polują na nie jak na zwierzęta z zagrody). Lód na jeziorach da się przejść</dd>
