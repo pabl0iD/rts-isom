@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.25)
+# Korona: izometryczny RTS (wersja 0.26)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,16 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.26: **taktyka i Nawia.** Liczy się, skąd pada cios: z boku +25%, od tyłu +50% (strzały połowę tego),
+nad trafionym miga „z boku!” / „od tyłu!”. Pięć szyków z premiami, póki żołnierz ma w szyku dwóch sąsiadów: szyk zwarty
+(mur tarcz od przodu), klin (uderzenie), kolumna (szybki marsz), rozproszenie (przeciw katapultom i czarom) i czworobok
+(bez słabych boków, mocny przeciw jeździe). Przycisk szyku ustawia oddział od razu; komputer idzie piechotą w szyku
+zwartym, a jazdą w klinie obchodzi wroga z boku. Nawia, kraina nieumarłych w środku mapy (Podbój, można wyłączyć):
+martwa ziemia z martwymi drzewami i bogatszymi złożami, pola zgnilizny (trują i spowalniają żywych, leczą umarłych)
+z wężami błotnymi, nekropolia z liczem i krypty pełne szkieletów. Klątwa wysysa życie z żywych (kapłan chroni),
+polegli wstają jako szkielety, nocą umarli biją mocniej, a od kwadransa gry pochody umarłych ruszają na najbliższe
+osady. Zburzona nekropolia oczyszcza krainę i daje skarbiec oraz artefakt.
 
 W wersji 0.25: **mapy ultra.** Szybki start wielkich map: teren 1024 i 2048 liczony równolegle w wątkach przeglądarki
 (pasek „Wznoszę świat…”), a rozstawienie osad sprawdza łączność lądu etykietami zamiast A* (mapa 1024 gotowa w ok. 2 s

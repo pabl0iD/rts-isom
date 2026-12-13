@@ -283,9 +283,10 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[];
-  /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void; }
+  /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void;
+  /** Wąż: cała poza (pełzanie i ukąszenie) z własnej funkcji. */ slither?: (t: number | null, a: number | null) => void; }
 
 // ---------- stroje nacji: nakrycia głowy i broń narysowane kodem ----------
 
@@ -463,6 +464,49 @@ function makeWagon(): Creature {
   return { root, body, head: new THREE.Group(), legs: h.legs, arms: [], biped: false, teamNames: [...h.teamNames, 'Canopy'] };
 }
 
+/** Wąż błotny z Nawii: grube, oślizgłe cielsko w pręgi, uniesiony łeb, żółte ślepia, kapiące błoto. */
+function makeMudSnake(): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const skin = flat(0x4e5a34, 0.45, 0.05), skinD = flat(0x2e3620, 0.5), belly = flat(0x8a8a5a, 0.6), mud = flat(0x4a3a28, 1);
+  const N = 15, segs: THREE.Mesh[] = [];
+  const stripe = flat(0xa8a84a, 0.5);
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1), r = 0.045 + Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.05 + k * 0.015;
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), i % 4 === 2 ? stripe : i % 2 ? skinD : skin);
+    m.scale.set(1, 0.7, 1.35);
+    // ciało wije się w literę S i zwija ogonem, więc z każdej strony widać węża, a nie słupek
+    m.position.set(Math.sin(k * Math.PI * 2.4) * 0.2 * (1 - k * 0.4), r * 0.7, -0.62 + k * 0.74);
+    body.add(m); segs.push(m);
+  }
+  // szyja i łeb uniesione nad ziemię
+  const neck = new THREE.Group(); neck.position.set(0, 0.12, 0.18); body.add(neck);
+  const n1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 1), skin); n1.scale.set(1, 1.2, 1); n1.position.set(0, 0.1, 0.03); neck.add(n1);
+  const head = new THREE.Group(); head.position.set(0, 0.24, 0.1); neck.add(head);
+  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), skin); skull.scale.set(1.05, 0.7, 1.35); head.add(skull);
+  head.add(box(0.15, 0.04, 0.12, belly, 0, -0.06, 0.08));
+  const eye = flat(0xffe04a, 0.3); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x7a6000);
+  for (const x of [-0.075, 0.075]) head.add(box(0.035, 0.03, 0.03, eye, x, 0.04, 0.1));
+  const tongue = box(0.015, 0.01, 0.12, flat(0xb02020), 0, -0.03, 0.22); head.add(tongue);
+  // grzebień z kolców i grudy błota na grzbiecie
+  for (let i = 2; i < N - 1; i += 2) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 5), skinD); sp.position.set(0, segs[i].position.y * 2 + 0.02, segs[i].position.z); body.add(sp); }
+  for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 0), mud); b.position.set((i % 2 ? 1 : -1) * 0.09, 0.03, -0.5 + i * 0.16); body.add(b); }
+  const base = segs.map(m => m.position.x);
+  const slither = (t: number | null, a: number | null) => {
+    const ph = t === null ? 0.15 : t * Math.PI * 2;
+    segs.forEach((m, i) => { m.position.x = base[i] + Math.sin(ph + i * 0.9) * 0.05 * (1 - i / N * 0.6) * (t === null ? 0.5 : 1); });
+    neck.position.x = Math.sin(ph + N * 0.9) * 0.03;
+    // ukąszenie: łeb cofa się, potem wypad do przodu i w dół
+    if (a === null) { neck.rotation.x = 0; head.position.z = 0.1; tongue.visible = t !== null && Math.sin(ph * 2) > 0; }
+    else {
+      const k = a < 0.4 ? -a / 0.4 : (a - 0.4) / 0.6;
+      neck.rotation.x = a < 0.4 ? -0.35 * (a / 0.4) : 0.55 * Math.sin(Math.min(1, k) * Math.PI);
+      head.position.z = 0.1 + (a < 0.4 ? -0.05 : 0.14 * Math.sin(Math.min(1, k) * Math.PI));
+      tongue.visible = a > 0.5;
+    }
+  };
+  return { root, body, head, legs: [], arms: [], biped: false, teamNames: [], slither };
+}
+
 /** Ośnieżony świerk: piętra ciemnej zieleni z czapami śniegu. */
 function makeSpruce(seed: number): THREE.Group {
   const g = new THREE.Group();
@@ -488,6 +532,7 @@ function makeCreature(kind: ProcKind): Creature {
     case 'wagon': return makeWagon();
     case 'ram': return makeRam();
     case 'catapult': return makeCatapult();
+    case 'mudsnake': return makeMudSnake();
     case 'snowwolf': {
       // wilk śnieżny: większy, biało-srebrny, z niebieskimi oczami
       const c = quadruped({ len: 0.56, w: 0.19, h: 0.21, y: 0.38, leg: 0.28, legW: 0.06, coat: 0xe9edf2, dark: 0x9aa6b4, head: [0.15, 0.15, 0.22], neck: 0.07 });
@@ -688,6 +733,7 @@ function makeCreature(kind: ProcKind): Creature {
 
 /** Poza stworzenia: t = faza marszu (null: stoi), act = faza akcji 0..1 (null: brak). */
 function poseCreature(c: Creature, t: number | null, act: number | null) {
+  if (c.slither) { c.slither(t, act); return; }
   const s = t === null ? 0 : Math.sin(t * Math.PI * 2);
   if (c.wheels) {
     for (const w of c.legs) w.rotation.x = t === null ? 0 : t * Math.PI * 2;

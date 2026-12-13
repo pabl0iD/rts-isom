@@ -1,13 +1,13 @@
 // Test symulacji bez przeglądarki: ekonomia, budowa, produkcja i walka na kilku seedach.
 // Uruchom: npm test
-import { Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
-import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, canTrain, daylight } from '../src/sim/rules';
+import { FACE, Formation, Game, HUMAN, loadGame, wallLine } from '../src/sim/game';
+import { BASE_PRICE, BUILDINGS, DAY_LENGTH, FACTION_MUL, ITEMS, TECHS, UNITS, UnitType, canTrain, daylight } from '../src/sim/rules';
 import { weatherAt, weatherFx } from '../src/sim/weather';
 import { REP_ALLY, REP_HOSTILE } from '../src/sim/nations';
 import { STORIES } from '../src/sim/stories';
 import { econView } from '../src/sim/steward';
 import { CAMPAIGN, missionsView } from '../src/sim/missions';
-import { FIGHTERS, matrix } from '../tools/balance';
+import { FIGHTERS, arena, matrix } from '../tools/balance';
 import { MapType } from '../src/sim/mapgen';
 import { T, TERRAIN } from '../src/sim/terrain';
 
@@ -1241,7 +1241,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(JSON.stringify(copy.realmSeen.map(s => [...s])) === JSON.stringify(g.realmSeen.map(s => [...s])), 'zapis poznanych krain');
   // daleki marsz na mapie 1024: dociera mimo jezior (zgrubna siatka płatów)
   const q = { seed: 'gniezno-966', size: 1024, type: 'kontynent' as MapType };
-  const h = new Game(q, { mode: 'podboj', players: 1, bots: 1, beasts: false, nations: false, events: false, missions: false });
+  const h = new Game(q, { mode: 'podboj', players: 1, bots: 1, beasts: false, nations: false, events: false, missions: false, nawia: false });
   (h as any).peaceUntil = 1e9;
   for (const b of (h as any).bots) b.keeper = true;
   const [a, b] = h.spawns;
@@ -1252,6 +1252,83 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const d1 = Math.hypot(u.x - b[0] - 4.5, u.y - b[1] - 4.5);
   check(d1 <= 3, `daleki marsz 1024: ${d0.toFixed(0)} kafelków, zostało ${d1.toFixed(0)}`);
   console.log(`mapy ultra: ${Date.now() - t0} ms (osady co najmniej ${gap.toFixed(0)}, trakty ${R.roads.length}, kafelków ${roadTiles}, marsz ${d0.toFixed(0)} → ${d1.toFixed(0)})`);
+}
+
+// ---------- taktyka: flanki, tyły i szyki ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'taktyka', size: 128, type: 'lad' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false });
+  const [sx, sy] = g.spawns[0];
+  const t = g.createUnit('swordsman', 1, sx + 6, sy + 6), a = g.createUnit('swordsman', 0, sx, sy);
+  t.dir = 0;
+  const [fx, fy] = FACE[0];
+  const at = (dx: number, dy: number) => { a.x = t.x + dx; a.y = t.y + dy; return g.tactical(t, 10, a); };
+  check(at(fx, fy) === 10 && at(-fy, fx) === 13 && at(-fx, -fy) === 15, `cios z przodu/boku/tyłu: ${at(fx, fy)}/${at(-fy, fx)}/${at(-fx, -fy)}`);
+  t.form = 'czworobok'; t.fok = true;
+  check(at(-fx, -fy) === 10, 'czworobok nie ma słabego tyłu');
+  t.form = 'linia';
+  check(at(fx, fy) === 8, 'szyk zwarty słabi ciosy od przodu');
+  // bitwy na arenie: szyk zwarty wygrywa lustrzane starcie, czworobok lepiej trzyma jazdę
+  const fight = (form: Formation | undefined, myType: UnitType, nMe: number, foeType: UnitType, nFoe: number) => {
+    const { g: h, cx, cy } = arena();
+    for (const P of h.players.slice(0, 2)) { P.faction = 'europa'; P.techs = ['epoka1']; }
+    const me = Array.from({ length: nMe }, (_, i) => h.createUnit(myType, 0, cx - 6 + (i % 2), cy - 3 + Math.floor(i / 2) * 0.9));
+    h.step(1 / 30);
+    h.command(0, { t: 'move', ids: me.map(u => u.id), x: cx - 3, y: cy, form });
+    for (let i = 0; i < 30 * 5; i++) h.step(1 / 30);
+    const foes = Array.from({ length: nFoe }, (_, i) => h.createUnit(foeType, 1, cx + 12 + (i % 3), cy - 2 + Math.floor(i / 3)));
+    h.step(1 / 30);
+    h.command(1, { t: 'amove', ids: foes.map(u => u.id), x: cx - 4, y: cy });
+    for (let i = 0; i < 30 * 60; i++) { h.step(1 / 30); if (!foes.some(u => u.hp > 0) || !me.some(u => u.hp > 0)) break; }
+    return { left: me.reduce((s2, u) => s2 + Math.max(0, u.hp), 0), held: me.filter(u => u.fok).length };
+  };
+  const none = fight(undefined, 'swordsman', 8, 'swordsman', 8), line = fight('linia', 'swordsman', 8, 'swordsman', 8);
+  check(line.left > none.left + 60, `szyk zwarty w lustrzanej bitwie (${line.left} > ${none.left})`);
+  const sq = fight('czworobok', 'spearman', 10, 'horseman', 7), sq0 = fight(undefined, 'spearman', 10, 'horseman', 7);
+  check(sq.left > sq0.left && sq.held >= 6, `czworobok przeciw jeździe (${sq.left} > ${sq0.left}, w szeregu ${sq.held})`);
+  console.log(`taktyka: ${Date.now() - t0} ms (szyk zwarty ${line.left} vs ${none.left}, czworobok ${sq.left} vs ${sq0.left})`);
+}
+
+// ---------- Nawia: kraina nieumarłych ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'nawia-test', size: 256, type: 'lad' }, { mode: 'podboj', players: 1, bots: 3, difficulty: 'sredni' });
+  const N = g.world.gen.nawia!, nv = g.nawia!;
+  check(!!N && !!nv && g.deadTeam >= 0, 'Nawia w Podboju');
+  let ash = 0; for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) if (g.world.terrain(x, y) === T.ASH) ash++;
+  check(ash > 300, `martwa ziemia (${ash})`);
+  check(g.buildings.some(b => b.kind === 'nekropolia') && g.buildings.some(b => b.kind === 'krypta'), 'nekropolia i krypty');
+  check(g.units.some(u => u.type === 'licz'), 'licz w nekropolii');
+  let rot = 0; for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) if (g.world.terrain(x, y) === T.ROT) rot++;
+  check(rot > 30 && (nv.s.pools?.length ?? 0) >= 1 && g.units.some(u => u.type === 'waz'), `pola zgnilizny (${rot}) i węże błotne (${g.units.filter(u => u.type === 'waz').length})`);
+  // żołnierz w zgniliźnie: traci życie i zwalnia
+  const pool = nv.s.pools![0], vic = g.createUnit('knight', 0, pool.x, pool.y);
+  const hp0 = vic.hp;
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(vic.hp < hp0 && vic.bSlow > 0, `zgnilizna truje i spowalnia (${hp0} → ${Math.round(vic.hp)})`);
+  vic.hp = 0;
+  const minD = Math.min(...g.spawns.map(s2 => Math.hypot(s2[0] - N.x, s2[1] - N.y)));
+  check(minD > N.r + 10, `osady z dala od Nawii (${minD.toFixed(0)})`);
+  check(!new Game({ seed: 'nawia-test', size: 256, type: 'lad' }, { mode: 'najazd', players: 1 }).nawia, 'w Najeździe Hord bez Nawii');
+  check(!new Game({ seed: 'nawia-test', size: 256, type: 'lad' }, { mode: 'podboj', players: 1, bots: 1, nawia: false }).nawia, 'Nawię można wyłączyć');
+  const sw = g.createUnit('swordsman', 0, N.x + 3, N.y - 7);
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(g.messages.some(m => m.team === 0 && m.text.startsWith('Wkraczasz do Nawii')), 'ostrzeżenie o klątwie');
+  const before = g.units.filter(u => u.team === g.deadTeam).length;
+  sw.hp = 0;
+  for (let i = 0; i < 30 * 9; i++) g.step(1 / 30);
+  check(g.units.filter(u => u.team === g.deadTeam).length > before - 1 && nv.s.rising.length === 0, 'poległy w Nawii wstaje jako szkielet');
+  nv.s.raidNext = g.time + 2;
+  for (let i = 0; i < 30 * 10 && nv.s.raids === 0 && !g.over; i++) g.step(1 / 30);
+  check(nv.s.raids >= 1 && g.messages.some(m => m.text.startsWith('Z Nawii wyruszył')), `pochód umarłych (po ${Math.round(g.time)} s)`);
+  const copy = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(!!copy.nawia && copy.deadTeam === g.deadTeam && copy.world.gen.nawia?.x === N.x, 'zapis z Nawią');
+  const nb = g.buildings.find(b => b.kind === 'nekropolia')!;
+  nv.hit(nb, 0); nb.hp = 0;
+  const gold = g.players[0].res.gold, relics = g.relics.length;
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(nv.s.cleansed === 0 && g.players[0].res.gold - gold >= 600 && g.relics.length > relics, 'zburzona nekropolia: skarb i artefakt');
+  console.log(`Nawia: ${Date.now() - t0} ms (martwej ziemi ${ash}, zgnilizny ${rot}, najbliższa osada ${minD.toFixed(0)}, pochód po ${Math.round(g.time)} s)`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

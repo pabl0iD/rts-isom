@@ -1,4 +1,5 @@
 import { LegendsView, legendsView } from './legends';
+import type { NawiaView } from './undead';
 import { MissionsView, missionsView } from './missions';
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
@@ -158,6 +159,8 @@ export interface DevView {
   mi: MissionsView | null;
   /** Pogłoski, pielgrzymki, krucjata. */
   lg: LegendsView | null;
+  /** Nawia: nekropolia, krypty, kiedy następny pochód. */
+  nw?: NawiaView | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -175,6 +178,7 @@ export function devView(g: Game, team: number): DevView {
     pl: placesView(g, team),
     mi: missionsView(g, team),
     lg: legendsView(g, team),
+    nw: g.nawia ? g.nawia.view(g) : null,
   };
 }
 

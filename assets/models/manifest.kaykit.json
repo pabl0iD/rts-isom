@@ -1802,6 +1802,33 @@
         "idle": "Idle",
         "action": "Idle"
       }
+    },
+    "licz": {
+      "file": "Skeleton_Mage.glb",
+      "height": 0.98,
+      "team": null,
+      "attach": [
+        {
+          "file": "Skeleton_Staff.glb",
+          "bone": "handslot.r"
+        }
+      ],
+      "clips": {
+        "walk": "Walking_A",
+        "idle": "Idle",
+        "action": "Spellcast_Shoot"
+      },
+      "crown": true
+    },
+    "waz": {
+      "proc": "mudsnake",
+      "height": 0.5,
+      "box": [
+        56,
+        40,
+        28,
+        31
+      ]
     }
   },
   "buildings": {

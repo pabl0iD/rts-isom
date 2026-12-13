@@ -1,7 +1,7 @@
 declare const __VERSION__: string;
 // Punkt wejścia klienta: interfejs (górna i dolna listwa jak w Tzarze), sterowanie i pętla gry.
 // Klient nie zmienia stanu gry bezpośrednio: wysyła komendy do sesji (lokalnej albo przez sieć do serwera).
-import { Command, Formation, Game, GameMessage, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, maxSides, playerColor, wallLine } from '../sim/game';
+import { Command, FACE, FORMS, FORM_INFO, Formation, Game, GameMessage, GameOptions, Unit, MODE_INFO, MODE_NAMES, Mode, Pace, SaveData, loadGame, maxSides, playerColor, wallLine, withNawia } from '../sim/game';
 import { DIFFICULTY_INFO, DIFFICULTY_LIST, DIFFICULTY_NAMES, Difficulty } from '../sim/skirmish';
 import { NATIONS, REP_HOSTILE, repStatus } from '../sim/nations';
 import { EVENT_NAMES } from '../sim/director';
@@ -233,6 +233,8 @@ import { GameAudio } from './audio';
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optMissions').classList.toggle('hidden', cur === 'bitwa');
     $<HTMLInputElement>('missions').checked = opts.missions !== false;
+    $<HTMLInputElement>('nawia').checked = opts.nawia !== false;
+    $('optNawia').classList.toggle('hidden', cur !== 'podboj');
     renderCampaign();
     void refreshSaves();
     $('paneLocal').hidden = netTab; $('paneNet').hidden = !netTab;
@@ -243,7 +245,7 @@ import { GameAudio } from './audio';
     $('campNav').classList.toggle('hidden', netTab);
     // podsumowanie ustawień na stronie głównej (szczegóły na podstronach)
     const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
-    const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje'].filter(Boolean).join(', ');
+    const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje', cur === 'podboj' && opts.nawia !== false && 'Nawia'].filter(Boolean).join(', ');
     const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.min(botMax, Math.max(1, opts.bots))}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
     $('menuSummary').innerHTML = `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
@@ -262,6 +264,7 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('nations').addEventListener('change', e => { opts.nations = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('events').addEventListener('change', e => { opts.events = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLInputElement>('missions').addEventListener('change', e => { opts.missions = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('nawia').addEventListener('change', e => { opts.nawia = (e.target as HTMLInputElement).checked; savePrefs(); renderMenu(); });
   $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
   $<HTMLInputElement>('dmgNums').addEventListener('change', e => { renderer.showDamage = (e.target as HTMLInputElement).checked; savePrefs(); });
   $<HTMLSelectElement>('gfx').addEventListener('change', e => { gfx = (e.target as HTMLSelectElement).value as Gfx; gfxLow = false; perf.n = 0; perf.sum = 0; savePrefs(); });
@@ -324,15 +327,18 @@ import { GameAudio } from './audio';
     // dwie klatki: najpierw przeglądarka pokaże napis „Wznoszę świat…”, potem liczymy mapę
     // (wielkie mapy: teren najpierw w wątkach w tle, z paskiem postępu)
     const t0 = performance.now();
-    const worldP = p.size >= PREGEN_FROM ? pregenWorld(p, f => setLoad(`Wznoszę świat… ${Math.round(f * 100)}%`, f * 0.85)) : Promise.resolve(undefined);
+    const match = localMode === 'podboj' || localMode === 'bitwa';
+    const gopts: GameOptions = {
+      mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
+      regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty, nawia: !boot && opts.nawia !== false,
+    };
+    // Nawia zmienia teren, więc parametry świata liczymy przed nim (wątki generujące dostają te same)
+    const wp = withNawia(p, gopts);
+    const worldP = wp.size >= PREGEN_FROM ? pregenWorld(wp, f => setLoad(`Wznoszę świat… ${Math.round(f * 100)}%`, f * 0.85)) : Promise.resolve(undefined);
     void worldP.then(world => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (world) setLoad('Rozstawiam osady…', 0.9);
       net.close();
-      const match = localMode === 'podboj' || localMode === 'bitwa';
-      startSession(new LocalSession(new Game(p, {
-        mode: localMode, players: 1, factions: [faction], fog: opts.fog, waves: opts.waves, beasts: opts.beasts, nations: opts.nations !== false, events: opts.events !== false, pace: opts.pace ?? 'spokojne', missions: opts.missions !== false,
-        regicide: match && opts.regicide, bots: match ? Math.max(1, opts.bots) : 0, difficulty: opts.difficulty,
-      }, undefined, world)), keepMenu);
+      startSession(new LocalSession(new Game(p, gopts, undefined, world)), keepMenu);
       performance.mark('k:world');
       if (!boot) genStat.textContent = `Świat ${p.size}×${p.size} gotowy w ${Math.round(performance.now() - t0)} ms.`;
       if (localMode === 'obrona' && !game.hasEnemy) genStat.textContent += ' Na tej mapie nie znalazłem miejsca na obóz wroga: to gra bez przeciwnika.';
@@ -528,6 +534,10 @@ import { GameAudio } from './audio';
     const le = $<HTMLInputElement>('lEvents');
     le.checked = l.opts.events !== false; le.disabled = !host;
     le.onchange = () => setup({ opts: { ...l.opts, events: le.checked } });
+    const lnw = $<HTMLInputElement>('lNawia');
+    lnw.checked = l.opts.nawia !== false; lnw.disabled = !host;
+    lnw.onchange = () => setup({ opts: { ...l.opts, nawia: lnw.checked } });
+    $('lNawiaL').classList.toggle('hidden', l.mode !== 'podboj');
     const lbots = $<HTMLSelectElement>('lBots'), ldiff = $<HTMLSelectElement>('lDiff');
     if (!ldiff.options.length) for (const d of DIFFICULTY_LIST) ldiff.add(new Option(DIFFICULTY_NAMES[d], d));
     lbots.value = String(l.opts.bots ?? 0); ldiff.value = l.opts.difficulty ?? 'sredni';
@@ -1038,12 +1048,22 @@ import { GameAudio } from './audio';
         active: st !== 0, icon: () => svgIcon(st === 0 ? 'amove' : st === 1 ? 'army' : 'stop'),
         act: () => { send({ t: 'stance', ids: soldiers.map(u => u.id), s: (st + 1) % 3 }); for (const u of soldiers) u.stance = (st + 1) % 3; cmdSig = ''; },
       };
-      const FORMS: (Formation | null)[] = [null, 'linia', 'klin', 'kolumna'];
-      const fi = FORMS.indexOf(formation), next = FORMS[(fi + 1) % FORMS.length];
+      const CYCLE: (Formation | null)[] = [null, ...FORMS];
+      const fi = CYCLE.indexOf(formation), next = CYCLE[(fi + 1) % CYCLE.length];
       cells[9] = {
-        label: formation ? formation[0].toUpperCase() + formation.slice(1) : 'Bez szyku', tip: `Szyk przy marszu oddziału: ${formation ?? 'brak (każdy na najbliższe wolne miejsce)'}. Z przodu piechota i jazda, z tyłu strzelcy. Kliknij: ${next ?? 'bez szyku'}`,
+        label: formation ? FORM_INFO[formation].name : 'Bez szyku',
+        tip: `Szyk: ${formation ? `${FORM_INFO[formation].name} (${FORM_INFO[formation].info})` : 'brak (każdy na najbliższe wolne miejsce)'}. Premie działają, póki żołnierz ma w szyku co najmniej dwóch sąsiadów. Z przodu piechota i jazda, z tyłu strzelcy. Kliknięcie ustawia oddział od razu w miejscu. Następny: ${next ? FORM_INFO[next].name : 'bez szyku'}`,
         active: !!formation, icon: () => svgIcon('szyk'),
-        act: () => { formation = next; cmdSig = ''; },
+        act: () => {
+          formation = next; cmdSig = '';
+          // od razu w szyk, frontem tam, gdzie patrzy większość oddziału
+          if (soldiers.length >= 2) {
+            const cx = soldiers.reduce((s, u) => s + u.x, 0) / soldiers.length, cy = soldiers.reduce((s, u) => s + u.y, 0) / soldiers.length;
+            const votes = Array(8).fill(0); for (const u of soldiers) votes[u.dir & 7]++;
+            const [fx, fy] = FACE[votes.indexOf(Math.max(...votes))];
+            send({ t: 'move', ids: soldiers.map(u => u.id), x: Math.floor(cx + fx * 2), y: Math.floor(cy + fy * 2), ...(next ? { form: next } : {}) });
+          }
+        },
       };
       if (!h && !us.some(u => u.type === 'peasant')) {
         cells[0] = { label: 'Patrol', tip: 'Patrol: wskaż punkt; oddział chodzi tam i z powrotem i bije wrogów po drodze', active: mode.k === 'patrol', icon: () => svgIcon('patrol'), act: () => { mode = { k: 'patrol' }; cmdSig = ''; } };
@@ -1135,6 +1155,8 @@ import { GameAudio } from './audio';
       if (w.size >= REALM_FROM) { const r = w.gen.realm.regionAt(x, y); kids.push(meta(`Kraina: <b>${r.name}</b> · ${kindLabel(r, TERRAIN[t].cost > 0)}`)); }
       if (res) kids.push(meta(`Surowiec: <b>${RES_NAMES[res.res]}</b> · ${left !== null ? `zostało <b>${left}</b> z ${res.amount}` : `w złożu <b>${res.amount}</b>`}`));
       const tip = res ? 'Zaznacz chłopów i kliknij PPM (na telefonie stuknij), by zbierali.'
+        : t === T.ROT ? 'Pole zgnilizny: grząska maź Nawii truje i spowalnia żywych (3 rany na sekundę), a umarłych i węże błotne leczy. Nie da się tu budować.'
+        : t === T.ASH ? 'Martwa ziemia Nawii: klątwa wysysa życie z żywych, chyba że w pobliżu jest kapłan. Pod popiołem więcej złota i żelaza.'
         : t === T.ROAD ? 'Trakt między krainami: po ubitej drodze wojsko i wozy idą o ok. 40% szybciej.'
         : t === T.FORD ? 'Bród: tędy da się przejść przez wodę, ale wolniej.'
         : t === T.SNOWFIELD ? 'Mroźna północ: po śniegu chodzi się wolniej. Tu żyją renifery (polowanie daje dużo mięsa), wilki śnieżne, a w jamie śpi Eenhedver.'
@@ -1160,9 +1182,9 @@ import { GameAudio } from './audio';
     if (li) { const x = Number(li.dataset.x), y = Number(li.dataset.y); centerAt(x + 0.5, y + 0.5, game.world.height(x, y)); }
   });
   function renderQuest() {
-    const box = $('quest'), mi = game?.dev.mi, lg = game?.dev.lg;
+    const box = $('quest'), mi = game?.dev.mi, lg = game?.dev.lg, nw = game?.dev.nw;
     const lgHas = !!lg && (lg.rumours.length > 0 || lg.pilgrims.some(p => p.mine) || !!lg.crusade);
-    const has = ((!!mi && (!!mi.camp || mi.points.length > 0 || mi.hunts.length > 0)) || lgHas) && game.mode !== 'bitwa';
+    const has = ((!!mi && (!!mi.camp || mi.points.length > 0 || mi.hunts.length > 0)) || lgHas || !!nw) && game.mode !== 'bitwa';
     box.classList.toggle('hidden', !has);
     if (!has) return;
     const name = (t: number) => t === game.me ? 'ty' : game.names[t] ?? '?';
@@ -1171,6 +1193,7 @@ import { GameAudio } from './audio';
       const cur = mi.camp.goals.findIndex(g => !g.done);
       rows.push(`<h3>${mi.camp.title}<span>${questFold ? '▸' : '▾'}</span></h3><ul>${mi.camp.goals.map((g, i) => `<li class="${g.done ? 'done' : i === cur ? 'now' : 'todo'}">${g.done ? '✓' : i === cur ? '▸' : '·'} ${g.text}${i === cur && mi.camp!.hold >= 0 ? ` (${Math.floor(mi.camp!.hold / 60)}:${String(mi.camp!.hold % 60).padStart(2, '0')})` : ''}</li>`).join('')}</ul>`);
     } else rows.push(`<h3>Misje<span>${questFold ? '▸' : '▾'}</span></h3>`);
+    if (nw) rows.push(`<ul><li data-x="${nw.x}" data-y="${nw.y}" class="${nw.necro ? 'now' : 'done'}">☠ ${nw.necro ? `Nawia: nekropolia stoi, krypt: ${nw.crypts}${nw.raidIn !== null ? ` · pochód umarłych za ${Math.floor(nw.raidIn / 60)}:${String(nw.raidIn % 60).padStart(2, '0')}` : ''}` : `Nawia oczyszczona (${nw.cleansed === game.names[game.me] ? 'przez ciebie' : nw.cleansed ?? '?'})`}</li></ul>`);
     if (lg?.crusade) rows.push(`<ul><li class="now">✠ Krucjata przeciw: ${lg.crusade.what} · ${lg.crusade.score}/${lg.crusade.need} · ${Math.floor(lg.crusade.left / 60)}:${String(lg.crusade.left % 60).padStart(2, '0')}</li></ul>`);
     if (lg) for (const p of lg.pilgrims.filter(p => p.mine)) rows.push(`<ul><li class="now" data-x="${p.x}" data-y="${p.y}">⛪ Pielgrzymi (${p.n}) idą do twojej świątyni: osłoń ich</li></ul>`);
     if (lg?.rumours.length) rows.push(`<ul>${lg.rumours.slice(-2).map(r => `<li class="todo" data-x="${r.x}" data-y="${r.y}" title="${r.text.replace(/"/g, '&quot;')}">? ${r.text.replace(/^Pogłoska\. /, '').slice(0, 70)}${r.text.length > 80 ? '…' : ''}</li>`).join('')}</ul>`);
@@ -1355,11 +1378,15 @@ import { GameAudio } from './audio';
         metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${atk}</b> · pancerz <b>${arm}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''}`
           + (hi ? ` · mana <b>${Math.floor(hi.mana)} / ${hi.maxMana}</b>` + (u.lvl < HERO_MAX_LEVEL ? ` · doświadczenie <b>${hi.xp}</b>/${HERO_XP[u.lvl]}` : '') : '')
           + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
-          + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '');
+          + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
+          + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '');
       }
     } else if (us.length > 1 && metaLine) {
       const hp = us.reduce((s, u) => s + u.hp, 0), max = us.reduce((s, u) => s + (u.maxHp || UNITS[u.type].hp), 0);
-      metaLine.innerHTML = `Łączne zdrowie <b>${Math.round(hp / max * 100)}%</b>`;
+      // szyk: ilu trzyma szereg (premie działają tylko wtedy)
+      const inForm = us.filter(u => u.form), held = inForm.filter(u => u.fok).length;
+      const f = inForm.length ? inForm[0].form! : null;
+      metaLine.innerHTML = `Łączne zdrowie <b>${Math.round(hp / max * 100)}%</b>` + (f ? ` · ${FORM_INFO[f].name}: szereg trzyma <b>${held}/${inForm.length}</b>` : '');
     }
   }
 
@@ -1982,7 +2009,8 @@ import { GameAudio } from './audio';
       const mi = game.dev.mi;
       const lgv = game.dev.lg;
       minimap.marks = [...(mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : []),
-        ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : [])];
+        ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : []),
+        ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : [])];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 

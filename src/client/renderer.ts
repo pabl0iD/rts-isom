@@ -262,6 +262,8 @@ export class Renderer {
       case T.SAND: k = r < 0.3 && nearWater() ? 'reeds' : r < 0.04 ? 'pebbles' : null; break;
       case T.SHALLOW: k = r < 0.2 && nearLand() ? (r < 0.11 ? 'reeds' : 'lily') : null; break;
       case T.SNOWFIELD: k = r < 0.03 ? 'pebbles' : r < 0.045 ? 'log' : null; break;
+      case T.ASH: k = r < 0.05 ? 'bones' : r < 0.09 ? 'pebbles' : null; break;
+      case T.ROT: k = r < 0.05 ? 'bones' : r < 0.12 ? 'reeds' : r < 0.16 ? 'mushrooms' : null; break;
     }
     if (!k || w.walkCost(x, y) === 0 && t !== T.SHALLOW && t !== T.DEEP) return null;
     const r2 = hash2(x, y, 0xdec0 + w.gen.seedNum);
@@ -939,6 +941,13 @@ export class Renderer {
         const grd = g.createRadialGradient(sx, sy, 0, sx, sy, R);
         grd.addColorStop(0, `rgba(255,255,255,${0.8 * k})`); grd.addColorStop(1, `rgba(${col},0)`);
         g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill();
+      } else if (e.k === EFFECT.flanka) {
+        // cios z boku albo od tyłu: krótki napis nad trafionym
+        g.globalCompositeOperation = 'source-over';
+        const a = Math.max(0, 1 - f * 1.4), rear = e.r >= 1.5, txt = rear ? 'od tyłu!' : 'z boku!', y = sy - 50 - f * 22;
+        g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center';
+        g.lineWidth = 3; g.strokeStyle = `rgba(25,12,4,${a})`; g.strokeText(txt, sx, y);
+        g.fillStyle = rear ? `rgba(255,96,64,${a})` : `rgba(255,190,80,${a})`; g.fillText(txt, sx, y);
       } else if (e.k === EFFECT.poziom) {
         // słup światła nad bohaterem
         const grd = g.createLinearGradient(sx, sy - 90, sx, sy);

@@ -16,9 +16,9 @@ export const REGION_NAMES = [
   'Ziemia Bełska', 'Ziemia Lubuska', 'Ziemia Kłodzka', 'Ruś Czerwona', 'Siedmiogród',
 ];
 export const SEA_NAMES = ['Morze Wareskie', 'Morze Sarmackie', 'Morze Swebskie', 'Zatoka Wendyjska', 'Głębia Bursztynowa', 'Cieśnina Duńska', 'Morze Białe', 'Zatoka Kurońska', 'Morze Normańskie', 'Zalew Pucki', 'Głębia Gotlandzka', 'Morze Pruskie'];
-export type RegionKind = 'mroz' | 'puszcza' | 'step' | 'wyzyna' | 'pojezierze' | 'rownina' | 'wybrzeze' | 'morze';
+export type RegionKind = 'mroz' | 'puszcza' | 'step' | 'wyzyna' | 'pojezierze' | 'rownina' | 'wybrzeze' | 'morze' | 'nawia';
 export const REGION_KIND: Record<RegionKind, string> = {
-  mroz: 'mroźna rubież', puszcza: 'puszcza', step: 'step', wyzyna: 'wyżyna', pojezierze: 'pojezierze', rownina: 'równina', wybrzeze: 'wybrzeże', morze: 'morze',
+  mroz: 'mroźna rubież', puszcza: 'puszcza', step: 'step', wyzyna: 'wyżyna', pojezierze: 'pojezierze', rownina: 'równina', wybrzeze: 'wybrzeże', morze: 'morze', nawia: 'kraina nieumarłych',
 };
 
 /** Charakter krainy do napisów; ląd w krainie morskiej to wyspa. */
@@ -38,7 +38,7 @@ export class Realm {
   readonly roads: number[][] = [];
   private bits: Uint8Array;
 
-  constructor(readonly size: number, seed: number, sample: Sampler) {
+  constructor(readonly size: number, seed: number, nawia: boolean, sample: Sampler) {
     // siatka ok. 340×340 komórek niezależnie od mapy: liczona w każdym wątku generującym, więc musi być szybka
     const s = Math.max(2, Math.ceil(size / 340)), n = Math.ceil(size / s);
     this.s = s; this.n = n;
@@ -105,6 +105,12 @@ export class Realm {
       if (!r.land) { const k = landAt[r.id][0]; r.x = (k % n) * s + (s >> 1); r.y = Math.floor(k / n) * s + (s >> 1); r.land = true; }
       r.kind = cold / L > 0.45 ? 'mroz' : high / L > 0.3 ? 'wyzyna' : lakes / all > 0.1 ? 'pojezierze' : deep / all > 0.35 ? 'wybrzeze'
         : wood / L > 0.3 ? 'puszcza' : dry / L > 0.3 ? 'step' : 'rownina';
+    }
+    // Nawia: kraina lądowa najbliżej środka mapy (nie mroźna); trakty i tak do niej prowadzą
+    if (nawia) {
+      const c = size / 2;
+      const cand = R.filter(r => r.land && r.kind !== 'mroz').sort((a, b) => Math.hypot(a.x - c, a.y - c) - Math.hypot(b.x - c, b.y - c))[0];
+      if (cand) { cand.kind = 'nawia'; cand.name = 'Nawia'; }
     }
     this.buildRoads(cls, lvl, rng);
   }

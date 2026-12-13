@@ -42,7 +42,8 @@ export type UnitType =
   | 'snowwolf' | 'renifer' | 'golembl' | 'lisciec' | 'grambuar' | 'eenhedver'
   | 'czarodziej'
   | 'spearman' | 'archer' | 'horsearcher' | 'kaplan' | 'taran' | 'katapulta'
-  | 'pielgrzym';
+  | 'pielgrzym'
+  | 'licz' | 'waz';
 
 /** Zwierzę hodowlane: czas dorastania (s), mięso po uboju, stały dochód dorosłego zwierzęcia [surowiec, co ile sekund]. */
 export interface AnimalDef { grow: number; meat: number; trickle?: [Res, number]; }
@@ -156,6 +157,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   taran: { name: 'Taran', epoch: 2, hp: 650, atk: 30, armor: 6, range: 0.95, cooldown: 2.4, speed: 1.3, sight: 5, cost: { wood: 220, iron: 60 }, time: 30, siege: 4, siegeOnly: true, radius: 0.8, info: 'Kruszy bramy, mury i budynki; nie atakuje ludzi, odporny na strzały' },
   katapulta: { name: 'Katapulta', epoch: 3, hp: 260, atk: 30, armor: 2, range: 9, cooldown: 4.5, speed: 1.1, sight: 9, cost: { wood: 300, gold: 120, iron: 80 }, time: 36, ranged: true, splash: 1.4, siege: 3, radius: 0.8, proj: 3, minRange: 3, info: 'Miota głazy z daleka: burzy budynki i rani skupiska wojska' },
   pielgrzym: { name: 'Pielgrzym', hp: 45, atk: 0, armor: 0, range: 1, cooldown: 2, speed: 1.7, sight: 5, cost: {}, time: 0, nation: true, civil: true, info: 'Wędruje do świątyni z darami; bezbronny' },
+  // ---------- wersja 0.26: Nawia ----------
+  waz: { name: 'Wąż błotny', hp: 85, atk: 10, armor: 1, range: 1.15, cooldown: 1.4, speed: 2.4, sight: 6, cost: {}, time: 0, horde: true, slowHit: 1.5, radius: 0.55, info: 'Czai się w polach zgnilizny Nawii: jadowite ukąszenie spowalnia, w mazi szybko się leczy' },
+  licz: { name: 'Licz, władca Nawii', hp: 2200, atk: 28, armor: 4, range: 6, cooldown: 2.4, speed: 1.6, sight: 9, cost: {}, time: 0, horde: true, ranged: true, splash: 1.6, boss: true, regen: 6, radius: 0.7, info: 'Nieumarły czarnoksiężnik z nekropolii: ciska zarazą i podnosi poległych jako szkielety' },
 };
 
 export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
@@ -163,7 +167,8 @@ export const UNIT_TYPE_LIST = Object.keys(UNITS) as UnitType[];
 // ---------- budynki ----------
 
 export type BuildingKind = 'townhall' | 'house' | 'storehouse' | 'farm' | 'barracks' | 'stable' | 'forge' | 'pen' | 'market' | 'wall' | 'gate' | 'swiatynia' | 'wieza'
-  | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor' | 'warsztat';
+  | 'dwor' | 'gontyna' | 'chata' | 'namiot' | 'namiot_szejka' | 'studnia' | 'klasztor' | 'warsztat'
+  | 'nekropolia' | 'krypta';
 
 export interface BuildingDef {
   name: string;
@@ -212,6 +217,8 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['kaplan', 'woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
   gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
   warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
+  nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
+  krypta: { name: 'Krypta', size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Grobowiec, z którego co jakiś czas wychodzą szkielety. Zburzona daje łup' },
 };
 
 export const BUILDING_LIST = Object.keys(BUILDINGS) as BuildingKind[];
@@ -411,6 +418,7 @@ export const OBJECT_RES: Record<number, { res: Res; amount: number }> = {
   [O.OAK]: { res: 'wood', amount: 100 },
   [O.PINE]: { res: 'wood', amount: 100 },
   [O.SPRUCE]: { res: 'wood', amount: 120 },
+  [O.DEAD]: { res: 'wood', amount: 60 },
   [O.BUSH]: { res: 'food', amount: 120 },
   [O.STONE]: { res: 'stone', amount: 250 },
   [O.GOLD]: { res: 'gold', amount: 250 },

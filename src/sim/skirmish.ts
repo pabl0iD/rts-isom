@@ -529,7 +529,7 @@ export class SkirmishAI {
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
-        if (tg) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: tg[0], y: tg[1] });
+        if (tg) { const [x, y] = this.around(g, c, tg); g.command(me, { t: 'amove', ids: idle.map(u => u.id), x, y }); }
         else this.s.target = -1;
       }
       return;
@@ -543,7 +543,7 @@ export class SkirmishAI {
       const go = allIn ? army : army.slice().sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(-Math.ceil(waveSize * 1.25));
       const tg = this.targetPoint(g, target, this.centroid(go));
       this.s.sent = go.map(u => u.id);
-      if (tg) g.command(me, { t: 'amove', ids: go.map(u => u.id), x: tg[0], y: tg[1] });
+      if (tg) this.launch(g, go, tg);
       return;
     }
     // zbiórka przed osadą
@@ -593,6 +593,55 @@ export class SkirmishAI {
   }
 
   /** Punkt ataku na drużynę: najbliższy jej budynek (nie mur), a gdy ich brak, najbliższa jednostka. */
+  /**
+   * Wymarsz fali: piechota i strzelcy w szyku zwartym (strzelcy z tyłu), jazda wręcz osobno, łukiem na skrzydło,
+   * żeby uderzyć z boku (łatwy komputer idzie zwykłą gromadą).
+   */
+  /**
+   * Droga z ominięciem Nawii: jeśli prosta do celu przecina krainę nieumarłych, najpierw punkt obok niej
+   * (po bliższej stronie), dopiero stamtąd na cel. Bez tego fale komputera ginęły w Nawii.
+   */
+  private around(g: Game, from: [number, number], tg: [number, number]): [number, number] {
+    const N = g.world.gen.nawia;
+    if (!N || !g.nawia?.alive) return tg;
+    const gen = g.world.gen, L = Math.hypot(tg[0] - from[0], tg[1] - from[1]);
+    let cross = false;
+    for (let k = 1; k < 20 && !cross; k++) {
+      const x = Math.floor(from[0] + ((tg[0] - from[0]) * k) / 20), y = Math.floor(from[1] + ((tg[1] - from[1]) * k) / 20);
+      cross = gen.inNawia(x, y);
+    }
+    if (!cross || L < 20) return tg;
+    // obejście: prostopadle do drogi, za brzegiem krainy
+    const mx = (from[0] + tg[0]) / 2, my = (from[1] + tg[1]) / 2;
+    let px = -(tg[1] - from[1]) / L, py = (tg[0] - from[0]) / L;
+    if ((mx - N.x) * px + (my - N.y) * py < 0) { px = -px; py = -py; }
+    for (const extra of [14, 24, 36]) {
+      const x = Math.round(N.x + px * (N.r + extra)), y = Math.round(N.y + py * (N.r + extra));
+      if (g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !gen.inNawia(x, y, 4)) return [x, y];
+      const x2 = Math.round(N.x - px * (N.r + extra)), y2 = Math.round(N.y - py * (N.r + extra));
+      if (g.world.inBounds(x2, y2) && g.world.walkCost(x2, y2) > 0 && !gen.inNawia(x2, y2, 4)) return [x2, y2];
+    }
+    return tg;
+  }
+
+  private launch(g: Game, go: Unit[], target: [number, number]) {
+    const me = this.team;
+    const tg = this.around(g, this.centroid(go), target);
+    if (this.diff === 'latwy' || go.length < 4) { g.command(me, { t: 'amove', ids: go.map(u => u.id), x: tg[0], y: tg[1] }); return; }
+    const riders = go.filter(u => UNITS[u.type].mounted && !UNITS[u.type].ranged);
+    const foot = go.filter(u => !riders.includes(u));
+    if (foot.length) g.command(me, { t: 'amove', ids: foot.map(u => u.id), x: tg[0], y: tg[1], form: foot.length >= 3 ? 'linia' : undefined });
+    if (!riders.length) return;
+    const [cx, cy] = this.centroid(go);
+    let dx = tg[0] - cx, dy = tg[1] - cy;
+    const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const side = this.rng.next() < 0.5 ? 1 : -1, off = Math.min(16, L * 0.35);
+    // punkt na skrzydle: przed celem i w bok; jeśli to woda albo skały, jazda idzie prosto
+    const fx = Math.round(tg[0] - dx * off * 0.5 - dy * off * side), fy = Math.round(tg[1] - dy * off * 0.5 + dx * off * side);
+    const ok = g.world.inBounds(fx, fy) && g.world.walkCost(fx, fy) > 0;
+    g.command(me, { t: 'amove', ids: riders.map(u => u.id), x: ok ? fx : tg[0], y: ok ? fy : tg[1], form: riders.length >= 3 ? 'klin' : undefined });
+  }
+
   private targetPoint(g: Game, team: number, from: [number, number]): [number, number] | null {
     let best: [number, number] | null = null, bd = Infinity;
     for (const b of g.buildings) {

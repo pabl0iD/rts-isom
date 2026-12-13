@@ -2,7 +2,7 @@
 // Klient wysyła tylko komendy; serwer liczy grę i co 1/15 s odsyła migawkę. Migawka jest binarna i różnicowa:
 // jednostka trafia do niej tylko wtedy, gdy coś się w niej zmieniło, a wrogowie tylko wtedy, gdy ich widać
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
-import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Pace, Projectile, Unit } from '../sim/game';
+import { Building, Command, Corpse, Effect, FORMS, Game, GameMessage, Loot, Mode, Pace, Projectile, Unit } from '../sim/game';
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
@@ -13,8 +13,8 @@ import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, B
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; }
-export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true, pace: 'spokojne', missions: true };
+export interface MatchOptions { regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; nawia?: boolean; }
+export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true, pace: 'spokojne', missions: true, nawia: true };
 
 export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
@@ -149,7 +149,8 @@ function packUnit(u: Unit): [number, number, number, number, number] {
   const c = UNIT_TYPE_LIST.indexOf(u.type) | (u.team << 8) | (Math.min(255, u.carryN) << 16) | ((u.rank | mature | (Math.min(15, u.lvl) << 3)) << 24);
   const d = Math.min(0xffff, Math.round(u.maxHp));
   const e = (u.bAtk > 0 ? 1 : 0) | (u.bSlow > 0 ? 2 : 0) | (u.bHaste > 0 ? 4 : 0) | (u.life > 0 ? 8 : 0) | ((u.stance ?? 0) & 3) << 4 | (u.air ? 64 : 0)
-    | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | ((u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10);
+    | ((u.bStun ?? 0) > 0 ? 256 : 0) | ((u.bArm ?? 0) > 0 ? 512 : 0) | ((u.rune ? RUNE_LIST.indexOf(u.rune) + 1 : 0) << 10)
+    | ((u.form ? FORMS.indexOf(u.form) + 1 : 0) << 13) | (u.fok ? 1 << 16 : 0);
   return [a | 0, b | 0, c | 0, d, e];
 }
 
@@ -302,6 +303,7 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   u.air = (e >> 6) & 1;
   u.bStun = e & 256 ? 1 : 0; u.bArm = e & 512 ? 1 : 0;
   const rn = (e >> 10) & 3; u.rune = rn ? RUNE_LIST[rn - 1] : undefined;
+  const fm = (e >> 13) & 7; u.form = fm ? FORMS[fm - 1] : undefined; u.fok = ((e >> 16) & 1) === 1;
   return u;
 }
 

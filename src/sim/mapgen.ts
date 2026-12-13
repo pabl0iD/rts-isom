@@ -11,7 +11,12 @@ export interface MapParams {
   seed: string;
   size: number;
   type: MapType;
+  /** Nawia, kraina nieumarłych w środku mapy (Podbój); zapisane w parametrach, bo zmienia teren. */
+  nawia?: boolean;
 }
+
+/** Gdzie leży Nawia: środek i promień (kafelki), na wielkich mapach cała kraina o numerze `region`. */
+export interface NawiaArea { x: number; y: number; r: number; region: number; }
 
 export const MAP_SIZES: { label: string; size: number }[] = [
   { label: 'Mała (128×128)', size: 128 },
@@ -102,6 +107,15 @@ export class MapGen {
       if (t === T.SHALLOW || t === T.ICE) b = { ...b, terrain: T.FORD };
       else if (t !== T.DEEP && t !== T.ROCK && t !== T.SNOW && t !== T.FORD) b = { ...b, terrain: T.ROAD, wood: false };
     }
+    // Nawia: martwa ziemia, w miejscu lasu martwe drzewa
+    if (this.params.nawia && this.inNawia(x, y)) {
+      const t = b.terrain;
+      if (t === T.GRASS || t === T.MEADOW || t === T.DRY || t === T.DIRT || t === T.FOREST || t === T.SNOWFIELD || t === T.SAND)
+        b = { ...b, terrain: T.ASH, wood: t === T.FOREST || !!b.wood };
+      // pola zgnilizny: plamy grząskiej, cuchnącej mazi (także w miejscu płycizn i brodów)
+      const rot = this.kN.noise(x / 8 + 311, y / 8 - 97) + this.dN.noise(x / 3 - 7, y / 3 + 5) * 0.15;
+      if (rot > 0.52 && b.height <= 3 && (b.terrain === T.ASH || b.terrain === T.SHALLOW || b.terrain === T.FORD)) b = { ...b, terrain: T.ROT, wood: false };
+    }
     if (this.baseCache) { if (this.baseCache.size > 200000) this.baseCache.clear(); this.baseCache.set(key, b); }
     return b;
   }
@@ -109,13 +123,49 @@ export class MapGen {
   /** Krainy i trakty (mapy od 512): liczone raz, przy pierwszym użyciu. */
   get realm(): Realm {
     if (!this.realmData) {
-      this.realmData = new Realm(this.params.size, this.seedNum, (x, y) => {
+      this.realmData = new Realm(this.params.size, this.seedNum, !!this.params.nawia, (x, y) => {
         const b = this.raw(x, y);
         const t = b.terrain === T.SHALLOW && (b.m === 1 && this.riverFord(x, y) || this.fordAt(x, y)) ? T.FORD : b.terrain;
         return { terrain: t, height: b.height, cold: this.cold(x, y) };
       });
     }
     return this.realmData;
+  }
+  private nawiaData: NawiaArea | null | undefined;
+  /** Nawia: na mapach od 512 kraina najbliżej środka, na mniejszych okrąg wokół lądu w środku mapy. */
+  get nawia(): NawiaArea | null {
+    if (this.nawiaData !== undefined) return this.nawiaData;
+    if (!this.params.nawia) return (this.nawiaData = null);
+    const S = this.params.size;
+    if (S >= REALM_FROM) {
+      const R = this.realm, reg = R.regions.find(r => r.kind === 'nawia');
+      if (reg) return (this.nawiaData = { x: reg.x, y: reg.y, r: Math.round(S / (S >= 2048 ? 6 : S >= 1024 ? 4 : 3) * 0.45), region: reg.id });
+    }
+    // środek: najbliższe środka mapy płaskie miejsce 7×7 na lądzie (tam stanie nekropolia)
+    const c = S / 2, dry = (t: number) => t !== T.DEEP && t !== T.SHALLOW && t !== T.ROCK && t !== T.SNOW && t !== T.ICE;
+    let fallback: [number, number] | null = null;
+    for (let d = 0; d < S / 4; d += 2) for (let k = 0; k < Math.max(1, d * 2); k++) {
+      const a = (k / Math.max(1, d * 2)) * Math.PI * 2, x = Math.round(c + Math.cos(a) * d), y = Math.round(c + Math.sin(a) * d);
+      const b = this.raw(x, y);
+      if (!dry(b.terrain) || b.height > 3) continue;
+      fallback ??= [x, y];
+      let flat = true;
+      for (let dy = -3; dy <= 3 && flat; dy++) for (let dx = -3; dx <= 3 && flat; dx++) { const q = this.raw(x + dx, y + dy); flat = dry(q.terrain) && q.height === b.height; }
+      if (flat) return (this.nawiaData = { x, y, r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 });
+    }
+    return (this.nawiaData = fallback ? { x: fallback[0], y: fallback[1], r: S <= 128 ? 11 : S <= 256 ? 18 : 26, region: -1 } : null);
+  }
+  /** Czy kafelek leży w Nawii (pad: dodatkowy margines w kafelkach, tylko dla okręgu i do odsuwania osad). */
+  inNawia(x: number, y: number, pad = 0): boolean {
+    const N = this.nawia;
+    if (!N) return false;
+    if (N.region >= 0) {
+      const R = this.realm;
+      if (!pad) return R.regionAt(x, y).id === N.region;
+      for (const [dx, dy] of [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]]) if (R.regionAt(x + dx, y + dy).id === N.region) return true;
+      return false;
+    }
+    return Math.hypot(x - N.x, y - N.y) + this.dN.noise(x / 9 + 17, y / 9 - 41) * 3 < N.r + pad;
   }
   /** Pamięć podręczna base() (tylko w czasie przygotowania gry; potem zwalniana). */
   private baseCache: Map<number, { terrain: number; height: number; e: number; m: number; wood?: boolean }> | null = new Map();
@@ -285,6 +335,13 @@ export class MapGen {
       else if (ir > 0.8 && r < 0.55 && b.height >= 1) obj = O.IRON;
       else if (st > 0.8 && r < 0.55 && b.height >= 1) obj = O.STONE;
       else if (r < 0.035) obj = O.SPRUCE;
+    } else if (t === T.ASH) {
+      // Nawia: martwe drzewa, a w ziemi więcej złota (skarby umarłych) i żelaza
+      const g = this.gN.noise(x / 11, y / 11), ir = this.gN.noise(x / 10 - 500, y / 10 + 700);
+      if (b.wood) { if (r < 0.42) obj = O.DEAD; }
+      else if (g > 0.72 && r < 0.6 && b.height >= 1) obj = O.GOLD;
+      else if (ir > 0.75 && r < 0.55 && b.height >= 1) obj = O.IRON;
+      else if (r < 0.03) obj = O.DEAD;
     } else if (t !== T.DEEP && t !== T.SHALLOW && t !== T.FORD && t !== T.SAND && t !== T.ROCK && t !== T.SNOW && t !== T.ICE && t !== T.ROAD) {
       const g = this.gN.noise(x / 11, y / 11);
       const st = this.gN.noise(x / 9 + 300, y / 9 - 300);

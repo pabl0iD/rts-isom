@@ -12,7 +12,7 @@ const BUDGET = 1500;
 
 /** Wspólna arena: płaska łąka, dwóch ludzi bez komputera, bez bestii i wydarzeń. */
 let arenaCache: [number, number] | null = null;
-function arena(): { g: Game; cx: number; cy: number } {
+export function arena(): { g: Game; cx: number; cy: number } {
   const g = new Game({ seed: 'arena-balansu', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2, bots: 0, beasts: false, nations: false, events: false, missions: false, fog: false });
   (g as unknown as { peaceUntil: number }).peaceUntil = 0;
   // usuwamy startowe jednostki (zamki zostają: bez nich gra uznałaby obie strony za pokonane)

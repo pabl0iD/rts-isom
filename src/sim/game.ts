@@ -20,6 +20,7 @@ import { CAMPAIGN, Missions, MissionsState } from './missions';
 import { Legends, LegendsState } from './legends';
 import { Coarse } from './hpa';
 import { REALM_FROM, kindLabel } from './regions';
+import { Nawia, NawiaState, nightMul } from './undead';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
@@ -45,8 +46,23 @@ export type Order =
   /** Straż: trzyma się jednostki albo budynku i bije wrogów w pobliżu. */
   | { k: 'guard'; unit?: number; bld?: number };
 
-/** Szyk przy marszu oddziału. */
-export type Formation = 'linia' | 'klin' | 'kolumna';
+/** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
+export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
+export const FORMS: Formation[] = ['linia', 'klin', 'kolumna', 'luzem', 'czworobok'];
+export const FORM_INFO: Record<Formation, { name: string; info: string }> = {
+  linia: { name: 'Szyk zwarty', info: 'mur tarcz: ciosy od przodu o 20% słabsze, strzały od przodu o 2; marsz o 10% wolniejszy' },
+  klin: { name: 'Klin', info: 'uderzenie: +20% obrażeń wręcz, ale 1 obrażenie więcej od każdego ciosu' },
+  kolumna: { name: 'Kolumna', info: 'marsz o 15% szybszy, ale w zasadzce 2 obrażenia więcej od każdego ciosu' },
+  luzem: { name: 'Rozproszenie', info: 'odłamki i czary obszarowe o połowę słabsze, strzały o 20%; walka wręcz o 10% słabsza' },
+  czworobok: { name: 'Czworobok', info: 'najeżony włóczniami: bez słabych boków i tyłów, +50% obrażeń w jeźdźców, marsz o 40% wolniejszy' },
+};
+/** Premia za cios z boku i od tyłu (strzały: połowa). */
+export const FLANK_MUL = 1.25, REAR_MUL = 1.5;
+/** Kierunek patrzenia jednostki (u.dir, kierunek ekranowy) jako wektor w kafelkach. */
+export const FACE: [number, number][] = Array.from({ length: 8 }, (_, d) => {
+  const c = Math.cos((d * Math.PI) / 4), s = Math.sin((d * Math.PI) / 4), vx = (c + 2 * s) / 2, vy = (2 * s - c) / 2, L = Math.hypot(vx, vy);
+  return [vx / L, vy / L];
+});
 
 export interface Unit {
   id: number;
@@ -81,6 +97,12 @@ export interface Unit {
   lastX: number;
   /** Miejsce ostatniego doliczenia trasy w dalekim marszu (bez postępu nie liczymy znowu). */
   rx?: number; ry?: number;
+  /** Szyk oddziału i czy żołnierz trzyma szereg (liczone co trzecią część sekundy). */
+  form?: Formation; fok?: boolean;
+  /** Nieumarły z pochodu Nawii (nie wraca do krypty). */
+  raid?: boolean;
+  /** Kiedy ostatnio pokazano cios z flanki (żeby nie migało przy każdym ciosie). */
+  fl?: number;
   lastY: number;
   /** Maksymalne zdrowie (rośnie z awansem i technologiami). */
   maxHp: number;
@@ -131,7 +153,7 @@ export interface Unit {
 export interface Loot { id: number; kind: ItemId; x: number; y: number; }
 /** Efekt wizualny czaru: rodzaj (EFFECT), miejsce, promień, czas. */
 export interface Effect { k: number; x: number; y: number; r: number; t: number; }
-export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12 } as const;
+export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13 } as const;
 
 /** Artefakt na mapie, strzeżony przez bestie; zdobywa go, kto pierwszy dotrze, gdy strażnicy padną. */
 export interface Relic { id: number; kind: ArtifactId; x: number; y: number; }
@@ -248,8 +270,15 @@ export interface GameOptions {
   missions?: boolean;
   /** Scenariusz kampanii (numer w CAMPAIGN); gra w trybie Podboju, cele i zwycięstwo z kampanii. */
   campaign?: number;
+  /** Nawia, kraina nieumarłych w środku mapy (Podbój poza kampanią; domyślnie włączona). */
+  nawia?: boolean;
 }
 export const MAX_PLAYERS = 8;
+/** Parametry mapy dla gry: Nawia tylko w Podboju (poza kampanią), gdy nie wyłączona. Zmienia teren, więc liczona przed światem. */
+export function withNawia(params: MapParams, opts: GameOptions): MapParams {
+  const on = opts.mode === 'podboj' && opts.nawia !== false && (opts.campaign === undefined || opts.campaign < 0);
+  return { seed: params.seed, size: params.size, type: params.type, ...(on ? { nawia: true } : {}) };
+}
 /** Ile stron (ludzi i komputera) zmieści mapa: małe mapy są ciasne. */
 export const maxSides = (size: number) => (size <= 128 ? 4 : size <= 256 ? 6 : 8);
 /** Barwa gracza w TEAM_COLORS: czterej pierwsi 0–3, kolejni 10–13 (4–9 to Horda, bestie i ludy). */
@@ -340,7 +369,7 @@ function distRect(x: number, y: number, x0: number, y0: number, x1: number, y1: 
   return Math.hypot(dx, dy);
 }
 
-const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW, T.ICE]);
+const LAND_BAD = new Set<number>([T.DEEP, T.SHALLOW, T.FORD, T.ROCK, T.SNOW, T.ICE, T.ROT]);
 
 /**
  * Kafelki linii muru od (x0, y0) do (x1, y1). Linia przyciąga się do jednej z ośmiu osi siatki
@@ -431,6 +460,9 @@ export class Game {
   private sightK = 1;
   /** Drużyna bestii (−1: brak). */
   beastTeam = -1;
+  /** Nieumarli z Nawii (−1: brak Nawii). */
+  deadTeam = -1;
+  nawia: Nawia | null = null;
   readonly beasts: boolean;
   readonly params: MapParams;
   readonly waves: number;
@@ -460,8 +492,9 @@ export class Game {
   private preparing = true;
   /** world: świat wygenerowany wcześniej (wielkie mapy liczone w wątkach w tle); musi mieć te same parametry. */
   constructor(params: MapParams, opts: GameOptions = { mode: 'obrona', players: 1 }, save?: SaveData, world?: World) {
+    if (!save) params = withNawia(params, opts);
     this.params = params;
-    this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type ? world : new World(params);
+    this.world = world && world.size === params.size && world.params.seed === params.seed && world.params.type === params.type && !!world.params.nawia === !!params.nawia ? world : new World(params);
     this.mode = opts.mode;
     this.waves = opts.waves ?? 12;
     this.gridCols = Math.ceil(this.world.size / CELL);
@@ -483,9 +516,13 @@ export class Game {
     const withEvents = opts.events !== false && opts.mode !== 'bitwa';
     const n1 = n0 + (withNations ? NATION_LIST.length : 0);
     const withRebels = opts.mode !== 'bitwa';
-    const n = n1 + (withEvents ? 1 : 0) + (withRebels ? 1 : 0);
+    const hasNawia = !!this.world.gen.nawia;
+    const n2 = n1 + (withEvents ? 1 : 0) + (withRebels ? 1 : 0);
+    const n = n2 + (hasNawia ? 1 : 0);
     const raidTeam = withEvents ? n1 : -1;
-    const rebelTeam = withRebels ? n - 1 : -1;
+    const rebelTeam = withRebels ? n2 - 1 : -1;
+    const deadTeam = hasNawia ? n - 1 : -1;
+    this.deadTeam = deadTeam;
     this.rebel = rebelTeam;
     if (this.beasts) this.beastTeam = n0 - 1;
     const nationTeam = (i: number) => withNations && i >= n0 && i < n1;
@@ -493,11 +530,11 @@ export class Game {
     const diff: Difficulty = opts.difficulty ?? 'sredni';
     const seed = this.world.gen.seedNum >>> 0;
     this.names = Array.from({ length: n }, (_, i) =>
-      i === rebelTeam ? 'Buntownicy' : i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : (camp >= 0 && i > 0 ? CAMPAIGN[camp].rivals[i - 1] : undefined) || opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
+      i === deadTeam ? 'Nieumarli z Nawii' : i === rebelTeam ? 'Buntownicy' : i === raidTeam ? 'Najeźdźcy' : nationTeam(i) ? NATIONS[NATION_LIST[i - n0]].names[0] : i === this.beastTeam ? 'Bestie' : i === aiTeam ? (opts.mode === 'najazd' ? 'Horda' : 'Wróg') : (camp >= 0 && i > 0 ? CAMPAIGN[camp].rivals[i - 1] : undefined) || opts.names?.[i] || (isBot(i) ? BOT_NAMES[(seed + i) % BOT_NAMES.length] : `Gracz ${i + 1}`));
     this.players = Array.from({ length: n }, (_, i) => ({
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
-      ally: i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
+      ally: i === deadTeam ? 600 : i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
       ai: i >= humans, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: isBot(i) ? diff : null, dev: newDev(),
     }));
     // dynastie władców (osobne losowanie, żeby nie zmieniać reszty świata)
@@ -514,6 +551,7 @@ export class Game {
     if (opts.mode !== 'bitwa' && this.beasts) this.wilds = new Wilds(seed, n);
     if (opts.mode !== 'bitwa' && (opts.missions !== false || camp >= 0)) this.missions = new Missions(seed, camp);
     if (opts.mode !== 'bitwa') this.legends = new Legends(seed, n);
+    if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)
     this.allied = this.players.map(a => this.players.map(b => a.ally === b.ally));
@@ -531,6 +569,7 @@ export class Game {
       if (this.places) this.places.setup(this, this.beasts);
       if (this.wilds) this.wilds.setup(this);
       if (this.missions) this.missions.setup(this);
+      if (this.nawia) this.nawia.setup(this);
       this.active = this.players.map((_, t) => this.units.some(u => u.team === t) || this.buildings.some(b => b.team === t));
     }
     if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
@@ -539,6 +578,7 @@ export class Game {
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.legends && save.legends) this.legends.load(save.legends);
+    if (save && this.nawia && save.nawia) this.nawia.load(save.nawia);
     if (save?.realmSeen) this.realmSeen = save.realmSeen.map(a => new Set(a));
     if (save && this.director && save.director) { this.director.load(save.director); this.players.forEach((_, t) => this.applyMods(t)); }
     this.world.gen.dropCache();
@@ -574,7 +614,7 @@ export class Game {
     if (N) {
       // ludy są neutralne, póki reputacja nie spadnie do wrogości; z bestiami walczą zawsze
       const other = N.team === a ? b : a;
-      if (other === this.beastTeam) return true;
+      if (other === this.beastTeam || other === this.deadTeam) return true;
       if (this.nations!.of(other)) return false;
       return this.nations!.hostile(N, other);
     }
@@ -590,6 +630,7 @@ export class Game {
     const N = this.nations?.of(team);
     if (N) return NATIONS[N.kind].color;
     if (team === this.beastTeam) return 5;
+    if (team === this.deadTeam) return 4;
     if (this.director && team === this.director.team) return 4;
     if (team === this.rebel) return 4;
     return this.mode === 'najazd' && this.players[team]?.ai ? 4 : playerColor(team);
@@ -642,10 +683,12 @@ export class Game {
 
   // ---------- przygotowanie mapy ----------
 
-  private findSpawn(cx: number, cy: number, maxR: number, half = 4): [number, number] | null {
-    const w = this.world, gen = w.gen;
+  private findSpawn(cx: number, cy: number, maxR: number, half = 4, nawia = false): [number, number] | null {
+    const w = this.world, gen = w.gen, dead = !!gen.nawia;
     const good = (x: number, y: number, strict: boolean) => {
       if (x < 10 || y < 10 || x >= w.size - 10 || y >= w.size - 10) return false;
+      // Nawia: tylko jej własne budowle; osady, legowiska i miejsca z daleka od niej
+      if (dead && !nawia && gen.inNawia(x, y, 12)) return false;
       const h0 = gen.base(x, y).height;
       for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) {
         const b = gen.base(x + dx, y + dy);
@@ -832,7 +875,7 @@ export class Game {
 
   private fallbackSpawn(ix: number, iy: number, taken: [number, number][], minGap: number): [number, number] | null {
     const w = this.world, cand: [number, number, number][] = [];
-    for (let y = 12; y < w.size - 12; y += 6) for (let x = 12; x < w.size - 12; x += 6) cand.push([x, y, Math.hypot(x - ix, y - iy)]);
+    for (let y = 12; y < w.size - 12; y += 6) for (let x = 12; x < w.size - 12; x += 6) if (!w.gen.inNawia(x, y, 12)) cand.push([x, y, Math.hypot(x - ix, y - iy)]);
     cand.sort((p, q) => p[2] - q[2]);
     // ląd osiągalny pieszo od pierwszej bazy (drzewa można wyrąbać, więc ich nie liczymy)
     const land = new Uint8Array(w.size * w.size);
@@ -1430,6 +1473,11 @@ export class Game {
   }
   /** Płaskie miejsce na ląd w pobliżu (x, y) albo null. */
   spotFor(x: number, y: number, half = 2): [number, number] | null { return this.findSpawn(x, y, 6, half); }
+  /** Miejsce w Nawii (dla jej budowli). */
+  /** Efekt powstania z martwych. */
+  raise(x: number, y: number) { this.fx(EFFECT.przyzwanie, x, y, 1); }
+  placeRelic(kind: ArtifactId, x: number, y: number) { this.relics.push({ id: this.nextId++, kind, x, y }); }
+  nawiaSpot(x: number, y: number, maxR: number, half: number): [number, number] | null { return this.findSpawn(x, y, maxR, half, true); }
   reachableFrom(a: [number, number], b: [number, number]): boolean { return this.reachable(a[0], a[1], b[0], b[1]); }
   /** Usuwa drzewa i kamienie wokół miejsca (oprócz złota). */
   clearAround(x: number, y: number, r: number) {
@@ -1798,6 +1846,7 @@ export class Game {
   setOrderOf(u: Unit, o: Order) { this.setOrder(u, o); }
   private setOrder(u: Unit, o: Order, path = true) {
     u.order = o;
+    if (u.form && (o.k === 'gather' || o.k === 'build')) u.form = undefined;
     u.path = []; u.pathIndex = 0; u.pathWait = false; u.goal = -1; u.timer = 0; u.think = 0; u.working = false; u.blocked = 0;
     if (path && (o.k === 'move' || o.k === 'amove' || o.k === 'patrol')) this.pathTo(u, o.x, o.y);
   }
@@ -1849,6 +1898,17 @@ export class Game {
     const off: [number, number][] = [];
     if (form === 'klin') {
       for (let r = 0; off.length < n; r++) for (let k = -r; k <= r && off.length < n; k++) off.push([-r * 1.3, k * 1.25]);
+    } else if (form === 'czworobok') {
+      // zwarty kwadrat: strzelcy w środku (kolejność: najpierw obwód z piechotą, potem wnętrze)
+      const k = Math.max(2, Math.ceil(Math.sqrt(n)));
+      const cells: [number, number][] = [];
+      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) cells.push([-(i - (k - 1) / 2) * 1.15, (j - (k - 1) / 2) * 1.15]);
+      const ring = (c: [number, number]) => Math.max(Math.abs(c[0]), Math.abs(c[1]));
+      cells.sort((a, b) => ring(b) - ring(a));
+      off.push(...cells.slice(0, n));
+    } else if (form === 'luzem') {
+      const w = Math.min(n, Math.max(3, Math.ceil(Math.sqrt(n * 2))));
+      for (let i = 0; i < n; i++) { const row = Math.floor(i / w), col = i % w; off.push([-row * 2.4, (col - (w - 1) / 2) * 2.3 + (row % 2) * 1.1]); }
     } else {
       const w = form === 'kolumna' ? Math.min(n, 2) : Math.min(n, Math.max(4, Math.ceil(Math.sqrt(n * 3))));
       for (let i = 0; i < n; i++) { const row = Math.floor(i / w), col = i % w; off.push([-row * 1.3, (col - (w - 1) / 2) * 1.25]); }
@@ -1862,7 +1922,8 @@ export class Game {
     const targets = reachableTilesAround(this.world, tx, ty, us.length, Math.max(12, Math.ceil(Math.sqrt(us.length)) + 4), ally);
     const free = us.slice();
     const assigned: [Unit, number, number][] = [];
-    if (form && us.length >= 2 && (form === 'linia' || form === 'klin' || form === 'kolumna')) {
+    for (const u of us) { u.form = form && us.length >= 3 && !UNITS[u.type].civil && !UNITS[u.type].gatherer ? form : undefined; u.fok = false; }
+    if (form && us.length >= 2 && FORMS.includes(form)) {
       // szyk: z przodu ciężka piechota i jazda wręcz, z tyłu strzelcy; miejsca na wodzie albo w lesie zastępują najbliższe wolne
       const rank = (u: Unit) => { const d = UNITS[u.type]; return d.ranged ? 2 : d.hero ? 1 : 0; };
       const order = us.slice().sort((a, b) => rank(a) - rank(b) || this.armorOf(b) - this.armorOf(a) || a.id - b.id);
@@ -2074,6 +2135,7 @@ export class Game {
     for (const u of this.units) this.updateUnit(u, dt);
     this.updateCapture(dt);
     if (this.steps % 45 === 7) this.travel();
+    if (this.steps % 10 === 3) this.updateRanks();
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
@@ -2092,6 +2154,7 @@ export class Game {
     this.missions?.update(this);
     this.legends?.update(this);
     this.wilds?.update(this, dt);
+    if (this.nawia && this.steps % 30 === 11) this.nawia.update(this);
     this.cleanup();
     if (this.steps % 6 === 0) this.updateVision();
   }
@@ -2423,7 +2486,49 @@ export class Game {
     this.msg(team, 'Jesteśmy atakowani!', 'alert', [Math.floor(x), Math.floor(y)]);
   }
 
-  private hitUnit(t: Unit, dmg: number, from: Unit | null) {
+  /** Taktyka: cios z boku i od tyłu, premie i kary szyków. splash: odłamek albo czar obszarowy. */
+  tactical(t: Unit, dmg: number, from: Unit, splash = false): number {
+    const fd = UNITS[from.type], td = UNITS[t.type];
+    if (td.animal || td.flier || fd.siegeOnly) return dmg;
+    const ranged = !!fd.ranged || splash;
+    const tf = t.fok ? t.form : undefined, ff = from.fok ? from.form : undefined;
+    let mul = 1;
+    // strona ciosu względem kierunku patrzenia celu: przód (±60°), bok albo tył
+    const ax = from.x - t.x, ay = from.y - t.y, L = Math.hypot(ax, ay);
+    let side = 0;
+    if (L > 0.05 && !splash) {
+      const [fx, fy] = FACE[t.dir & 7], dot = (fx * ax + fy * ay) / L;
+      side = dot > 0.5 ? 0 : dot < -0.5 ? 2 : 1;
+    }
+    if (side && tf !== 'czworobok' && !td.boss) {
+      const k = side === 2 ? REAR_MUL : FLANK_MUL;
+      mul *= ranged ? 1 + (k - 1) / 2 : k;
+      if (this.time - (t.fl ?? -9) > 1.2) { t.fl = this.time; this.fx(EFFECT.flanka, t.x, t.y, side); }
+    }
+    if (ff === 'klin' && !ranged) mul *= 1.2;
+    if (tf === 'linia' && side === 0 && !ranged) mul *= 0.8;
+    if (ff === 'luzem' && !ranged) mul *= 0.9;
+    if (ff === 'czworobok' && td.mounted) mul *= 1.5;
+    if (tf === 'luzem') mul *= splash ? 0.5 : ranged ? 0.8 : 1;
+    let d = dmg * mul;
+    if (tf === 'linia' && side === 0 && ranged) d -= 2;
+    if (tf === 'klin') d += 1;
+    if (tf === 'kolumna') d += 2;
+    return Math.max(1, Math.round(d));
+  }
+
+  /** Kto trzyma szereg: żołnierz w szyku z co najmniej dwoma sąsiadami z tego samego szyku w promieniu 2,3 kafelka. */
+  private updateRanks() {
+    for (const u of this.units) {
+      if (!u.form) { u.fok = false; continue; }
+      let n = 0;
+      for (const v of this.unitsNear(u.x, u.y, 2.3)) if (v !== u && v.team === u.team && v.form === u.form && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 <= 2.3 * 2.3 && ++n >= 2) break;
+      u.fok = n >= 2;
+    }
+  }
+
+  private hitUnit(t: Unit, dmg: number, from: Unit | null, splash = false) {
+    if (from && dmg > 0 && t !== from) dmg = this.tactical(t, dmg, from, splash);
     const was = t.hp;
     t.hp -= dmg;
     if (from) {
@@ -2452,6 +2557,7 @@ export class Game {
     b.hp = b.hp - dmg >= floor ? b.hp - dmg : Math.min(b.hp, floor);
     if (from?.type === 'grambuar') this.wilds?.plunder(this, from, b.team);
     if (from && this.nations?.of(b.team)) this.nations.hit(b.id, from.team);
+    if (from && this.nawia) this.nawia.hit(b, from.team);
     if (from) this.alert(b.team, b.x + b.size / 2, b.y + b.size / 2);
   }
 
@@ -2609,6 +2715,7 @@ export class Game {
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
+    if (u.team === this.deadTeam) a *= nightMul(this.time);
     if (u.rune === 'ogien') a += 2;
     // krucjata: zapał wojska
     if (this.legends && !d.civil && !d.gatherer) a *= this.legends.atkMul(u.team);
@@ -2630,6 +2737,7 @@ export class Game {
     let s = d.speed * m.speed * (d.mounted ? m.cavSpeed : 1) * this.wfx.speed;
     if (u.bSlow > 0) s *= 0.6;
     if (u.bHaste > 0) s *= 2.2;
+    if (u.fok) s *= u.form === 'linia' ? 0.9 : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     return s;
   }
@@ -2852,7 +2960,12 @@ export class Game {
             if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || UNITS[v.type].animal) continue;
             // głaz z katapulty wymierzony w budynek: odłamki ranią jak zwykły cios (bez mnożnika oblężniczego)
             const base = p.kind === 3 && tb ? p.dmg / (UNITS.katapulta.siege ?? 1) : p.dmg;
-            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) this.hitUnit(v, p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(base * 0.6)), p.spell ? from : null);
+            if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) {
+              let dm = p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(base * 0.6));
+              // rozproszony szyk: odłamki o połowę słabsze (także bez sprawcy)
+              if (!p.spell && v.fok && v.form === 'luzem') dm = Math.max(1, Math.round(dm * 0.5));
+              this.hitUnit(v, dm, p.spell ? from : null, true);
+            }
           }
           if (p.spell || p.kind === 3) this.fx(EFFECT.wybuch, p.tx, p.ty, p.kind === 3 ? 0.8 : p.splash);
         }
@@ -2990,6 +3103,7 @@ export class Game {
         this.director?.unitDied(this, u);
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
+        this.nawia?.unitDied(this, u);
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
           this.kings[u.team] = null;
           this.defeat(u.team, 'król poległ – koniec panowania');
@@ -3008,6 +3122,7 @@ export class Game {
         this.removeBuilding(b);
         this.nations?.buildingDestroyed(this, b);
         this.legends?.buildingDestroyed(this, b);
+        this.nawia?.buildingDestroyed(this, b);
         if (!this.defeated[b.team] && !BUILDINGS[b.kind].wall) this.msg(b.team, `Stracono: ${BUILDINGS[b.kind].name}`, 'alert', [b.x, b.y]);
       }
       this.buildings = this.buildings.filter(b => b.hp > 0);
@@ -3190,6 +3305,7 @@ export class Game {
       wilds: this.wilds ? this.wilds.save() : undefined,
       missions: this.missions ? this.missions.save() : undefined,
       legends: this.legends ? this.legends.save() : undefined,
+      nawia: this.nawia ? this.nawia.save() : undefined,
       realmSeen: this.realmSeen.length ? this.realmSeen.map(s => [...s]) : undefined,
       projectiles: this.projectiles.map(p => ({ ...p })),
     };
@@ -3296,6 +3412,7 @@ export interface SaveData {
   legends?: LegendsState;
   /** Krainy odwiedzone przez każdą drużynę ludzi (wielkie mapy). */
   realmSeen?: number[][];
+  nawia?: NawiaState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
 }

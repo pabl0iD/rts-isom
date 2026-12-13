@@ -22,6 +22,8 @@ PALETTE[T.SNOW] = { base: [226, 230, 234], dark: [190, 202, 216], light: [248, 2
 PALETTE[T.FORD] = { base: [150, 150, 124], dark: [104, 120, 112], light: [196, 190, 160] };
 PALETTE[T.SNOWFIELD] = { base: [222, 228, 234], dark: [176, 192, 212], light: [246, 248, 252] };
 PALETTE[T.ICE] = { base: [168, 204, 222], dark: [124, 168, 196], light: [222, 240, 248] };
+PALETTE[T.ASH] = { base: [98, 92, 98], dark: [64, 60, 68], light: [138, 130, 132] };
+PALETTE[T.ROT] = { base: [70, 72, 44], dark: [44, 46, 28], light: [112, 128, 58] };
 PALETTE[T.ROAD] = { base: [178, 156, 118], dark: [128, 110, 84], light: [208, 192, 160] };
 
 export const TEX_SIZE = 256;
@@ -79,6 +81,19 @@ function paint(t: number): Uint8ClampedArray {
       else if (Math.sin((x - y) * Math.PI * 2 * 4 + mid * 5) > 0.9) c = mix(c, pal.light, 0.4);
       else if (big < 0.4) c = mix(c, pal.dark, 0.35);
       k = 1 + (k - 1) * 0.4;
+    } else if (t === T.ASH) {
+      // martwa ziemia: popiół, spękania i zielonkawe plamy zgnilizny
+      const crack = Math.abs(fbm(x, y, [8, 16, 32]) - 0.5);
+      if (crack < 0.02) c = mix(pal.dark, [30, 28, 34], 0.5);
+      else if (big < 0.38) c = mix(c, [84, 104, 80], 0.35);
+      else if (mid > 0.62) c = mix(c, pal.light, 0.3);
+    } else if (t === T.ROT) {
+      // zgnilizna: lepka, zielonobrunatna maź z bąblami i jaśniejszymi smugami
+      const swirl = Math.sin((x * 2 - y) * Math.PI * 2 * 3 + big * 7) * 0.5 + 0.5;
+      if (swirl > 0.8) c = mix(c, pal.light, (swirl - 0.8) * 2.5);
+      else if (mid < 0.38) c = mix(c, [58, 42, 30], 0.45);
+      const bub = n(x, y, 48);
+      if (bub > 0.78) c = mix(c, [170, 196, 96], 0.55);
     } else if (t === T.ROAD) {
       // ubity trakt: koleiny wzdłuż i wydeptany środek
       const rut = Math.abs(((x + y) * 4) % 1 - 0.5);

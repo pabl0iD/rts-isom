@@ -137,7 +137,7 @@ export interface ObjectSprites { [obj: number]: Sprite[]; }
 
 // ---------- drobne ozdoby terenu (nie wpływają na rozgrywkę) ----------
 
-export type DecorKind = 'tuft' | 'dryTuft' | 'flowers' | 'pebbles' | 'mushrooms' | 'fern' | 'log' | 'reeds' | 'lily';
+export type DecorKind = 'tuft' | 'dryTuft' | 'flowers' | 'pebbles' | 'mushrooms' | 'fern' | 'log' | 'reeds' | 'lily' | 'bones';
 
 function tuft(seed: number, light: string, dark: string): Sprite {
   return make(18, 14, 9, 12, g => {
@@ -245,6 +245,7 @@ export function buildDecorSprites(): Record<DecorKind, Sprite[]> {
     log: [log()],
     reeds: [reeds(16), reeds(17)],
     lily: [lily(18), lily(19)],
+    bones: [bones(20), bones(21), bones(22)],
   };
 }
 
@@ -255,7 +256,40 @@ export function buildObjectSprites(): ObjectSprites {
     3: [bush()],
     4: [rocks(3, false), rocks(4, false)],
     5: [rocks(8, true), rocks(9, true)],
+    8: [deadTree(41), deadTree(42), deadTree(43)],
   };
+}
+
+/** Martwe drzewo z Nawii: szary, poskręcany pień i nagie gałęzie. */
+function deadTree(seed: number): Sprite {
+  return make(60, 84, 30, 76, g => {
+    const r = mulberry32(seed);
+    ellipse(g, 38, 76, 16, 5, 'rgba(20,14,10,0.3)');
+    const branch = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
+      const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+      g.strokeStyle = depth > 2 ? '#4a4248' : '#5e555a'; g.lineWidth = w;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + 0.4) * len * 0.5, y + Math.sin(a + 0.4) * len * 0.5, x2, y2); g.stroke();
+      if (depth >= 4 || len < 5) return;
+      const k = 2 + (r() > 0.5 ? 1 : 0);
+      for (let i = 0; i < k; i++) branch(x2, y2, a + (r() - 0.5) * 1.5, len * (0.55 + r() * 0.2), Math.max(0.8, w * 0.6), depth + 1);
+    };
+    branch(30, 77, -Math.PI / 2 + (r() - 0.5) * 0.25, 30, 5, 1);
+    g.fillStyle = '#3a3338'; g.beginPath(); g.ellipse(30, 76, 5, 2, 0, 0, 7); g.fill();
+  });
+}
+
+/** Kości i czaszka na martwej ziemi. */
+function bones(seed: number): Sprite {
+  return make(20, 12, 10, 9, g => {
+    const r = mulberry32(seed);
+    g.strokeStyle = '#d9d2c0'; g.lineWidth = 1.4;
+    for (let i = 0; i < 2; i++) { const x = 3 + r() * 10, y = 5 + r() * 4, a = r() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 6, y + Math.sin(a) * 2.5); g.stroke(); }
+    if (r() > 0.4) {
+      const x = 6 + r() * 8, y = 6;
+      g.fillStyle = '#e6dfcc'; g.beginPath(); g.arc(x, y, 2.4, 0, 7); g.fill();
+      g.fillStyle = '#2a2420'; g.fillRect(x - 1.4, y - 0.6, 1, 1); g.fillRect(x + 0.4, y - 0.6, 1, 1);
+    }
+  });
 }
 
 // ---------- jednostki ----------
@@ -536,6 +570,54 @@ function house(n: number, team: number, st: HouseStyle, extra?: (g: CanvasRender
   });
 }
 
+/** Nagrobki wokół budowli Nawii. */
+function tombs(g: CanvasRenderingContext2D, ox: number, oy: number, n: number, seed: number) {
+  const r = mulberry32(seed);
+  for (let i = 0; i < 4 + n * 2; i++) {
+    const a = r() * Math.PI * 2, d = n * 30 + 6 + r() * 10, x = ox + Math.cos(a) * d, y = oy + n * 16 + Math.sin(a) * d * 0.5;
+    g.fillStyle = 'rgba(15,10,10,0.3)'; g.beginPath(); g.ellipse(x + 2, y, 5, 2, 0, 0, 7); g.fill();
+    g.fillStyle = r() > 0.5 ? '#8d8890' : '#6f6a74';
+    if (r() > 0.5) { g.fillRect(x - 3, y - 10, 6, 10); g.beginPath(); g.arc(x, y - 10, 3, Math.PI, 0); g.fill(); }
+    else { g.fillRect(x - 0.9, y - 12, 1.8, 12); g.fillRect(x - 4, y - 9, 8, 1.8); }
+  }
+}
+
+/** Nekropolia: ciemna kamienna świątynia z dwiema iglicami i zielonym blaskiem. */
+function necropolis(team: number): Sprite {
+  const n = 4;
+  const s = house(n, team, {
+    wallH: 42, roofH: 74, wallL: '#5f5a66', wallR: '#423e49', lines: 'brick',
+    roofL: '#3b3150', roofR: '#261f36', roofBack: '#1d1829', roofLines: 'rgba(170,140,220,0.3)', door: 28, windows: 4, flag: false, overhang: 6,
+  }, (g, ox, oy) => tombs(g, ox, oy, n, 9));
+  // kontekst płótna ma już skalę ART (z make), rysujemy w tych samych współrzędnych co house()
+  const g = s.img.getContext('2d')!;
+  g.save();
+  const ox = s.ax, oy = s.ay, c = n * 16, hw = n * 32 - 12;
+  // dwie iglice na przednich narożnikach, wyższe niż dach
+  for (const [x, y] of [[ox - hw + 8, oy + c + 2], [ox + hw - 8, oy + c + 2]]) {
+    const top = y - 128;
+    const tw = g.createLinearGradient(x - 9, 0, x + 9, 0);
+    tw.addColorStop(0, '#6a6472'); tw.addColorStop(0.5, '#4d4855'); tw.addColorStop(1, '#2f2b35');
+    g.fillStyle = tw; g.fillRect(x - 9, top + 26, 18, y - top - 26);
+    g.strokeStyle = 'rgba(20,16,24,0.5)'; g.lineWidth = 0.8;
+    for (let z = top + 34; z < y; z += 8) { g.beginPath(); g.moveTo(x - 9, z); g.lineTo(x + 9, z); g.stroke(); }
+    g.fillStyle = '#2a2236'; g.beginPath(); g.moveTo(x - 12, top + 28); g.lineTo(x, top - 14); g.lineTo(x + 12, top + 28); g.closePath(); g.fill();
+    g.fillStyle = '#3d3150'; g.beginPath(); g.moveTo(x - 12, top + 28); g.lineTo(x, top - 14); g.lineTo(x, top + 28); g.closePath(); g.fill();
+    // zielone okno-oko i blask
+    const glow = g.createRadialGradient(x, top + 44, 0, x, top + 44, 13);
+    glow.addColorStop(0, 'rgba(170,255,150,0.95)'); glow.addColorStop(1, 'rgba(80,200,90,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(x, top + 44, 13, 0, 7); g.fill();
+    g.fillStyle = '#d8ffd0'; g.fillRect(x - 1.5, top + 40, 3, 8);
+  }
+  // zielona poświata z wrót
+  const d: [number, number] = [ox - hw + hw * 0.55, oy + c + (hw / 2) * 0.55];
+  const gl = g.createRadialGradient(d[0], d[1] - 12, 0, d[0], d[1] - 12, 22);
+  gl.addColorStop(0, 'rgba(140,255,130,0.55)'); gl.addColorStop(1, 'rgba(80,200,90,0)');
+  g.fillStyle = gl; g.beginPath(); g.arc(d[0], d[1] - 12, 22, 0, 7); g.fill();
+  g.restore();
+  return s;
+}
+
 function farm(team: number): Sprite {
   const n = 3, W = n * 64 + 24, top = 30;
   return make(W, top + n * 32 + 8, W / 2, top, g => {
@@ -653,6 +735,11 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),
+    nekropolia: make2(necropolis),
+    krypta: make2(t => house(2, t, {
+      wallH: 14, roofH: 16, wallL: '#7d7880', wallR: '#5a5660', lines: 'brick',
+      roofL: '#56664a', roofR: '#3c4a33', roofBack: '#2e3a28', roofLines: 'rgba(20,30,16,0.45)', door: 12, windows: 0, flag: false, overhang: 3,
+    }, (g, ox, oy) => tombs(g, ox, oy, 2, 7))),
     // warsztat oblężniczy (zastępczy): drewniana szopa z belkami
     warsztat: make2(t => house(3, t, {
       wallH: 26, roofH: 26, wallL: '#93703f', wallR: '#6e522e', lines: 'plank',

@@ -43,6 +43,7 @@ export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions
     nations: o?.nations ?? DEFAULT_OPTIONS.nations,
     events: o?.events ?? DEFAULT_OPTIONS.events,
     missions: o?.missions ?? DEFAULT_OPTIONS.missions,
+    nawia: o?.nawia ?? DEFAULT_OPTIONS.nawia,
     pace: PACE_LIST.includes(o?.pace as Pace) ? o!.pace! : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
@@ -53,7 +54,7 @@ function sanitizeParams(p: MapParams): MapParams {
   const size = MAP_SIZES.some(s => s.size === p?.size) ? p.size : 256;
   const type = ['kontynent', 'wyspy', 'lad'].includes(p?.type) ? p.type : 'kontynent';
   const seed = String(p?.seed ?? 'gniezno-966').slice(0, 40) || 'gniezno-966';
-  return { seed, size, type };
+  return { seed, size, type, ...(p?.nawia ? { nawia: true } : {}) };
 }
 
 export interface RoomServerOptions {
@@ -98,7 +99,7 @@ export class RoomServer {
   private sendStart(room: Room, i: number) {
     const g = room.game!;
     this.send(room.players[i].conn, {
-      t: 'start', params: room.params, mode: room.mode, opts: room.opts, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
+      t: 'start', params: g.params, mode: room.mode, opts: room.opts, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
       factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai), colors: g.players.map((_, t) => g.colorOf(t)),
     });
     // pełna migawka od razu, żeby klient nie czekał
@@ -112,7 +113,7 @@ export class RoomServer {
     if (room.load) this.startFromSave(room, room.load);
     else room.game = new Game(room.params, {
       mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
-      regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, bots: room.opts.bots, difficulty: room.opts.difficulty,
+      regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, nawia: room.opts.nawia !== false, bots: room.opts.bots, difficulty: room.opts.difficulty,
     });
     room.saveAt = room.game!.time + AUTOSAVE_EVERY;
     room.game!.world.dirty = [];
