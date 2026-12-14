@@ -31,6 +31,8 @@ export const CRUSADE_COST = { gold: 300, food: 200 };
 export const CRUSADE_TIME = 300, CRUSADE_COOLDOWN = 1200, CRUSADE_EPOCH = 2;
 /** Premia do ataku w czasie krucjaty. */
 export const CRUSADE_ATK = 1.2;
+/** Rozejm uczestników wyprawy na Nawię zaczyna się po tylu sekundach od ogłoszenia. */
+export const NAWIA_TRUCE_DELAY = 45;
 
 export interface LegendsState {
   rng: number;
@@ -269,7 +271,7 @@ export class Legends {
     // ochotnicy z całej krainy zbierają się pod świątynią
     const vol: [UnitType, number][] = [['swordsman', 3], ['spearman', 2], ...(epochOf(P) >= 1 ? [['horseman', 1] as [UnitType, number]] : [])];
     g.spawnUnits(team, temple.x + temple.size, temple.y + temple.size, vol);
-    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? 'przeciw potworom i bestiom' : target === -4 ? 'na Nawię (uczestnicy wyprawy mają rozejm między sobą)' : 'przeciw Hordzie';
+    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? 'przeciw potworom i bestiom' : target === -4 ? 'na Nawię (po 45 s uczestnicy wyprawy mają rozejm między sobą)' : 'przeciw Hordzie';
     for (const o of g.players.map((_, i) => i)) {
       if (g.players[o].ai || !g.contender(o)) continue;
       if (o === team) g.story(o, `Ogłosiłeś krucjatę ${what}. Pod świątynię ciągną ochotnicy, a wojsko walczy z zapałem (+20% ataku przez 5 minut${target === -4 ? ', tylko przeciw umarłym' : target >= 0 ? `, tylko przeciw: ${g.names[target]}` : ''}). Cel: ${target >= 0 ? 'burz budowle i rozbijaj wojsko wroga' : target === -2 ? 'ubij potwora albo osiem bestii' : target === -4 ? 'rozbij piętnaście upiorów Nawii albo zburz nekropolię; za zwycięstwo także artefakt (gdy nekropolię zburzy ktoś inny, wygrywasz tylko z co najmniej ośmioma upiorami)' : 'rozbij czterdziestu wrogów z Hordy'}.`, -1, 'story', [temple.x, temple.y]);
@@ -282,8 +284,9 @@ export class Legends {
   private fresh(c: Crusade) { return c.until > 0; }
   /** Mnożnik ataku drużyny (krucjata). */
   /** Wyprawa na Nawię: obie drużyny prowadzą ją teraz (rozejm między uczestnikami). */
-  nawiaAllies(a: number, b: number): boolean {
-    const on = (t: number) => this.s.crusades.some(c => c.team === t && c.target === -4 && c.until > 0);
+  nawiaAllies(a: number, b: number, now = Infinity): boolean {
+    // rozejm zaczyna się dopiero po 45 s wyprawy: ogłoszenie tuż przed ciosem nie zatrzymuje nadchodzącego ataku
+    const on = (t: number) => this.s.crusades.some(c => c.team === t && c.target === -4 && c.until > 0 && now - c.since >= NAWIA_TRUCE_DELAY);
     return on(a) && on(b);
   }
   /** Zapał krucjaty działa tylko przeciw jej celowi (wyprawa na Nawię: tylko na umarłych). foe −1: cel nieznany. */

@@ -11,6 +11,11 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
+W wersji 0.43.1:
+- rozejm uczestników wyprawy na Nawię zaczyna się dopiero 45 s po jej ogłoszeniu, więc nie da się nim zatrzymać ciosu, który już nadchodzi;
+- smok ma zaokrąglone cielsko, szerokie skrzydła (widać je także od tyłu) i dłuższy ogon;
+- kapłan nosi wysoki krzyż widoczny z każdej strony.
+
 W wersji 0.43: **poprawki po czwartej rundzie testów.**
 
 **Zagrożenie liczone sprawiedliwie.** Ród uznaje się za atakowany dopiero przy ok. 150 obrażeniach od innych rodów w ostatnich minutach, zadanych przy siedzibie albo budowlach. Wcześniej wystarczała jedna rana chłopa w polu, przez co rody były „oblężone” 97% czasu.

@@ -386,9 +386,10 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06 * k, 0.22 * k, 4), gold); tip.position.y = 1.85 * k; back.add(tip);
   } else if (kind === 'cross') {
     // pastorał kapłana: wysoka laska ze złotym krzyżem (z daleka odróżnia go od chłopa w bieli)
-    cyl(0.04, 2.3, wood, 0.65);
-    g.add(box(0.1 * k, 0.62 * k, 0.07 * k, gold, 0, 2.0 * k, 0));
-    g.add(box(0.44 * k, 0.1 * k, 0.07 * k, gold, 0, 2.08 * k, 0));
+    // wysoki i gruby krzyż: widać go nad głową z każdej strony
+    cyl(0.045, 2.7, wood, 0.65);
+    g.add(box(0.13 * k, 0.7 * k, 0.13 * k, gold, 0, 2.45 * k, 0));
+    g.add(box(0.5 * k, 0.13 * k, 0.13 * k, gold, 0, 2.55 * k, 0));
   } else if (kind === 'axe2') {
     // drugi topór berserkera (w lewej ręce)
     cyl(0.035, 0.9, wood, 0.3);
@@ -855,18 +856,23 @@ function makeCreature(kind: ProcKind): Creature {
       const c = quadruped({ len: 0.9, w: 0.42, h: 0.36, y: 0.5, leg: 0.32, legW: 0.13, coat: 0x3e7a3a, dark: 0x1f3a1c, head: [0.2, 0.17, 0.3], neck: 0.32 });
       const scale = flat(0x2f5f2c), belly = flat(0xc9b46a), horn = flat(0xe8dcc0), wing = flat(0x9a2f2a, 0.9);
       c.body.add(box(0.3, 0.12, 0.7, belly, 0, 0.34, 0.02));
-      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 4), scale); sp.position.set(0, 0.72, 0.38 - i * 0.15); c.body.add(sp); }
+      for (let i = 0; i < 6; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.17, 4), scale); sp.position.set(0, 0.79, 0.38 - i * 0.15); c.body.add(sp); }
       const neck = box(0.16, 0.16, 0.36, flat(0x3e7a3a), 0, 0.72, 0.5); neck.rotation.x = -0.7; c.body.add(neck);
       for (const x of [-0.06, 0.06]) { const h = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 5), horn); h.position.set(x, 0.12, -0.04); h.rotation.x = -0.6; c.head.add(h); }
       const eye = flat(0xffc030, 0.3); (eye as THREE.MeshStandardMaterial).emissive = new THREE.Color(0xff8a00);
       for (const x of [-0.07, 0.07]) c.head.add(box(0.03, 0.025, 0.02, eye, x, 0.04, 0.2));
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.8, 6), flat(0x3e7a3a)); tail.rotation.x = -Math.PI / 2 - 0.25; tail.position.set(0, 0.42, -0.8); c.body.add(tail);
+      // zaokrąglone cielsko (z tyłu i z boku nie wygląda już jak skrzynia) i dłuższy ogon
+      c.body.add(blob(0.5, 0.4, 1.0, flat(0x3e7a3a), 0, 0.52, -0.02, 1));
+      c.body.add(blob(0.36, 0.3, 0.42, flat(0x3e7a3a), 0, 0.6, 0.34, 1));
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.95, 7), flat(0x3e7a3a)); tail.rotation.x = -Math.PI / 2 - 0.22; tail.position.set(0, 0.42, -0.9); c.body.add(tail);
       for (const sd of [-1, 1]) {
-        const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.75, 0.25); shape.lineTo(0.62, -0.05); shape.lineTo(0.42, 0.02); shape.lineTo(0.25, -0.12); shape.lineTo(0, 0);
+        const shape = new THREE.Shape(); shape.moveTo(0, 0.05); shape.lineTo(0.75, 0.3); shape.lineTo(0.68, -0.12); shape.lineTo(0.5, -0.16); shape.lineTo(0.36, -0.34); shape.lineTo(0.18, -0.3); shape.lineTo(0, -0.22); shape.lineTo(0, 0.05);  // szeroka błona (z tyłu nie znika w kreskę)
         // skrzydło jako całość (błona i kość wzdłuż przedniej krawędzi), rozpostarte poziomo i lekko uniesione
         // (wcześniej w płaszczyźnie pionowej: z boku go nie było widać)
         const wg = new THREE.Group();
-        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), wing); (wm.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; wg.add(wm);
+        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), wing); wg.add(wm);
+        // druga strona błony (lustro z odwróconym nawinięciem): od tyłu skrzydła też widać
+        const wb = new THREE.Mesh(wm.geometry, wing); wb.scale.z = -1; wb.rotation.y = Math.PI; wb.scale.x = -1; wg.add(wb);
         const bone = box(0.8, 0.035, 0.035, flat(0x3a1414), 0.38, 0.125, 0.01); bone.rotation.z = Math.atan2(0.25, 0.75); wg.add(bone);
         wg.scale.set(sd * 1.25, 1.25, 1); wg.position.set(sd * 0.16, 0.8, 0.12); wg.rotation.set(-Math.PI / 2 + 0.35, sd * 0.1, sd * 0.32); c.body.add(wg);
       }

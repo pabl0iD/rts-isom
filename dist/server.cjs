@@ -12356,6 +12356,7 @@ var CRUSADE_TIME = 300;
 var CRUSADE_COOLDOWN = 1200;
 var CRUSADE_EPOCH = 2;
 var CRUSADE_ATK = 1.2;
+var NAWIA_TRUCE_DELAY = 45;
 var DIRS = ["na wschodzie", "na po\u0142udniowym wschodzie", "na po\u0142udniu", "na po\u0142udniowym zachodzie", "na zachodzie", "na p\xF3\u0142nocnym zachodzie", "na p\xF3\u0142nocy", "na p\xF3\u0142nocnym wschodzie"];
 function dirWord(a, b) {
   const sx = b[0] - b[1] - (a[0] - a[1]), sy = b[0] + b[1] - (a[0] + a[1]);
@@ -12594,7 +12595,7 @@ var Legends = class {
     this.s.nextCrusade[team] = g.time + CRUSADE_COOLDOWN;
     const vol = [["swordsman", 3], ["spearman", 2], ...epochOf(P) >= 1 ? [["horseman", 1]] : []];
     g.spawnUnits(team, temple.x + temple.size, temple.y + temple.size, vol);
-    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? "przeciw potworom i bestiom" : target === -4 ? "na Nawi\u0119 (uczestnicy wyprawy maj\u0105 rozejm mi\u0119dzy sob\u0105)" : "przeciw Hordzie";
+    const what = target >= 0 ? `przeciw: ${g.names[target]}` : target === -2 ? "przeciw potworom i bestiom" : target === -4 ? "na Nawi\u0119 (po 45 s uczestnicy wyprawy maj\u0105 rozejm mi\u0119dzy sob\u0105)" : "przeciw Hordzie";
     for (const o of g.players.map((_, i) => i)) {
       if (g.players[o].ai || !g.contender(o)) continue;
       if (o === team) g.story(o, `Og\u0142osi\u0142e\u015B krucjat\u0119 ${what}. Pod \u015Bwi\u0105tyni\u0119 ci\u0105gn\u0105 ochotnicy, a wojsko walczy z zapa\u0142em (+20% ataku przez 5 minut${target === -4 ? ", tylko przeciw umar\u0142ym" : target >= 0 ? `, tylko przeciw: ${g.names[target]}` : ""}). Cel: ${target >= 0 ? "burz budowle i rozbijaj wojsko wroga" : target === -2 ? "ubij potwora albo osiem bestii" : target === -4 ? "rozbij pi\u0119tna\u015Bcie upior\xF3w Nawii albo zburz nekropoli\u0119; za zwyci\u0119stwo tak\u017Ce artefakt (gdy nekropoli\u0119 zburzy kto\u015B inny, wygrywasz tylko z co najmniej o\u015Bmioma upiorami)" : "rozbij czterdziestu wrog\xF3w z Hordy"}.`, -1, "story", [temple.x, temple.y]);
@@ -12610,8 +12611,8 @@ var Legends = class {
   }
   /** Mnożnik ataku drużyny (krucjata). */
   /** Wyprawa na Nawię: obie drużyny prowadzą ją teraz (rozejm między uczestnikami). */
-  nawiaAllies(a, b) {
-    const on = (t) => this.s.crusades.some((c) => c.team === t && c.target === -4 && c.until > 0);
+  nawiaAllies(a, b, now = Infinity) {
+    const on = (t) => this.s.crusades.some((c) => c.team === t && c.target === -4 && c.until > 0 && now - c.since >= NAWIA_TRUCE_DELAY);
     return on(a) && on(b);
   }
   /** Zapał krucjaty działa tylko przeciw jej celowi (wyprawa na Nawię: tylko na umarłych). foe −1: cel nieznany. */
@@ -19545,7 +19546,7 @@ var Game = class _Game {
    */
   truce(a, b) {
     if (a === b || !this.contender(a) || !this.contender(b) || this.friends(a, b)) return false;
-    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time || !!this.legends?.nawiaAllies(a, b);
+    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time || !!this.legends?.nawiaAllies(a, b, this.time);
   }
   /**
    * Korona: nowy władca rodu (gracz obejmuje ród po komputerze albo ród się odradza) ma rozejm ze wszystkimi

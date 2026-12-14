@@ -1844,7 +1844,9 @@ for (const pace of ['spokojne', 'brak'] as const) {
   }
   check(!!gn.nawia?.alive && !gn.truce(0, 1), 'Nawia żyje, rywale bez rozejmu');
   gn.command(0, { t: 'crusade', target: -4 }); gn.command(1, { t: 'crusade', target: -4 });
-  check(!!gn.legends?.active(0) && gn.truce(0, 1), 'obie strony na wyprawie na Nawię: rozejm między nimi');
+  check(!!gn.legends?.active(0) && !gn.truce(0, 1), 'świeżo ogłoszona wyprawa: rozejm jeszcze nie działa (bez ucieczki przed ciosem)');
+  for (let i = 0; i < 30 * 46; i++) gn.step(1 / 30);
+  check(!!gn.legends?.active(0) && gn.truce(0, 1), 'obie strony na wyprawie na Nawię od 45 s: rozejm między nimi');
   // zapał wyprawy tylko przeciw umarłym
   const sw0 = gn.createUnit('swordsman', 0, 40, 40);
   check(gn.atkOf(sw0, 1) < gn.atkOf(sw0, gn.deadTeam), `zapał wyprawy na Nawię nie działa na ludzi (${gn.atkOf(sw0, 1)} wobec ${gn.atkOf(sw0, gn.deadTeam)})`);

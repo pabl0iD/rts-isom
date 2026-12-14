@@ -3254,7 +3254,7 @@ export class Game {
    */
   truce(a: number, b: number): boolean {
     if (a === b || !this.contender(a) || !this.contender(b) || this.friends(a, b)) return false;
-    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time || !!this.legends?.nawiaAllies(a, b);
+    return this.time < this.peaceUntil || (this.shieldUntil[a] ?? -1) > this.time || (this.shieldUntil[b] ?? -1) > this.time || !!this.legends?.nawiaAllies(a, b, this.time);
   }
   /**
    * Korona: nowy władca rodu (gracz obejmuje ród po komputerze albo ród się odradza) ma rozejm ze wszystkimi
