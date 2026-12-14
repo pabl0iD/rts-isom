@@ -198,6 +198,8 @@ export interface Building {
   progress: number;
   done: boolean;
   queue: UnitType[];
+  /** Koszt zapłacony za każdą pozycję kolejki (do zwrotu przy anulowaniu). */
+  qc?: Cost[];
   qt: number;
   rally: [number, number] | null;
   stalled: boolean;
@@ -1054,8 +1056,8 @@ export class Game {
     this.spawns.forEach(([x, y], team) => this.startKit(team, x, y, this.mode === 'bitwa'));
     for (const p of this.players) if (p.bot === 'trudny') for (const r of RES_LIST) p.res[r] += 100;
     // Bitwa: same armie, więc wszyscy od razu w ostatniej epoce
-    // bitwa: wszystkie epoki i badania, które odblokowują jednostki (rycerze, konni łucznicy, katapulty)
-    if (this.mode === 'bitwa') this.players.forEach((p, t) => { if (this.contender(t)) { p.techs.push(...ERA_TECHS, ...new Set(Object.values(UNITS).map(d => d.tech).filter((x): x is TechId => !!x).flatMap(x => [TECHS[x].req, TECHS[TECHS[x].req ?? x]?.req, x].filter((y): y is TechId => !!y)))); this.applyMods(t); } });
+    // bitwa: wszystkie epoki; jednostki elitarne odblokowane bez badań (unitUnlocked), więc bez darmowych zbroi
+    if (this.mode === 'bitwa') this.players.forEach((p, t) => { if (this.contender(t)) { p.techs.push(...ERA_TECHS); this.applyMods(t); } });
   }
 
   /** Najazd Hord: osady graczy blisko siebie w środku mapy, Horda nadchodzi z daleka. */
@@ -1453,18 +1455,22 @@ export class Game {
         if (!this.epochOk(team, UNITS[c.unit].epoch)) { this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch!].name}`, 'warn'); break; }
         if (UNITS[c.unit].hero && this.hasHero(team)) { this.msg(team, 'Możesz mieć tylko jednego bohatera naraz', 'warn'); break; }
         if (b.queue.length >= QUEUE_LIMIT) { this.msg(team, 'Kolejka jest pełna', 'warn'); break; }
-        { const tt = UNITS[c.unit].tech; if (tt && !this.players[team].techs.includes(tt)) { this.msg(team, `${UNITS[c.unit].name}: najpierw zbadaj ${TECHS[tt].name}`, 'warn'); break; } }
+        if (!this.unitUnlocked(team, c.unit)) { this.msg(team, `${UNITS[c.unit].name}: najpierw zbadaj ${TECHS[UNITS[c.unit].tech!].name}`, 'warn'); break; }
         const uc = unitCost(c.unit, this.players[team].mods);
         if (!this.afford(team, uc)) break;
         this.pay(team, uc);
+        // zapłacony koszt: anulowanie zwraca tyle, ile pobrano (premie mogły się zmienić w międzyczasie)
+        if (!b.qc || b.qc.length !== b.queue.length) b.qc = b.queue.map(t => unitCost(t, this.players[team].mods));
+        b.qc.push(uc);
         b.queue.push(c.unit);
         break;
       }
       case 'cancel': {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.queue.length) break;
+        const paid = b.qc && b.qc.length === b.queue.length ? b.qc.pop()! : null;
         const ut = b.queue.pop()!;
-        this.pay(team, unitCost(ut, this.players[team].mods), -1);
+        this.pay(team, paid ?? unitCost(ut, this.players[team].mods), -1);
         if (!b.queue.length) b.qt = 0;
         break;
       }
@@ -2893,6 +2899,7 @@ export class Game {
     b.qt += dt * FACTION_MUL[p.faction].train * p.mods.work * (b.kind === 'barracks' ? p.mods.drill : 1);
     const type = b.queue[0];
     if (b.qt < UNITS[type].time) return;
+    if (b.qc && b.qc.length === b.queue.length) b.qc.shift();
     b.queue.shift(); b.qt = 0;
     const [ax, ay] = b.rally ?? [b.x + b.size, b.y + b.size];
     const animal = isAnimal(type);
@@ -3522,6 +3529,8 @@ export class Game {
   }
 
   /** Pojemność statku transportowego (taktyka desantu dokłada miejsc). */
+  /** Czy drużyna może szkolić tę jednostkę (badanie odblokowujące; w Bitwie wszystko od razu). */
+  unitUnlocked(team: number, type: UnitType): boolean { const t = UNITS[type].tech; return !t || this.mode === 'bitwa' || this.players[team].techs.includes(t); }
   capOf(s: Unit): number { const c = UNITS[s.type].capacity ?? 0; return c ? c + (this.players[s.team]?.mods.shipCap ?? 0) : 0; }
 
   maxHpOf(u: Unit): number {
@@ -3536,7 +3545,7 @@ export class Game {
   atkOf(u: Unit, foe = -1): number {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = modAtk(u.type, this.players[u.team].faction, m);
-    if (u.rank >= 2) a += m.rankAtk; // bohaterstwo
+    if (u.rank >= 1) a += m.rankAtk; // bohaterstwo
     if (u.type === 'taran' || u.type === 'katapulta') a *= m.siegeAtk; // inżynieria
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
@@ -3594,7 +3603,7 @@ export class Game {
     }
     u.xp++;
     const next = RANKS[u.rank + 1];
-    if (!next || u.xp < Math.ceil(next.kills * this.players[u.team].mods.xpMul)) return;
+    if (!next || u.xp < Math.max(1, Math.round(next.kills * this.players[u.team].mods.xpMul))) return;
     u.rank++;
     const nm = this.maxHpOf(u);
     u.hp += nm - u.maxHp; u.maxHp = nm;
@@ -4258,7 +4267,7 @@ export class Game {
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
       kings: [...this.kings], relics: this.relics.map(r => ({ ...r })),
       units: this.units.map(u => ({ ...u, path: [...u.path] })),
-      buildings: this.buildings.map(b => ({ ...b, queue: [...b.queue] })),
+      buildings: this.buildings.map(b => ({ ...b, queue: [...b.queue], qc: b.qc?.map(c => ({ ...c })) })),
       objs: [...w.changed].map(([k, o]) => [k, o]), resLeft: [...this.resLeft],
       explored: this.visions.map(v => (v ? v.exportExplored() : null)),
       messages: this.messages.slice(-20), lastAlert: [...this.lastAlert],

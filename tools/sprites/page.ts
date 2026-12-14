@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
-import { CASTLE_TINT, Fac, castleFit, makeDeposit, makeLeafTree, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
+import { CASTLE_TINT, Fac, castleFit, makeDeposit, makeLeafTree, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeAkademia, makeKoszary, makeStajnia, makeTemple } from './buildings';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
 /**
@@ -41,7 +41,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit' | 'akademia'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce' | 'leaf' | 'deposit'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -1032,11 +1032,11 @@ function makeDwor(): THREE.Group {
   for (const x of [0.28, 2.72]) for (const sd of [-1, 1]) {
     const h = box(0.05, 0.42, 0.05, logD, x, 1.42, 1.55 + sd * 0.07); h.rotation.x = sd * 0.6; g.add(h);
   }
-  // częstokół z zaostrzonymi palami
+  // niski częstokół za domem (0.60: wcześniej wysoki i na rycinie wyglądał, jakby przebijał strzechę)
   for (let i = 0; i < 11; i++) {
     const x = 0.2 + i * 0.26;
-    g.add(box(0.1, 0.62, 0.1, logD, x, 0.31, 0.25));
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 4), logD); tip.position.set(x, 0.69, 0.25); g.add(tip);
+    g.add(box(0.09, 0.3, 0.09, logD, x, 0.15, 0.12));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 4), logD); tip.position.set(x, 0.35, 0.12); g.add(tip);
   }
   return g;
 }
@@ -1416,10 +1416,10 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       log.push(`budynek ${kind}: model ${file} z dodatkami (${spec.fac ?? ''} ${tier})`);
       continue;
     }
-    if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia') {
+    if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia' || spec.proc === 'akademia') {
       const n = BUILDING_SIZE[kind.split('@')[0]] ?? 3;
       const g = spec.proc === 'castle' ? makeCastle(spec.fac ?? 'europa', spec.tier ?? 1) : spec.proc === 'house' ? makeHouse(spec.tier ?? 0)
-        : spec.proc === 'temple' ? makeTemple(spec.fac ?? 'azja') : spec.proc === 'koszary' ? makeKoszary() : makeStajnia(() => makeHorse(false).root);
+        : spec.proc === 'temple' ? makeTemple(spec.fac ?? 'azja') : spec.proc === 'koszary' ? makeKoszary() : spec.proc === 'akademia' ? makeAkademia() : makeStajnia(() => makeHorse(false).root);
       const s = scene(4); s.add(g);
       const bb = new THREE.Box3().setFromObject(g);
       const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;

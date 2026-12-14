@@ -342,6 +342,47 @@ export function makeKoszary(): THREE.Group {
   return g;
 }
 
+/** Akademia wojenna 3×3 (0.60): jasny, tynkowany gmach z łupkowym dachem i wieżą z zegarem, przed nim piaszczysta
+ *  arena do pojedynków ze stojakiem broni; celowo inna niż szary zamek i drewniane koszary. */
+export function makeAkademia(): THREE.Group {
+  const g = new THREE.Group(), wall = flat(0xe8dcc0), wallD = flat(0xc9b896), stone = flat(0x9a9284), roof = flat(0x55606a, 0.9), roof2 = flat(0x434c55, 0.9);
+  const woodD = flat(0x4e3420), metal = flat(0xb0b4ba, 0.4, 0.6), win = flat(0x2a2a3a, 0.5), sand = flat(0xd8c08a, 1);
+  g.add(box(2.92, 0.06, 2.92, flat(0x8f8a6a, 1), 1.5, 0.03, 1.5));
+  // gmach z tyłu (x 0.2–2.1): kamienna podmurówka, dwie kondygnacje, gzyms, dach dwuspadowy; wieża stoi osobno obok,
+  // żeby dach nie przenikał jej ścian
+  g.add(box(1.98, 0.16, 1.15, stone, 1.15, 0.08, 0.8));
+  g.add(box(1.9, 0.95, 1.05, wall, 1.15, 0.63, 0.8));
+  g.add(box(1.96, 0.05, 1.11, wallD, 1.15, 0.62, 0.8), box(1.96, 0.06, 1.11, wallD, 1.15, 1.1, 0.8));
+  gable(g, 2.02, 1.2, 1.13, 1.15, 0.8, roof, roof2, 0.62);
+  // okna łukowe w dwóch rzędach i portal
+  for (const x of [0.42, 0.78, 1.52, 1.88]) for (const y of [0.4, 0.85]) { g.add(box(0.16, 0.2, 0.03, win, x, y, 1.335)); g.add(cyl(0.08, 0.08, 0.03, win, x, y + 0.1, 1.335, 10).rotateX(Math.PI / 2)); }
+  g.add(box(0.36, 0.48, 0.04, flat(0x5a3a20), 1.15, 0.4, 1.34)); g.add(box(0.48, 0.06, 0.08, wallD, 1.15, 0.67, 1.35));
+  g.add(box(0.5, 0.06, 0.3, stone, 1.15, 0.09, 1.48));
+  // wieża z zegarem obok gmachu (x 2.24–2.76, wolna przestrzeń między nimi), ostry łupkowy dach nad gzymsem
+  const TX = 2.5, TZ = 0.75;
+  g.add(box(0.6, 0.16, 0.6, stone, TX, 0.08, TZ));
+  g.add(box(0.52, 1.75, 0.52, wall, TX, 1.0, TZ), box(0.6, 0.07, 0.6, wallD, TX, 1.9, TZ));
+  for (const y of [0.45, 0.95]) { g.add(box(0.13, 0.2, 0.03, win, TX, y, TZ + 0.275)); g.add(box(0.03, 0.2, 0.13, win, TX + 0.275, y, TZ)); }
+  const cl = cyl(0.16, 0.16, 0.03, flat(0xf2ead6), TX, 1.55, TZ + 0.275, 14); cl.rotation.x = Math.PI / 2; g.add(cl);
+  g.add(box(0.02, 0.12, 0.02, flat(0x222222), TX, 1.58, TZ + 0.295), box(0.1, 0.02, 0.02, flat(0x222222), TX + 0.04, 1.55, TZ + 0.295));
+  g.add(cone(0.44, 0.75, roof, TX, 2.31, TZ, 4).rotateY(Math.PI / 4));
+  banner(g, TX, 2.62, TZ, 0.45, 0.28);
+  // arena: piaszczysty krąg z niskim obramowaniem, dwie kukły, stojak z mieczami i włóczniami
+  g.add(cyl(0.78, 0.78, 0.04, sand, 1.25, 0.07, 2.15, 20));
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; g.add(box(0.1, 0.08, 0.06, stone, 1.25 + Math.cos(a) * 0.8, 0.1, 2.15 + Math.sin(a) * 0.8).rotateY(-a)); }
+  for (const [x, z] of [[0.95, 2.05], [1.55, 2.3]]) {
+    g.add(cyl(0.025, 0.025, 0.55, woodD, x, 0.33, z, 6)); g.add(box(0.36, 0.04, 0.04, woodD, x, 0.48, z));
+    g.add(blob(0.18, 0.28, 0.14, flat(0xc9a45a, 1), x, 0.43, z)); g.add(blob(0.11, 0.11, 0.11, flat(0xc9a45a, 1), x, 0.65, z));
+  }
+  g.add(box(0.06, 0.5, 0.06, woodD, 2.3, 0.25, 1.95), box(0.06, 0.5, 0.06, woodD, 2.75, 0.25, 1.95), box(0.5, 0.05, 0.06, woodD, 2.52, 0.42, 1.95));
+  for (let i = 0; i < 3; i++) { const sw = box(0.025, 0.42, 0.012, metal, 2.37 + i * 0.13, 0.33, 2.0); sw.rotation.z = 0.08; g.add(sw); }
+  for (let i = 0; i < 2; i++) { const sp = cyl(0.012, 0.012, 0.75, woodD, 2.66 + i * 0.07, 0.4, 2.0, 5); g.add(sp); g.add(cone(0.025, 0.08, metal, 2.66 + i * 0.07, 0.8, 2.0, 4)); }
+  // tarcza drużyny nad portalem
+  for (const x of [1.15]) { const sh = cyl(0.13, 0.13, 0.04, RED(), x, 0.88, 1.35, 12); sh.rotation.x = Math.PI / 2; g.add(sh); }
+  banner(g, 0.3, 0.05, 2.7, 0.9, 0.3);
+  return g;
+}
+
 /** Stajnia 3×3: otwarte boksy pod daszkiem, koń przy żłobie, siano i wybieg z płotem. */
 export function makeStajnia(horse?: () => THREE.Object3D): THREE.Group {
   const g = new THREE.Group(), wood = flat(0x8a5f36), woodD = flat(0x5a3b22), roof = flat(0x6f5a46, 0.95), roof2 = flat(0x5a4838, 0.95), straw = flat(0xd6b864, 1), strawD = flat(0xb8984a, 1);

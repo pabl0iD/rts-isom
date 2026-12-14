@@ -45,9 +45,15 @@ const PROFILES: Record<Difficulty, Profile> = {
   trudny: { think: 0.7, workers: 40, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
 const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'kacina', 'dziesiecina', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'druzyna', 'bialykon', 'relikwie', 'skryptorium', 'medycyna', 'murarstwo', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'hodowla', 'pila2', 'nawadnianie', 'hodowla_koni', 'inzynieria', 'machikuly', 'nauka', 'hart_ciala', 'bohaterstwo', 'okute_tarany', 'strzelnice', 'kolowrot', 'desant'];
-// 0.59: tanie ulepszenia gospodarcze z budynków (jak w Tzarze: najpierw piła i płodozmian), potem odblokowania jednostek
-TECH_ORDER.splice(1, 0, 'pila', 'plodozmian', 'feudalizm', 'g_zloto', 'sztuka_jazdy', 'musztra', 'architektura', 'g_kamien', 'g_zelazo', 'sieci');
+// 0.59/0.60: tanie ulepszenia gospodarcze z budynków (jak w Tzarze: najpierw piła i płodozmian); reszta po gwardii,
+// żeby nie przejadać surowców na epokę (runda 11: średni komputer wchodził do Księstwa 4 minuty później)
+TECH_ORDER.splice(1, 0, 'pila', 'plodozmian', 'g_zloto');
+TECH_ORDER.splice(TECH_ORDER.indexOf('gwardia') + 1, 0, 'feudalizm', 'sztuka_jazdy', 'musztra', 'architektura', 'g_kamien', 'g_zelazo', 'sieci');
 TECH_ORDER.splice(TECH_ORDER.indexOf('pancerz2'), 0, 'kolczuga');
+/** Przed Księstwem komputer bada z nowych ulepszeń tylko te najtańsze (reszta czeka na epokę 2). */
+const LATE_ECON = new Set<TechId>(['feudalizm', 'sztuka_jazdy', 'musztra', 'architektura', 'g_kamien', 'g_zelazo', 'sieci']);
+/** Namiestnik za nieobecnego gracza bada tylko tanią gospodarkę (nie wydaje skarbca na wojsko i doktryny). */
+const KEEPER_TECHS = new Set<TechId>(['narzedzia', 'taczki', 'pila', 'plodozmian', 'g_zloto']);
 // 0.53: badania frakcji (każdy komputer bada tylko swoje): gospodarcze wcześnie, jednostki wyjątkowej po Księstwie
 TECH_ORDER.splice(2, 0, 'f_cechy', 'f_tarasy', 'f_karawany', 'f_zywica', 'f_sztolnie', 'f_kadluby');
 TECH_ORDER.splice(TECH_ORDER.indexOf('druzyna'), 0, 'f_kopia', 'f_cienie', 'f_alchemia', 'f_korzenie', 'f_kowadlo', 'f_odyn');
@@ -544,8 +550,15 @@ export class SkirmishAI {
 
     // badania z nadwyżki
     if (this.p.techs && t > 360) {
-      for (const tech of TECH_ORDER) {
+      // Europejczycy: kolczugi (rycerze) zaraz po wejściu do Księstwa
+      const order = FACTION_UNIQUE[P.faction] === 'knight' && era >= 2 ? (['pancerz1', 'kolczuga'] as TechId[]).concat(TECH_ORDER) : TECH_ORDER;
+      const keepRes: Partial<Record<Res, number>> = { food: 100 };
+      for (const r of RES_LIST) keepRes[r] = (keepRes[r] ?? 0) + (saving[r] ?? 0);
+      for (const tech of order) {
         if (P.techs.includes(tech) || blds.some(b => b.research === tech)) continue;
+        if (this.keeper && !KEEPER_TECHS.has(tech)) continue;
+        if (era < 2 && LATE_ECON.has(tech)) continue;
+        if (tech === 'desant' && !this.s.needSea) continue;
         const def = TECHS[tech];
         if (def.req && !P.techs.includes(def.req)) continue;
         if ((def.epoch ?? 0) > era) continue;
@@ -557,7 +570,7 @@ export class SkirmishAI {
         }
         const at = blds.find(b => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
         if (!at) continue;
-        if (this.afford(g, def.cost, { food: 100 })) g.command(me, { t: 'research', bld: at.id, tech });
+        if (this.afford(g, def.cost, keepRes)) g.command(me, { t: 'research', bld: at.id, tech });
         else if (!Object.keys(saving).length && this.rng.next() < 0.5) saving = def.cost;
         break;
       }
@@ -770,7 +783,7 @@ export class SkirmishAI {
         } else if (b.kind === 'warsztat') {
           // machiny oblężnicze do fal: dwa tarany, a w epoce Królestwa jedna-dwie katapulty
           const rams = army.filter(u => u.type === 'taran').length, cats = army.filter(u => u.type === 'katapulta').length;
-          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) && P.techs.includes('inzynieria') ? 'katapulta' : null;
+          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) && g.unitUnlocked(me, 'katapulta') ? 'katapulta' : null;
           if (pick && b.queue.length === 0 && this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'wieza') {
           // kilku czarodziejów do wojska, gdy znają już jakiś czar
@@ -779,7 +792,7 @@ export class SkirmishAI {
         } else if (b.kind === 'stable') {
           const r2 = this.rng.next();
           // rycerze po zbroi płytowej, konni łucznicy po sztuce jazdy (jak w Tzarze)
-          const pick: UnitType = uniq === 'knight' && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) && P.techs.includes('pancerz2') ? 'knight' : r2 > 0.7 && P.techs.includes('sztuka_jazdy') ? 'horsearcher' : 'horseman';
+          const pick: UnitType = uniq === 'knight' && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) && g.unitUnlocked(me, 'knight') ? 'knight' : r2 > 0.7 && g.unitUnlocked(me, 'horsearcher') ? 'horsearcher' : 'horseman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'townhall' && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
           const cls: UnitType = (['hwarrior', 'hmage', 'hhunter'] as UnitType[])[Math.floor(this.rng.next() * 3)];
@@ -1000,7 +1013,7 @@ export class SkirmishAI {
       this.s.needSea = true;
       const ships = g.units.filter(u => u.team === me && UNITS[u.type].capacity && u.hp > 0 && u.order.k === 'idle' && !(u.cargo?.length));
       if (!ships.length) { this.s.target = -1; this.s.attackAt = g.time + 60; return; }
-      const cap = ships.length * (UNITS.kog.capacity ?? 10), riders = go.slice(0, cap);
+      const cap = ships.reduce((s, sh) => s + g.capOf(sh), 0), riders = go.slice(0, cap);
       riders.forEach((u, i) => g.command(me, { t: 'board', ids: [u.id], ship: ships[i % ships.length].id }));
       this.s.sea = { ships: ships.map(s => s.id), ids: riders.map(u => u.id), tx: target[0], ty: target[1], phase: 'load', until: g.time + 70 };
       this.s.sent = riders.map(u => u.id);

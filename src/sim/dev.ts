@@ -26,8 +26,8 @@ const NEEDS: { pop: number; any?: BuildingKind[]; n?: number; techs?: number }[]
   { pop: 0 },
   { pop: 12, any: ['barracks', 'storehouse', 'pen', 'farm'], n: 2 },
   { pop: 30, any: ['stable', 'forge', 'market', 'swiatynia'], n: 2 },
-  { pop: 45, techs: 5 },
-  { pop: 70, techs: 9 },
+  { pop: 45, techs: 8 },
+  { pop: 70, techs: 14 },
 ];
 
 export function epochOf(P: Pick<Player, 'techs'>): number {

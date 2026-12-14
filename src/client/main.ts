@@ -1132,17 +1132,41 @@ import { GameAudio } from './audio';
     naprawa: '<path d="M14.5 5.5a4 4 0 00-5 5L4 16l4 4 5.5-5.5a4 4 0 005-5l-2.5 2.5-2.5-.5-.5-2.5z"/>',
     flaga: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>',
     wilki: '<path d="M4 20l3-9-3-6 5 3h6l5-3-3 6 3 9-8-4z"/>',
+    pila: '<path d="M3 8h14l4 4-4 0H3z"/><path d="M4 12l1.2 3 1.2-3 1.2 3 1.2-3 1.2 3 1.2-3 1.2 3 1.2-3 1.2 3 1.2-3"/>',
+    kilof: '<path d="M3 9c5-5 13-5 18 0M12 5.5V21"/>',
+    klos: '<path d="M12 21V7M12 8c-2-1-3-3-3-5 2 1 3 3 3 5zM12 8c2-1 3-3 3-5-2 1-3 3-3 5zM12 13c-2-1-3.5-3-3.5-5 2 1 3.5 3 3.5 5zM12 13c2-1 3.5-3 3.5-5-2 1-3.5 3-3.5 5zM12 18c-2-1-3.5-3-3.5-5 2 1 3.5 3 3.5 5zM12 18c2-1 3.5-3 3.5-5-2 1-3.5 3-3.5 5z"/>',
+    podkowa: '<path d="M6.5 20V11a5.5 5.5 0 0111 0v9M4.5 20h4M15.5 20h4M9 13v1M15 13v1M9.5 8.5l.5.5M14.5 8.5l-.5.5"/>',
+    kowadlo: '<path d="M3 7h13c0 2.5 2 4 5 4h-5v3l3 5H7l3-5v-3H8C5 11 3 9.5 3 7z"/>',
+    korona: '<path d="M4 18L3 8l5 4 4-7 4 7 5-4-1 10z"/><path d="M4 21h16"/>',
+    cyrkiel: '<path d="M12 3v3M12 6l-6 15M12 6l6 15M7.5 16.5h9"/><circle cx="12" cy="6" r="1.2"/>',
+    ksiega: '<path d="M3 5c3-1.2 6-1 9 1 3-2 6-2.2 9-1v14c-3-1.2-6-1-9 1-3-2-6-2.2-9-1zM12 6v14"/>',
+    kolo: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6"/>',
+    kolczuga: '<path d="M7 3h10l3 5-3 2v11H7V10L4 8z"/><path d="M9 9h6M9 12.5h6M9 16h6M10.5 7v12M13.5 7v12"/>',
+    kopia: '<path d="M3 21L17 7M14 4l6-1-1 6zM6 14l4 4"/>',
+    serce: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 9c0 6-8 11-8 11z"/>',
+    klodka: '<rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   };
   /** Ikona badania według rodzaju (wcześniej wszystkie miały tę samą kolbę). */
   const TECH_ICON: Partial<Record<TechId, string>> = {
-    ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'szarza', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
-    podkowy: 'army', ciezkajazda: 'tarcza', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'item', hodowla: 'wilki',
+    ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'army', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
+    podkowy: 'podkowa', ciezkajazda: 'tarcza', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'item', hodowla: 'wilki',
     cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
     kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
-    pila: 'wir', pila2: 'szarza', g_kamien: 'kamien', g_zloto: 'buy', g_zelazo: 'grom', kolowrot: 'tech', plodozmian: 'leczenie', nawadnianie: 'deszcz',
-    feudalizm: 'patron', architektura: 'tech', musztra: 'szyk', sztuka_jazdy: 'celny', hodowla_koni: 'buy', inzynieria: 'kula', okute_tarany: 'tarcza',
-    sieci: 'sidla', desant: 'flaga', machikuly: 'grom', strzelnice: 'salwa', nauka: 'tech', hart_ciala: 'leczenie', bohaterstwo: 'okrzyk', kolczuga: 'szyk',
-    f_kopia: 'szarza', f_cechy: 'kamien', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'grom', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
+    pila: 'pila', pila2: 'pila', g_kamien: 'kamien', g_zloto: 'kilof', g_zelazo: 'kula', kolowrot: 'kolo', plodozmian: 'klos', nawadnianie: 'deszcz',
+    feudalizm: 'korona', architektura: 'cyrkiel', musztra: 'szyk', sztuka_jazdy: 'celny', hodowla_koni: 'serce', inzynieria: 'kowadlo', okute_tarany: 'tarcza',
+    sieci: 'sidla', desant: 'flaga', machikuly: 'grom', strzelnice: 'salwa', nauka: 'ksiega', hart_ciala: 'serce', bohaterstwo: 'okrzyk', kolczuga: 'kolczuga',
+    f_kopia: 'kopia', f_cechy: 'naprawa', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'grom', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
+  };
+  /** Ikona badania; drugi stopień łańcucha z tą samą ikoną co poprzedni (Ostrza II, Piła tartaczna, Płyty) w złocie. */
+  const techIcon = (t: TechId) => { const n = TECH_ICON[t] ?? 'tech', r = TECHS[t].req; return svgIcon(n, r && (TECH_ICON[r] ?? 'tech') === n ? '#ffd36a' : undefined); };
+  /** Łańcuch badań do odblokowania: „Kolczugi (Kuźnia) ← Łuska ✓”. */
+  const chainText = (t: TechId) => {
+    const out: string[] = [];
+    for (let x: TechId | undefined = t; x; x = TECHS[x].req) {
+      const T = TECHS[x], at = (Object.keys(BUILDINGS) as BuildingKind[]).filter(k => BUILDINGS[k].research?.includes(x!)).map(k => BUILDINGS[k].name);
+      out.push(`${T.short && T.short !== T.name ? `${T.name} [${T.short}]` : T.name}${x === t && at.length ? ` (${at.slice(0, 1).join('')})` : ''}${game.player.techs.includes(x) ? ' ✓' : ''}`);
+    }
+    return out.join(' ← ');
   };
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1156,7 +1180,7 @@ import { GameAudio } from './audio';
   /** Strona menu budowy chłopa (0: domy, gospodarka, wojsko; 1: zamek, mury, brama). */
   let buildPage = 0;
   let stewardOff = -1e9;
-  interface Btn { label: string; tip: string; cost?: Cost; icon: () => Element; poor?: boolean; active?: boolean; act: () => void; }
+  interface Btn { label: string; tip: string; cost?: Cost; icon: () => Element; poor?: boolean; /** zablokowane (epoka, badanie), a nie brak surowców: kłódka */ locked?: boolean; active?: boolean; act: () => void; }
   let grid: (Btn | null)[] = [];
   let cmdSig = '';
 
@@ -1360,11 +1384,11 @@ import { GameAudio } from './audio';
       const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
         const hero = !!UNITS[t].hero;
-        const needT = UNITS[t].tech && !game.player.techs.includes(UNITS[t].tech!) ? UNITS[t].tech! : null;
+        const needT = UNITS[t].tech && game.mode !== 'bitwa' && !game.player.techs.includes(UNITS[t].tech!) ? UNITS[t].tech! : null;
         const locked = (UNITS[t].epoch ?? 0) > game.dev.era || !!needT, uc = unitCost(t, game.dev.mo);
         cells[i] = {
-          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + ((UNITS[t].epoch ?? 0) > game.dev.era ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : '') + (needT ? ` · wymaga badania: ${TECHS[needT].name} (${Object.keys(BUILDINGS).filter(k => BUILDINGS[k as BuildingKind].research?.includes(needT)).map(k => BUILDINGS[k as BuildingKind].name).join(', ')})` : ''),
-          cost: uc, poor: locked || !affordable(uc) || (hero && hasHero),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + ((UNITS[t].epoch ?? 0) > game.dev.era ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : '') + (needT ? ` · wymaga badania: ${chainText(needT)}` : ''),
+          cost: uc, locked, poor: !affordable(uc) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });
@@ -1373,7 +1397,7 @@ import { GameAudio } from './audio';
       // umocnienie: wypuszczenie załogi
       if (def.crew) {
         const n = crewOf(b);
-        cells[10] = { label: 'Wycieczka', tip: `Wycieczka: załoga wychodzi, bije wroga w promieniu 14 kafelków i sama wraca (po 40 s, gdy wróg zniknie albo gdy żołnierz jest ciężko ranny)`, poor: !n, icon: () => svgIcon('attack'), act: () => { if (n) { send({ t: 'sortie', bld: b.id }); audio.play('order', 0.6); } } };
+        cells[10] = { label: 'Wycieczka', tip: `Wycieczka: załoga wychodzi, bije wroga w promieniu 14 kafelków i sama wraca (po 40 s, gdy wróg zniknie albo gdy żołnierz jest ciężko ranny)`, poor: !n, icon: () => svgIcon('szarza'), act: () => { if (n) { send({ t: 'sortie', bld: b.id }); audio.play('order', 0.6); } } };
         cells[11] = { label: `Załoga (${n})`, tip: `Załoga: ${n} / ${def.crew}. Żołnierze w środku dokładają strzały (strzelec: 1, wojownik: pół) i leczą rany. Wejście: zaznacz wojsko i kliknij PPM na umocnienie. Kliknij tu, by wypuścić załogę`, poor: !n, icon: () => svgIcon('army'), act: () => { if (n) send({ t: 'ungarrison', bld: b.id }); } };
       }
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
@@ -1393,9 +1417,9 @@ import { GameAudio } from './audio';
         const locked = (!!tech.req && !game.player.techs.includes(tech.req)) || early || needs.some(n => !n.ok);
         const busy = game.buildings.some(o => o.team === game.me && o.research === t);
         cells[at] = {
-          label: tech.short ?? tech.name, tip: `${tech.short ? `${tech.name}: ` : ''}${tech.info}${techPreview(t, ' · ')}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
-          cost: tech.cost, poor: locked || !affordable(tech.cost), active: b.research === t,
-          icon: () => svgIcon(TECH_ICON[t] ?? 'tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
+          label: tech.short ?? tech.name, tip: `${tech.short ? `${tech.name}: ` : ''}${tech.info}${techPreview(t, ' · ')}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${chainText(tech.req)}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
+          cost: tech.cost, locked, poor: !affordable(tech.cost), active: b.research === t,
+          icon: () => techIcon(t), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
       });
       if (b.kind === 'townhall' && b.team === game.me) {
@@ -1410,7 +1434,7 @@ import { GameAudio } from './audio';
           cells[at] = {
             label: busy ? TECHS[busy].short ?? TECHS[busy].name : 'Doktryna',
             tip: busy ? `Trwa badanie doktryny: ${TECHS[busy].name} (kliknij, by przerwać)` : `Doktryna ${ep === 2 ? 'Księstwa' : 'Królestwa'}: jedna z trzech na całą grę (${opts.map(x => TECHS[x].name).join(', ')})${ep > game.dev.era ? ` · wymaga epoki: ${EPOCHS[ep].name}` : ''}`,
-            poor: ep > game.dev.era && !busy, active: !!busy && b.research === busy,
+            locked: ep > game.dev.era && !busy, active: !!busy && b.research === busy,
             icon: () => svgIcon('flaga', '#ffd36a'),
             act: () => { if (busy && b.research === busy) send({ t: 'unresearch', bld: b.id }); else if (!busy) doctrineCard(b.id, opts, ep); },
           };
@@ -1434,8 +1458,10 @@ import { GameAudio } from './audio';
           };
         });
       }
-      if (b.queue.length) cells[11] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
-      else if (b.research) cells[11] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
+      // umocnienia z załogą mają pola 10 i 11 zajęte (Wycieczka, Załoga): Anuluj/Przerwij na pierwszym wolnym
+      const stopAt = def.crew ? [9, 8, 7, 6, 5, 4, 3, 2].find(i => !cells[i]) ?? 9 : 11;
+      if (b.queue.length) cells[stopAt] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
+      else if (b.research) cells[stopAt] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
       if (b.done && b.hp < b.maxHp && b.team === game.me) {
         const rc = repairCostOf(b.kind);
         // naprawa na pierwszym naprawdę wolnym polu, liczonym na końcu; gdy siatka pełna, zastępuje „Przerwij” (badanie przerywa też jego pole)
@@ -1467,7 +1493,7 @@ import { GameAudio } from './audio';
         const d = BUILDINGS[k];
         const locked = (d.epoch ?? 0) > game.dev.era;
         cells[i] = {
-          label: d.name, tip: locked ? `${d.info} · wymaga epoki: ${EPOCHS[d.epoch!].name}` : d.info, cost: d.cost, poor: locked || !affordable(d.cost),
+          label: d.short ?? d.name, tip: `${d.short ? `${d.name}: ` : ''}${locked ? `${d.info} · wymaga epoki: ${EPOCHS[d.epoch!].name}` : d.info}`, cost: d.cost, locked, poor: !affordable(d.cost),
           active: (mode.k === 'place' && mode.kind === k) || (mode.k === 'wall' && k === 'wall'),
           icon: () => (k === 'wall' ? svgIcon('wall') : k === 'gate' ? svgIcon('gate') : icon('bld', k)),
           act: () => { if (locked) { flashTip(`${d.name}: potrzebna epoka ${EPOCHS[d.epoch!].name}. Przejście do epoki zbadasz w zamku (okno „Rozwój”).`); return; } mode = k === 'wall' ? { k: 'wall', start: null } : { k: 'place', kind: k }; cmdSig = ''; },
@@ -1572,18 +1598,21 @@ import { GameAudio } from './audio';
 
   function updateGrid() {
     const m = gridModel();
-    const sig = JSON.stringify(m.map(b => b && [b.label, b.poor, b.active])) + myColor();
+    const sig = JSON.stringify(m.map(b => b && [b.label, b.poor, b.locked, b.active, b.cost && affordable(b.cost)])) + myColor();
     if (sig === cmdSig) return;
     cmdSig = sig;
     grid = m;
     const coarse = matchMedia('(pointer:coarse)').matches;
     cmdBox.replaceChildren(...m.map((b, i) => {
       if (!b) return el('button', { type: 'button', className: 'empty', tabIndex: -1 });
-      const e = el('button', { type: 'button', className: `${b.poor ? 'poor' : ''} ${b.active ? 'active' : ''}`, title: '' },
+      const e = el('button', { type: 'button', className: `${b.locked ? 'locked' : b.poor ? 'poor' : ''} ${b.active ? 'active' : ''}`, title: '' },
         b.icon(), el('kbd', { textContent: (GRID_KEYS[i] ?? '').toUpperCase() }), el('span', { className: `lb${lw(b.label)}`, textContent: b.label }));
+      if (b.locked && !b.active) { const k = svgIcon('klodka'); k.classList.add('lock'); e.append(k); }
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
       const showTip = () => {
-        tip.replaceChildren(el('b', { textContent: b.label }), ...(b.cost && Object.keys(b.cost).length ? [el('small', { textContent: costText(b.cost) })] : []), ...(b.tip ? [el('small', { textContent: b.tip })] : []));
+        // koszt: brakujący surowiec na czerwono (od razu widać, czy to blokada, czy brak surowców)
+        const costEl = () => { const s = el('small', { className: 'cost' }); (Object.keys(b.cost!) as Res[]).forEach((r, i) => { if (i) s.append(', '); s.append(el('span', { className: game.player.res[r] < (b.cost![r] ?? 0) ? 'miss' : '', textContent: costText({ [r]: b.cost![r] }) })); }); return s; };
+        tip.replaceChildren(el('b', { textContent: b.label + (b.locked ? ' · zablokowane' : '') }), ...(b.cost && Object.keys(b.cost).length ? [costEl()] : []), ...(b.tip ? [el('small', { textContent: b.tip })] : []));
         const r = e.getBoundingClientRect();
         tip.style.display = 'block';
         tip.style.left = `${Math.max(8, Math.min(innerWidth - 270, r.left - 100))}px`;
@@ -1893,7 +1922,7 @@ import { GameAudio } from './audio';
           + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
           + (u.form ? ` · ${FORM_INFO[u.form].name}${u.fok ? '' : ' (poza szeregiem)'}` : '')
-          + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity}</b>` : '')
+          + (d.capacity ? ` · na pokładzie <b>${cargoOf(u)} / ${d.capacity + (u.team === game.me ? game.dev.mo?.shipCap ?? 0 : 0)}</b>` : '')
           + (u.order?.k === 'trade' ? ` · handel: kursów <b>${u.order.trips}</b>, zysk <b>${u.order.earned}</b>${u.order.leg ? ' (wraca z towarem)' : ''}` : d.capacity ? ' · <span style="opacity:.75">PPM na port ludu: handel</span>' : '')
           + (u.flee ? ' · <b style="color:#ff9a84">w rozsypce!</b>' : u.mor !== undefined && u.mor < 100 ? ` · morale <b>${Math.round(u.mor)}%</b>${u.insp ? ' (chorągiew)' : ''}` : u.insp ? ' · pod chorągwią' : '');
       }
@@ -3007,17 +3036,29 @@ import { GameAudio } from './audio';
   function techTree(era: number): HTMLElement {
     const P = { techs: game.player.techs, faction: game.player.faction, faith: game.dev.dyn?.faith ?? null }, box = el('details', { className: 'ttree' }, el('summary', { textContent: 'Drzewo badań (wszystkie epoki)' })) as HTMLDetailsElement;
     box.open = treeOpen; box.addEventListener('toggle', () => { treeOpen = box.open; });
+    // budynki z tą samą listą badań (baszta, warownia, forteca) jako jedna grupa; łańcuchy razem, z wcięciem
+    const groups = new Map<string, BuildingKind[]>();
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
       const list = (BUILDINGS[k].research ?? []).filter(t => !TECHS[t].era && (!TECHS[t].faction || TECHS[t].faction === P.faction) && (!TECHS[t].faith || TECHS[t].faith === P.faith));
       if (!list.length) continue;
-      box.append(el('h4', { textContent: BUILDINGS[k].name }));
-      for (const t of list.sort((a, b) => (TECHS[a].epoch ?? 0) - (TECHS[b].epoch ?? 0))) {
+      const key = list.join(','); groups.set(key, [...(groups.get(key) ?? []), k]);
+    }
+    for (const [key, kinds] of groups) {
+      const list = key.split(',') as TechId[];
+      const have = game.buildings.some(b => b.team === game.me && b.done && kinds.includes(b.kind));
+      box.append(el('h4', { textContent: kinds.map(k => BUILDINGS[k].name).join(', ') + (have ? '' : ' · nie masz tego budynku') }));
+      const ordered: [TechId, number][] = [];
+      const walk = (t: TechId, d: number) => { ordered.push([t, d]); for (const c of list.filter(x => TECHS[x].req === t)) walk(c, d + 1); };
+      for (const t of list.filter(x => !TECHS[x].req || !list.includes(TECHS[x].req!)).sort((a, b) => (TECHS[a].epoch ?? 0) - (TECHS[b].epoch ?? 0))) walk(t, 0);
+      for (const [t, depth] of ordered) {
         const T = TECHS[t], done = P.techs.includes(t), busy = game.buildings.some(b => b.team === game.me && b.research === t);
         const reqOk = !T.req || P.techs.includes(T.req), early = (T.epoch ?? 0) > era;
         const lost = !!T.group && !done && P.techs.some(x => x !== t && TECHS[x].group === T.group);
-        const state = done ? '✓' : busy ? '◷' : lost ? '✗' : !early && reqOk ? '●' : '🔒';
-        const why = done ? 'zbadane' : busy ? 'trwa' : lost ? 'wybrano inną doktrynę' : early ? `epoka: ${EPOCHS[T.epoch!].name}` : !reqOk ? `najpierw: ${TECHS[T.req!].name}` : costText(T.cost);
-        box.append(el('div', { className: `trow ${done ? 'done' : !early && reqOk && !lost ? 'ok' : 'lock'}` }, el('span', { className: 'st', textContent: state }), el('b', { textContent: T.name + (T.group ? ' (doktryna, jedna z trzech)' : '') }), el('small', { textContent: ` · ${T.info} · ${why}` })));
+        const open = !early && reqOk && !lost && have;
+        const state = done ? '✓' : busy ? '◷' : lost ? '✗' : open ? '●' : '🔒';
+        const why = done ? 'zbadane' : busy ? 'trwa' : lost ? 'wybrano inną doktrynę'
+          : [early ? `epoka: ${EPOCHS[T.epoch!].name}` : '', !reqOk ? `najpierw: ${TECHS[T.req!].name}` : '', !have ? 'brak budynku' : ''].filter(Boolean).join(', ') || costText(T.cost);
+        box.append(el('div', { className: `trow ${done ? 'done' : open ? 'ok' : 'lock'}` }, el('span', { className: 'st', textContent: (depth ? '\u00a0'.repeat(depth * 3) + '└ ' : '') + state }), el('b', { textContent: T.name + (T.group ? ' (doktryna, jedna z trzech)' : '') }), el('small', { textContent: ` · ${T.info} · ${why}` })));
       }
     }
     return box;

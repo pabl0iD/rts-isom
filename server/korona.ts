@@ -2,7 +2,7 @@
 // gracze wchodzą i wychodzą kiedy chcą. Jeden ród może mieć wielu członków (wspólne dowodzenie).
 // Za nieobecnych rządzi namiestnik (zbiera, buduje, broni się), a po dłuższej nieobecności ród dostaje tarczę
 // (budowle przyjmują tylko część obrażeń). Rody bez graczy prowadzi komputer. Pokonany ród odradza się w innym miejscu.
-// Korona: sojusz, który utrzyma 60% ziem przez wiele godzin; albo po czasie sezonu ten, kto ma najwięcej ziem.
+// Korona: ród, który sam utrzyma 45% ziem (cfg.share) przez wiele godzin; albo po czasie sezonu ten, kto ma najwięcej ziem.
 // Chwała: co 5 minut członkowie, którzy w tym czasie wydali rozkaz, dostają punkty za ziemie swojego rodu.
 import { createHash, randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -30,7 +30,7 @@ export interface KoronaConfig {
   type: MapType;
   /** Długość sezonu w dniach (czas rzeczywisty). */
   days: number;
-  /** Ile godzin gry trzeba utrzymać 60% ziem, by zdobyć koronę. */
+  /** Ile godzin gry trzeba utrzymać udział ziem (share), by zdobyć koronę. */
   holdHours: number;
   /** Przerwa między sezonami (minuty). */
   breakMin: number;

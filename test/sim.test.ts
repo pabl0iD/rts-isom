@@ -268,13 +268,29 @@ for (const players of [1, 3]) {
   const f0 = unitCost('peasant', P.mods).food ?? 0;
   g.command(0, { t: 'research', bld: th.id, tech: 'feudalizm' }); run(th);
   check((unitCost('peasant', P.mods).food ?? 0) < f0, `feudalizm: chłop ${f0} → ${unitCost('peasant', P.mods).food} żywności`);
-  // rycerze dopiero po zbroi płytowej
+  // rycerze dopiero po kolczugach (0.60; wcześniej zbroja płytowa)
   g.command(0, { t: 'train', bld: st.id, unit: 'knight' });
-  check(st.queue.length === 0, 'rycerz wymaga zbroi płytowej');
+  check(st.queue.length === 0, 'rycerz wymaga kolczug');
+  // anulowanie zwraca zapłacony koszt, nawet gdy premia zmieni się w międzyczasie
+  const tq = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  P.techs = P.techs.filter(t => t !== 'feudalizm'); g.applyMods(0);
+  const food0 = P.res.food;
+  g.command(0, { t: 'train', bld: tq.id, unit: 'peasant' });
+  P.techs.push('feudalizm'); g.applyMods(0);
+  g.command(0, { t: 'cancel', bld: tq.id });
+  check(Math.abs(P.res.food - food0) < 0.01, `anulowanie zwraca zapłacone (${food0} → ${P.res.food})`);
   // akademia: nauka przyspiesza awanse
   g.command(0, { t: 'research', bld: aka.id, tech: 'nauka' }); run(aka);
-  check(P.mods.xpMul < 0.7, 'nauka: mniej zabitych do awansu');
+  check(P.mods.xpMul <= 0.5, 'nauka: o połowę mniej zabitych do awansu');
+  // pierwszy awans po jednym zabitym (wcześniej zaokrąglenie w górę nic nie dawało)
+  const vet = g.createUnit('swordsman', 0, th.x - 3, th.y - 3), foe = g.createUnit('spearman', 1, th.x - 3, th.y - 2);
+  (g as unknown as { gainXp: (u: typeof vet, v: typeof foe) => void }).gainXp(vet, foe);
+  check(vet.rank === 1, `nauka: weteran po pierwszym zabitym (stopień ${vet.rank})`);
   console.log(`ulepszenia w budynkach: ${P.techs.filter(t => ['pila', 'g_zloto', 'feudalizm', 'nauka'].includes(t)).join(', ')}`);
+  // Bitwa: elita odblokowana bez badań, ale bez darmowych zbroi (runda 11: +3 pancerza psuło balans bitew)
+  const gb = new Game({ seed: 'bitwa-60', size: 96, type: 'lad' }, { mode: 'bitwa', players: 2, bots: 0, beasts: false, nations: false, events: false, missions: false });
+  check(!gb.players[0].techs.includes('pancerz1') && !gb.players[0].techs.includes('kolczuga'), 'bitwa: bez darmowych zbroi');
+  check(gb.unitUnlocked(0, 'knight') && gb.unitUnlocked(0, 'katapulta'), 'bitwa: rycerze i katapulty od razu');
 }
 
 // ---------- targ bez zarobku z niczego (0.55) ----------

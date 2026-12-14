@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.59)
+# Korona: izometryczny RTS (wersja 0.60)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -11,11 +11,27 @@ Gotowe są:
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
 
+W wersji 0.60: **poprawki po jedenastej rundzie (balans badań i interfejs).**
+- **Bitwa:** jednostki elitarne są odblokowane od razu, ale bez darmowych zbroi. Wcześniej +3 pancerza odwracało pojedynki, np. łucznik przegrywał z miecznikiem.
+- **Rycerze po kolczugach:** Europejczycy znów szkolą rycerzy w Księstwie (w pomiarach 6 zamiast 31 na grę). Zbroje płytowe wracają do Królestwa.
+- **Komputer oszczędza na epokę:** przed Księstwem bada tylko najtańsze ulepszenia i nie bada, gdy odkłada na epokę albo budynek. Desant bada tylko przy wyprawach morskich. Namiestnik bada wyłącznie tanią gospodarkę.
+- **Progi epok:** Królestwo wymaga 8 badań, Korona 14 (pula urosła z 19 do 42). Piła tartaczna daje +10%, Nawadnianie +15%.
+- **Akademia tańsza i skuteczniejsza:** Nauka o połowę skraca awanse (pierwszy po jednym zabitym), Hartowanie ciała daje +10% zdrowia na stopień, Bohaterstwo +1 ataku od pierwszego awansu. Feudalizm kosztuje 100 żywności i 50 złota.
+- **Anulowanie** zwraca tyle, ile zapłacono. Statek w opisie pokazuje pojemność razem z desantem.
+- **Interfejs:**
+  - zablokowane przyciski mają kłódkę, a brakujący surowiec jest w podpowiedzi na czerwono;
+  - podpowiedź pokazuje cały łańcuch badań;
+  - w wieżach „Przerwij” nie zasłania już Załogi, a „Wycieczka” ma ikonę;
+  - nowe ikony: piła, kilof, kłos, podkowa, kowadło, korona, cyrkiel, księga, koło, kolczuga, kopia, a drugi stopień łańcucha jest złoty;
+  - krótsze etykiety (Siodło, Ogień, Akademia);
+  - drzewo badań grupuje łańcuchy, wieże pokazuje raz i mówi, gdy brakuje budynku.
+- **Akademia ma własny model:** jasny gmach z łupkowym dachem, wieżą zegarową i areną.
+
 W wersji 0.59: **ulepszenia w budynkach, jak w Tzarze.** Według instrukcji Tzara prawie każdy budynek miał tam swoje tanie ulepszenia w krótkich łańcuchach, na przykład Piłę w tartaku, Płodozmian na farmie, Feudalizm w zamku albo zbroję łuskową, potem kolczugę i płyty w kuźni. Część z nich odblokowywała jednostki: płyty rycerzy, długi łuk łuczników. Korona idzie teraz tą drogą:
 - **Magazyn:** Lepsze narzędzia, Taczki, Piła → Piła tartaczna, Kamieniarstwo, Płukanie złota, Dymarki → Kołowrót górniczy;
 - **Farma:** Płodozmian → Nawadnianie;
 - **Zamek:** Feudalizm (chłopi o 25% tańsi), Architektura (budowa o 20% szybsza) → Murarstwo;
-- **Kuźnia:** Zbroja łuskowa → Kolczugi → Zbroje płytowe (razem +3 pancerza, jak dotąd; płyty od Księstwa);
+- **Kuźnia:** Zbroja łuskowa → Kolczugi → Zbroje płytowe (razem +3 pancerza, jak dotąd; od 0.60 płyty od Królestwa, rycerze po kolczugach);
 - **Koszary:** Musztra (szkolenie o 25% szybsze);
 - **Stajnia:** Sztuka jazdy konnej → Hodowla koni (jazda o 20% tańsza);
 - **Warsztat:** Inżynieria (machiny +25% obrażeń) → Okute tarany;
