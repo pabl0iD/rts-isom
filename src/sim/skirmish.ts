@@ -45,11 +45,18 @@ const PROFILES: Record<Difficulty, Profile> = {
   trudny: { think: 0.7, workers: 40, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
 const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'kacina', 'dziesiecina', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'druzyna', 'bialykon', 'relikwie', 'skryptorium', 'medycyna', 'murarstwo', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'hodowla'];
+// 0.53: badania frakcji (każdy komputer bada tylko swoje): gospodarcze wcześnie, jednostki wyjątkowej po Księstwie
+TECH_ORDER.splice(2, 0, 'f_cechy', 'f_tarasy', 'f_karawany', 'f_zywica', 'f_sztolnie', 'f_kadluby');
+TECH_ORDER.splice(TECH_ORDER.indexOf('druzyna'), 0, 'f_kopia', 'f_cienie', 'f_alchemia', 'f_korzenie', 'f_kowadlo', 'f_odyn');
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
 export interface BotState {
   rng: number;
+  /** Cele chwilowo nieosiągalne (drużyna → do kiedy); w stanie, żeby zapis gry odtwarzał decyzje. */
+  noReach?: Record<number, number>;
+  /** Porty, do których kupiec nie dopłynie. */
+  badPorts?: number[];
   next: number;
   /** Czy przy osadzie jest woda z rybami (liczone raz). */
   coast?: boolean;
@@ -306,10 +313,10 @@ export class SkirmishAI {
     if (!this.s.needSea && this.diff !== 'latwy') {
       for (const k of mine) {
         if (!UNITS[k.type].capacity || k.order.k !== 'idle' || k.cargo?.length) continue;
-        const t = this.tradeTargets(g).filter(b => !this.badPorts.has(b.id)).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
+        const t = this.tradeTargets(g).filter(b => !(this.s.badPorts ?? []).includes(b.id)).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
         if (!t) break;
         g.command(me, { t: 'seatrade', ids: [k.id], bld: t.id });
-        if ((k.order as { k: string }).k !== 'trade') this.badPorts.add(t.id);
+        if ((k.order as { k: string }).k !== 'trade') (this.s.badPorts ??= []).push(t.id);
       }
     }
     // bezczynne łodzie na najbliższą ławicę
@@ -329,7 +336,6 @@ export class SkirmishAI {
   /** Porty do handlu (odświeżane co minutę); porty, do których koga nie dopłynie, pomijamy. */
   private tports: Building[] = [];
   private tportsAt = -99;
-  private badPorts = new Set<number>();
   private tradeTargets(g: Game): Building[] {
     if (g.time - this.tportsAt > 60) { this.tportsAt = g.time; this.tports = tradePorts(g, this.team); }
     return this.tports.filter(b => b.hp > 0);
@@ -627,7 +633,6 @@ export class SkirmishAI {
   }
 
   /** Rywale nieosiągalni (do kiedy ich pomijamy). */
-  private noReach = new Map<number, number>();
   /** Woda wroga: kafelek morza najbliżej najbliższej wrogiej bazy (liczony raz). */
   private seaGoal: [number, number][] | undefined;
   private portReaches(g: Game, x: number, y: number): boolean {
@@ -816,7 +821,7 @@ export class SkirmishAI {
         const mid = idle.reduce((b, u) => ((u.x - c[0]) ** 2 + (u.y - c[1]) ** 2 < (b.x - c[0]) ** 2 + (b.y - c[1]) ** 2 ? u : b), idle[0]);
         // 0.51: fala, która nie weszła na statki, stała w domu z celem za wodą do końca gry; teraz cel odkładamy i szukamy innego
         if (tg && !g.landReach([Math.floor(mid.x), Math.floor(mid.y)], tg) && !this.s.sea) {
-          this.noReach.set(this.s.target, t + 240);
+          (this.s.noReach ??= {})[this.s.target] = t + 240;
           this.s.target = -1; this.s.sent = undefined; this.s.attackAt = t + 30;
         } else if (tg) { const [x, y] = this.around(g, c, tg); g.command(me, { t: 'amove', ids: idle.map(u => u.id), x, y }); }
         else this.s.target = -1;
@@ -875,7 +880,7 @@ export class SkirmishAI {
     for (let t = 0; t < g.players.length; t++) {
       if (t === this.team || g.defeated[t] || !g.contender(t) || !g.active[t] || g.friends(t, this.team)) continue;
       // rywal, do którego nie ma drogi ani lądem, ani morzem z naszej przystani: na razie pomijamy (sprawdzamy co 5 min)
-      if ((this.noReach.get(t) ?? -1) > g.time) continue;
+      if ((this.s.noReach?.[t] ?? -1) > g.time) continue;
       const base = g.buildings.find(b => b.team === t) ?? g.units.find(u => u.team === t);
       if (!base) continue;
       let d = Math.hypot(base.x - home[0], base.y - home[1]);
@@ -947,7 +952,7 @@ export class SkirmishAI {
         // statki nie dopłyną do brzegu celu (inne morze, jezioro): desant odwołany, cel odkładamy
         if (!ships.some(s => s.order.k === 'unload')) {
           g.command(me, { t: 'unload', ids: ships.map(s => s.id), x: -1, y: -1 });
-          if (this.s.target >= 0) this.noReach.set(this.s.target, g.time + 300);
+          if (this.s.target >= 0) (this.s.noReach ??= {})[this.s.target] = g.time + 300;
           this.s.sea = undefined; this.s.target = -1;
           return false;
         }

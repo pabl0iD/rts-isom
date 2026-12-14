@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.52)
+# Korona: izometryczny RTS (wersja 0.53)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,16 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.53: **badania frakcji.** Każda frakcja ma dwa własne badania: jedno gospodarcze (od Grodu) i jedno dla jednostki wyjątkowej (od Księstwa):
+- Europejczycy: Cechy rzemieślnicze (zamek: budowa o 20% szybsza), Kopia kruszona (stajnia: rycerze +3 ataku i +1 pancerza);
+- Azjaci: Tarasy ryżowe (zamek: żywność +15%), Szkoła cieni (koszary: ninja +2 ataku i o 15% szybsi);
+- Arabowie: Szlaki karawan (zamek: +6 złota na minutę, targ z narzutem mniejszym o 5%), Alchemia (koszary: czarownicy +30% zdrowia i +2 ataku);
+- Królestwo Natury: Żywica (zamek: leczenie przy drzewach dwa razy mocniejsze), Prastare korzenie (koszary: drzewce +25% zdrowia i +2 pancerza);
+- Krasnoludy: Głębokie sztolnie (zamek: kamień, złoto i żelazo +15%), Runiczne kowadło (koszary: topornicy +2 ataku i +20% zdrowia);
+- Wikingowie: Smołowane kadłuby (przystań: statki +25% zdrowia i o 10% szybsze), Krew Odyna (koszary: berserkerzy +30% zdrowia i +1 ataku).
+
+Komputer bada swoje. W kodeksie jest nowe hasło „Badania frakcji”, a drzewo badań pokazuje tylko badania twojej frakcji.
 
 W wersji 0.52: **badania wiary i doktryny.**
 

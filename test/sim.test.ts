@@ -227,6 +227,31 @@ for (const players of [1, 3]) {
   console.log(`doktryny i wiara: ${P.techs.filter(t => TECHS[t].group || TECHS[t].faith).join(', ')}`);
 }
 
+// ---------- badania frakcji (0.53) ----------
+{
+  const g = new Game({ seed: 'frakcja-53', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false, factions: ['krasnoludy'] });
+  const P = g.players[0];
+  check(P.faction === 'krasnoludy', `frakcja z opcji: ${P.faction}`);
+  P.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000, iron: 9000 };
+  P.techs.push('epoka1', 'epoka2'); g.applyMods(0);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let bar: ReturnType<Game['addBuilding']> | null = null;
+  for (let r = 4; r < 16 && !bar; r++) for (let dy = -r; dy <= r && !bar; dy++) for (let dx = -r; dx <= r && !bar; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && g.canPlace('barracks', th.x + dx, th.y + dy, 0)) bar = g.addBuilding('barracks', 0, th.x + dx, th.y + dy, true);
+  const run = (b: { research?: string | null }) => { for (let i = 0; i < 30 * 90 && b.research; i++) g.step(1 / 30); };
+  g.command(0, { t: 'research', bld: bar!.id, tech: 'f_odyn' });
+  check(!bar!.research, 'cudze badanie frakcji odrzucone');
+  const ax = g.createUnit('axeman', 0, th.x - 2, th.y - 2), sw = g.createUnit('swordsman', 0, th.x - 3, th.y - 2);
+  const a0 = g.atkOf(ax), h0 = ax.maxHp, s0 = g.atkOf(sw);
+  g.command(0, { t: 'research', bld: bar!.id, tech: 'f_kowadlo' });
+  run(bar!);
+  check(g.atkOf(ax) === a0 + 2 && ax.maxHp === Math.round(h0 * 1.2) && g.atkOf(sw) === s0, `runiczne kowadło: topornik ${a0} → ${g.atkOf(ax)}, zdrowie ${h0} → ${ax.maxHp}, miecznik bez zmian`);
+  g.command(0, { t: 'research', bld: th.id, tech: 'f_sztolnie' });
+  run(th);
+  check(P.mods.mineGather > 1.14, 'głębokie sztolnie: wydobycie +15%');
+  console.log(`badania frakcji: ${P.techs.filter(t => TECHS[t].faction).join(', ')}`);
+}
+
 // ---------- technologie, hodowla, awanse ----------
 {
   const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });

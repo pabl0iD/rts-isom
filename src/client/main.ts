@@ -1139,6 +1139,7 @@ import { GameAudio } from './audio';
     podkowy: 'army', ciezkajazda: 'army', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'naprawa', hodowla: 'wilki',
     cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
     kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
+    f_kopia: 'szarza', f_cechy: 'naprawa', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'szarza', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
   };
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -2937,7 +2938,7 @@ import { GameAudio } from './audio';
     const f = game.player.faction;
     const blds = (Object.keys(BUILDINGS) as BuildingKind[]).filter(k => (BUILDINGS[k].epoch ?? 0) === era).map(k => BUILDINGS[k].name);
     const units = (Object.keys(UNITS) as UnitType[]).filter(u => (UNITS[u].epoch ?? 0) === era && canTrain(u, f) && !UNITS[u].hero).map(u => UNITS[u].name);
-    const techs = (Object.keys(TECHS) as TechId[]).filter(t => (TECHS[t].epoch ?? 0) === era && !TECHS[t].era && !TECHS[t].faith && !TECHS[t].faction).map(t => TECHS[t].name);
+    const techs = (Object.keys(TECHS) as TechId[]).filter(t => (TECHS[t].epoch ?? 0) === era && !TECHS[t].era && !TECHS[t].faith && (!TECHS[t].faction || TECHS[t].faction === f)).map(t => TECHS[t].name);
     const parts = [blds.length ? `budowle: ${blds.join(', ')}` : '', units.length ? `jednostki: ${units.join(', ')}` : '', techs.length ? `badania: ${techs.join(', ')}` : ''].filter(Boolean);
     if (era === 4) parts.push('szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu');
     parts.push('+2 punkty ścieżek');

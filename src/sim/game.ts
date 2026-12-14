@@ -2989,7 +2989,7 @@ export class Game {
     if (u.hp > 0 && u.hp < u.maxHp && this.steps % 30 === (u.id % 30)) {
       const p = this.players[u.team];
       let heal = o.k !== 'attack' ? p.mods.heal : 0;
-      if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1;
+      if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1 + p.mods.forestHeal;
       if (def.beast && o.k === 'idle' && u.life <= 0) heal += 6;
       if (u.items.includes('pierscien')) heal += 2;
       if (heal) u.hp = Math.min(u.maxHp, u.hp + heal);
@@ -3406,7 +3406,7 @@ export class Game {
       const F = FACTION_MUL[P.faction];
       const bl = P.bless && P.bless[1] > this.time ? P.bless[0] : null;
       const holy = (bl === 'mokosza' && o.res === 'food') || (bl === 'kinga' && (o.res === 'stone' || o.res === 'gold' || o.res === 'iron')) ? 1.3 : 1;
-      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood : o.res === 'food' ? this.wfx.food : F.mine);
+      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood : o.res === 'food' ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
       if (u.timer >= GATHER_TIME[o.res]) {
         u.timer = 0;
         if (!farm) {
@@ -3504,6 +3504,8 @@ export class Game {
     if (u.type === 'swordsman') hp *= m.swordHp;
     if (d.mounted) hp *= m.cavHp;
     if (u.type === 'woj') hp *= m.wojHp;
+    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) hp *= m.uniqHp;
+    if (d.ship) hp *= m.shipHp;
     if (!d.gatherer && !d.civil && !d.animal && !d.ship && !MACHINES.has(u.type)) hp *= m.milHp;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
@@ -3515,6 +3517,7 @@ export class Game {
     let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
     if (u.type === 'swordsman') a += m.swordAtk;
     if (u.type === 'woj') a += m.wojAtk;
+    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) a += m.uniqAtk;
     if (d.mounted) a += m.cavAtk;
     if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
     a *= RANKS[u.rank].mul;
@@ -3530,7 +3533,7 @@ export class Game {
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
     const m = this.players[u.team].mods;
-    return d.armor + (d.gatherer || d.animal ? 0 : m.armor + (d.mounted ? m.cavArmor : !d.ranged && !d.civil && !d.ship && !MACHINES.has(u.type) ? m.infArmor : 0)) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
+    return d.armor + (u.type === FACTION_UNIQUE[this.players[u.team].faction] ? m.uniqArmor : 0) + (d.gatherer || d.animal ? 0 : m.armor + (d.mounted ? m.cavArmor : !d.ranged && !d.civil && !d.ship && !MACHINES.has(u.type) ? m.infArmor : 0)) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -3545,7 +3548,8 @@ export class Game {
     if (u.bHaste > 0) s *= 2.2;
     if (u.fok) s *= u.form === 'linia' ? 0.9 : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
-    if (d.ship) s *= FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1;
+    if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;
+    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) s *= m.uniqSpeed;
     // zimowy śnieg: marsz wolniejszy poza traktami (statki i latające bez zmian)
     if (this.snow > 0 && !d.ship && !d.flier && !(d.mounted && m.shod) && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
@@ -3595,8 +3599,9 @@ export class Game {
     if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) <= 1.25) {
       u.moving = false; u.working = true; u.path = []; u.pathIndex = 0; u.pathWait = false;
       u.dir = screenDir(b.x + b.size / 2 - u.x, b.y + b.size / 2 - u.y);
-      b.progress += dt / def.buildTime;
-      b.hp = Math.min(b.maxHp, b.hp + (b.maxHp * 0.9 * dt) / def.buildTime);
+      const bm = this.players[u.team].mods.build;
+      b.progress += dt * bm / def.buildTime;
+      b.hp = Math.min(b.maxHp, b.hp + (b.maxHp * 0.9 * dt * bm) / def.buildTime);
       if (b.progress >= 1) {
         b.progress = 1; b.done = true;
         this.recountPop();

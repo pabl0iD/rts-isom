@@ -229,11 +229,11 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Dom', size: 2, hp: 350, armor: 1, cost: { wood: 60 }, buildTime: 18, pop: 10, info: '+10 do limitu ludności' },
   storehouse: { name: 'Magazyn', size: 2, hp: 500, armor: 1, cost: { wood: 80 }, buildTime: 20, pop: 0, dropoff: true, info: 'Chłopi oddają tu surowce' },
   farm: { name: 'Farma', size: 3, hp: 200, armor: 0, cost: { wood: 60 }, buildTime: 14, pop: 0, walkable: true, info: 'Niewyczerpana żywność dla jednego chłopa' },
-  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'berserker', 'chorazy'], research: ['gwardia'], info: 'Szkoli piechotę i kuszników' },
-  stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
+  barracks: { name: 'Koszary', size: 3, hp: 1000, armor: 2, cost: { wood: 150, stone: 50 }, buildTime: 35, pop: 0, trains: ['swordsman', 'spearman', 'archer', 'crossbowman', 'ninja', 'sorcerer', 'treant', 'axeman', 'berserker', 'chorazy'], research: ['gwardia', 'f_cienie', 'f_alchemia', 'f_korzenie', 'f_kowadlo', 'f_odyn'], info: 'Szkoli piechotę i kuszników' },
+  stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['f_kopia', 'ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty', 'plonace'], info: 'Badania: lepsza broń i zbroje, płonące strzały' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
-  townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'd_gospodarna', 'd_obronna', 'd_wojenna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
+  townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'f_cechy', 'f_tarasy', 'f_karawany', 'f_zywica', 'f_sztolnie'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
   dwor: { name: 'Dwór kniazia', size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba kniazia: zburzysz ją, a plemię złoży hołd' },
   gontyna: { name: 'Gontyna', size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Świątynia z posągiem czterolicego boga' },
   chata: { name: 'Chata', size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Kryta strzechą chata z bali' },
@@ -249,7 +249,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
   nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
   krypta: { name: 'Krypta', size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Grobowiec, z którego co jakiś czas wychodzą szkielety. Zburzona daje łup' },
-  przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'drakkar', 'galera', 'okret'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi (Wikingowie także drakkary) i okręty; tu łodzie oddają ryby' },
+  przystan: { name: 'Przystań', size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ['lodz', 'kog', 'drakkar', 'galera', 'okret'], research: ['f_kadluby'], info: 'Stawiana na brzegu: buduje łodzie rybackie, kogi (Wikingowie także drakkary) i okręty; tu łodzie oddają ryby' },
   // ---------- wersja 0.28: umocnienia ----------
   baszta: { name: 'Baszta', size: 2, hp: 1000, armor: 6, cost: { wood: 80, stone: 160 }, buildTime: 35, pop: 0, fort: { atk: 11, range: 7.5, cd: 1.8, shots: 1 }, crew: 4, info: 'Kamienna wieża strzelnicza: sama ostrzeliwuje wrogów; załoga (do 4) dokłada strzały i jest bezpieczna w środku' },
   warownia: { epoch: 1, name: 'Warownia', size: 3, hp: 2400, armor: 7, cost: { wood: 160, stone: 380, gold: 60 }, buildTime: 55, pop: 5, fort: { atk: 11, range: 8.5, cd: 2, shots: 2 }, crew: 8, info: 'Umocniony gród z blankami: dwie strzały na salwę, załoga do 8, +5 ludności' },
@@ -269,7 +269,8 @@ export type TechId = 'ostrza1' | 'ostrza2' | 'pancerz1' | 'pancerz2' | 'belty' |
   | 'cz_ogien' | 'cz_lod' | 'cz_leczenie' | 'cz_kamien' | 'runy'
   | 'plonace'
   | 'kacina' | 'druzyna' | 'bialykon' | 'dziesiecina' | 'relikwie' | 'skryptorium'
-  | 'd_rycerska' | 'd_piechota' | 'd_strzelcy' | 'd_gospodarna' | 'd_obronna' | 'd_wojenna';
+  | 'd_rycerska' | 'd_piechota' | 'd_strzelcy' | 'd_gospodarna' | 'd_obronna' | 'd_wojenna'
+  | 'f_kopia' | 'f_cechy' | 'f_cienie' | 'f_tarasy' | 'f_alchemia' | 'f_karawany' | 'f_korzenie' | 'f_zywica' | 'f_kowadlo' | 'f_sztolnie' | 'f_odyn' | 'f_kadluby';
 
 /** Modyfikatory drużyny z technologii i artefaktów (jedno miejsce, z którego czyta cała symulacja). */
 export interface Mods {
@@ -286,6 +287,8 @@ export interface Mods {
   shod: number;
   /** 0.52: premie płaskie dla rodzajów wojska (jazda, piechota wręcz), zdrowie całego wojska, woje, leczenie świątyń i kapłanów. */
   cavAtk: number; cavArmor: number; infArmor: number; milHp: number; wojHp: number; wojAtk: number; templeHeal: number;
+  /** 0.53: jednostka wyjątkowa frakcji, zbieranie żywności i wydobycie, leczenie przy drzewach, statki, tempo budowy. */
+  uniqHp: number; uniqAtk: number; uniqArmor: number; uniqSpeed: number; foodGather: number; mineGather: number; forestHeal: number; shipHp: number; shipSpeed: number; build: number;
   /** Tempo badań (ścieżka Wiedzy), dodatkowa ludność (Ziemia), mniejszy narzut na targu (Handel). */
   research: number; pop: number; trade: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
@@ -293,7 +296,7 @@ export interface Mods {
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, cavAtk: 0, cavArmor: 0, infArmor: 0, milHp: 1, wojHp: 1, wojAtk: 0, templeHeal: 1, research: 1, pop: 0, trade: 0, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, cavAtk: 0, cavArmor: 0, infArmor: 0, milHp: 1, wojHp: 1, wojAtk: 0, templeHeal: 1, uniqHp: 1, uniqAtk: 0, uniqArmor: 0, uniqSpeed: 1, foodGather: 1, mineGather: 1, forestHeal: 0, shipHp: 1, shipSpeed: 1, build: 1, research: 1, pop: 0, trade: 0, income: {},
 };
 
 /** Technologia. `epoch`: od której epoki można badać; `era`: badanie przenosi do tej epoki. */
@@ -335,6 +338,19 @@ export const TECHS: Record<TechId, TechDef> = {
   d_gospodarna: { epoch: 3, group: 'dok3', short: 'Gospodarna', name: 'Korona gospodarna', info: 'zbieranie o 10% szybsze i +10 ludności', cost: { food: 300, gold: 300 }, time: 70, apply: m => { m.gather *= 1.1; m.pop += 10; } },
   d_obronna: { epoch: 3, group: 'dok3', short: 'Obronna', name: 'Korona obronna', info: 'mury i bramy, baszty, warownie i fortece o 25% wytrzymalsze', cost: { stone: 300, gold: 300 }, time: 70, apply: m => { m.wallHp *= 1.25; m.fortHp *= 1.25; } },
   d_wojenna: { epoch: 3, group: 'dok3', short: 'Wojenna', name: 'Korona wojenna', info: 'całe wojsko: +1 ataku', cost: { iron: 300, gold: 300 }, time: 70, apply: m => { m.atkAdd += 1; } },
+  // 0.53: badania frakcji (jednostka wyjątkowa i gospodarka)
+  f_kopia: { epoch: 2, faction: 'europa', short: 'Kopia', name: 'Kopia kruszona', info: 'rycerze: +3 ataku i +1 pancerza', cost: { food: 200, gold: 200 }, time: 60, apply: m => { m.uniqAtk += 3; m.uniqArmor += 1; } },
+  f_cechy: { epoch: 1, faction: 'europa', short: 'Cechy', name: 'Cechy rzemieślnicze', info: 'budowa o 20% szybsza', cost: { wood: 150, gold: 100 }, time: 45, apply: m => { m.build *= 1.2; } },
+  f_cienie: { epoch: 2, faction: 'azja', short: 'Szkoła cieni', name: 'Szkoła cieni', info: 'ninja: +2 ataku i o 15% szybsi', cost: { food: 200, gold: 200 }, time: 60, apply: m => { m.uniqAtk += 2; m.uniqSpeed *= 1.15; } },
+  f_tarasy: { epoch: 1, faction: 'azja', short: 'Tarasy', name: 'Tarasy ryżowe', info: 'żywność zbierana o 15% szybciej', cost: { wood: 150, food: 100 }, time: 45, apply: m => { m.foodGather *= 1.15; } },
+  f_alchemia: { epoch: 2, faction: 'arabia', name: 'Alchemia', info: 'czarownicy: +30% zdrowia i +2 ataku', cost: { food: 150, gold: 250 }, time: 60, apply: m => { m.uniqHp *= 1.3; m.uniqAtk += 2; } },
+  f_karawany: { epoch: 1, faction: 'arabia', short: 'Karawany', name: 'Szlaki karawan', info: '+6 złota na minutę i targ z narzutem mniejszym o 5%', cost: { food: 100, gold: 100 }, time: 45, apply: m => { m.income.gold = (m.income.gold ?? 0) + 0.1; m.trade += 0.05; } },
+  f_korzenie: { epoch: 2, faction: 'natura', short: 'Korzenie', name: 'Prastare korzenie', info: 'drzewce: +25% zdrowia i +2 pancerza', cost: { food: 150, wood: 250 }, time: 60, apply: m => { m.uniqHp *= 1.25; m.uniqArmor += 2; } },
+  f_zywica: { epoch: 1, faction: 'natura', name: 'Żywica', info: 'leczenie przy drzewach dwa razy mocniejsze', cost: { wood: 150, food: 100 }, time: 45, apply: m => { m.forestHeal += 1; } },
+  f_kowadlo: { epoch: 2, faction: 'krasnoludy', short: 'Kowadło', name: 'Runiczne kowadło', info: 'topornicy: +2 ataku i +20% zdrowia', cost: { iron: 200, gold: 150 }, time: 60, apply: m => { m.uniqAtk += 2; m.uniqHp *= 1.2; } },
+  f_sztolnie: { epoch: 1, faction: 'krasnoludy', short: 'Sztolnie', name: 'Głębokie sztolnie', info: 'kamień, złoto i żelazo wydobywane o 15% szybciej', cost: { wood: 150, stone: 100 }, time: 45, apply: m => { m.mineGather *= 1.15; } },
+  f_odyn: { epoch: 2, faction: 'wikingowie', short: 'Krew Odyna', name: 'Krew Odyna', info: 'berserkerzy: +30% zdrowia i +1 ataku', cost: { food: 200, gold: 150 }, time: 60, apply: m => { m.uniqHp *= 1.3; m.uniqAtk += 1; } },
+  f_kadluby: { epoch: 1, faction: 'wikingowie', short: 'Kadłuby', name: 'Smołowane kadłuby', info: 'statki: +25% zdrowia i o 10% szybsze', cost: { wood: 200, gold: 50 }, time: 45, apply: m => { m.shipHp *= 1.25; m.shipSpeed *= 1.1; } },
   epoka4: { era: 4, name: 'Epoka: Korona', info: 'szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu; +2 punkty ścieżek', cost: { food: 2500, gold: 1500, stone: 600, iron: 500 }, time: 180, apply: m => { m.atkMul *= 1.1; m.gather *= 1.1; } },
 };
 export const TECH_LIST = Object.keys(TECHS) as TechId[];
