@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.56.1)
+# Korona: izometryczny RTS (wersja 0.57)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,8 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.57: **wojsko według epok.** Od Księstwa żołnierze noszą barwy drużyny (stała armia w liberii): tunika albo zbroja w kolorze gracza, a do tego mocniejsze hełmy z czubem drużyny (kasa → kabuto, liść → wilczy łeb) i duża tarcza zamiast okrągłej. Chłopi chodzą w farbowanych strojach. Dotyczy chłopów, mieczników, włóczników, łuczników, kuszników i jazdy we wszystkich sześciu frakcjach (36 wariantów). Warianty frakcji ładują się tylko wtedy, gdy frakcja jest w grze, a w grze sieciowej epokę każdej drużyny przysyła serwer. Arkusze barw sprite'ów zapisują się w WebP z jakością 85 zamiast 92 (różnicy w grze nie widać), więc gra po dodaniu wariantów urosła tylko o około 11%.
 
 W wersji 0.56.1: **równy rytm „Oblężenia”.** Motyw gra stały marszowy wzór zamiast losowych ozdobników:
 - kotły w dwutaktowej frazie (takt A: BUM . . BUM BUM . BUM ., takt B narasta), co cztery takty przejście na tomach;

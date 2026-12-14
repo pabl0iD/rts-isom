@@ -144,6 +144,11 @@ export class Renderer {
   /** Zestaw klatek jednostki: strój nacji drużyny, a gdy go brak, wygląd podstawowy. */
   unitSet(type: string, team: number): Sprite[][] {
     const f = this.game?.factions?.[team];
+    // od Księstwa wojsko w barwach drużyny, chłopi w lepszych strojach (0.57): wariant „typ#2”
+    if ((this.eraNow[team] ?? 0) >= 2) {
+      const t2 = (f && this.looks.get(`${type}#2@${f}`)) || (!(f && this.looks.has(`${type}@${f}`)) && this.unitSprites[`${type}#2` as keyof UnitSprites]);
+      if (t2) return t2;
+    }
     return (f && this.looks.get(`${type}@${f}`)) || this.unitSprites[type as keyof UnitSprites] || this.unitSprites.swordsman;
   }
   private unitSprite(u: { type: string; team: number }, frame: number): Sprite {

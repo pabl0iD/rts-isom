@@ -8,9 +8,9 @@ d = pathlib.Path(__file__).resolve().parents[2] / 'assets' / 'sprites'
 for png in sorted(d.glob('*.png')):
     out = png.with_suffix('.webp')
     if 'color-' in png.name:
-        # arkusze barw: stratnie (jakość 92, przezroczystość bez strat): dwa razy mniejsze, różnica niewidoczna w grze;
+        # arkusze barw: stratnie (jakość 85 od 0.57; wcześniej 92, przezroczystość bez strat): dwa razy mniejsze, różnica niewidoczna w grze;
         # maski barw drużyn zostają bezstratne
-        Image.open(png).save(out, 'WEBP', lossless=False, quality=92, alpha_quality=100, method=6, exact=True)
+        Image.open(png).save(out, 'WEBP', lossless=False, quality=85, alpha_quality=100, method=6, exact=True)
     else:
         Image.open(png).save(out, 'WEBP', lossless=True, method=4, quality=100, exact=True)
     print(f'{png.name}: {png.stat().st_size // 1024} KB → {out.name}: {out.stat().st_size // 1024} KB')
