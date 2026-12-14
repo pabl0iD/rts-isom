@@ -44,7 +44,10 @@ const PROFILES: Record<Difficulty, Profile> = {
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
   trudny: { think: 0.7, workers: 40, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
-const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'kacina', 'dziesiecina', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'druzyna', 'bialykon', 'relikwie', 'skryptorium', 'medycyna', 'murarstwo', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'hodowla'];
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'kacina', 'dziesiecina', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'druzyna', 'bialykon', 'relikwie', 'skryptorium', 'medycyna', 'murarstwo', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'hodowla', 'pila2', 'nawadnianie', 'hodowla_koni', 'inzynieria', 'machikuly', 'nauka', 'hart_ciala', 'bohaterstwo', 'okute_tarany', 'strzelnice', 'kolowrot', 'desant'];
+// 0.59: tanie ulepszenia gospodarcze z budynków (jak w Tzarze: najpierw piła i płodozmian), potem odblokowania jednostek
+TECH_ORDER.splice(1, 0, 'pila', 'plodozmian', 'feudalizm', 'g_zloto', 'sztuka_jazdy', 'musztra', 'architektura', 'g_kamien', 'g_zelazo', 'sieci');
+TECH_ORDER.splice(TECH_ORDER.indexOf('pancerz2'), 0, 'kolczuga');
 // 0.53: badania frakcji (każdy komputer bada tylko swoje): gospodarcze wcześnie, jednostki wyjątkowej po Księstwie
 TECH_ORDER.splice(2, 0, 'f_cechy', 'f_tarasy', 'f_karawany', 'f_zywica', 'f_sztolnie', 'f_kadluby');
 TECH_ORDER.splice(TECH_ORDER.indexOf('druzyna'), 0, 'f_kopia', 'f_cienie', 'f_alchemia', 'f_korzenie', 'f_kowadlo', 'f_odyn');
@@ -523,6 +526,7 @@ export class SkirmishAI {
         [era >= 1 && this.diff !== 'latwy' && count('swiatynia') === 0 && t > 600, 'swiatynia'],
         [era >= 2 && this.diff !== 'latwy' && count('wieza') === 0 && t > 780, 'wieza'],
         [era >= 2 && this.diff !== 'latwy' && count('warsztat') === 0 && t > 900, 'warsztat'],
+        [era >= 2 && this.diff === 'trudny' && count('akademia') === 0 && t > 1000, 'akademia'],
         // umocnienia: baszta przy osadzie (średni i trudny), trudny także warownia
         [this.diff !== 'latwy' && count('baszta') < (this.diff === 'trudny' ? 2 : 1) && t > 540 && barracks > 0, 'baszta'],
         [era >= 1 && this.diff === 'trudny' && count('warownia') === 0 && t > 1100, 'warownia'],
@@ -766,7 +770,7 @@ export class SkirmishAI {
         } else if (b.kind === 'warsztat') {
           // machiny oblężnicze do fal: dwa tarany, a w epoce Królestwa jedna-dwie katapulty
           const rams = army.filter(u => u.type === 'taran').length, cats = army.filter(u => u.type === 'katapulta').length;
-          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) ? 'katapulta' : null;
+          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) && P.techs.includes('inzynieria') ? 'katapulta' : null;
           if (pick && b.queue.length === 0 && this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'wieza') {
           // kilku czarodziejów do wojska, gdy znają już jakiś czar
@@ -774,7 +778,8 @@ export class SkirmishAI {
           if (g.spellsOf({ type: 'czarodziej', team: me } as Unit).length && mages < 2 + this.s.waves && this.afford(g, UNITS.czarodziej.cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: 'czarodziej' });
         } else if (b.kind === 'stable') {
           const r2 = this.rng.next();
-          const pick: UnitType = uniq === 'knight' && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) ? 'knight' : r2 > 0.7 ? 'horsearcher' : 'horseman';
+          // rycerze po zbroi płytowej, konni łucznicy po sztuce jazdy (jak w Tzarze)
+          const pick: UnitType = uniq === 'knight' && r2 < 0.45 && g.epochOk(me, UNITS.knight.epoch) && P.techs.includes('pancerz2') ? 'knight' : r2 > 0.7 && P.techs.includes('sztuka_jazdy') ? 'horsearcher' : 'horseman';
           if (this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'townhall' && this.p.hero && t > 260 && g.epochOk(me, 1) && !g.heroOf(me) && !blds.some(x => x.queue.some(q => UNITS[q].hero))) {
           const cls: UnitType = (['hwarrior', 'hmage', 'hhunter'] as UnitType[])[Math.floor(this.rng.next() * 3)];

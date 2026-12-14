@@ -13,7 +13,7 @@ import { O, T, TERRAIN } from '../src/sim/terrain';
 import { placesView } from '../src/sim/places';
 import { chronExport, chronText, chronWhen } from '../src/sim/chronicle';
 import { tradePorts } from '../src/sim/trade';
-import { flammable, tradeQuote } from '../src/sim/rules';
+import { BuildingKind, flammable, tradeQuote, unitCost } from '../src/sim/rules';
 import { SEASON_LEN, seasonAt } from '../src/sim/seasons';
 
 let failures = 0;
@@ -247,6 +247,34 @@ for (const players of [1, 3]) {
   P.techs.push('d_rycerska'); g.applyMods(0);
   check(g.tactical(foe, 20, h) > base, `klin rycerski: ${base} → ${g.tactical(foe, 20, h)}`);
   check(g.tactical(h, 10, foe) === 10 || g.tactical(h, 10, foe) < 11 + 2, 'klin rycerski: bez kary +1');
+}
+
+// ---------- ulepszenia w budynkach (0.59, jak w Tzarze) ----------
+{
+  const g = new Game({ seed: 'tzar-59', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });
+  const P = g.players[0];
+  P.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000, iron: 9000 };
+  P.techs.push('epoka1', 'epoka2'); g.applyMods(0);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const at = (k: BuildingKind) => { for (let r = 4; r < 20; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && g.canPlace(k, th.x + dx, th.y + dy, 0)) return g.addBuilding(k, 0, th.x + dx, th.y + dy, true); throw new Error(k); };
+  const mag = at('storehouse'), aka = at('akademia'), st = at('stable');
+  const run = (b: { research?: string | null }) => { for (let i = 0; i < 30 * 90 && b.research; i++) g.step(1 / 30); };
+  g.command(0, { t: 'research', bld: mag.id, tech: 'pila2' });
+  check(!mag.research, 'piła tartaczna wymaga piły');
+  g.command(0, { t: 'research', bld: mag.id, tech: 'pila' }); run(mag);
+  g.command(0, { t: 'research', bld: mag.id, tech: 'g_zloto' }); run(mag);
+  check(P.mods.woodGather > 1.14 && P.mods.goldGather > 1.19, `magazyn: piła i płukanie złota (${P.mods.woodGather.toFixed(2)}, ${P.mods.goldGather.toFixed(2)})`);
+  // feudalizm: tańsi chłopi
+  const f0 = unitCost('peasant', P.mods).food ?? 0;
+  g.command(0, { t: 'research', bld: th.id, tech: 'feudalizm' }); run(th);
+  check((unitCost('peasant', P.mods).food ?? 0) < f0, `feudalizm: chłop ${f0} → ${unitCost('peasant', P.mods).food} żywności`);
+  // rycerze dopiero po zbroi płytowej
+  g.command(0, { t: 'train', bld: st.id, unit: 'knight' });
+  check(st.queue.length === 0, 'rycerz wymaga zbroi płytowej');
+  // akademia: nauka przyspiesza awanse
+  g.command(0, { t: 'research', bld: aka.id, tech: 'nauka' }); run(aka);
+  check(P.mods.xpMul < 0.7, 'nauka: mniej zabitych do awansu');
+  console.log(`ulepszenia w budynkach: ${P.techs.filter(t => ['pila', 'g_zloto', 'feudalizm', 'nauka'].includes(t)).join(', ')}`);
 }
 
 // ---------- targ bez zarobku z niczego (0.55) ----------
@@ -1218,6 +1246,10 @@ for (const pace of ['spokojne', 'brak'] as const) {
   };
   const bar = place('barracks'), st = place('stable'), sw = place('swiatynia'), ws = place('warsztat');
   P.techs.push('epoka1', 'epoka2');
+  // 0.59: konni łucznicy wymagają Sztuki jazdy konnej (bez niej stajnia ich nie szkoli)
+  g.command(0, { t: 'train', bld: st.id, unit: 'horsearcher' });
+  check(st.queue.length === 0, 'konny łucznik wymaga Sztuki jazdy konnej');
+  P.techs.push('sztuka_jazdy');
   g.command(0, { t: 'train', bld: bar.id, unit: 'spearman' });
   g.command(0, { t: 'train', bld: bar.id, unit: 'archer' });
   g.command(0, { t: 'train', bld: st.id, unit: 'horsearcher' });
@@ -1249,6 +1281,9 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(bh - hut.hp >= 200, `taran kruszy dom (${bh - hut.hp})`);
   // katapulta w epoce Królestwa
   P.techs.push('epoka3');
+  g.command(0, { t: 'train', bld: ws.id, unit: 'katapulta' });
+  check(ws.queue.length === 0, 'katapulta wymaga Inżynierii');
+  P.techs.push('inzynieria'); g.applyMods(0);
   g.command(0, { t: 'train', bld: ws.id, unit: 'katapulta' });
   for (let i = 0; i < 30 * 40; i++) g.step(1 / 30);
   check(g.units.some(u => u.team === 0 && u.type === 'katapulta'), 'wyszkolono katapultę');

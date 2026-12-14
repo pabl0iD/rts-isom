@@ -3807,6 +3807,15 @@
       "proc": "housekit",
       "tier": 1,
       "file": "building_home_A_blue.glb"
+    },
+    "akademia": {
+      "teamFiles": [
+        "building_barracks_blue.glb",
+        "building_barracks_red.glb",
+        "building_barracks_green.glb",
+        "building_barracks_yellow.glb"
+      ],
+      "fit": 0.9
     }
   },
   "objects": {

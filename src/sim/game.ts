@@ -8,7 +8,7 @@ import {
   FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
-  bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
+  bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, unitCost, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
   flammable,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
@@ -1054,7 +1054,8 @@ export class Game {
     this.spawns.forEach(([x, y], team) => this.startKit(team, x, y, this.mode === 'bitwa'));
     for (const p of this.players) if (p.bot === 'trudny') for (const r of RES_LIST) p.res[r] += 100;
     // Bitwa: same armie, więc wszyscy od razu w ostatniej epoce
-    if (this.mode === 'bitwa') this.players.forEach((p, t) => { if (this.contender(t)) { p.techs.push(...ERA_TECHS); this.applyMods(t); } });
+    // bitwa: wszystkie epoki i badania, które odblokowują jednostki (rycerze, konni łucznicy, katapulty)
+    if (this.mode === 'bitwa') this.players.forEach((p, t) => { if (this.contender(t)) { p.techs.push(...ERA_TECHS, ...new Set(Object.values(UNITS).map(d => d.tech).filter((x): x is TechId => !!x).flatMap(x => [TECHS[x].req, TECHS[TECHS[x].req ?? x]?.req, x].filter((y): y is TechId => !!y)))); this.applyMods(t); } });
   }
 
   /** Najazd Hord: osady graczy blisko siebie w środku mapy, Horda nadchodzi z daleka. */
@@ -1452,8 +1453,10 @@ export class Game {
         if (!this.epochOk(team, UNITS[c.unit].epoch)) { this.msg(team, `${UNITS[c.unit].name}: potrzebna epoka ${EPOCHS[UNITS[c.unit].epoch!].name}`, 'warn'); break; }
         if (UNITS[c.unit].hero && this.hasHero(team)) { this.msg(team, 'Możesz mieć tylko jednego bohatera naraz', 'warn'); break; }
         if (b.queue.length >= QUEUE_LIMIT) { this.msg(team, 'Kolejka jest pełna', 'warn'); break; }
-        if (!this.afford(team, UNITS[c.unit].cost)) break;
-        this.pay(team, UNITS[c.unit].cost);
+        { const tt = UNITS[c.unit].tech; if (tt && !this.players[team].techs.includes(tt)) { this.msg(team, `${UNITS[c.unit].name}: najpierw zbadaj ${TECHS[tt].name}`, 'warn'); break; } }
+        const uc = unitCost(c.unit, this.players[team].mods);
+        if (!this.afford(team, uc)) break;
+        this.pay(team, uc);
         b.queue.push(c.unit);
         break;
       }
@@ -1461,7 +1464,7 @@ export class Game {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.queue.length) break;
         const ut = b.queue.pop()!;
-        this.pay(team, UNITS[ut].cost, -1);
+        this.pay(team, unitCost(ut, this.players[team].mods), -1);
         if (!b.queue.length) b.qt = 0;
         break;
       }
@@ -2569,7 +2572,7 @@ export class Game {
       b.fcd = f.cd;
       b.volley = (b.volley ?? 0) + 1;
       const crew = b.crew ?? [];
-      const shots = f.shots + crew.filter(u => UNITS[u.type].ranged).length + Math.floor(crew.filter(u => !UNITS[u.type].ranged).length / 2);
+      const shots = f.shots + this.players[b.team].mods.fortShots + crew.filter(u => UNITS[u.type].ranged).length + Math.floor(crew.filter(u => !UNITS[u.type].ranged).length / 2);
       const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk + P.mods.fortAtk;
       foes.sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy));
       const sz = this.world.footprint(b.x, b.y, b.size).h + 3;
@@ -2591,7 +2594,7 @@ export class Game {
   private updateBoard(u: Unit, o: Extract<Order, { k: 'board' }>, dt: number) {
     const s = this.unitById.get(o.ship);
     if (!s || s.hp <= 0 || s.team !== u.team) { this.setOrder(u, IDLE); return; }
-    const cap = UNITS[s.type].capacity ?? 0, load = s.cargo?.length ?? 0;
+    const cap = this.capOf(s), load = s.cargo?.length ?? 0;
     if (load >= cap) { this.setOrder(u, IDLE); if (!this.players[u.team].ai) this.msg(u.team, `${UNITS[s.type].name}: brak miejsca na pokładzie (${cap})`, 'warn'); return; }
     if (Math.hypot(s.x - u.x, s.y - u.y) <= 3.2) {
       (s.cargo ??= []).push(u);
@@ -2887,7 +2890,7 @@ export class Game {
       return;
     }
     b.stalled = false;
-    b.qt += dt * FACTION_MUL[p.faction].train * p.mods.work;
+    b.qt += dt * FACTION_MUL[p.faction].train * p.mods.work * (b.kind === 'barracks' ? p.mods.drill : 1);
     const type = b.queue[0];
     if (b.qt < UNITS[type].time) return;
     b.queue.shift(); b.qt = 0;
@@ -3424,7 +3427,9 @@ export class Game {
       const F = FACTION_MUL[P.faction];
       const bl = P.bless && P.bless[1] > this.time ? P.bless[0] : null;
       const holy = (bl === 'mokosza' && o.res === 'food') || (bl === 'kinga' && (o.res === 'stone' || o.res === 'gold' || o.res === 'iron')) ? 1.3 : 1;
-      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood * P.mods.woodGather : o.res === 'food' ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
+      const M = P.mods, ore = o.res === 'stone' ? M.stoneGather : o.res === 'gold' ? M.goldGather : o.res === 'iron' ? M.ironGather : 1;
+      const food = farm ? M.farmYield : w.obj(o.x, o.y) === O.FISH ? M.fishGather : 1;
+      u.timer += dt * F.gather * M.gather * holy * (o.res === 'wood' ? F.wood * M.woodGather : o.res === 'food' ? this.wfx.food * M.foodGather * food : F.mine * M.mineGather * ore);
       if (u.timer >= GATHER_TIME[o.res]) {
         u.timer = 0;
         if (!farm) {
@@ -3516,8 +3521,13 @@ export class Game {
     }
   }
 
+  /** Pojemność statku transportowego (taktyka desantu dokłada miejsc). */
+  capOf(s: Unit): number { const c = UNITS[s.type].capacity ?? 0; return c ? c + (this.players[s.team]?.mods.shipCap ?? 0) : 0; }
+
   maxHpOf(u: Unit): number {
-    let hp = modHp(u.type, this.players[u.team].faction, this.players[u.team].mods) * RANKS[u.rank].mul;
+    const md = this.players[u.team].mods;
+    // hartowanie ciała: każdy stopień daje dodatkowo zdrowia
+    let hp = modHp(u.type, this.players[u.team].faction, md) * (RANKS[u.rank].mul + u.rank * md.rankHp);
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
@@ -3526,6 +3536,8 @@ export class Game {
   atkOf(u: Unit, foe = -1): number {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = modAtk(u.type, this.players[u.team].faction, m);
+    if (u.rank >= 2) a += m.rankAtk; // bohaterstwo
+    if (u.type === 'taran' || u.type === 'katapulta') a *= m.siegeAtk; // inżynieria
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -3582,7 +3594,7 @@ export class Game {
     }
     u.xp++;
     const next = RANKS[u.rank + 1];
-    if (!next || u.xp < next.kills) return;
+    if (!next || u.xp < Math.ceil(next.kills * this.players[u.team].mods.xpMul)) return;
     u.rank++;
     const nm = this.maxHpOf(u);
     u.hp += nm - u.maxHp; u.maxHp = nm;

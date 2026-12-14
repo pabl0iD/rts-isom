@@ -863,6 +863,11 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
       wallH: 26, roofH: 26, wallL: '#93703f', wallR: '#6e522e', lines: 'plank',
       roofL: '#8c6a4a', roofR: '#5e4430', roofBack: '#4e3826', roofLines: 'rgba(30,20,10,0.4)', door: 24, windows: 0, flag: true, overhang: 6,
     })),
+    // akademia wojenna (zastępcza, gdy brak modelu): kamienny gmach z czerwonym dachem
+    akademia: make2(t => house(3, t, {
+      wallH: 30, roofH: 24, wallL: '#a8a294', wallR: '#868073', lines: 'brick',
+      roofL: '#a83a2e', roofR: '#7a2a22', roofBack: '#5e201a', roofLines: 'rgba(40,10,8,0.4)', door: 22, windows: 2, flag: true, overhang: 4,
+    })),
   };
 }
 

@@ -21,7 +21,7 @@ import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } f
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
   BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TECH_LIST, TechId, TRADE_LOT, TRADE_RES,
-  UNITS, UnitType, VOLLEY_CD, VOLLEY_TIME, volleyable, canTrain, costText, daylight, modArmor, modAtk, modHp, repairCostOf, tradeQuote,
+  UNITS, UnitType, VOLLEY_CD, VOLLEY_TIME, volleyable, canTrain, costText, daylight, modArmor, modAtk, modHp, repairCostOf, tradeQuote, unitCost,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
@@ -1139,6 +1139,9 @@ import { GameAudio } from './audio';
     podkowy: 'army', ciezkajazda: 'tarcza', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'item', hodowla: 'wilki',
     cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
     kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
+    pila: 'wir', pila2: 'szarza', g_kamien: 'kamien', g_zloto: 'buy', g_zelazo: 'grom', kolowrot: 'tech', plodozmian: 'leczenie', nawadnianie: 'deszcz',
+    feudalizm: 'patron', architektura: 'tech', musztra: 'szyk', sztuka_jazdy: 'celny', hodowla_koni: 'buy', inzynieria: 'kula', okute_tarany: 'tarcza',
+    sieci: 'sidla', desant: 'flaga', machikuly: 'grom', strzelnice: 'salwa', nauka: 'tech', hart_ciala: 'leczenie', bohaterstwo: 'okrzyk', kolczuga: 'szyk',
     f_kopia: 'szarza', f_cechy: 'kamien', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'grom', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
   };
   const svgIcon = (name: string, color?: string) => {
@@ -1357,10 +1360,11 @@ import { GameAudio } from './audio';
       const hasHero = !!game.hero || game.units.some(u => u.team === game.me && UNITS[u.type].hero) || game.buildings.some(o => o.team === game.me && o.queue.some(q => UNITS[q].hero));
       trains.forEach((t, i) => {
         const hero = !!UNITS[t].hero;
-        const locked = (UNITS[t].epoch ?? 0) > game.dev.era;
+        const needT = UNITS[t].tech && !game.player.techs.includes(UNITS[t].tech!) ? UNITS[t].tech! : null;
+        const locked = (UNITS[t].epoch ?? 0) > game.dev.era || !!needT, uc = unitCost(t, game.dev.mo);
         cells[i] = {
-          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + (locked ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : ''),
-          cost: UNITS[t].cost, poor: locked || !affordable(UNITS[t].cost) || (hero && hasHero),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + ((UNITS[t].epoch ?? 0) > game.dev.era ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : '') + (needT ? ` · wymaga badania: ${TECHS[needT].name} (${Object.keys(BUILDINGS).filter(k => BUILDINGS[k as BuildingKind].research?.includes(needT)).map(k => BUILDINGS[k as BuildingKind].name).join(', ')})` : ''),
+          cost: uc, poor: locked || !affordable(uc) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
       });

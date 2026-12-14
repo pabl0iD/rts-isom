@@ -55,7 +55,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { warsztat: 3, townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
+const BUILDING_SIZE: Record<string, number> = { akademia: 3, warsztat: 3, townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6, spruce: 7 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {

@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.58)
+# Korona: izometryczny RTS (wersja 0.59)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,20 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.59: **ulepszenia w budynkach, jak w Tzarze.** Według instrukcji Tzara prawie każdy budynek miał tam swoje tanie ulepszenia w krótkich łańcuchach, na przykład Piłę w tartaku, Płodozmian na farmie, Feudalizm w zamku albo zbroję łuskową, potem kolczugę i płyty w kuźni. Część z nich odblokowywała jednostki: płyty rycerzy, długi łuk łuczników. Korona idzie teraz tą drogą:
+- **Magazyn:** Lepsze narzędzia, Taczki, Piła → Piła tartaczna, Kamieniarstwo, Płukanie złota, Dymarki → Kołowrót górniczy;
+- **Farma:** Płodozmian → Nawadnianie;
+- **Zamek:** Feudalizm (chłopi o 25% tańsi), Architektura (budowa o 20% szybsza) → Murarstwo;
+- **Kuźnia:** Zbroja łuskowa → Kolczugi → Zbroje płytowe (razem +3 pancerza, jak dotąd; płyty od Księstwa);
+- **Koszary:** Musztra (szkolenie o 25% szybsze);
+- **Stajnia:** Sztuka jazdy konnej → Hodowla koni (jazda o 20% tańsza);
+- **Warsztat:** Inżynieria (machiny +25% obrażeń) → Okute tarany;
+- **Przystań:** Sieci (więcej ryb), Taktyka desantu (+4 miejsca na statku);
+- **Baszta, warownia i forteca:** Machikuły (+2 ataku) → Strzelnice (+1 strzała);
+- **nowy budynek, Akademia wojenna** (od Księstwa, jak Gildia Wojowników w Tzarze): Nauka (awanse o 40% szybsze), Hartowanie ciała (zdrowie za stopnie), Bohaterstwo (elita i bohaterowie +2 ataku).
+
+Jednostki elitarne wymagają badań: rycerz zbroi płytowej, konny łucznik sztuki jazdy konnej, a katapulta inżynierii. Przycisk podpowiada, czego brakuje i gdzie to zbadać. Komputer bada tanie ulepszenia gospodarcze wcześnie, potem odblokowania jednostek, a na trudnym stawia Akademię. Zasady Korony się nie zmieniają.
 
 W wersji 0.58: **poprawki po dziesiątej rundzie testów (rozgrywka, grafika i dźwięk, interfejs) i nowy wygląd.**
 
