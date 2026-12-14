@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.42)
+# Korona: izometryczny RTS (wersja 0.43)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,42 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.43: **poprawki po czwartej rundzie testów.**
+
+**Zagrożenie liczone sprawiedliwie.** Ród uznaje się za atakowany dopiero przy ok. 150 obrażeniach od innych rodów w ostatnich minutach, zadanych przy siedzibie albo budowlach. Wcześniej wystarczała jedna rana chłopa w polu, przez co rody były „oblężone” 97% czasu.
+- Ród objęty w trakcie prawdziwego oblężenia ma 3 minuty rozejmu.
+- Tarcza nieobecnych znowu reaguje tylko na ataki na budowle.
+- Wyprawę na Nawię blokuje tylko atak na tego, kto ją ogłasza.
+
+**Łańcuch ziem:** korzeniem jest tylko gród startowy (albo odrodzony). Drugi Zamek w polu jest zwykłym ogniwem łańcucha.
+
+**Starszy bez założyciela:**
+- danina najwyżej 200 na godzinę;
+- daniny i zmiany sojuszy widzą w czacie wszyscy członkowie rodu.
+
+**Konta:**
+- konto z mniej niż kwadransem gry wygasa 2 h od wstąpienia;
+- odwrót rannych nie daje chwały;
+- limit kont: 5 na godzinę z adresu IPv4, 6 z podsieci IPv6 /56;
+- kody zaproszeń mają 10 znaków; poprawny kod przechodzi zawsze, a błędne blokują dopiero po 30 próbach.
+
+**Patroni:**
+- Perun: grom po 1,5 s, a pusty grom nie zużywa mocy;
+- Swaróg: 45 s;
+- Wojciech: krąg 9 pól, leczy też chłopów;
+- Florian: naprawa 40%;
+- pod nieobecność gracza (namiestnik) dary są o połowę mniejsze;
+- komputer częściej używa mocy bitewnych.
+
+**Telefon:**
+- drugie stuknięcie działa w całym kręgu mocy;
+- jedna podpowiedź celowania u góry ekranu;
+- panel misji schowany na czas celowania;
+- komunikaty zawijane do 2 linii i mniej ich naraz;
+- większe przyciski oddziałów.
+
+**Smok i wielkie potwory** są półprzezroczyste, gdy pod nimi toczy się walka.
 
 W wersji 0.42: **poprawki po trzeciej rundzie testów z krytykiem.**
 **Korona:**

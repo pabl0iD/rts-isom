@@ -1112,7 +1112,6 @@ import { GameAudio } from './audio';
     if (mode.k === 'pray') { mode = { k: 'normal' }; cmdSig = ''; grpSig = ''; return; }
     if (d.target) {
       mode = { k: 'pray' }; cmdSig = ''; grpSig = '';
-      flashTip(matchMedia('(pointer:coarse)').matches ? `${d.power}: stuknij miejsce, potem stuknij je jeszcze raz, żeby uderzyć` : `${d.power}: wskaż miejsce na mapie (Esc: anuluj)`);
     } else { send({ t: 'pray' }); audio.play('order', 0.6); }
   }
   /** Karta patrona przed wyborem: pełny opis (na dotyku podpowiedzi nie widać), bo wybór jest jeden na całą grę. */
@@ -1776,7 +1775,9 @@ import { GameAudio } from './audio';
       const last = fallen[fallen.length - 1];
       recent.push({ ...last, text: `Straty: ${[...n].map(([k, c]) => (c > 1 ? `${k} ×${c}` : k)).join(', ')}` });
     }
-    recent = recent.sort((a, b) => a.t - b.t).slice(-4);
+    // na dotyku mniej komunikatów naraz (w poziomie zasłaniały pół pola gry)
+    const coarse = matchMedia('(pointer:coarse)').matches;
+    recent = recent.sort((a, b) => a.t - b.t).slice(coarse ? (innerHeight < 520 ? -2 : -3) : -4);
     for (const m of recent) if (m.kind === 'alert' && m.x !== undefined && m.y !== undefined && (!lastAlert || lastAlert[0] !== m.x || lastAlert[1] !== m.y)) {
       lastAlert = [m.x, m.y]; minimap.ping = { x: m.x, y: m.y, t: performance.now() };
     }
@@ -2056,9 +2057,10 @@ import { GameAudio } from './audio';
     if (mode.k === 'pray') {
       if (!hover) return true;
       // dotyk: pierwsze stuknięcie pokazuje krąg mocy, drugie (w kręgu) uderza; pomyłka palcem nie marnuje 12 minut
-      if (matchMedia('(pointer:coarse)').matches && (!mode.at || Math.hypot(hover[0] - mode.at[0], hover[1] - mode.at[1]) > 1.5)) {
+      // drugie stuknięcie gdziekolwiek w kręgu uderza (wcześniej tylko 1,5 pola od środka: duży krąg Welesa się przesuwał)
+      const pr = PATRONS[game.dev.dyn?.pat?.id ?? 'perun'].radius ?? 1.5;
+      if (matchMedia('(pointer:coarse)').matches && (!mode.at || Math.hypot(hover[0] - mode.at[0], hover[1] - mode.at[1]) > Math.max(1.5, pr))) {
         mode.at = [hover[0], hover[1]];
-        flashTip('Stuknij jeszcze raz w krąg, żeby uderzyć');
         return true;
       }
       const at = mode.at ?? hover;
@@ -2372,6 +2374,13 @@ import { GameAudio } from './audio';
 
       canvas.style.cursor = mode.k === 'amove' || mode.k === 'cast' || mode.k === 'pray' || mode.k === 'capture' ? 'crosshair' : mode.k === 'place' || mode.k === 'wall' ? 'copy' : 'default';
       renderer.aim = null;
+      // podpowiedź celowania w jednym miejscu (zamiast kilku komunikatów), panel misji schowany na czas celowania
+      document.body.classList.toggle('aiming', mode.k === 'pray' || mode.k === 'cast');
+      {
+        const pat = game.dev.dyn?.pat, at = $('aimTip');
+        const txt = mode.k === 'pray' && pat ? (matchMedia('(pointer:coarse)').matches ? (mode.at ? `${PATRONS[pat.id].power}: stuknij w krąg, żeby uderzyć` : `${PATRONS[pat.id].power}: stuknij miejsce na mapie`) : `${PATRONS[pat.id].power}: wskaż miejsce (Esc: anuluj)`) : '';
+        if (at.textContent !== txt) { at.textContent = txt; at.classList.toggle('hidden', !txt); }
+      }
       if (mode.k === 'pray') {
         const pat = game.dev.dyn?.pat, at = mode.at ?? hover;
         if (!pat) { mode = { k: 'normal' }; cmdSig = ''; }

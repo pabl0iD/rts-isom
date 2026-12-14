@@ -611,6 +611,8 @@ export class Renderer {
         // bohater nieco większy, przywołany wilk półprzezroczysty; potwory wyraźnie większe od ludzi
         const k2 = (u.lvl > 0 ? k * 1.12 : k) * (MONSTER_SCALE[u.type] ?? 1);
         if (u.life > 0) g.globalAlpha = 0.8;
+        // wielki potwór nad zwarciem: półprzezroczysty, żeby nie zasłaniał walczących pod nim
+        if ((MONSTER_SCALE[u.type] ?? 1) >= 1.9 && this.game.units.some(v => v !== u && !UNITS[v.type].animal && Math.abs(v.x - u.x) < 2.5 && Math.abs(v.y - u.y) < 2.5)) g.globalAlpha = 0.62;
         // smok w locie: cień na ziemi, sylwetka wysoko i lekko się kołysze
         const fly = u.air ? 40 + Math.sin(time * 2.2 + u.id) * 6 : 0;
         if (fly) { const sw = 12 * (MONSTER_SCALE[u.type] ?? 1); g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(sx, sy, sw, sw * 0.42, 0, 0, Math.PI * 2); g.fill(); }
@@ -1047,9 +1049,9 @@ export class Renderer {
       g.globalCompositeOperation = 'lighter';
       if (e.k === EFFECT.chmura) {
         // zapowiedź gromu: ciemny cień na ziemi i kłąb chmury nad nim (przez sekundę, do uderzenia)
-        if (age > 1) { g.restore(); continue; }
+        if (age > 1.5) { g.restore(); continue; }
         g.globalCompositeOperation = 'source-over';
-        const k = Math.min(1, age * 3);
+        const k = Math.min(1, age * 2);
         g.fillStyle = `rgba(10,14,30,${0.42 * k})`; g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill();
         g.strokeStyle = `rgba(200,220,255,${0.7 * k})`; g.lineWidth = 2; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]);
         for (let i = 0; i < 6; i++) {

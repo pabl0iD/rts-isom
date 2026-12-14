@@ -81,7 +81,7 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   await enter(k, zosia, 'Zosia');
   check(!!last(zosia, 'kwelcome')?.key, 'Zosia po literówce zakłada konto pod tym samym imieniem');
   k.leave(zosia);
-  check(ipKey('2a01:4f8:1c1c:abcd:1::5') === ipKey('2a01:4f8:1c1c:abcd::77') && ipKey('2a01:4f8:1c1c:abce::1') !== ipKey('2a01:4f8:1c1c:abcd::1') && ipKey('::ffff:1.2.3.4') === '1.2.3.4', `IPv6 liczone po /64 (${ipKey('2a01:4f8:1c1c:abcd::77')})`);
+  check(ipKey('2a01:4f8:1c1c:abcd:1::5') === ipKey('2a01:4f8:1c1c:ab01::77') && ipKey('2a01:4f8:1c1c:ac00::1') !== ipKey('2a01:4f8:1c1c:abcd::1') && ipKey('::ffff:1.2.3.4') === '1.2.3.4', `IPv6 liczone po /56 (${ipKey('2a01:4f8:1c1c:abcd::77')})`);
   const b = conn(), c = conn();
   await enter(k, b, 'Bolek', undefined, team, code);
   await enter(k, c, 'Celina');
@@ -90,17 +90,24 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   check(cteam0 >= 0 && cteam0 !== team && !k.memberList().some(m => m.team === cteam0 && m.name !== 'Celina'), `Celina bez kodu obejmuje wolny ród (${HOUSES[cteam0]})`);
   check(g().shieldOf(cteam0) > g().time && g().truce(cteam0, team), 'nowa władczyni ma rozejm ze wszystkimi rodami');
   // limit nowych kont z jednego adresu
-  const same = [conn('9.9.9.9'), conn('9.9.9.9'), conn('9.9.9.9'), conn('9.9.9.9')];
-  for (let i = 0; i < same.length; i++) await enter(k, same[i], `Klon${i}`);
-  check(same.slice(0, 3).every(x => !!last(x, 'kwelcome')) && last(same[3], 'error')?.text.includes('adresu') === true, 'czwarte konto z jednego adresu w godzinę odrzucone');
+  const same = Array.from({ length: 6 }, () => conn('9.9.9.9'));
+  const kk0 = k as unknown as { dropMember(m: unknown, t: string): Promise<void>; members: Map<number, { name: string }> };
+  for (let i = 0; i < same.length; i++) {
+    await enter(k, same[i], `Klon${i}`);
+    // miejsce zwolnione od razu (żeby klony nie zajęły wszystkich rodów)
+    const mem = [...kk0.members.values()].find(x => x.name === `Klon${i}`);
+    if (mem) await kk0.dropMember(mem, 'test');
+  }
+  check(same.slice(0, 5).every(x => !!last(x, 'kwelcome')) && last(same[5], 'error')?.text.includes('adresu') === true, 'szóste konto z jednego adresu w godzinę odrzucone');
   for (const x of same) k.leave(x);
   // konto-słup nie daje rozejmu oblężonemu rodowi komputera
   const free = (await k.info()).houses.filter(h => !h.members).map(h => h.team);
   const sieged = free[0];
-  g().hurtAt[sieged] = g().time;
+  g().pressOn(sieged, 400);
+  (g() as unknown as { shieldUntil: number[] }).shieldUntil[sieged] = -1;
   const slup = conn();
   await enter(k, slup, 'Słup', undefined, sieged);
-  check(last(slup, 'kwelcome')?.house === sieged && !(g().shieldOf(sieged) > g().time) && last(slup, 'kwelcome')!.text.includes('oblegany'), 'oblężony ród objęty w trakcie ataku: bez rozejmu');
+  check(last(slup, 'kwelcome')?.house === sieged && g().shieldOf(sieged) <= g().time + 181 && last(slup, 'kwelcome')!.text.includes('oblegany'), 'oblężony ród objęty w trakcie ataku: tylko 3 minuty rozejmu');
   k.leave(slup);
   info = await k.info();
   check(info.houses[team].members === 2 && info.houses[team].online === 2, 'ród Ali: 2 członków w grze');
@@ -139,6 +146,12 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   k.handle(b, { t: 'khouse', kick: 'Ala' });
   await settle();
   check(k.memberList().some(m => m.name === 'Ala'), 'członek nie wyrzuci założycielki, gdy jej nie ma');
+  // starszy w grze bez założyciela: danina najwyżej 200 na godzinę, a ród widzi ją w czacie
+  g().players[team].res.gold = 1000;
+  k.handle(b, { t: 'cmd', c: { t: 'tribute', to: (team + 1) % 8, res: 'gold', amount: 500 } as never });
+  k.handle(b, { t: 'cmd', c: { t: 'tribute', to: (team + 1) % 8, res: 'gold', amount: 500 } as never });
+  k.advance(1);
+  check(g().players[team].res.gold >= 799 && last(b, 'chat')?.text.includes('limit') === true, `danina bez założyciela z limitem: zostało ${Math.round(g().players[team].res.gold)} z 1000`);
   a2 = conn();
   await enter(k, a2, 'Ala', key);
 

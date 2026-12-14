@@ -31,8 +31,6 @@ export const CRUSADE_COST = { gold: 300, food: 200 };
 export const CRUSADE_TIME = 300, CRUSADE_COOLDOWN = 1200, CRUSADE_EPOCH = 2;
 /** Premia do ataku w czasie krucjaty. */
 export const CRUSADE_ATK = 1.2;
-/** Wyprawa na Nawię: tyle sekund spokoju (bez ran od innych rodów) przed ogłoszeniem. */
-export const CRUSADE_CALM = 120;
 
 export interface LegendsState {
   rng: number;
@@ -261,8 +259,8 @@ export class Legends {
     if (target === -3 && g.mode !== 'najazd') return;
     if (target === -4 && !g.nawia?.alive) return say('Nawia jest już oczyszczona');
     // rozejm wyprawy nie jest wyjściem awaryjnym z wojny: nie w trakcie walki między rodami
-    if (target === -4 && [team, ...this.s.crusades.filter(c => c.target === -4 && c.until > 0).map(c => c.team)].some(t => g.time - (g.hurtAt[t] ?? -1e9) < CRUSADE_CALM))
-      return say('Wyprawa na Nawię: nie w trakcie walki z innym rodem (odczekaj 2 minuty spokoju)');
+    // (liczy się prawdziwy nacisk na ogłaszającego, nie pojedyncza rana; wcześniej jedna rana blokowała wszystkich)
+    if (target === -4 && g.underAttack(team)) return say('Wyprawa na Nawię: nie w trakcie walki z innym rodem (odczekaj chwilę spokoju)');
     if (P.res.gold < CRUSADE_COST.gold || P.res.food < CRUSADE_COST.food) return say(`Krucjata kosztuje ${CRUSADE_COST.gold} złota i ${CRUSADE_COST.food} żywności`);
     P.res.gold -= CRUSADE_COST.gold; P.res.food -= CRUSADE_COST.food;
     const need = target >= 0 ? 6 : target === -2 ? 8 : target === -4 ? 15 : 40;

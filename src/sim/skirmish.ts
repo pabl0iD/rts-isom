@@ -173,12 +173,12 @@ export class SkirmishAI {
     const pray = (x?: number, y?: number) => g.command(me, { t: 'pray', x, y });
     if (id === 'perun') {
       const [x, y, n] = best(foes, PATRONS.perun.radius ?? 2);
-      if (n >= 5) pray(x, y);
+      if (n >= 4) pray(x, y);
     } else if (id === 'weles') {
       const [x, y, n] = best(clash, PATRONS.weles.radius ?? 6);
       if (n >= 7) pray(x, y);
-    } else if (id === 'swarog') { if (clash.length >= 8) pray(); }
-    else if (id === 'jerzy') { if (clash.length >= 8 || clash.filter(v => UNITS[v.type].beast || UNITS[v.type].boss || v.team === g.deadTeam).length >= 4) pray(); }
+    } else if (id === 'swarog') { if (clash.length >= 6) pray(); }
+    else if (id === 'jerzy') { if (clash.length >= 6 || clash.filter(v => UNITS[v.type].beast || UNITS[v.type].boss || v.team === g.deadTeam).length >= 4) pray(); }
     else if (id === 'wojciech') {
       const [x, y, n] = best(army.filter(u => u.hp < u.maxHp * 0.5), PATRONS.wojciech.radius ?? 7);
       if (n >= 5) pray(x, y);

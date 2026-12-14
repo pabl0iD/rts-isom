@@ -10850,17 +10850,17 @@ function marketTarget(g, r) {
 // src/sim/patrons.ts
 var PATRON_LIST = ["perun", "weles", "mokosza", "swarog", "wojciech", "florian", "jerzy", "kinga"];
 var PATRONS = {
-  perun: { name: "Perun", faith: "dawni", power: "Grom Peruna", target: true, radius: 2, dur: 0, info: "nad wskazanym miejscem zbiera si\u0119 chmura, a po sekundzie bije piorun: 50 obra\u017Ce\u0144 najwy\u017Cej dziesi\u0119ciu wrogom (budynkom 40) i kr\xF3tkie og\u0142uszenie" },
+  perun: { name: "Perun", faith: "dawni", power: "Grom Peruna", target: true, radius: 2, dur: 0, info: "nad wskazanym miejscem zbiera si\u0119 chmura, a po p\xF3\u0142torej sekundy bije piorun: 50 obra\u017Ce\u0144 najwy\u017Cej dziesi\u0119ciu wrogom (budynkom 40) i kr\xF3tkie og\u0142uszenie" },
   weles: { name: "Weles", faith: "dawni", power: "Strach Welesa", target: true, radius: 6, dur: 0, info: "wrogowie we wskazanym miejscu trac\u0105 ducha (morale spada do 20; przy chor\u0105gwi tylko o 45): bij\u0105 s\u0142abiej i \u0142atwo pierzchaj\u0105" },
   mokosza: { name: "Mokosza", faith: "dawni", power: "Urodzaj Mokoszy", target: false, dur: 180, info: "od razu 350 \u017Cywno\u015Bci, a przez 3 minuty \u017Cywno\u015B\u0107 zbiera si\u0119 o 30% szybciej" },
-  swarog: { name: "Swar\xF3g", faith: "dawni", power: "Ku\u017Ania Swaroga", target: false, dur: 60, info: "przez minut\u0119 ca\u0142e wojsko ma +2 pancerza" },
-  wojciech: { name: "\u015Bw. Wojciech", faith: "chrzest", power: "Cud uzdrowienia", target: true, radius: 7, dur: 0, info: "wojsko twoje i sojusznik\xF3w we wskazanym miejscu odzyskuje 70% zdrowia i pe\u0142ni\u0119 ducha" },
-  florian: { name: "\u015Bw. Florian", faith: "chrzest", power: "Opieka Floriana", target: false, dur: 180, info: "gasi wszystkie po\u017Cary, naprawia budynki o 25% i przez 3 minuty nic twojego si\u0119 nie zapali" },
+  swarog: { name: "Swar\xF3g", faith: "dawni", power: "Ku\u017Ania Swaroga", target: false, dur: 45, info: "przez 45 sekund ca\u0142e wojsko ma +2 pancerza" },
+  wojciech: { name: "\u015Bw. Wojciech", faith: "chrzest", power: "Cud uzdrowienia", target: true, radius: 9, dur: 0, info: "wojsko i ch\u0142opi, twoi i sojusznik\xF3w, w szerokim kr\u0119gu odzyskuj\u0105 70% zdrowia i pe\u0142ni\u0119 ducha" },
+  florian: { name: "\u015Bw. Florian", faith: "chrzest", power: "Opieka Floriana", target: false, dur: 180, info: "gasi wszystkie po\u017Cary, naprawia budynki o 40% i przez 3 minuty nic twojego si\u0119 nie zapali" },
   jerzy: { name: "\u015Bw. Jerzy", faith: "chrzest", power: "Znak Jerzego", target: false, dur: 120, info: "przez 2 minuty wojsko bije o 30% mocniej, a bestie, potwory i nieumar\u0142ych o 45%" },
   kinga: { name: "\u015Bw. Kinga", faith: "chrzest", power: "Dar Kingi", target: false, dur: 180, info: "od razu 120 z\u0142ota, 120 kamienia i 80 \u017Celaza, a przez 3 minuty kopie si\u0119 o 30% szybciej" }
 };
 var PATRON_CD = 720;
-var PERUN_DELAY = 1;
+var PERUN_DELAY = 1.5;
 var PERUN_DMG = 50;
 var PERUN_MAX = 10;
 var PATRON_GIFT = { mokosza: { food: 350 }, kinga: { gold: 120, stone: 120, iron: 80 } };
@@ -12356,7 +12356,6 @@ var CRUSADE_TIME = 300;
 var CRUSADE_COOLDOWN = 1200;
 var CRUSADE_EPOCH = 2;
 var CRUSADE_ATK = 1.2;
-var CRUSADE_CALM = 120;
 var DIRS = ["na wschodzie", "na po\u0142udniowym wschodzie", "na po\u0142udniu", "na po\u0142udniowym zachodzie", "na zachodzie", "na p\xF3\u0142nocnym zachodzie", "na p\xF3\u0142nocy", "na p\xF3\u0142nocnym wschodzie"];
 function dirWord(a, b) {
   const sx = b[0] - b[1] - (a[0] - a[1]), sy = b[0] + b[1] - (a[0] + a[1]);
@@ -12586,8 +12585,7 @@ var Legends = class {
     if (target >= 0 && (!g.contender(target) || g.defeated[target] || target === team || g.friends(target, team))) return say("Krucjata tylko przeciw wrogowi");
     if (target === -3 && g.mode !== "najazd") return;
     if (target === -4 && !g.nawia?.alive) return say("Nawia jest ju\u017C oczyszczona");
-    if (target === -4 && [team, ...this.s.crusades.filter((c) => c.target === -4 && c.until > 0).map((c) => c.team)].some((t) => g.time - (g.hurtAt[t] ?? -1e9) < CRUSADE_CALM))
-      return say("Wyprawa na Nawi\u0119: nie w trakcie walki z innym rodem (odczekaj 2 minuty spokoju)");
+    if (target === -4 && g.underAttack(team)) return say("Wyprawa na Nawi\u0119: nie w trakcie walki z innym rodem (odczekaj chwil\u0119 spokoju)");
     if (P.res.gold < CRUSADE_COST.gold || P.res.food < CRUSADE_COST.food) return say(`Krucjata kosztuje ${CRUSADE_COST.gold} z\u0142ota i ${CRUSADE_COST.food} \u017Cywno\u015Bci`);
     P.res.gold -= CRUSADE_COST.gold;
     P.res.food -= CRUSADE_COST.food;
@@ -13591,14 +13589,14 @@ var SkirmishAI = class {
     const pray = (x, y) => g.command(me, { t: "pray", x, y });
     if (id === "perun") {
       const [x, y, n] = best(foes, PATRONS.perun.radius ?? 2);
-      if (n >= 5) pray(x, y);
+      if (n >= 4) pray(x, y);
     } else if (id === "weles") {
       const [x, y, n] = best(clash, PATRONS.weles.radius ?? 6);
       if (n >= 7) pray(x, y);
     } else if (id === "swarog") {
-      if (clash.length >= 8) pray();
+      if (clash.length >= 6) pray();
     } else if (id === "jerzy") {
-      if (clash.length >= 8 || clash.filter((v) => UNITS[v.type].beast || UNITS[v.type].boss || v.team === g.deadTeam).length >= 4) pray();
+      if (clash.length >= 6 || clash.filter((v) => UNITS[v.type].beast || UNITS[v.type].boss || v.team === g.deadTeam).length >= 4) pray();
     } else if (id === "wojciech") {
       const [x, y, n] = best(army2.filter((u) => u.hp < u.maxHp * 0.5), PATRONS.wojciech.radius ?? 7);
       if (n >= 5) pray(x, y);
@@ -14383,10 +14381,10 @@ var Director = class {
     if (g.steps % 30) return;
     const t = g.time;
     const before = this.s.fx.length;
-    const expired = this.s.fx.filter((f) => f.until <= t);
+    const expired2 = this.s.fx.filter((f) => f.until <= t);
     this.s.fx = this.s.fx.filter((f) => f.until > t);
     this.s.world = this.s.world.filter((w) => w.until > t);
-    if (this.s.fx.length !== before) for (const team of new Set(expired.map((f) => f.team))) g.applyMods(team);
+    if (this.s.fx.length !== before) for (const team of new Set(expired2.map((f) => f.team))) g.applyMods(team);
     for (const d of this.s.decisions.slice()) {
       if (g.players[d.team]?.ai) {
         const i = d.options.findIndex((o) => !o.cost || g.canAfford(d.team, o.cost));
@@ -15885,10 +15883,14 @@ var GreatWar = class _GreatWar {
     const linked = /* @__PURE__ */ new Set();
     if (reach) {
       const cand = /* @__PURE__ */ new Map();
+      const homeOf = (b) => {
+        const sp = g.spawns[b.team];
+        return b.kind === "townhall" && !!sp && (b.x + b.size / 2 - sp[0]) ** 2 + (b.y + b.size / 2 - sp[1]) ** 2 <= 12 * 12;
+      };
       for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) {
         let c = cand.get(b.team);
         if (!c) cand.set(b.team, c = []);
-        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: b.kind === "townhall" });
+        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) });
       }
       const hop = (3 * reach) ** 2;
       for (const [team, list] of cand) {
@@ -16059,6 +16061,8 @@ var FACE = Array.from({ length: 8 }, (_, d) => {
   const c = Math.cos(d * Math.PI / 4), s = Math.sin(d * Math.PI / 4), vx = (c + 2 * s) / 2, vy = (2 * s - c) / 2, L = Math.hypot(vx, vy);
   return [vx / L, vy / L];
 });
+var PRESS_NEAR = 25;
+var PRESS_SIEGE = 150;
 var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 };
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
 var MAX_PLAYERS = 8;
@@ -17683,6 +17687,24 @@ var Game = class _Game {
   wards = /* @__PURE__ */ new Set();
   /** Kiedy (czas gry) wróg ostatnio uderzył w budowle drużyny: tarcza nie włącza się w trakcie walki. */
   hurtAt = [];
+  /** Nacisk innych rodów: obrażenia przy siedzibie i budowlach, wygasające (połowa po ok. minucie): [wartość, czas]. */
+  press = [];
+  /** Dodaje obrażenia do nacisku drużyny. */
+  pressOn(team, dmg) {
+    this.press[team] = [this.pressOf(team) + dmg, this.time];
+  }
+  /** Bieżący nacisk (wygasa wykładniczo, stała 90 s). */
+  pressOf(team) {
+    const p = this.press[team];
+    return p ? p[0] * Math.exp(-(this.time - p[1]) / 90) : 0;
+  }
+  /**
+   * Ród naprawdę atakowany: co najmniej ok. 150 obrażeń od innych rodów w ostatnich minutach przy siedzibie albo budowlach.
+   * Jedna rana chłopa w polu nie wystarcza (wcześniej blokowała rozejm nowych władców i wyprawy).
+   */
+  underAttack(team) {
+    return this.pressOf(team) >= PRESS_SIEGE;
+  }
   shieldUntil = [];
   /** Kto ostatnio uderzył w budowle drużyny i kiedy (komputer mści się na nim w pierwszej kolejności). */
   raidedBy = [];
@@ -19555,7 +19577,10 @@ var Game = class _Game {
     if (t.hp > 0 && dmg > 0) this.shake(t, dmg / Math.max(1, t.maxHp) * 42 * (from && UNITS[from.type].range > 2 ? 0.6 : 1) * (UNITS[t.type].mounted ? 0.7 : 1));
     if (from) {
       this.alert(t.team, t.x, t.y);
-      if (dmg > 0 && from.team !== t.team && this.contender(from.team) && this.contender(t.team) && this.isEnemy(from.team, t.team)) this.hurtAt[t.team] = this.time;
+      if (dmg > 0 && from.team !== t.team && this.contender(from.team) && this.contender(t.team) && this.isEnemy(from.team, t.team)) {
+        const home = this.spawns[t.team];
+        if (home && (t.x - home[0]) ** 2 + (t.y - home[1]) ** 2 <= PRESS_NEAR ** 2) this.pressOn(t.team, dmg);
+      }
       if (this.nations?.of(t.team)) this.nations.hit(t.id, from.team);
       if (t.type === "smok") this.director?.hit(t, from.team);
       if (t.type === "eenhedver") this.wilds?.hit(t, from.team);
@@ -19586,6 +19611,7 @@ var Game = class _Game {
       if (this.isEnemy(from.team, b.team)) {
         this.hurtAt[b.team] = this.time;
         this.raidedBy[b.team] = [from.team, this.time];
+        if (this.contender(from.team)) this.pressOn(b.team, dmg);
       }
     }
     if (from?.type === "grambuar") this.wilds?.plunder(this, from, b.team);
@@ -20385,13 +20411,13 @@ var Game = class _Game {
           b.fire = void 0;
           hit++;
         }
-        if (b.done) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.25);
+        if (b.done) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.4);
       }
       const th = this.homeOf(team);
       if (th) this.fx(EFFECT.tarcza, th[0], th[1], 4);
     } else if (id === "mokosza" || id === "kinga") {
-      const gift = PATRON_GIFT[id] ?? {};
-      for (const r of Object.keys(gift)) P.res[r] += gift[r];
+      const gift = PATRON_GIFT[id] ?? {}, part = this.keepers.get(team)?.keeper ? 0.5 : 1;
+      for (const r of Object.keys(gift)) P.res[r] += Math.round(gift[r] * part);
       const th = this.homeOf(team);
       if (th) this.fx(EFFECT.poziom, th[0], th[1], 3);
     }
@@ -20417,14 +20443,18 @@ var Game = class _Game {
       hit++;
     }
     for (const b of this.buildingsNear(st[0], st[1], R + 2)) if (b.hp > 0 && foe(b.team) && distRect(cx, cy, b.x, b.y, b.x + b.size, b.y + b.size) <= R) {
-      b.hp -= 40;
+      const ward = this.wards.has(b.team), dmg = 40 * (ward ? WARD_MUL : 1);
+      b.hp -= dmg;
       b.by = team;
-      if (this.rnd() < 0.4 * flammable(b.kind)) this.ignite(b, team);
+      this.hurtAt[b.team] = this.time;
+      this.raidedBy[b.team] = [team, this.time];
+      this.pressOn(b.team, dmg);
+      if (this.rnd() < 0.4 * flammable(b.kind) * (ward ? WARD_MUL : 1)) this.ignite(b, team);
       hit++;
     }
     this.fx(EFFECT.grom, cx, cy, R);
-    if (!hit) P.patronAt = Math.min(P.patronAt ?? 0, this.time + 120);
-    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : "wrogowie zd\u0105\u017Cyli uciec (moc wr\xF3ci za 2 minuty)"}.`, "info", [st[0], st[1]]);
+    if (!hit) P.patronAt = this.time;
+    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : "wrogowie zd\u0105\u017Cyli uciec (moc wci\u0105\u017C gotowa)"}.`, "info", [st[0], st[1]]);
   }
   /**
    * Odrodzenie pokonanego rodu (Korona): nowy gród z kilkoma chłopami i strażą z dala od cudzych budowli.
@@ -20622,6 +20652,7 @@ var Game = class _Game {
       winners: this.winners,
       endless: this.endless || void 0,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : void 0,
+      press: this.press.length ? this.press.map((p) => p ? [...p] : null) : void 0,
       shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : void 0,
       spawns: this.spawns,
       enemySpawn: this.enemySpawn,
@@ -20727,6 +20758,7 @@ var Game = class _Game {
     this.winners = d.winners;
     this.endless = !!d.endless;
     this.hurtAt = (d.hurtAt ?? []).map((v) => v ?? -1e9);
+    this.press = (d.press ?? []).map((p) => p ?? [0, 0]);
     this.shieldUntil = (d.shieldUntil ?? []).map((v) => v ?? -1);
     this.spawns = d.spawns;
     this.enemySpawn = d.enemySpawn;
@@ -21484,18 +21516,24 @@ var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "f
 var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance"]);
 var WINDOWS_PER_DAY = 36;
 var MEMBER_TTL = 48 * 36e5;
-var memberTtl = (m) => !m.active ? 2 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
+var memberTtl = (m) => m.active < 900 ? 2 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
+var expired = (m, now) => m.active < 900 ? now - m.joined > 2 * 36e5 : now - m.seen > memberTtl(m);
 function ipKey(ip) {
   const a = ip.replace(/^::ffff:/i, "");
   if (!a.includes(":")) return a;
   const parts = a.split("%")[0].split("::");
   const head = parts[0] ? parts[0].split(":") : [], tail = parts.length > 1 && parts[1] ? parts[1].split(":") : [];
   const full = parts.length > 1 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
-  return full.slice(0, 4).map((x) => (x || "0").toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  const q = full.slice(0, 4).map((x) => (x || "0").toLowerCase().padStart(4, "0"));
+  q[3] = q[3].slice(0, 2) + "00";
+  return q.map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/56";
 }
-var CODE_FAILS_PER_HOUR = 10;
+var CODE_FAILS_PER_HOUR = 30;
+var TRIBUTE_CAP = 200;
 var NEW_LORD_SHIELD = 600;
-var ACCOUNTS_PER_HOUR = 3;
+var SIEGE_LORD_SHIELD = 180;
+var ACCOUNTS_PER_HOUR = 5;
+var ACCOUNTS_PER_HOUR_V6 = 6;
 var ENTERS_PER_MIN = 6;
 var BATTLE_GLORY = 4;
 var hashKey = (key) => (0, import_node_crypto.createHash)("sha256").update("korona:" + key).digest("hex");
@@ -21538,6 +21576,8 @@ var KoronaServer = class {
   broken = "";
   created = /* @__PURE__ */ new Map();
   codeFails = /* @__PURE__ */ new Map();
+  /** Daniny wysłane przez starszych bez założyciela (limit na godzinę). */
+  tributes = /* @__PURE__ */ new Map();
   enters = /* @__PURE__ */ new Map();
   /** Sezon, za który rozdano już premie (błąd zapisu końca sezonu nie może ich podwoić). */
   awarded = -1;
@@ -21826,7 +21866,7 @@ var KoronaServer = class {
     const online = new Set([...this.sessions.values()].map((x) => x.account));
     for (const m of [...this.members.values()]) {
       if (online.has(m.account)) m.seen = now;
-      else if (now - m.seen > memberTtl(m)) {
+      else if (expired(m, now)) {
         await this.dropMember(m, `${m.name} ${m.active ? "d\u0142ugo nie by\u0142 w \u015Bwiecie" : "wszed\u0142 i nic nie zrobi\u0142"}: miejsce w rodzie ${HOUSES[m.team]} wolne`);
         continue;
       }
@@ -21901,13 +21941,31 @@ var KoronaServer = class {
           this.chat(conn, `Skarbiec, dyplomacj\u0119, wiar\u0119 i dynasti\u0119 prowadzi starszy rodu${e ? `: ${e.name}` : ""}. Starszym jest najdawniejszy cz\u0142onek rodu, kt\xF3ry jest w grze.`);
           break;
         }
+        if (ELDER_ONLY.has(m.c.t) && s.account !== this.founder(s.team)) {
+          const c2 = m.c;
+          if (c2.t === "tribute") {
+            const now = this.cfg.now(), log2 = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 36e5);
+            const used = log2.reduce((a, [, n]) => a + n, 0), amount = Math.max(0, Math.min(Number(c2.amount) || 0, TRIBUTE_CAP - used));
+            if (amount <= 0) {
+              this.chat(conn, `Danina: bez za\u0142o\u017Cyciela rodu najwy\u017Cej ${TRIBUTE_CAP} na godzin\u0119 (limit wyczerpany).`);
+              break;
+            }
+            log2.push([now, amount]);
+            this.tributes.set(s.team, log2);
+            c2.amount = amount;
+          }
+          if (c2.t === "tribute" || c2.t === "diplo" || c2.t === "war") {
+            const what = c2.t === "tribute" ? `danina ${c2.amount} dla: ${g.names[c2.to] ?? "?"}` : c2.t === "diplo" ? `${c2.ally ? "sojusz z" : "zerwanie z"}: ${g.names[c2.to] ?? "?"}` : "wojna z ludem";
+            for (const x of this.sessions.values()) if (x.team === s.team) this.chat(x.conn, `Sprawy rodu (${s.name}): ${what}`);
+          }
+        }
         try {
           g.external(s.team, m.c);
         } catch (e) {
           this.cfg.log("Korona: z\u0142a komenda", e);
         }
         const c = m.c;
-        const own = Array.isArray(c.ids) ? c.ids.some((id) => typeof id === "number" && g.ownsUnit(s.team, id)) : typeof c.bld === "number" ? g.building(c.bld)?.team === s.team : typeof c.id === "number" ? g.ownsUnit(s.team, c.id) : c.t === "retreat";
+        const own = Array.isArray(c.ids) ? c.ids.some((id) => typeof id === "number" && g.ownsUnit(s.team, id)) : typeof c.bld === "number" ? g.building(c.bld)?.team === s.team : typeof c.id === "number" ? g.ownsUnit(s.team, c.id) : false;
         const mem = this.members.get(s.account);
         if (mem && ACTIVE_CMDS.has(c.t) && own) mem.lastCmd = g.time;
         break;
@@ -21951,14 +22009,12 @@ var KoronaServer = class {
       const ip = ipKey(conn.ip ?? "?");
       let pick2;
       const choose = () => {
-        const fails = (this.codeFails.get(ip) ?? []).filter((t) => this.cfg.now() - t < 36e5);
-        if (m.invite && fails.length >= CODE_FAILS_PER_HOUR) return "Za du\u017Co b\u0142\u0119dnych kod\xF3w zaproszenia z tego adresu. Spr\xF3buj za godzin\u0119.";
         const p = this.pickHouse(m.house, m.invite);
-        if (typeof p === "string" && m.invite) {
-          fails.push(this.cfg.now());
-          this.codeFails.set(ip, fails);
-        }
-        return p;
+        if (typeof p !== "string" || !m.invite) return p;
+        const fails = (this.codeFails.get(ip) ?? []).filter((t) => this.cfg.now() - t < 36e5);
+        fails.push(this.cfg.now());
+        this.codeFails.set(ip, fails);
+        return fails.length > CODE_FAILS_PER_HOUR ? "Za du\u017Co b\u0142\u0119dnych kod\xF3w zaproszenia z tej sieci. Spr\xF3buj za godzin\u0119." : p;
       };
       if (!acc || !this.members.has(acc.id)) {
         if (acc && (!m.key || hashKey(String(m.key)) !== acc.keyHash)) return this.send(conn, { t: "error", text: `Imi\u0119 \u201E${acc.name}\u201D ma ju\u017C w\u0142a\u015Bciciela. Wejd\u017A z przegl\u0105darki, w kt\xF3rej je za\u0142o\u017Cy\u0142e\u015B (albo wczytaj klucz w menu Korony), lub wybierz inne imi\u0119.` });
@@ -21968,7 +22024,7 @@ var KoronaServer = class {
       if (!acc) {
         const now = this.cfg.now();
         const made = (this.created.get(ip) ?? []).filter((t) => now - t < 36e5);
-        if (made.length >= ACCOUNTS_PER_HOUR) return this.send(conn, { t: "error", text: "Z tego adresu za\u0142o\u017Cono ju\u017C kilka kont w ostatniej godzinie. Wejd\u017A na istniej\u0105ce albo spr\xF3buj p\xF3\u017Aniej." });
+        if (made.length >= (ip.includes(":") ? ACCOUNTS_PER_HOUR_V6 : ACCOUNTS_PER_HOUR)) return this.send(conn, { t: "error", text: "Z tego adresu za\u0142o\u017Cono ju\u017C kilka kont w ostatniej godzinie. Wejd\u017A na istniej\u0105ce albo spr\xF3buj p\xF3\u017Aniej." });
         key = (0, import_node_crypto.randomBytes)(18).toString("base64url");
         try {
           acc = await this.store.createAccount(name, hashKey(key), now);
@@ -21995,14 +22051,12 @@ var KoronaServer = class {
         await this.store.setMember({ season: s.id, account: acc.id, team: t, glory: 0, active: 0, joined: this.cfg.now() });
         if (before) text = `Do\u0142\u0105czasz do rodu: ${HOUSES[t]} (cz\u0142onk\xF3w: ${before + 1}). Dowodzicie wsp\xF3lnie: rozkazy ka\u017Cdego z was trafiaj\u0105 do tego samego wojska; skarbiec i dyplomacj\u0119 prowadzi starszy rodu.`;
         else {
-          const siege = g.time - (g.hurtAt[t] ?? -1e9) < 300;
+          const siege = g.underAttack(t);
           const army2 = g.units.filter((u) => u.team === t).length;
-          if (!siege) {
-            g.shield(t, NEW_LORD_SHIELD);
-            if (army2 < 12) for (const r of ["food", "wood", "stone", "gold"]) g.players[t].res[r] += 250;
-          }
+          g.shield(t, siege ? SIEGE_LORD_SHIELD : NEW_LORD_SHIELD);
+          if (!siege && army2 < 12) for (const r of ["food", "wood", "stone", "gold"]) g.players[t].res[r] += 250;
           await this.newInvite(t);
-          text = `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. ` + (siege ? "R\xF3d jest w\u0142a\u015Bnie oblegany, wi\u0119c nie dostaje rozejmu: bro\u0144 si\u0119!" : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army2 < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}.`) + " Jeste\u015B starszym rodu: znajomych zaprosisz kodem z okna \u201EKorona\u201D.";
+          text = `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. ` + (siege ? `R\xF3d jest w\u0142a\u015Bnie oblegany: masz tylko ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.` : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army2 < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}.`) + " Jeste\u015B starszym rodu: znajomych zaprosisz kodem z okna \u201EKorona\u201D.";
         }
         this.broadcast(`${acc.name} wst\u0119puje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
@@ -22065,7 +22119,7 @@ var KoronaServer = class {
     }
     const v = g.war?.view(g);
     const lands = (t) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
-    const siege = (t) => g.time - (g.hurtAt[t] ?? -1e9) < 300;
+    const siege = (t) => g.underAttack(t);
     const free = HOUSES.map((_, t) => t).filter((t) => !this.memberCount(t));
     if (!free.length) return "Wszystkie rody maj\u0105 ju\u017C w\u0142adc\xF3w. Popro\u015B starszego kt\xF3rego\u015B rodu o kod zaproszenia albo poczekaj na nast\u0119pny sezon.";
     free.sort((a, b) => Number(g.defeated[a]) - Number(g.defeated[b]) || Number(siege(a)) - Number(siege(b)) || lands(a) - lands(b) || a - b);
@@ -22075,7 +22129,7 @@ var KoronaServer = class {
     const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let code = "";
     do {
-      code = Array.from((0, import_node_crypto.randomBytes)(6), (b) => A[b % A.length]).join("");
+      code = Array.from((0, import_node_crypto.randomBytes)(10), (b) => A[b % A.length]).join("");
     } while (Object.values(this.invites).includes(code));
     this.invites[t] = code;
     if (this.season) await this.store.setInvite(this.season.id, t, code);
@@ -22193,7 +22247,7 @@ var KoronaServer = class {
         elder: this.members.get(this.elder(t))?.name ?? "",
         open: !members,
         shield: g.shieldOf(t) > 0 ? Math.round(g.shieldOf(t) - g.time) : -1,
-        siege: g.time - (g.hurtAt[t] ?? -1e9) < 300
+        siege: g.underAttack(t)
       };
     }) : [];
     const info = {

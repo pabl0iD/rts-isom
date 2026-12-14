@@ -1799,15 +1799,15 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const hp0 = mine.hp;
   g.command(0, { t: 'pray', x, y });
   check(!!P0.strike && foes.every(f => f.hp === f.maxHp), 'grom zapowiedziany: chmura, jeszcze bez obrażeń');
-  for (let i = 0; i < 35; i++) g.step(1 / 30);
-  check(foes.filter(f => f.hp < f.maxHp).length >= 2 && mine.hp === hp0 && !P0.strike, `grom Peruna po sekundzie: ${foes.map(f => Math.round(f.hp)).join(',')} (swój nietknięty)`);
+  for (let i = 0; i < 50; i++) g.step(1 / 30);
+  check(foes.filter(f => f.hp < f.maxHp).length >= 2 && mine.hp === hp0 && !P0.strike, `grom Peruna po półtorej sekundy: ${foes.map(f => Math.round(f.hp)).join(',')} (swój nietknięty)`);
   check((P0.patronAt ?? 0) > g.time + 700, 'odnowienie mocy 12 minut');
   // najwyżej dziesięciu trafionych; pusty cel nie zużywa mocy
   P0.patronAt = g.time;
   const crowd = Array.from({ length: 16 }, (_, i) => g.createUnit('archer', 1, x + (i % 4) * 0.5, y + (i >> 2) * 0.5));
   g.step(1 / 30);
   g.command(0, { t: 'pray', x, y });
-  for (let i = 0; i < 35; i++) g.step(1 / 30);
+  for (let i = 0; i < 50; i++) g.step(1 / 30);
   const struck = crowd.filter(u => u.hp < u.maxHp).length;
   check(struck > 0 && struck <= 10 && crowd.filter(u => u.hp <= 0).length < 10, `grom: trafionych ${struck} z 16 łuczników (limit 10, bez rzezi)`);
   P0.patronAt = g.time;
@@ -1858,13 +1858,15 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(gn.players[1].relics.length > 0 || gn.players[1].res.gold > 1000, 'kto zburzył nekropolię, wygrywa wyprawę');
   for (let i = 0; i < 30 * 310; i++) gn.step(1 / 30);
   check(!gn.truce(0, 1), 'po wyprawie rozejm się kończy');
-  // ogłoszenie w trakcie walki z innym rodem: odmowa (nie ma ucieczki w rozejm)
+  // pojedyncza rana nie jest atakiem; ogłoszenie w trakcie prawdziwej walki z innym rodem: odmowa
   const gw = new Game({ seed: 'patroni-3', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false, nawia: true });
   endPeace(gw);
   const thw = gw.buildings.find(b => b.team === 1 && b.kind === 'townhall')!;
   for (let d = 4; d < 14; d++) if (gw.canPlace('swiatynia', thw.x + d, thw.y, 1)) { gw.addBuilding('swiatynia', 1, thw.x + d, thw.y, true); break; }
   gw.players[1].techs.push('epoka1', 'epoka2'); gw.applyMods(1); gw.players[1].res.gold = 1000; gw.players[1].res.food = 1000;
-  gw.hurtAt[1] = gw.time;
+  gw.pressOn(1, 5);
+  check(!gw.underAttack(1), 'pojedyncza drobna rana to jeszcze nie atak');
+  gw.pressOn(1, 200);
   gw.command(1, { t: 'crusade', target: -4 });
   check(!gw.legends?.active(1), 'wyprawa na Nawię odrzucona w trakcie walki');
   console.log(`patroni i Nawia: ${Date.now() - t0} ms`);
@@ -1887,6 +1889,15 @@ for (const pace of ['spokojne', 'brak'] as const) {
   W.update(g);
   const id = W.terr(g, lone.x + 1, lone.y + 1);
   check(fd > 72 && W.s.owner[id] !== 0, `samotna warownia ${Math.round(fd)} pól od grodu nie zajmuje ziemi`);
+  // drugi Zamek w polu też nie jest korzeniem łańcucha
+  lone.hp = 0; g.step(1 / 30);
+  let th2 = null as ReturnType<typeof g.addBuilding> | null;
+  for (let r = 0; r < 16 && !th2; r++) for (let a = 0; a < 8 && !th2; a++) { const px = far![0] + Math.round(Math.cos(a * Math.PI / 4) * r), py = far![1] + Math.round(Math.sin(a * Math.PI / 4) * r); if (g.canPlace('townhall', px, py, 0)) th2 = g.addBuilding('townhall', 0, px, py, true); }
+  W.update(g);
+  check(!!th2 && W.s.owner[W.terr(g, th2.x + 1, th2.y + 1)] !== 0, 'drugi Zamek z dala od grodu nie zajmuje ziemi');
+  if (th2) { th2.hp = 0; g.step(1 / 30); }
+  const lone2 = g.addBuilding('warownia', 0, far![0], far![1], true);
+  void lone2;
   // łańcuch warowni od grodu co ok. 40 pól: ziemia przy końcu łańcucha zajęta
   const steps = Math.ceil(fd / 40);
   for (let i = 1; i < steps; i++) {

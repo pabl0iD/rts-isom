@@ -75,21 +75,32 @@ const MEMBER_TTL = 48 * 3600e3;
  * Jak długo miejsce w rodzie czeka na nieobecnego: konto, które nigdy nic nie zrobiło (słup zajmujący ród) 2 h,
  * zwykły członek dwie doby, a wierny (ponad 3 h gry w sezonie) cztery doby, żeby weekend nie kosztował rodu.
  */
-const memberTtl = (m: { active: number }) => !m.active ? 2 * 3600e3 : m.active >= 3 * 3600 ? 96 * 3600e3 : MEMBER_TTL;
-/** Adres do limitów: IPv6 liczony po prefiksie /64 (jeden dostawca daje całą podsieć). */
+const memberTtl = (m: { active: number }) => m.active < 900 ? 2 * 3600e3 : m.active >= 3 * 3600 ? 96 * 3600e3 : MEMBER_TTL;
+/**
+ * Czy miejsce w rodzie wygasło. Konto z mniej niż kwadransem gry liczy 2 h od wstąpienia (wcześniej od ostatniego wejścia,
+ * więc słup wchodzący co 110 minut trzymał ród bez końca); reszta od ostatniej obecności.
+ */
+const expired = (m: { active: number; joined: number; seen: number }, now: number) => m.active < 900 ? now - m.joined > 2 * 3600e3 : now - m.seen > memberTtl(m);
+/** Adres do limitów: IPv6 liczony po prefiksie /56 (jeden abonent dostaje całą podsieć). */
 export function ipKey(ip: string): string {
   const a = ip.replace(/^::ffff:/i, '');
   if (!a.includes(':')) return a;
   const parts = a.split('%')[0].split('::');
   const head = parts[0] ? parts[0].split(':') : [], tail = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
   const full = parts.length > 1 ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
-  return full.slice(0, 4).map(x => (x || '0').toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
+  // /56: dom dostaje zwykle całą /56, więc kolejne /64 to wciąż ten sam abonent
+  const q = full.slice(0, 4).map(x => (x || '0').toLowerCase().padStart(4, '0'));
+  q[3] = q[3].slice(0, 2) + '00';
+  return q.map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/56';
 }
-const CODE_FAILS_PER_HOUR = 10;
+const CODE_FAILS_PER_HOUR = 30;
+/** Danina na godzinę, gdy rodem rządzi starszy, który nie jest założycielem. */
+const TRIBUTE_CAP = 200;
 /** Nowy władca rodu: rozejm ze wszystkimi (s) i zapas na start, gdy ród jest w ruinie. */
-const NEW_LORD_SHIELD = 600;
+const NEW_LORD_SHIELD = 600, SIEGE_LORD_SHIELD = 180;
 /** Zakładanie kont: najwyżej tyle z jednego adresu na godzinę; wejść z jednego łącza na minutę. */
-const ACCOUNTS_PER_HOUR = 3, ENTERS_PER_MIN = 6;
+/** Nowe konta na godzinę: z adresu IPv4 (wspólny adres sieci komórkowej: kilku znajomych) i z podsieci IPv6 /56. */
+const ACCOUNTS_PER_HOUR = 5, ACCOUNTS_PER_HOUR_V6 = 6, ENTERS_PER_MIN = 6;
 /** Chwała za wygraną bitwę (wpis kroniki: mniejsze straty niż przeciwnik), mnożona przez wagę bitwy. */
 const BATTLE_GLORY = 4;
 interface Sess { conn: Conn; account: number; name: string; team: number; view: ClientView; heard: number; lastChat: number; }
@@ -131,6 +142,8 @@ export class KoronaServer {
   broken = '';
   private created = new Map<string, number[]>();
   private codeFails = new Map<string, number[]>();
+  /** Daniny wysłane przez starszych bez założyciela (limit na godzinę). */
+  private tributes = new Map<number, [number, number][]>();
   private enters = new Map<Conn, number[]>();
   /** Sezon, za który rozdano już premie (błąd zapisu końca sezonu nie może ich podwoić). */
   private awarded = -1;
@@ -388,7 +401,7 @@ export class KoronaServer {
     for (const m of [...this.members.values()]) {
       if (online.has(m.account)) m.seen = now;
       // miejsce w rodzie wygasa po dwóch dobach nieobecności (zalanie rodów kontami nie blokuje sezonu)
-      else if (now - m.seen > memberTtl(m)) { await this.dropMember(m, `${m.name} ${m.active ? 'długo nie był w świecie' : 'wszedł i nic nie zrobił'}: miejsce w rodzie ${HOUSES[m.team]} wolne`); continue; }
+      else if (expired(m, now)) { await this.dropMember(m, `${m.name} ${m.active ? 'długo nie był w świecie' : 'wszedł i nic nie zrobił'}: miejsce w rodzie ${HOUSES[m.team]} wolne`); continue; }
       if (g.time - m.lastCmd > GLORY_EVERY || g.defeated[m.team]) continue;
       if (m.day !== today) { m.day = today; m.windows = 0; }
       if (m.windows >= WINDOWS_PER_DAY) continue;
@@ -427,13 +440,29 @@ export class KoronaServer {
           this.chat(conn, `Skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu${e ? `: ${e.name}` : ''}. Starszym jest najdawniejszy członek rodu, który jest w grze.`);
           break;
         }
+        // starszy w grze, który nie jest założycielem: danina z limitem, a sprawy rodu widzą wszyscy członkowie
+        // (wcześniej mógł oddać cały skarbiec pod nieobecność założyciela)
+        if (ELDER_ONLY.has((m.c as Command).t) && s.account !== this.founder(s.team)) {
+          const c = m.c as Command;
+          if (c.t === 'tribute') {
+            const now = this.cfg.now(), log = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 3600e3);
+            const used = log.reduce((a, [, n]) => a + n, 0), amount = Math.max(0, Math.min(Number(c.amount) || 0, TRIBUTE_CAP - used));
+            if (amount <= 0) { this.chat(conn, `Danina: bez założyciela rodu najwyżej ${TRIBUTE_CAP} na godzinę (limit wyczerpany).`); break; }
+            log.push([now, amount]); this.tributes.set(s.team, log);
+            (c as { amount: number }).amount = amount;
+          }
+          if (c.t === 'tribute' || c.t === 'diplo' || c.t === 'war') {
+            const what = c.t === 'tribute' ? `danina ${c.amount} dla: ${g.names[c.to] ?? '?'}` : c.t === 'diplo' ? `${c.ally ? 'sojusz z' : 'zerwanie z'}: ${g.names[c.to] ?? '?'}` : 'wojna z ludem';
+            for (const x of this.sessions.values()) if (x.team === s.team) this.chat(x.conn, `Sprawy rodu (${s.name}): ${what}`);
+          }
+        }
         try { g.external(s.team, m.c); } catch (e) { this.cfg.log('Korona: zła komenda', e); }
         // aktywność (chwała) tylko z rozkazów, które coś robią: znany rodzaj i, gdy wskazuje jednostki, choć jedna własna
         const c = m.c as Command & { ids?: unknown; bld?: unknown; id?: unknown };
         const own = Array.isArray(c.ids) ? c.ids.some(id => typeof id === 'number' && g.ownsUnit(s.team, id))
           : typeof c.bld === 'number' ? g.building(c.bld)?.team === s.team
           : typeof c.id === 'number' ? g.ownsUnit(s.team, c.id)
-          : c.t === 'retreat';
+          : false;  // odwrót rannych niczego nie wskazuje: chwały za samo przełączanie nie ma
         const mem = this.members.get(s.account);
         if (mem && ACTIVE_CMDS.has(c.t) && own) mem.lastCmd = g.time;
         break;
@@ -476,11 +505,12 @@ export class KoronaServer {
       // ród wybierany przed założeniem konta: literówka w kodzie nie zajmuje imienia
       let pick: number | string | undefined;
       const choose = () => {
-        const fails = (this.codeFails.get(ip) ?? []).filter(t => this.cfg.now() - t < 3600e3);
-        if (m.invite && fails.length >= CODE_FAILS_PER_HOUR) return 'Za dużo błędnych kodów zaproszenia z tego adresu. Spróbuj za godzinę.';
         const p = this.pickHouse(m.house, m.invite);
-        if (typeof p === 'string' && m.invite) { fails.push(this.cfg.now()); this.codeFails.set(ip, fails); }
-        return p;
+        if (typeof p !== 'string' || !m.invite) return p;
+        // błędny kod: po 30 próbach na godzinę z jednej sieci odmowa (poprawny kod zawsze przechodzi)
+        const fails = (this.codeFails.get(ip) ?? []).filter(t => this.cfg.now() - t < 3600e3);
+        fails.push(this.cfg.now()); this.codeFails.set(ip, fails);
+        return fails.length > CODE_FAILS_PER_HOUR ? 'Za dużo błędnych kodów zaproszenia z tej sieci. Spróbuj za godzinę.' : p;
       };
       if (!acc || !this.members.has(acc.id)) {
         if (acc && (!m.key || hashKey(String(m.key)) !== acc.keyHash)) return this.send(conn, { t: 'error', text: `Imię „${acc.name}” ma już właściciela. Wejdź z przeglądarki, w której je założyłeś (albo wczytaj klucz w menu Korony), lub wybierz inne imię.` });
@@ -491,7 +521,7 @@ export class KoronaServer {
         // limit nowych kont z jednego adresu (zalanie świata kontami)
         const now = this.cfg.now();
         const made = (this.created.get(ip) ?? []).filter(t => now - t < 3600e3);
-        if (made.length >= ACCOUNTS_PER_HOUR) return this.send(conn, { t: 'error', text: 'Z tego adresu założono już kilka kont w ostatniej godzinie. Wejdź na istniejące albo spróbuj później.' });
+        if (made.length >= (ip.includes(':') ? ACCOUNTS_PER_HOUR_V6 : ACCOUNTS_PER_HOUR)) return this.send(conn, { t: 'error', text: 'Z tego adresu założono już kilka kont w ostatniej godzinie. Wejdź na istniejące albo spróbuj później.' });
         key = randomBytes(18).toString('base64url');
         try { acc = await this.store.createAccount(name, hashKey(key), now); } catch (e) {
           if (await this.store.account(name).catch(() => null)) return this.send(conn, { t: 'error', text: 'To imię właśnie ktoś zajął. Wybierz inne.' });
@@ -518,15 +548,14 @@ export class KoronaServer {
         else {
           // nowy władca rodu po komputerze: rozejm ze wszystkimi i zapas, gdy ród jest w ruinie;
           // ale nie dla rodu właśnie oblężonego (konto-słup nie ratuje komputera przed zdobyciem)
-          const siege = g.time - (g.hurtAt[t] ?? -1e9) < 300;
+          const siege = g.underAttack(t);
           const army = g.units.filter(u => u.team === t).length;
-          if (!siege) {
-            g.shield(t, NEW_LORD_SHIELD);
-            if (army < 12) for (const r of ['food', 'wood', 'stone', 'gold'] as const) g.players[t].res[r] += 250;
-          }
+          // oblężony: tylko krótki rozejm (3 minuty na zorientowanie się), bez zapasu
+          g.shield(t, siege ? SIEGE_LORD_SHIELD : NEW_LORD_SHIELD);
+          if (!siege && army < 12) for (const r of ['food', 'wood', 'stone', 'gold'] as const) g.players[t].res[r] += 250;
           await this.newInvite(t);
           text = `Obejmujesz władzę: ${HOUSES[t]}. Do tej pory rządził nim komputer. ` + (siege
-            ? 'Ród jest właśnie oblegany, więc nie dostaje rozejmu: broń się!'
+            ? `Ród jest właśnie oblegany: masz tylko ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.`
             : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army < 12 ? ', a skarbiec dostał zapas na odbudowę' : ''}.`) + ' Jesteś starszym rodu: znajomych zaprosisz kodem z okna „Korona”.';
         }
         this.broadcast(`${acc.name} wstępuje do rodu: ${HOUSES[t]}`);
@@ -587,7 +616,7 @@ export class KoronaServer {
     }
     const v = g.war?.view(g);
     const lands = (t: number) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
-    const siege = (t: number) => g.time - (g.hurtAt[t] ?? -1e9) < 300;
+    const siege = (t: number) => g.underAttack(t);
     const free = HOUSES.map((_, t) => t).filter(t => !this.memberCount(t));
     if (!free.length) return 'Wszystkie rody mają już władców. Poproś starszego któregoś rodu o kod zaproszenia albo poczekaj na następny sezon.';
     free.sort((a, b) => Number(g.defeated[a]) - Number(g.defeated[b]) || Number(siege(a)) - Number(siege(b)) || lands(a) - lands(b) || a - b);
@@ -597,7 +626,8 @@ export class KoronaServer {
   private async newInvite(t: number) {
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
-    do { code = Array.from(randomBytes(6), b => A[b % A.length]).join(''); } while (Object.values(this.invites).includes(code));
+    // 10 znaków (32^10): zgadywanie bez szans, więc poprawnego kodu nie blokuje żaden limit
+    do { code = Array.from(randomBytes(10), b => A[b % A.length]).join(''); } while (Object.values(this.invites).includes(code));
     this.invites[t] = code;
     if (this.season) await this.store.setInvite(this.season.id, t, code);
   }
@@ -691,7 +721,7 @@ export class KoronaServer {
         lord: on ? 'gracze' : members ? 'namiestnik' : 'komputer', ward: g.wards.has(t),
         revive: g.defeated[t] && this.reviveAt[t] >= 0 ? Math.max(0, Math.round(this.reviveAt[t] - g.time)) : -1,
         elder: this.members.get(this.elder(t))?.name ?? '',
-        open: !members, shield: g.shieldOf(t) > 0 ? Math.round(g.shieldOf(t) - g.time) : -1, siege: g.time - (g.hurtAt[t] ?? -1e9) < 300,
+        open: !members, shield: g.shieldOf(t) > 0 ? Math.round(g.shieldOf(t) - g.time) : -1, siege: g.underAttack(t),
       };
     }) : [];
     const info: KoronaInfo = {

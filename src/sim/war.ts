@@ -107,7 +107,9 @@ export class GreatWar {
     const linked = new Set<number>();
     if (reach) {
       const cand = new Map<number, { id: number; x: number; y: number; home: boolean }[]>();
-      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: b.kind === 'townhall' }); }
+      // korzeniem jest tylko gród przy miejscu startu (albo odrodzenia); drugi Zamek w polu to zwykłe ogniwo łańcucha
+      const homeOf = (b: { team: number; kind: string; x: number; y: number; size: number }) => { const sp = g.spawns[b.team]; return b.kind === 'townhall' && !!sp && (b.x + b.size / 2 - sp[0]) ** 2 + (b.y + b.size / 2 - sp[1]) ** 2 <= 12 * 12; };
+      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) }); }
       const hop = (3 * reach) ** 2;
       for (const [team, list] of cand) {
         const a: [number, number][] = [];
