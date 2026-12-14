@@ -782,7 +782,7 @@ export class Renderer {
 
   /** Przedmiot na ziemi: skrzynka z poświatą w barwie przedmiotu. */
   /** Ruiny, jaskinia albo święty gaj (proste rysunki wektorowe). */
-  private drawSite(g: CanvasRenderingContext2D, s: { kind: SiteKind; x: number; y: number; looted: boolean }, time: number) {
+  private drawSite(g: CanvasRenderingContext2D, s: { kind: SiteKind; x: number; y: number; looted: boolean; owner?: number; capTeam?: number; cap?: number }, time: number) {
     const h = this.world.footprint(s.x, s.y, 1).h;
     const [sx, sy] = toScreen(s.x + 0.5, s.y + 0.5, h);
     g.save();
@@ -806,6 +806,18 @@ export class Renderer {
       g.fillStyle = '#857c6f'; g.beginPath(); g.moveTo(sx - 30, sy - 20); g.quadraticCurveTo(sx - 20, sy - 50, sx + 4, sy - 48); g.quadraticCurveTo(sx - 8, sy - 30, sx - 30, sy - 20); g.fill();
       g.fillStyle = '#120d0a'; g.beginPath(); g.moveTo(sx - 14, sy + 6); g.quadraticCurveTo(sx - 12, sy - 28, sx + 4, sy - 26); g.quadraticCurveTo(sx + 18, sy - 24, sx + 16, sy + 6); g.closePath(); g.fill();
       if (!s.looted) { g.fillStyle = `rgba(255,120,40,${0.35 + 0.2 * Math.sin(time * 3)})`; g.beginPath(); g.arc(sx + 1, sy - 8, 3, 0, Math.PI * 2); g.arc(sx + 7, sy - 8, 3, 0, Math.PI * 2); g.fill(); }
+    } else if (s.kind === 'kapliczka') {
+      // przydrożna kapliczka: słup z daszkiem i krzyżem, złota poświata, ławeczka kamieni
+      const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 46);
+      grd.addColorStop(0, `rgba(255,220,130,${0.26 + 0.08 * Math.sin(time * 2)})`); grd.addColorStop(1, 'rgba(255,220,130,0)');
+      g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, 46, 24, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#8a8478'; for (const [dx, dy] of [[-26, 6], [24, 8], [-14, 14], [12, 15]]) { g.beginPath(); g.ellipse(sx + dx, sy + dy, 5, 3, 0, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#6b4a2b'; g.fillRect(sx - 4, sy - 40, 8, 42);
+      g.fillStyle = '#e9dfc6'; g.fillRect(sx - 9, sy - 56, 18, 18);
+      g.fillStyle = '#3d6fb0'; g.fillRect(sx - 5, sy - 52, 10, 11);
+      g.fillStyle = '#f0c850'; g.beginPath(); g.arc(sx, sy - 48, 2.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#5a3a20'; g.beginPath(); g.moveTo(sx - 14, sy - 55); g.lineTo(sx, sy - 66); g.lineTo(sx + 14, sy - 55); g.closePath(); g.fill();
+      g.fillStyle = '#d8b860'; g.fillRect(sx - 1, sy - 78, 2.5, 13); g.fillRect(sx - 5, sy - 74, 10.5, 2.5);
     } else {
       // krąg kamieni wokół świętego dębu, zielona poświata
       const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 50);
@@ -818,6 +830,22 @@ export class Renderer {
       g.fillStyle = '#5a3d22'; g.fillRect(sx - 3, sy - 30, 6, 30);
       g.fillStyle = '#3f7a2e'; g.beginPath(); g.arc(sx, sy - 40, 18, 0, Math.PI * 2); g.arc(sx - 12, sy - 32, 12, 0, Math.PI * 2); g.arc(sx + 12, sy - 32, 12, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#5c9a3e'; g.beginPath(); g.arc(sx - 4, sy - 46, 9, 0, Math.PI * 2); g.fill();
+    }
+    // miejsce mocy: chorągiewka właściciela i pierścień zajmowania
+    if (s.owner !== undefined) {
+      if (s.owner >= 0) {
+        const wave = Math.sin(time * 3 + s.x) * 2;
+        g.fillStyle = '#4a3520'; g.fillRect(sx + 30, sy - 40, 2.5, 42);
+        g.fillStyle = TEAM_COLORS[this.game.color(s.owner)];
+        g.beginPath(); g.moveTo(sx + 32, sy - 40); g.quadraticCurveTo(sx + 42, sy - 40 + wave, sx + 50, sy - 37); g.lineTo(sx + 49, sy - 29); g.quadraticCurveTo(sx + 41, sy - 31 + wave, sx + 32, sy - 28); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 1; g.stroke();
+      }
+      if ((s.capTeam ?? -1) >= 0 && (s.cap ?? 0) > 0) {
+        g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.5)';
+        g.beginPath(); g.arc(sx, sy - 92, 9, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = this.relationColor(s.capTeam!);
+        g.beginPath(); g.arc(sx, sy - 92, 9, -Math.PI / 2, -Math.PI / 2 + s.cap! * Math.PI * 2); g.stroke();
+      }
     }
     g.restore();
   }

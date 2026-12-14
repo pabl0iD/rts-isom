@@ -3957,7 +3957,7 @@ export class Game {
       // zapowiedź: cień chmury, a piorun sekundę później (przeciwnik ma chwilę na rozbicie szyku)
       if (P.strike) return;
       P.strike = [x, y, this.time + PERUN_DELAY];
-      P.patronAt = this.time + PATRON_CD;
+      P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
       this.fx(EFFECT.chmura, cx, cy, R);
       this.deed(team, 'wiara', 3);
       return;
@@ -3981,7 +3981,7 @@ export class Game {
     // moc wskazująca miejsce, która nikogo nie dosięgła, nie przepada (pomyłka palcem nie kosztuje 12 minut)
     if (d.target && !hit) return say(`${d.power}: nikogo tam nie ma; moc czeka`);
     if (d.dur) P.bless = [id, this.time + d.dur];
-    P.patronAt = this.time + PATRON_CD;
+    P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
     this.deed(team, 'wiara', 3);
     if (!P.ai) this.msg(team, `${d.power}${d.target ? ` (trafionych: ${hit})` : ''}. Następna za ${PATRON_CD / 60} minut.`, 'info', d.target ? [x, y] : undefined);
   }

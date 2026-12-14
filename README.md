@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.45)
+# Korona: izometryczny RTS (wersja 0.46)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,17 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.46: **miejsca mocy.**
+- Na mapie są święte gaje (Dawnych) i nowe kapliczki z cudownym obrazem (Chrztu, od mapy 256), z dala od grodów i Nawii.
+- **Zajmowanie:** co najmniej trzech wojowników przy miejscu przez 90 s, bez wroga w promieniu 6 pól. Kapłan, mnich i wój liczą się potrójnie. Przejęcie cudzego miejsca trwa 150 s.
+- **Łaska:**
+  - moc patrona odnawia się o 10% szybciej za każde miejsce swojej wiary (5% obcej), najwyżej za trzy;
+  - wojsko właściciela leczy się przy miejscu;
+  - co pół minuty czyn Wiary.
+- **W Koronie** miejsce mocy waży przy ziemi 2 (jak baszta), ale tylko w zasięgu łańcucha.
+- **Widać je:** chorągiewka właściciela i pierścień zajmowania na mapie, kółka w barwie właściciela na minimapie, opis w okienku miejsca.
+- Komputer (średni i trudny) wysyła oddział z kapłanem albo wojem do najbliższego miejsca mocy, które nie jest jego.
 
 W wersji 0.45: **komputer walczy o ziemie w Koronie.**
 - **Marszałek ziem:** co mniej więcej minutę komputer szuka ziemi niczyjej albo słabo trzymanej w zasięgu łańcucha. Stawia tam warownię najwyżej 58 pól od swojej kotwicy, z trzema chłopami i eskortą.

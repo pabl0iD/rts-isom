@@ -1922,5 +1922,36 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(W.s.owner[id] === 0 && !!g.war!.view(g, 0).chain?.cap, 'po 10 minutach stolicą jest najstarszy Zamek i łańcuch znów działa');
 }
 
+// ---------- 0.46: miejsca mocy (gaje i kapliczki) ----------
+{
+  const t0 = Date.now();
+  const g = new Game({ seed: 'miejsca-mocy', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false, nawia: false });
+  endPeace(g);
+  const sites = g.places!.s.sites.filter(s => s.kind === 'gaj' || s.kind === 'kapliczka');
+  check(sites.length >= 2 && sites.some(s => s.kind === 'kapliczka') && sites.every(s => s.owner === -1), `miejsca mocy na mapie 256: ${sites.map(s => s.kind).join(', ')}`);
+  const site = sites.find(s => s.kind === 'kapliczka')!;
+  g.players[0].faith = 'chrzest';
+  // dwóch wojowników to za mało; trzech zajmuje po półtorej minuty
+  const a = [g.createUnit('swordsman', 0, site.x + 1.5, site.y + 0.5), g.createUnit('swordsman', 0, site.x - 0.5, site.y + 1.5)];
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  check((site.cap ?? 0) === 0, 'dwóch wojowników nie zajmuje miejsca mocy');
+  a.push(g.createUnit('swordsman', 0, site.x + 1.5, site.y + 1.5));
+  // wróg w pobliżu wstrzymuje
+  const foe = g.createUnit('archer', 1, site.x + 5.5, site.y + 0.5); foe.stance = 2;
+  for (let i = 0; i < 30 * 20; i++) g.step(1 / 30);
+  const capBlocked = site.cap ?? 0;
+  foe.hp = 0;
+  for (const [i, u] of a.entries()) { u.x = site.x + 0.5 + (i - 1); u.y = site.y + 1.5; u.order = { k: 'idle' } as never; u.path = []; }
+  for (let i = 0; i < 30 * 95; i++) g.step(1 / 30);
+  check(capBlocked === 0 && site.owner === 0, `trzech wojowników bez wroga obok zajmuje kapliczkę (wstrzymane: ${capBlocked}, właściciel ${site.owner})`);
+  check(Math.abs(g.places!.cdMul(g, 0) - 0.9) < 1e-9, `łaska kapliczki: odnowienie mocy ×${g.places!.cdMul(g, 0)}`);
+  g.players[0].faith = 'dawni';
+  check(Math.abs(g.places!.cdMul(g, 0) - 0.95) < 1e-9, 'obca wiara: połowa łaski');
+  const hurt = a[0]; hurt.hp = 40;
+  for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
+  check(hurt.hp > 40, 'właściciel leczy się przy swoim miejscu mocy');
+  console.log(`  miejsca mocy: ${Date.now() - t0} ms`);
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

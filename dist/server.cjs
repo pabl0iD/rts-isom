@@ -13041,6 +13041,13 @@ function missionsView(g, team) {
 }
 
 // src/sim/places.ts
+var SITE_NAMES = { ruiny: "Ruiny", jaskinia: "Jaskinia", gaj: "\u015Awi\u0119ty gaj", kapliczka: "Kapliczka" };
+var isShrine = (k) => k === "gaj" || k === "kapliczka";
+var SHRINE_CLAIM = 90;
+var SHRINE_TAKE = 150;
+var SHRINE_R = 4;
+var SHRINE_MAX = 3;
+var SHRINE_FAITH = { gaj: "dawni", kapliczka: "chrzest" };
 var DESTS = [
   { name: "Dalekie stepy", time: 150, power: 300, info: "\u0142atwa: z\u0142oto i \u017Cywno\u015B\u0107 od koczownik\xF3w" },
   { name: "G\xF3ry Olbrzym\xF3w", time: 210, power: 700, info: "\u015Brednia: przedmioty i do\u015Bwiadczenie" },
@@ -13071,18 +13078,22 @@ var Places = class {
     for (let i = 0; i < want; i++) {
       if (withMonsters) kinds.push("ruiny", "jaskinia");
       kinds.push("gaj");
+      if (w.size >= 256) kinds.push("kapliczka");
     }
+    const shrineGap = Math.min(50, w.size / 6);
     const taken = [...g.spawns, ...g.relics.map((r) => [r.x, r.y]), ...(g.nations?.list ?? []).map((N) => [N.x, N.y])];
     for (const kind of kinds) {
       for (let tries = 0; tries < 60; tries++) {
         const x = 14 + Math.floor(this.rng.next() * (w.size - 28)), y = 14 + Math.floor(this.rng.next() * (w.size - 28));
         const p = g.spotFor(x, y);
-        if (!p || taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < (kind === "gaj" ? 22 : 30))) continue;
+        if (!p || taken.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < (isShrine(kind) ? 22 : 30))) continue;
+        if (isShrine(kind) && g.spawns.some((sp) => Math.hypot(sp[0] - p[0], sp[1] - p[1]) < shrineGap) && tries < 45) continue;
+        if (isShrine(kind) && g.world.gen.nawia && Math.hypot(g.world.gen.nawia.x - p[0], g.world.gen.nawia.y - p[1]) < g.world.gen.nawia.r + 25 && tries < 45) continue;
         if (g.spawns[0] && !g.reachableFrom([g.spawns[0][0] + 3, g.spawns[0][1] + 3], p)) continue;
         taken.push(p);
         g.clearAround(p[0], p[1], 2);
-        const site = { id: g.newId(), kind, x: p[0], y: p[1], guards: [], looted: -1, visited: [] };
-        if (kind !== "gaj" && g.beastTeam >= 0) {
+        const site = { id: g.newId(), kind, x: p[0], y: p[1], guards: [], looted: -1, visited: [], ...isShrine(kind) ? { owner: -1, capTeam: -1, cap: 0 } : {} };
+        if (!isShrine(kind) && g.beastTeam >= 0) {
           const guard = kind === "ruiny" ? [["skeleton", 3], ["skwarrior", 2]] : [["wolf", 2], ["bear", 1], [this.rng.next() < 0.5 ? "golem" : "skgiant", 1]];
           for (const u of g.spawnUnits(g.beastTeam, p[0] + 1, p[1] + 1, guard)) {
             u.hx = p[0];
@@ -13102,8 +13113,8 @@ var Places = class {
   update(g) {
     if (g.steps % 15) return;
     for (const site of this.s.sites) {
-      if (site.kind === "gaj") {
-        this.updateGrove(g, site);
+      if (isShrine(site.kind)) {
+        this.updateShrine(g, site);
         continue;
       }
       if (site.looted >= 0) continue;
@@ -13167,11 +13178,49 @@ var Places = class {
     g.story(team, `${site.kind === "jaskinia" ? "Jaskinia zdobyta" : "Ruiny zdobyte"}! Znaleziono: ${parts.join(", ")}.`, -1, "story", [site.x, site.y]);
     g.deed(team, "wojna", 3);
   }
-  updateGrove(g, site) {
-    for (const u of g.unitsNear(site.x + 0.5, site.y + 0.5, 4.5)) {
+  /**
+   * Miejsce mocy (co pół sekundy): zajmowanie jak złoże (jedna strona bez wrogów w pobliżu, kapłan, mnich i woj liczą się
+   * potrójnie), leczenie właściciela (a przy niczyim gaju wyznawców Dawnych, jak dawniej) i czyny Wiary.
+   */
+  updateShrine(g, site) {
+    site.owner ??= -1;
+    site.capTeam ??= -1;
+    site.cap ??= 0;
+    if (site.owner >= 0 && g.defeated[site.owner]) site.owner = -1;
+    const cx = site.x + 0.5, cy = site.y + 0.5;
+    const near = g.unitsNear(cx, cy, 7).filter((u) => u.hp > 0 && !u.air && (canCapture(u.type) || u.type === "kaplan" || u.type === "mnich"));
+    const here = near.filter((u) => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team));
+    const sides = [...new Set(here.map((u) => u.team))];
+    const one = sides.length && sides.every((a) => sides.every((b) => g.friends(a, b))) ? sides[0] : -1;
+    const blocked2 = one >= 0 && near.some((u) => !g.friends(u.team, one) && (g.contender(u.team) || u.team === g.beastTeam || u.team === g.deadTeam) && !UNITS[u.type].animal);
+    if (one >= 0 && !blocked2 && (site.owner < 0 || !g.friends(one, site.owner))) {
+      const w = here.filter((u) => g.friends(u.team, one)).reduce((a, u) => a + (u.type === "kaplan" || u.type === "mnich" || u.type === "woj" ? 3 : 1), 0);
+      if (w >= 3) {
+        if (site.capTeam !== one) {
+          site.capTeam = one;
+          site.cap = 0;
+        }
+        site.cap += 0.5 / (site.owner < 0 ? SHRINE_CLAIM : SHRINE_TAKE);
+        if (site.cap >= 1) {
+          const old = site.owner;
+          site.owner = one;
+          site.cap = 0;
+          site.capTeam = -1;
+          const own = SHRINE_FAITH[site.kind] === g.players[one]?.faith;
+          g.story(one, `${SITE_NAMES[site.kind]} jest tw\xF3j: ${own ? "miejsce twojej wiary" : "miejsce obcej wiary (po\u0142owa \u0142aski)"}. Moc patrona odnawia si\u0119 szybciej, a wojsko leczy si\u0119 tu.`, -1, "story", [site.x, site.y]);
+          if (old >= 0) g.msg(old, `Utracono miejsce mocy: ${SITE_NAMES[site.kind]}`, "alert", [site.x, site.y]);
+          g.deed(one, "wiara", 4);
+        }
+      }
+    } else if (!sides.length) site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
+    if (site.owner >= 0 && g.steps % 900 === 0) g.deed(site.owner, "wiara", 1);
+    for (const u of near) {
+      if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;
       const P = g.players[u.team];
-      if (!P || P.faith !== "dawni" || u.hp <= 0 || UNITS[u.type].animal) continue;
+      const heals = site.owner >= 0 ? g.friends(u.team, site.owner) : site.kind === "gaj" && P?.faith === "dawni";
+      if (!P || !heals) continue;
       u.hp = Math.min(u.maxHp, u.hp + 1);
+      if (site.kind !== "gaj") continue;
       if (!site.visited.includes(u.team) && g.contender(u.team)) {
         site.visited.push(u.team);
         g.deed(u.team, "wiara", 5);
@@ -13339,6 +13388,12 @@ var Places = class {
   awayOf(team) {
     return this.s.away.find((e) => e.team === team);
   }
+  /** Łaska miejsc mocy: mnożnik odnowienia mocy patrona (−10% za miejsce swojej wiary, −5% obcej, najwyżej trzy). */
+  cdMul(g, team) {
+    const P = g.players[team];
+    const v = this.s.sites.filter((s) => isShrine(s.kind) && s.owner === team).map((s) => SHRINE_FAITH[s.kind] === P?.faith ? 1 : 0.5).sort((a, b) => b - a).slice(0, SHRINE_MAX).reduce((a, b) => a + b, 0);
+    return 1 - 0.1 * v;
+  }
 };
 function placesView(g, team) {
   const P = g.places;
@@ -13348,7 +13403,8 @@ function placesView(g, team) {
   const tn = P.s.tourneys.find((t) => t.team === team);
   const aw = P.awayOf(team);
   return {
-    sites: P.s.sites.filter((s) => !vis || vis.isExplored(s.x, s.y)).map((s) => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0 })),
+    sites: P.s.sites.filter((s) => !vis || vis.isExplored(s.x, s.y)).map((s) => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: s.capTeam ?? -1, cap: Math.round((s.cap ?? 0) * 100) / 100 } : {} })),
+    cd: Math.round(P.cdMul(g, team) * 100) / 100,
     treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
     tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,
     nextTourney: Math.max(0, Math.ceil((P.s.nextTourney[team] ?? 0) - g.time)),
@@ -13553,6 +13609,21 @@ var SkirmishAI = class {
     if (hero) this.heroSpells(g, hero);
     if (!battle) this.patron(g, home, army2, blds);
     if (!battle && g.war?.rules) this.marshal(g, home, army2, peasants2, blds);
+    if (!battle && !this.keeper && this.diff !== "latwy") this.shrines(g, home, army2);
+  }
+  /** Miejsca mocy: oddział (z kapłanem lub wojem, jeśli są) zajmuje najbliższy gaj albo kapliczkę, które nie są nasze. */
+  shrines(g, home, army2) {
+    if (g.time < (this.s.shAt ?? 600) || !g.places) return;
+    this.s.shAt = g.time + 90 + this.rng.next() * 60;
+    const me = this.team;
+    if (army2.length < 8 || g.underAttack(me)) return;
+    const mine = g.places.s.sites.filter((s) => (s.kind === "gaj" || s.kind === "kapliczka") && s.owner === me).length;
+    if (mine >= 3) return;
+    const site = g.places.s.sites.filter((s) => (s.kind === "gaj" || s.kind === "kapliczka") && (s.owner ?? -1) !== me && ((s.owner ?? -1) < 0 || !g.friends(s.owner, me)) && Math.hypot(s.x - home[0], s.y - home[1]) < 70 && g.landReach(home, [s.x, s.y + 2])).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+    if (!site) return;
+    const holy = army2.filter((u) => u.type === "kaplan" || u.type === "mnich" || u.type === "woj");
+    const go = [...holy, ...army2.filter((u) => !holy.includes(u) && !u.lvl)].slice(0, 5).map((u) => u.id);
+    if (go.length) g.command(me, { t: "amove", ids: go, x: site.x + 1, y: site.y + 1 });
   }
   /**
    * Marszałek ziem (Korona): komputer buduje łańcuch warowni od stolicy na ziemie niczyje albo słabo trzymane,
@@ -16016,6 +16087,18 @@ var GreatWar = class _GreatWar {
         score.set(r, row);
       }
       row[b.team] += w;
+    }
+    if (reach) for (const site of g.places?.s.sites ?? []) {
+      const o = site.owner ?? -1;
+      if (o < 0 || !g.contender(o) || g.defeated[o]) continue;
+      if (!(anchors.get(o) ?? []).some(([ax, ay]) => (ax - site.x) ** 2 + (ay - site.y) ** 2 <= reach * reach)) continue;
+      const r = this.terr(g, site.x, site.y);
+      let row = score.get(r);
+      if (!row) {
+        row = new Float32Array(n);
+        score.set(r, row);
+      }
+      row[o] += 2;
     }
     this.lands(g);
     const now = Array.from({ length: R.regions.length * 4 }, (_, id) => {
@@ -20494,7 +20577,7 @@ var Game = class _Game {
     if (id === "perun") {
       if (P.strike) return;
       P.strike = [x, y, this.time + PERUN_DELAY];
-      P.patronAt = this.time + PATRON_CD;
+      P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
       this.fx(EFFECT.chmura, cx, cy, R);
       this.deed(team, "wiara", 3);
       return;
@@ -20530,7 +20613,7 @@ var Game = class _Game {
     }
     if (d.target && !hit) return say(`${d.power}: nikogo tam nie ma; moc czeka`);
     if (d.dur) P.bless = [id, this.time + d.dur];
-    P.patronAt = this.time + PATRON_CD;
+    P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
     this.deed(team, "wiara", 3);
     if (!P.ai) this.msg(team, `${d.power}${d.target ? ` (trafionych: ${hit})` : ""}. Nast\u0119pna za ${PATRON_CD / 60} minut.`, "info", d.target ? [x, y] : void 0);
   }

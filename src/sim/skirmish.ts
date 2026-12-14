@@ -76,6 +76,8 @@ export interface BotState {
   /** Korona (od 0.45): marszałek ziem — kiedy następny przegląd i planowana warownia [x, y, od kiedy]. */
   mAt?: number;
   mSite?: [number, number, number];
+  /** Miejsca mocy (od 0.46): kiedy następny przegląd. */
+  shAt?: number;
 }
 
 /** Komputer w Koronie przestaje rozbudowywać łańcuch po zajęciu tej części ziem. */
@@ -141,6 +143,24 @@ export class SkirmishAI {
     if (hero) this.heroSpells(g, hero);
     if (!battle) this.patron(g, home, army, blds);
     if (!battle && g.war?.rules) this.marshal(g, home, army, peasants, blds);
+    if (!battle && !this.keeper && this.diff !== 'latwy') this.shrines(g, home, army);
+  }
+
+  /** Miejsca mocy: oddział (z kapłanem lub wojem, jeśli są) zajmuje najbliższy gaj albo kapliczkę, które nie są nasze. */
+  private shrines(g: Game, home: [number, number], army: Unit[]) {
+    if (g.time < (this.s.shAt ?? 600) || !g.places) return;
+    this.s.shAt = g.time + 90 + this.rng.next() * 60;
+    const me = this.team;
+    if (army.length < 8 || g.underAttack(me)) return;
+    const mine = g.places.s.sites.filter(s => (s.kind === 'gaj' || s.kind === 'kapliczka') && s.owner === me).length;
+    if (mine >= 3) return;
+    const site = g.places.s.sites.filter(s => (s.kind === 'gaj' || s.kind === 'kapliczka') && (s.owner ?? -1) !== me && ((s.owner ?? -1) < 0 || !g.friends(s.owner!, me))
+      && Math.hypot(s.x - home[0], s.y - home[1]) < 70 && g.landReach(home, [s.x, s.y + 2]))
+      .sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+    if (!site) return;
+    const holy = army.filter(u => u.type === 'kaplan' || u.type === 'mnich' || u.type === 'woj');
+    const go = [...holy, ...army.filter(u => !holy.includes(u) && !u.lvl)].slice(0, 5).map(u => u.id);
+    if (go.length) g.command(me, { t: 'amove', ids: go, x: site.x + 1, y: site.y + 1 });
   }
 
   /**

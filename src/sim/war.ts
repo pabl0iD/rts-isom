@@ -173,6 +173,16 @@ export class GreatWar {
       if (!row) { row = new Float32Array(n); score.set(r, row); }
       row[b.team] += w;
     }
+    // miejsca mocy (gaje, kapliczki): waga 2 jak baszta, ale tylko w zasięgu łańcucha właściciela
+    if (reach) for (const site of g.places?.s.sites ?? []) {
+      const o = site.owner ?? -1;
+      if (o < 0 || !g.contender(o) || g.defeated[o]) continue;
+      if (!(anchors.get(o) ?? []).some(([ax, ay]) => (ax - site.x) ** 2 + (ay - site.y) ** 2 <= reach * reach)) continue;
+      const r = this.terr(g, site.x, site.y);
+      let row = score.get(r);
+      if (!row) { row = new Float32Array(n); score.set(r, row); }
+      row[o] += 2;
+    }
     this.lands(g);
     const now = Array.from({ length: R.regions.length * 4 }, (_, id) => {
       const row = score.get(id);

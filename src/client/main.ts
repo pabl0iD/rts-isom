@@ -1145,7 +1145,7 @@ import { GameAudio } from './audio';
     const ready = pat.ready <= 0;
     cells[8] = {
       label: ready ? d.power.split(' ')[0] : mmss(pat.ready),
-      tip: `${d.power} (${d.name}): ${d.info}${pat.bless ? ` · działa jeszcze ${mmss(pat.bless)}` : ''}${ready ? '' : ` · gotowa za ${mmss(pat.ready)}`}${d.target ? ' · wskaż miejsce na mapie' : ''} (klawisz B)`,
+      tip: `${d.power} (${d.name}): ${d.info}${(game.dev.pl?.cd ?? 1) < 1 ? ` · miejsca mocy: odnowienie −${Math.round((1 - game.dev.pl!.cd!) * 100)}%` : ''}${pat.bless ? ` · działa jeszcze ${mmss(pat.bless)}` : ''}${ready ? '' : ` · gotowa za ${mmss(pat.ready)}`}${d.target ? ' · wskaż miejsce na mapie' : ''} (klawisz B)`,
       poor: !ready, active: mode.k === 'pray' || pat.bless > 0,
       icon: () => svgIcon(pat.id === 'perun' ? 'piorun' : 'patron', '#ffd36a'),
       act: usePatron,
@@ -1438,8 +1438,9 @@ import { GameAudio } from './audio';
     } else if (look.k === 'site') {
       const s = game.dev.pl!.sites.find(x => x.id === look.id)!;
       kids.push(el('h2', { textContent: SITE_NAMES[s.kind] }));
-      kids.push(el('div', { className: 'rel neutral', textContent: s.kind === 'gaj' ? 'miejsce święte' : s.looted ? 'już splądrowane' : 'nie zdobyte' }));
-      kids.push(el('div', { className: 'hint', textContent: SITE_INFO[s.kind] + (s.kind !== 'gaj' && !s.looted ? ' Pokonaj strażników i podejdź jednostką do wejścia.' : '') }));
+      const shrine = s.kind === 'gaj' || s.kind === 'kapliczka';
+      kids.push(el('div', { className: 'rel neutral', textContent: shrine ? ((s.owner ?? -1) >= 0 ? `miejsce mocy: ${s.owner === game.me ? 'twoje' : game.names[s.owner!]}` : 'miejsce mocy: niczyje') + ((s.capTeam ?? -1) >= 0 && (s.cap ?? 0) > 0 ? ` (zajmuje: ${game.names[s.capTeam!]}, ${Math.round(s.cap! * 100)}%)` : '') : s.looted ? 'już splądrowane' : 'nie zdobyte' }));
+      kids.push(el('div', { className: 'hint', textContent: SITE_INFO[s.kind] + (!shrine && !s.looted ? ' Pokonaj strażników i podejdź jednostką do wejścia.' : '') }));
     } else if (look.k === 'relic') {
       const r = game.relics.find(x => x.id === look.id)!, a = ARTIFACTS[r.kind];
       kids.push(el('h2', { style: `color:${a.color}`, textContent: a.name }));
@@ -2413,7 +2414,9 @@ import { GameAudio } from './audio';
       const lgv = game.dev.lg;
       minimap.marks = [...(mi ? [...mi.points.map(p => ({ x: p.x, y: p.y, c: p.owner >= 0 ? TEAM_COLORS[game.color(p.owner)] : '#efe4c4' })), ...mi.hunts.map(h => ({ x: h.x, y: h.y, c: '#8fd4ff', star: true }))] : []),
         ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : []),
-        ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : [])];
+        ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : []),
+        // miejsca mocy: kółko w barwie właściciela (niczyje: białe)
+        ...(game.dev.pl?.sites ?? []).filter(s => s.owner !== undefined).map(s => ({ x: s.x, y: s.y, c: s.owner! >= 0 ? TEAM_COLORS[game.color(s.owner!)] : '#f4ecd0', dot: true }))];
       const wv = game.dev.wr;
       minimap.chain = wv?.chain ? { ...wv.chain, c: TEAM_COLORS[game.color(game.me)] } : null;
       minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
