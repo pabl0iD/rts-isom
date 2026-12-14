@@ -182,9 +182,10 @@ export class SkirmishAI {
     const P = g.players[me], v = W.view(g, me);
     const own = v.own.find(([t]) => t === me)?.[1] ?? 0;
     if (own >= Math.ceil(v.total * MARSHAL_CAP)) return;
-    const warownie = blds.filter(b => b.kind === 'warownia' || b.kind === 'forteca').length;
+    // liczą się tylko ogniwa w łańcuchu (luźne warownie po przerwaniu łańcucha nie blokują odbudowy)
+    const warownie = Math.max(0, W.chainAnchors(me).length - 1);
     const limit = Math.min(this.diff === 'trudny' ? 6 : 4, 1 + Math.floor(g.time / 1200));
-    if (warownie >= limit || epochOf(P) < (BUILDINGS.warownia.epoch ?? 1) || army.length < 6 || g.underAttack(me)) return;
+    if (warownie >= limit || blds.filter(b => b.kind === 'warownia' || b.kind === 'forteca').length >= limit * 2 || epochOf(P) < (BUILDINGS.warownia.epoch ?? 1) || army.length < 6 || g.underAttack(me)) return;
     if (!this.afford(g, BUILDINGS.warownia.cost, { wood: 200, stone: 150, gold: 100, food: 200 })) return;
     const anchors = W.chainAnchors(me);
     if (!anchors.length) return;

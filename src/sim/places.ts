@@ -90,6 +90,12 @@ export class Places {
 
   update(g: Game) {
     if (g.steps % 15) return;
+    // czyny Wiary z miejsc mocy: co 2 minuty po jednym za miejsce, najwyżej za trzy (wcześniej bez limitu co pół minuty)
+    if (g.steps % 3600 === 0) {
+      const per = new Map<number, number>();
+      for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
+      for (const [t, n] of per) if (!g.defeated[t]) g.deed(t, 'wiara', Math.min(SHRINE_MAX, n));
+    }
     for (const site of this.s.sites) {
       if (isShrine(site.kind)) { this.updateShrine(g, site); continue; }
       if (site.looted >= 0) continue;
@@ -149,16 +155,23 @@ export class Places {
     site.owner ??= -1; site.capTeam ??= -1; site.cap ??= 0;
     if (site.owner >= 0 && g.defeated[site.owner]) site.owner = -1;
     const cx = site.x + 0.5, cy = site.y + 0.5;
-    const near = g.unitsNear(cx, cy, 7).filter(u => u.hp > 0 && !u.air && (canCapture(u.type) || u.type === 'kaplan' || u.type === 'mnich'));
-    const here = near.filter(u => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team));
+    // (bestie też blokują; okręty się nie liczą)
+    const near = g.unitsNear(cx, cy, 7).filter(u => u.hp > 0 && !u.air && !UNITS[u.type].ship && (canCapture(u.type) || u.type === 'kaplan' || u.type === 'mnich' || !!UNITS[u.type].beast));
+    const here = near.filter(u => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team) && !UNITS[u.type].beast);
     const sides = [...new Set(here.map(u => u.team))];
     const one = sides.length && sides.every(a => sides.every(b => g.friends(a, b))) ? sides[0] : -1;
     // wróg w promieniu 6 (także bestia albo upiór) wstrzymuje zajmowanie
     const blocked = one >= 0 && near.some(u => !g.friends(u.team, one) && (g.contender(u.team) || u.team === g.beastTeam || u.team === g.deadTeam) && !UNITS[u.type].animal);
     if (one >= 0 && !blocked && (site.owner < 0 || !g.friends(one, site.owner))) {
-      const w = here.filter(u => g.friends(u.team, one)).reduce((a, u) => a + (u.type === 'kaplan' || u.type === 'mnich' || u.type === 'woj' ? 3 : 1), 0);
-      if (w >= 3) {
-        if (site.capTeam !== one) { site.capTeam = one; site.cap = 0; }
+      // co najmniej dwie jednostki i waga 3 (duchowny i wój liczą się podwójnie): jeden wój już nie wystarcza
+      const ours = here.filter(u => g.friends(u.team, one));
+      const w = ours.reduce((a, u) => a + (u.type === 'kaplan' || u.type === 'mnich' || u.type === 'woj' ? 2 : 1), 0);
+      if (w >= 3 && ours.length >= 2) {
+        if (site.capTeam !== one) {
+          site.capTeam = one; site.cap = 0;
+          // alarm dla właściciela od razu, jak przy budynkach
+          if (site.owner >= 0) g.msg(site.owner, `Wróg zajmuje twoje miejsce mocy: ${SITE_NAMES[site.kind]}!`, 'alert', [site.x, site.y]);
+        }
         site.cap += 0.5 / (site.owner < 0 ? SHRINE_CLAIM : SHRINE_TAKE);  // (przegląd co pół sekundy)
         if (site.cap >= 1) {
           const old = site.owner;
@@ -170,8 +183,7 @@ export class Places {
         }
       }
     } else if (!sides.length) site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
-    // czyny Wiary właściciela co pół minuty
-    if (site.owner >= 0 && g.steps % 900 === 0) g.deed(site.owner, 'wiara', 1);
+    // (czyny Wiary z miejsc liczy cdMul-podobny przegląd w update: najwyżej trzy miejsca, co 2 minuty)
     for (const u of near) {
       if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;
       const P = g.players[u.team];
@@ -349,7 +361,11 @@ export function placesView(g: Game, team: number): PlacesView | null {
   const tn = P.s.tourneys.find(t => t.team === team);
   const aw = P.awayOf(team);
   return {
-    sites: P.s.sites.filter(s => !vis || vis.isExplored(s.x, s.y)).map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...(isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: s.capTeam ?? -1, cap: Math.round((s.cap ?? 0) * 100) / 100 } : {}) })),
+    // postęp zajmowania tylko, gdy miejsce jest teraz widoczne (albo nasze): mgła nie zdradza, kto je zajmuje
+    sites: P.s.sites.filter(s => !vis || vis.isExplored(s.x, s.y)).map(s => {
+      const seen = !vis || vis.visible(s.x, s.y) || s.owner === team;
+      return { id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...(isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: seen ? s.capTeam ?? -1 : -1, cap: seen ? Math.round((s.cap ?? 0) * 100) / 100 : 0 } : {}) };
+    }),
     cd: Math.round(P.cdMul(g, team) * 100) / 100,
     treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
     tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,

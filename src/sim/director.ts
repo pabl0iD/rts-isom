@@ -7,21 +7,22 @@ import { SEASON_LEN, SeasonKind, seasonAt } from './seasons';
 import { Rng } from './rng';
 import { compass } from './nations';
 
-export type EventKind = 'kometa' | 'zacmienie' | 'jarmark' | 'bohater' | 'smok' | 'obrzed';
-export const EVENT_NAMES: Record<EventKind, string> = { kometa: 'Kometa', zacmienie: 'Zaćmienie słońca', jarmark: 'Jarmark', bohater: 'Wędrowny bohater', smok: 'Smok', obrzed: 'Obrzęd' };
+export type EventKind = 'kometa' | 'zacmienie' | 'jarmark' | 'bohater' | 'smok' | 'obrzed' | 'pielgrzymi';
+export const EVENT_NAMES: Record<EventKind, string> = { kometa: 'Kometa', zacmienie: 'Zaćmienie słońca', jarmark: 'Jarmark', bohater: 'Wędrowny bohater', smok: 'Smok', obrzed: 'Obrzęd', pielgrzymi: 'Pielgrzymi' };
 
 /**
  * Obrzędy kołowrotu roku (od 0.47): na początku każdej pory roku ród ze świątynią wybiera jeden z dwóch obrzędów
  * (albo żaden). Nazwy zależą od wiary: Dawni świętują Jare Gody, Kupałę, Dziady i Szczodre Gody, ochrzczeni
  * Wielkanoc, Noc świętojańską, Zaduszki i Boże Narodzenie.
  */
+const FERN = 'w nocnym lesie: 30% szczęście (artefakt, raz na grę; potem 300 złota), 30% wilki pod osadą, 40% nic';
 const RITES: Record<SeasonKind, { dawni: string; chrzest: string; opts: { dawni: [string, string]; chrzest: [string, string]; cost?: Cost }[] }> = {
   wiosna: { dawni: 'Jare Gody', chrzest: 'Wielkanoc', opts: [
     { dawni: ['Topienie Marzanny', 'zima odchodzi: przez całą wiosnę zbieracie o 10% szybciej'], chrzest: ['Święcenie pokarmów', 'przez całą wiosnę zbieracie o 10% szybciej'], cost: { wood: 150 } },
     { dawni: ['Gaik i śmigus', 'radość ludu: czyny Wiary i przychylność wszystkich ludów'], chrzest: ['Rezurekcja', 'czyny Wiary i przychylność wszystkich ludów'] },
   ] },
   lato: { dawni: 'Noc Kupały', chrzest: 'Noc świętojańska', opts: [
-    { dawni: ['Szukać kwiatu paproci', 'w nocnym lesie: może artefakt, może wilki, może nic'], chrzest: ['Szukać kwiatu paproci', 'w nocnym lesie: może artefakt, może wilki, może nic'] },
+    { dawni: ['Szukać kwiatu paproci', FERN], chrzest: ['Szukać kwiatu paproci', FERN] },
     { dawni: ['Puszczanie wianków', 'wojsko w dobrym duchu: przez całe lato atak +6%'], chrzest: ['Puszczanie wianków', 'przez całe lato atak +6%'], cost: { food: 100 } },
   ] },
   jesien: { dawni: 'Dziady', chrzest: 'Zaduszki', opts: [
@@ -41,6 +42,8 @@ export interface Decision {
   until: number;
   /** Obrzęd: pora roku. */
   sk?: SeasonKind;
+  /** Pielgrzymi u świątyni: z którego rodu. */
+  from?: number;
 }
 /** Czasowy skutek dla drużyny: mnożniki ataku i zbierania. */
 export interface TimedFx { team: number; name: string; until: number; atk?: number; gather?: number; }
@@ -61,6 +64,8 @@ export interface DirectorState {
   count?: number[];
   /** Obrzędy (od 0.47): numer ostatniej pory roku z obrzędem i do kiedy Nawia oszczędza ród. */
   rite?: number; spare?: number[];
+  /** Kto już dostał artefakt z kwiatu paproci (raz na grę). */
+  fern?: number[];
 }
 
 export class Director {
@@ -82,6 +87,14 @@ export class Director {
   load(st: DirectorState) { this.s = st; this.rng.state = st.rng >>> 0; }
 
   active(kind: EventKind, time: number) { return this.s.world.some(w => w.kind === kind && w.until > time); }
+  /** Karta gospodarza: pielgrzymi sojusznika czekają u świątyni. */
+  askHost(g: Game, host: number, from: number) {
+    this.s.decisions.push({
+      id: this.s.nextId++, team: host, kind: 'pielgrzymi', from, until: g.time + 120,
+      title: `Pielgrzymi: ${g.names[from]}`, text: `Pielgrzymi rodu ${g.names[from]} doszli do twojej świątyni i proszą o modlitwę. Przyjęcie to dar dla obu rodów i przysięga: przez 30 minut zerwanie sojuszu będzie krzywoprzysięstwem.`,
+      options: [{ label: 'Przyjąć pielgrzymów', info: 'obu rodom +100 złota i moc patrona 2 minuty wcześniej; przysięga sojuszu na 30 minut' }, { label: 'Odprawić', info: 'bez daru i bez przysięgi; pielgrzymi wracają z połową łaski' }],
+    });
+  }
   /** Obrzęd Dziadów: czy Nawia oszczędza teraz ten ród. */
   spared(team: number, time: number) { return (this.s.spare?.[team] ?? -1) > time; }
 
@@ -98,7 +111,8 @@ export class Director {
       this.s.decisions = this.s.decisions.filter(d => !(d.team === team && d.kind === 'obrzed'));
       const name = R[f];
       this.s.decisions.push({
-        id: this.s.nextId++, team, kind: 'obrzed', sk, until: g.time + 150,
+        // karta ważna do końca pory roku
+        id: this.s.nextId++, team, kind: 'obrzed', sk, until: g.time + seasonAt(g.time).left - 1,
         title: `${name}`, text: `${name}: lud zbiera się przy świątyni. Jak świętujecie w tym roku?`,
         options: [...R.opts.map(o => ({ label: o[f][0], info: o[f][1], cost: o.cost })), { label: 'Bez obrzędów', info: 'praca nie czeka' }],
       });
@@ -118,7 +132,9 @@ export class Director {
       if (option === 0) {
         const r = this.rng.next(), P = g.players[team];
         if (r < 0.3) {
-          const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
+          this.s.fern ??= [];
+          const free = this.s.fern.includes(team) ? [] : ARTIFACT_LIST.filter(a => !P.relics.includes(a));
+          if (free.length) this.s.fern.push(team);
           if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); g.applyMods(team); g.story(team, `Kwiat paproci zakwitł! Szczęście sprzyja: artefakt ${ARTIFACTS[a].name}.`, -1, 'story', home ?? undefined); }
           else { P.res.gold += 300; g.story(team, 'Kwiat paproci zakwitł: skarb w korzeniach (300 złota).', -1); }
         } else if (r < 0.6 && home && g.beastTeam >= 0) {
@@ -166,6 +182,11 @@ export class Director {
     for (const d of this.s.decisions.slice()) {
       // komputerowy rywal decyduje od razu: pierwsza opcja, na którą go stać
       if (g.players[d.team]?.ai) { const i = d.options.findIndex(o => !o.cost || g.canAfford(d.team, o.cost)); this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i); }
+      // namiestnik (gracz nieobecny w Koronie): obrzęd najtańszy, pielgrzymów sojusznika przyjmuje
+      else if (g.keepers.get(d.team)?.keeper && (d.kind === 'obrzed' || d.kind === 'pielgrzymi')) {
+        const i = d.kind === 'pielgrzymi' ? 0 : d.options.findIndex(o => !o.cost);
+        this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
+      }
       else if (t > d.until) this.decide(g, d.team, d.id, d.options.length - 1);
     }
     if (g.mode !== 'najazd') this.updateRaids(g);
@@ -352,6 +373,7 @@ export class Director {
     const fx = (name: string, s: number, atk?: number, gather?: number) => { this.s.fx.push({ team, name, until: t + s, atk, gather }); g.applyMods(team); };
     switch (d.kind) {
       case 'obrzed': if (d.sk) this.rite(g, team, d.sk, option); break;
+      case 'pielgrzymi': if (d.from !== undefined) g.legends?.hostPilgrims(g, d.from, team, option === 0); break;
       case 'kometa':
         if (option === 0) fx('Natchnienie', 180, 1.15);
         else if (option === 1) g.revealRelics(team);

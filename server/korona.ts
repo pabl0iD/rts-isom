@@ -778,7 +778,9 @@ export class KoronaServer {
     if (razed.length) out.push(`Zburzone budowle wroga: ${razed.length}.`);
     if (built) out.push(`Nowe ważne budowle: ${built}.`);
     const raid = g.raidedBy[team];
-    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${g.names[raid[0]] ?? '?'} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
+    // imię napastnika tylko, gdy ród go widział (bitwa albo upadek budowli z udziałem obu stron w kronice); inaczej mgła
+    const known = raid && es.some(e => (e.k === 'battle' || e.k === 'fall') && e.tm!.includes(raid[0]));
+    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${known ? g.names[raid[0]] ?? '?' : 'nieznany wróg'} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
     const wv = g.war?.view(g, team);
     if (wv) {
       const own = wv.own.find(([t]) => t === team)?.[1] ?? 0;

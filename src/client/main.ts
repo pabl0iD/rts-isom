@@ -533,14 +533,23 @@ import { GameAudio } from './audio';
   }
   $('crusadeClose').addEventListener('click', () => modal($('crusadeBox'), false));
   // ---------- pielgrzymka: wybór celu ----------
+  let pilgPreview: [number, number, number, number, number] | null = null;
   function openPilgrimage() {
     const pg = game.dev.lg?.pilg;
     if (!pg) return;
+    const myFaith = game.dev.dyn?.faith;
     $('pilgList').replaceChildren(...pg.dests.map(d => {
+      const who = d.kind === 't' ? '' : d.owner === game.me ? ' · twoje' : d.ownerName ? ` · trzyma: ${d.ownerName}` : d.owner === -1 ? ' · niczyje' : ' · właściciel nieznany';
+      const faith = d.faith ? ` · ${d.faith === myFaith ? 'twoja wiara' : d.faith === 'dawni' ? 'wiara Dawnych' : 'wiara Chrztu'}` : '';
       const b = el('button', { type: 'button' }, el('b', { textContent: d.name }),
-        el('small', { textContent: `${d.d} pól drogi · ${d.kind === 's' ? 'moc patrona 4 min wcześniej i czyny Wiary' : 'obu rodom +100 złota i moc 2 min wcześniej; przysięga sojuszu na 30 min'}${d.paid ? ' · łaska już udzielona (raz na 2 godziny)' : ''}` }));
-      b.addEventListener('click', () => { send({ t: 'pilgrim', kind: d.kind, dest: d.id }); audio.play('order', 0.6); modal($('pilgBox'), false); });
-      return b;
+        el('small', { textContent: `${d.d} pól drogi${who}${faith} · ${d.kind === 's' ? 'moc patrona 4 min wcześniej i czyny Wiary' : 'gospodarz może przyjąć: obu rodom +100 złota i moc 2 min wcześniej, przysięga sojuszu na 30 min'}${d.paid ? ' · łaska już udzielona (raz na 2 godziny)' : ''}` }),
+        ...(d.risk?.length ? [el('small', { textContent: `⚠ szlak przy osadach: ${d.risk.join(', ')}`, style: 'color:#ffb070' })] : []));
+      if (d.paid) { b.disabled = true; b.style.opacity = '0.5'; }
+      else b.addEventListener('click', () => { send({ t: 'pilgrim', kind: d.kind, dest: d.id }); audio.play('order', 0.6); modal($('pilgBox'), false); });
+      // pokaż na mapie: kamera na cel, szlak na minimapie
+      const show = el('button', { type: 'button', className: 'pshow', textContent: 'Pokaż na mapie' });
+      show.addEventListener('click', () => { modal($('pilgBox'), false); centerAt(d.x + 0.5, d.y + 0.5, game.world.height(d.x, d.y)); pilgPreview = d.from ? [d.from[0], d.from[1], d.x, d.y, performance.now()] : null; });
+      return el('div', { className: 'pdest' }, b, show);
     }));
     modal($('pilgBox'), true);
   }
@@ -2439,6 +2448,9 @@ import { GameAudio } from './audio';
         // miejsca mocy: kółko w barwie właściciela (niczyje: białe)
         ...(game.dev.pl?.sites ?? []).filter(s => s.owner !== undefined).map(s => ({ x: s.x, y: s.y, c: s.owner! >= 0 ? TEAM_COLORS[game.color(s.owner!)] : '#f4ecd0', dot: true }))];
       const wv = game.dev.wr;
+      // szlak pielgrzymki: trwającej albo podglądanej z okna wyboru (przez 8 s)
+      const pp = game.dev.lg?.pilg?.path;
+      minimap.trail = pp ?? (pilgPreview && performance.now() - pilgPreview[4] < 8000 ? [pilgPreview[0], pilgPreview[1], pilgPreview[2], pilgPreview[3]] : null);
       minimap.chain = wv?.chain ? { ...wv.chain, c: TEAM_COLORS[game.color(game.me)] } : null;
       minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
@@ -2583,15 +2595,17 @@ import { GameAudio } from './audio';
     }
     if ([menu, lobbyBox, helpBox, endBox, diploBox, kronikaBox].some(isOpen) || watching()) return;
     // nowa opowieść z celem albo decyzja: karta, póki gracz jej nie odłoży
-    const dk = decKeys.find(k => !cardLater.has(k));
+    // obrzęd ma pierwszeństwo (krótko ważny, a gracz szuka go przy świątyni)
+    const rite = game.director.decisions.find(d => d.kind === 'obrzed' && !cardLater.has(`d:${d.id}`));
+    const dk = rite ? `d:${rite.id}` : decKeys.find(k => !cardLater.has(k));
     const q = game.quests.find(x => !cardLater.has(keyOf(x)));
     const key = dk ?? (q ? keyOf(q) : '');
     if (!key) return;
     // nie w środku bitwy (alarm w ostatnich 20 s) i najwyżej raz na 45 s; do tego czasu czeka w Kronice (licznik na przycisku)
     const fight = game.messages.some(m => m.kind === 'alert' && m.team === game.me && game.time - m.t < 20);
     // ani w trakcie celowania, budowania czy wyboru w świątyni (karta zasłaniała przyciski)
-    const busy = mode.k !== 'normal' || isOpen($('pickBox')) || (sel.building !== null && game.building(sel.building)?.kind === 'swiatynia');
-    if (fight || busy || performance.now() - lastCardAt < 45000) return;
+    const busy = mode.k !== 'normal' || isOpen($('pickBox')) || (!rite && sel.building !== null && game.building(sel.building)?.kind === 'swiatynia');
+    if (fight || busy || (!rite && performance.now() - lastCardAt < 45000)) return;
     lastCardAt = performance.now();
     cardKey = key; cardSig = ''; renderCard(cardKey); modal(cardBox, true); audio.play('chime', 0.5);
   }
@@ -2638,7 +2652,7 @@ import { GameAudio } from './audio';
     const sig = `${key}|${Math.floor(left / 5)}|${RES_LIST.map(r => Math.floor(game.player.res[r] / 10)).join()}`;
     if (sig === cardSig) return;
     cardSig = sig;
-    $('cardFrom').textContent = `Wydarzenie · decyzja w ${left} s`;
+    $('cardFrom').textContent = `${d.kind === 'obrzed' ? 'Obrzęd' : 'Wydarzenie'} · decyzja w ${left} s`;
     $('cardTitle').textContent = d.title;
     $('cardText').textContent = d.text;
     $('cardLater').textContent = 'Później (bez decyzji przepadnie: ostatnia opcja)';

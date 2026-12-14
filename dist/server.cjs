@@ -12509,12 +12509,22 @@ var Legends = class _Legends {
     for (const s of g.places?.s.sites ?? []) {
       if (s.kind !== "gaj" && s.kind !== "kapliczka") continue;
       const d = Math.hypot(s.x - tp.x, s.y - tp.y);
-      if (d >= min) out.push({ kind: "s", id: s.id, name: s.kind === "gaj" ? "\u015Awi\u0119ty gaj" : "Kapliczka", x: s.x, y: s.y, d: Math.round(d), paid: paid(`s${s.id}`) });
+      if (d >= min) out.push({ kind: "s", id: s.id, name: s.kind === "gaj" ? "\u015Awi\u0119ty gaj" : "Kapliczka", x: s.x, y: s.y, d: Math.round(d), paid: paid(`s${s.id}`), owner: s.owner ?? -1, faith: s.kind === "gaj" ? "dawni" : "chrzest" });
     }
     for (const b of g.buildings) {
       if (b.kind !== "swiatynia" || !b.done || b.team === team || !g.contender(b.team) || !g.friends(b.team, team)) continue;
       const d = Math.hypot(b.x - tp.x, b.y - tp.y);
-      if (d >= min) out.push({ kind: "t", id: b.id, name: `\u015Awi\u0105tynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`) });
+      if (d >= min) out.push({ kind: "t", id: b.id, name: `\u015Awi\u0105tynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`), owner: b.team, faith: g.players[b.team]?.faith ?? void 0 });
+    }
+    const foes = g.buildings.filter((b) => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team]);
+    for (const d of out) {
+      const risk = /* @__PURE__ */ new Set(), n = Math.max(1, Math.ceil(d.d / 10));
+      for (let i = 1; i < n; i++) {
+        const px = tp.x + (d.x - tp.x) * i / n, py = tp.y + (d.y - tp.y) * i / n;
+        for (const b of foes) if (!risk.has(b.team) && Math.abs(b.x - px) < 18 && Math.abs(b.y - py) < 18) risk.add(b.team);
+      }
+      d.risk = [...risk].map((t) => g.names[t]);
+      d.from = [tp.x + 1, tp.y + 1];
     }
     return out.sort((a, b) => a.d - b.d);
   }
@@ -12531,6 +12541,7 @@ var Legends = class _Legends {
     if (g.time < (this.s.outAt[team] ?? 0)) return say(`Pielgrzymka: kolejna za ${Math.ceil((this.s.outAt[team] - g.time) / 60)} min`);
     const d = this.pilgDests(g, team).find((x) => x.kind === kind && x.id === dest);
     if (!d) return say("Pielgrzymka: nie mo\u017Cna tam i\u015B\u0107");
+    if (d.paid) return say("Pielgrzymka: to miejsce udzieli\u0142o ci ju\u017C \u0142aski (raz na 2 godziny), wybierz inne");
     if (!g.tryPay(team, OWN_PILG_COST)) return say("Pielgrzymka: brak z\u0142ota albo \u017Cywno\u015Bci");
     const us = g.spawnUnits(team, tp.x + tp.size, tp.y + tp.size, [["pielgrzym", 4], ["mnich", 1]]);
     if (!us.length) return;
@@ -12538,6 +12549,27 @@ var Legends = class _Legends {
     this.s.outAt[team] = g.time + OWN_PILG_EVERY;
     g.command(team, { t: "move", ids: us.map((u) => u.id), x: d.x + 1, y: d.y + 2 });
     g.story(team, `Pielgrzymka wyrusza: ${d.name}, ${d.d} p\xF3l drogi. Doj\u015B\u0107 musi co najmniej trzech z pi\u0119ciu: daj im eskort\u0119.`, -1, "story", [tp.x, tp.y]);
+  }
+  /** Gospodarz przyjmuje albo odprawia pielgrzymów sojusznika. */
+  hostPilgrims(g, from, host, accept) {
+    const sooner = (t, s) => {
+      const P = g.players[t];
+      if (P?.patronAt !== void 0) P.patronAt = Math.max(g.time, P.patronAt - s);
+    };
+    if (!g.players[from] || !g.players[host] || g.defeated[from]) return;
+    if (!accept) {
+      sooner(from, 60);
+      g.story(from, `${g.names[host]} odprawia twoich pielgrzym\xF3w: bez daru i bez przysi\u0119gi (moc patrona minut\u0119 wcze\u015Bniej).`, -1);
+      return;
+    }
+    for (const t of [from, host]) {
+      sooner(t, 120);
+      g.players[t].res.gold += 100;
+      g.deed(t, "wiara", 3);
+    }
+    this.s.oaths = [...(this.s.oaths ?? []).filter(([a, b]) => !(a === from && b === host || a === host && b === from)), [from, host, g.time + OATH_TIME]];
+    g.story(from, `${g.names[host]} przyjmuje twoich pielgrzym\xF3w. Oba rody: +100 z\u0142ota, moc patrona 2 minuty wcze\u015Bniej. Przysi\u0119ga: przez 30 minut zerwanie sojuszu to krzywoprzysi\u0119stwo.`, -1);
+    g.story(host, `Przyjmujesz pielgrzym\xF3w rodu ${g.names[from]}: +100 z\u0142ota, moc patrona 2 minuty wcze\u015Bniej. Sojusz zaprzysi\u0119\u017Cony na 30 minut.`, -1);
   }
   /** Zerwanie sojuszu: krzywoprzysięstwo, jeśli w czasie przysięgi z pielgrzymki. */
   allianceBroken(g, team, other) {
@@ -12598,14 +12630,9 @@ var Legends = class _Legends {
           g.story(p.team, `Odpust u miejsca mocy (${site.kind === "gaj" ? "\u015Bwi\u0119ty gaj" : "kapliczka"}): moc patrona gotowa 4 minuty wcze\u015Bniej, czyny Wiary.`, -1, "story", [site.x, site.y]);
         } else {
           const o = bld.team;
-          for (const t of [p.team, o]) {
-            sooner(t, 120);
-            g.players[t].res.gold += 100;
-            g.deed(t, "wiara", 3);
-          }
-          this.s.oaths = [...(this.s.oaths ?? []).filter(([a, b]) => !(a === p.team && b === o || a === o && b === p.team)), [p.team, o, g.time + OATH_TIME]];
-          g.story(p.team, `Pielgrzymka w \u015Bwi\u0105tyni: ${g.names[o]}. Oba rody: +100 z\u0142ota, moc patrona 2 minuty wcze\u015Bniej. Przysi\u0119ga: przez 30 minut zerwanie sojuszu to krzywoprzysi\u0119stwo.`, -1, "story", [bld.x, bld.y]);
-          g.story(o, `Pielgrzymi rodu ${g.names[p.team]} modl\u0105 si\u0119 w twojej \u015Bwi\u0105tyni: +100 z\u0142ota, moc patrona 2 minuty wcze\u015Bniej. Sojusz zaprzysi\u0119\u017Cony na 30 minut.`, -1, "story", [bld.x, bld.y]);
+          g.story(p.team, `Pielgrzymi doszli do \u015Bwi\u0105tyni: ${g.names[o]}. Czekaj\u0105, czy gospodarz ich przyjmie.`, -1, "story", [bld.x, bld.y]);
+          if (g.director) g.director.askHost(g, o, p.team);
+          else this.hostPilgrims(g, p.team, o, true);
         }
         continue;
       }
@@ -12799,7 +12826,15 @@ function legendsView(g, team) {
     pilg: temple ? (() => {
       const out = (L.s.outs ?? []).find((o) => o.team === team);
       const pw = out ? "Pielgrzymi s\u0105 w drodze" : g.time < (L.s.outAt?.[team] ?? 0) ? `Kolejna za ${Math.ceil((L.s.outAt[team] - g.time) / 60)} min` : null;
-      return { why: pw, dests: L.pilgDests(g, team).map(({ kind, id, name, d, paid }) => ({ kind, id, name, d, paid })), out: out ? out.ids.filter((id) => (g.unit(id)?.hp ?? 0) > 0).length : 0 };
+      const vis = g.fog ? g.visionFor(team) : null;
+      const dests = L.pilgDests(g, team).map((d) => ({ ...d, owner: d.kind === "t" || d.owner === team || !vis || vis.visible(d.x, d.y) ? d.owner : -2, ownerName: d.owner >= 0 ? g.names[d.owner] : void 0 }));
+      let path;
+      if (out) {
+        const ds = L.pilgDests(g, team).find((d) => d.kind === out.kind && d.id === out.dest);
+        const us = out.ids.map((id) => g.unit(id)).filter((u) => u && u.hp > 0);
+        if (ds && us.length) path = [us[0].x, us[0].y, ds.x, ds.y];
+      }
+      return { why: pw, dests: dests.map((d) => d.owner === -2 ? { ...d, ownerName: void 0 } : d), out: out ? out.ids.filter((id) => (g.unit(id)?.hp ?? 0) > 0).length : 0, path };
     })() : void 0
   };
 }
@@ -13242,6 +13277,11 @@ var Places = class {
   // ---------- co sekundę ----------
   update(g) {
     if (g.steps % 15) return;
+    if (g.steps % 3600 === 0) {
+      const per = /* @__PURE__ */ new Map();
+      for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner, (per.get(s.owner) ?? 0) + 1);
+      for (const [t, n] of per) if (!g.defeated[t]) g.deed(t, "wiara", Math.min(SHRINE_MAX, n));
+    }
     for (const site of this.s.sites) {
       if (isShrine(site.kind)) {
         this.updateShrine(g, site);
@@ -13318,17 +13358,19 @@ var Places = class {
     site.cap ??= 0;
     if (site.owner >= 0 && g.defeated[site.owner]) site.owner = -1;
     const cx = site.x + 0.5, cy = site.y + 0.5;
-    const near = g.unitsNear(cx, cy, 7).filter((u) => u.hp > 0 && !u.air && (canCapture(u.type) || u.type === "kaplan" || u.type === "mnich"));
-    const here = near.filter((u) => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team));
+    const near = g.unitsNear(cx, cy, 7).filter((u) => u.hp > 0 && !u.air && !UNITS[u.type].ship && (canCapture(u.type) || u.type === "kaplan" || u.type === "mnich" || !!UNITS[u.type].beast));
+    const here = near.filter((u) => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team) && !UNITS[u.type].beast);
     const sides = [...new Set(here.map((u) => u.team))];
     const one = sides.length && sides.every((a) => sides.every((b) => g.friends(a, b))) ? sides[0] : -1;
     const blocked2 = one >= 0 && near.some((u) => !g.friends(u.team, one) && (g.contender(u.team) || u.team === g.beastTeam || u.team === g.deadTeam) && !UNITS[u.type].animal);
     if (one >= 0 && !blocked2 && (site.owner < 0 || !g.friends(one, site.owner))) {
-      const w = here.filter((u) => g.friends(u.team, one)).reduce((a, u) => a + (u.type === "kaplan" || u.type === "mnich" || u.type === "woj" ? 3 : 1), 0);
-      if (w >= 3) {
+      const ours = here.filter((u) => g.friends(u.team, one));
+      const w = ours.reduce((a, u) => a + (u.type === "kaplan" || u.type === "mnich" || u.type === "woj" ? 2 : 1), 0);
+      if (w >= 3 && ours.length >= 2) {
         if (site.capTeam !== one) {
           site.capTeam = one;
           site.cap = 0;
+          if (site.owner >= 0) g.msg(site.owner, `Wr\xF3g zajmuje twoje miejsce mocy: ${SITE_NAMES[site.kind]}!`, "alert", [site.x, site.y]);
         }
         site.cap += 0.5 / (site.owner < 0 ? SHRINE_CLAIM : SHRINE_TAKE);
         if (site.cap >= 1) {
@@ -13343,7 +13385,6 @@ var Places = class {
         }
       }
     } else if (!sides.length) site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
-    if (site.owner >= 0 && g.steps % 900 === 0) g.deed(site.owner, "wiara", 1);
     for (const u of near) {
       if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;
       const P = g.players[u.team];
@@ -13533,7 +13574,11 @@ function placesView(g, team) {
   const tn = P.s.tourneys.find((t) => t.team === team);
   const aw = P.awayOf(team);
   return {
-    sites: P.s.sites.filter((s) => !vis || vis.isExplored(s.x, s.y)).map((s) => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: s.capTeam ?? -1, cap: Math.round((s.cap ?? 0) * 100) / 100 } : {} })),
+    // postęp zajmowania tylko, gdy miejsce jest teraz widoczne (albo nasze): mgła nie zdradza, kto je zajmuje
+    sites: P.s.sites.filter((s) => !vis || vis.isExplored(s.x, s.y)).map((s) => {
+      const seen = !vis || vis.visible(s.x, s.y) || s.owner === team;
+      return { id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: seen ? s.capTeam ?? -1 : -1, cap: seen ? Math.round((s.cap ?? 0) * 100) / 100 : 0 } : {} };
+    }),
     cd: Math.round(P.cdMul(g, team) * 100) / 100,
     treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
     tourney: tn ? Math.max(0, Math.ceil(tn.until - g.time)) : 0,
@@ -13773,9 +13818,9 @@ var SkirmishAI = class {
     const P = g.players[me], v = W.view(g, me);
     const own = v.own.find(([t]) => t === me)?.[1] ?? 0;
     if (own >= Math.ceil(v.total * MARSHAL_CAP)) return;
-    const warownie = blds.filter((b) => b.kind === "warownia" || b.kind === "forteca").length;
+    const warownie = Math.max(0, W.chainAnchors(me).length - 1);
     const limit = Math.min(this.diff === "trudny" ? 6 : 4, 1 + Math.floor(g.time / 1200));
-    if (warownie >= limit || epochOf(P) < (BUILDINGS.warownia.epoch ?? 1) || army2.length < 6 || g.underAttack(me)) return;
+    if (warownie >= limit || blds.filter((b) => b.kind === "warownia" || b.kind === "forteca").length >= limit * 2 || epochOf(P) < (BUILDINGS.warownia.epoch ?? 1) || army2.length < 6 || g.underAttack(me)) return;
     if (!this.afford(g, BUILDINGS.warownia.cost, { wood: 200, stone: 150, gold: 100, food: 200 })) return;
     const anchors = W.chainAnchors(me);
     if (!anchors.length) return;
@@ -14593,13 +14638,14 @@ var SkirmishAI = class {
 };
 
 // src/sim/director.ts
+var FERN = "w nocnym lesie: 30% szcz\u0119\u015Bcie (artefakt, raz na gr\u0119; potem 300 z\u0142ota), 30% wilki pod osad\u0105, 40% nic";
 var RITES = {
   wiosna: { dawni: "Jare Gody", chrzest: "Wielkanoc", opts: [
     { dawni: ["Topienie Marzanny", "zima odchodzi: przez ca\u0142\u0105 wiosn\u0119 zbieracie o 10% szybciej"], chrzest: ["\u015Awi\u0119cenie pokarm\xF3w", "przez ca\u0142\u0105 wiosn\u0119 zbieracie o 10% szybciej"], cost: { wood: 150 } },
     { dawni: ["Gaik i \u015Bmigus", "rado\u015B\u0107 ludu: czyny Wiary i przychylno\u015B\u0107 wszystkich lud\xF3w"], chrzest: ["Rezurekcja", "czyny Wiary i przychylno\u015B\u0107 wszystkich lud\xF3w"] }
   ] },
   lato: { dawni: "Noc Kupa\u0142y", chrzest: "Noc \u015Bwi\u0119toja\u0144ska", opts: [
-    { dawni: ["Szuka\u0107 kwiatu paproci", "w nocnym lesie: mo\u017Ce artefakt, mo\u017Ce wilki, mo\u017Ce nic"], chrzest: ["Szuka\u0107 kwiatu paproci", "w nocnym lesie: mo\u017Ce artefakt, mo\u017Ce wilki, mo\u017Ce nic"] },
+    { dawni: ["Szuka\u0107 kwiatu paproci", FERN], chrzest: ["Szuka\u0107 kwiatu paproci", FERN] },
     { dawni: ["Puszczanie wiank\xF3w", "wojsko w dobrym duchu: przez ca\u0142e lato atak +6%"], chrzest: ["Puszczanie wiank\xF3w", "przez ca\u0142e lato atak +6%"], cost: { food: 100 } }
   ] },
   jesien: { dawni: "Dziady", chrzest: "Zaduszki", opts: [
@@ -14653,6 +14699,19 @@ var Director = class {
   active(kind, time) {
     return this.s.world.some((w) => w.kind === kind && w.until > time);
   }
+  /** Karta gospodarza: pielgrzymi sojusznika czekają u świątyni. */
+  askHost(g, host, from) {
+    this.s.decisions.push({
+      id: this.s.nextId++,
+      team: host,
+      kind: "pielgrzymi",
+      from,
+      until: g.time + 120,
+      title: `Pielgrzymi: ${g.names[from]}`,
+      text: `Pielgrzymi rodu ${g.names[from]} doszli do twojej \u015Bwi\u0105tyni i prosz\u0105 o modlitw\u0119. Przyj\u0119cie to dar dla obu rod\xF3w i przysi\u0119ga: przez 30 minut zerwanie sojuszu b\u0119dzie krzywoprzysi\u0119stwem.`,
+      options: [{ label: "Przyj\u0105\u0107 pielgrzym\xF3w", info: "obu rodom +100 z\u0142ota i moc patrona 2 minuty wcze\u015Bniej; przysi\u0119ga sojuszu na 30 minut" }, { label: "Odprawi\u0107", info: "bez daru i bez przysi\u0119gi; pielgrzymi wracaj\u0105 z po\u0142ow\u0105 \u0142aski" }]
+    });
+  }
   /** Obrzęd Dziadów: czy Nawia oszczędza teraz ten ród. */
   spared(team, time) {
     return (this.s.spare?.[team] ?? -1) > time;
@@ -14669,11 +14728,12 @@ var Director = class {
       this.s.decisions = this.s.decisions.filter((d) => !(d.team === team && d.kind === "obrzed"));
       const name = R[f];
       this.s.decisions.push({
+        // karta ważna do końca pory roku
         id: this.s.nextId++,
         team,
         kind: "obrzed",
         sk,
-        until: g.time + 150,
+        until: g.time + seasonAt(g.time).left - 1,
         title: `${name}`,
         text: `${name}: lud zbiera si\u0119 przy \u015Bwi\u0105tyni. Jak \u015Bwi\u0119tujecie w tym roku?`,
         options: [...R.opts.map((o) => ({ label: o[f][0], info: o[f][1], cost: o.cost })), { label: "Bez obrz\u0119d\xF3w", info: "praca nie czeka" }]
@@ -14706,7 +14766,9 @@ var Director = class {
       if (option === 0) {
         const r = this.rng.next(), P = g.players[team];
         if (r < 0.3) {
-          const free = ARTIFACT_LIST.filter((a) => !P.relics.includes(a));
+          this.s.fern ??= [];
+          const free = this.s.fern.includes(team) ? [] : ARTIFACT_LIST.filter((a) => !P.relics.includes(a));
+          if (free.length) this.s.fern.push(team);
           if (free.length) {
             const a = free[Math.floor(this.rng.next() * free.length) % free.length];
             P.relics.push(a);
@@ -14775,6 +14837,9 @@ var Director = class {
     for (const d of this.s.decisions.slice()) {
       if (g.players[d.team]?.ai) {
         const i = d.options.findIndex((o) => !o.cost || g.canAfford(d.team, o.cost));
+        this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
+      } else if (g.keepers.get(d.team)?.keeper && (d.kind === "obrzed" || d.kind === "pielgrzymi")) {
+        const i = d.kind === "pielgrzymi" ? 0 : d.options.findIndex((o) => !o.cost);
         this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
       } else if (t > d.until) this.decide(g, d.team, d.id, d.options.length - 1);
     }
@@ -14961,6 +15026,9 @@ var Director = class {
     switch (d.kind) {
       case "obrzed":
         if (d.sk) this.rite(g, team, d.sk, option);
+        break;
+      case "pielgrzymi":
+        if (d.from !== void 0) g.legends?.hostPilgrims(g, d.from, team, option === 0);
         break;
       case "kometa":
         if (option === 0) fx("Natchnienie", 180, 1.15);
@@ -15589,7 +15657,6 @@ var Nawia = class {
     let target = -1, home = null, bd = Infinity;
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
-      if (g.director?.spared(t, g.time)) continue;
       const h = g.homeOf(t);
       if (!h || !g.reachableFrom([cx, cy + 3], h)) continue;
       const d = Math.hypot(h[0] - cx, h[1] - cy);
@@ -15600,6 +15667,10 @@ var Nawia = class {
       }
     }
     if (target < 0 || !home || count >= CAP) return;
+    if (g.director?.spared(target, g.time)) {
+      g.msg(target, "Poch\xF3d umar\u0142ych wyszed\u0142 z Nawii, ale nakarmieni przodkowie zawr\xF3cili go na granicy.", "info", [cx, cy]);
+      return;
+    }
     this.s.raids++;
     const n = Math.min(16, 4 + this.s.raids * 2);
     const list = [["skeleton", Math.ceil(n * 0.45)], ["skwarrior", Math.floor(n * 0.3)], ["skrogue", Math.floor(n * 0.2)], ["skmage", this.s.raids >= 2 ? 1 : 0]];
@@ -16285,7 +16356,7 @@ var GreatWar = class _GreatWar {
       for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) {
         let c = cand.get(b.team);
         if (!c) cand.set(b.team, c = []);
-        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b), th: b.kind === "townhall" });
+        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) && b.heldAt === void 0, th: b.kind === "townhall", age: b.heldAt ?? -1 });
       }
       const caps = new Map((this.s.cap ?? []).map(([t, id, lost]) => [t, [id, lost]]));
       for (const [team, list] of cand) {
@@ -16294,7 +16365,7 @@ var GreatWar = class _GreatWar {
         else if (alive) caps.set(team, [alive.id, -1]);
         else {
           const lost = cur && cur[1] >= 0 ? cur[1] : g.time;
-          const oldest = list.filter((c) => c.th).sort((a, b) => a.id - b.id)[0];
+          const oldest = list.filter((c) => c.th).sort((a, b) => a.age - b.age || a.id - b.id)[0];
           if (oldest && g.time - lost >= CAPITAL_MOVE) {
             caps.set(team, [oldest.id, -1]);
             g.msg(team, "Nowa stolica: najstarszy Zamek rodu jest teraz korzeniem \u0142a\u0144cucha ziem.", "info", [Math.floor(oldest.x), Math.floor(oldest.y)]);
@@ -20523,6 +20594,7 @@ var Game = class _Game {
     const of = b.fac ?? this.players[old]?.faction;
     b.fac = of && of !== this.players[team].faction ? of : void 0;
     b.team = team;
+    b.heldAt = this.time;
     b.hp = Math.max(b.hp, Math.round(b.maxHp * 0.2));
     for (const u of this.units) {
       if (u.home === b.id && u.team === old) this.convert(u, team);
@@ -22764,7 +22836,8 @@ var KoronaServer = class {
     if (razed.length) out.push(`Zburzone budowle wroga: ${razed.length}.`);
     if (built) out.push(`Nowe wa\u017Cne budowle: ${built}.`);
     const raid = g.raidedBy[team];
-    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${g.names[raid[0]] ?? "?"} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
+    const known = raid && es.some((e) => (e.k === "battle" || e.k === "fall") && e.tm.includes(raid[0]));
+    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${known ? g.names[raid[0]] ?? "?" : "nieznany wr\xF3g"} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
     const wv = g.war?.view(g, team);
     if (wv) {
       const own = wv.own.find(([t]) => t === team)?.[1] ?? 0;

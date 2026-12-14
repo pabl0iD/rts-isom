@@ -103,6 +103,8 @@ export class Minimap {
   flags: { x: number; y: number; c: string }[] = [];
   /** Korona: łańcuch ziem własnego rodu (linie między kotwicami, stolica, kotwice poza łańcuchem). */
   chain: { links: [number, number, number, number][]; cap: [number, number] | null; loose: [number, number][]; c: string } | null = null;
+  /** Szlak pielgrzymki (od, do). */
+  trail: [number, number, number, number] | null = null;
   /** Znaczniki misji (ustawia je klient przed rysowaniem). */
   marks: { x: number; y: number; c: string; star?: boolean; dot?: boolean }[] = [];
   render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
@@ -147,6 +149,13 @@ export class Minimap {
         g.beginPath(); g.moveTo(a - 5, b + 2); g.lineTo(a - 5, b - 3); g.lineTo(a - 2.5, b - 0.5); g.lineTo(a, b - 4); g.lineTo(a + 2.5, b - 0.5); g.lineTo(a + 5, b - 3); g.lineTo(a + 5, b + 2); g.closePath(); g.fill(); g.stroke();
       }
       g.restore();
+    }
+    // szlak pielgrzymki: biała przerywana linia z gwiazdką celu
+    if (this.trail) {
+      const [x1, y1, x2, y2] = this.trail, [a, b] = this.tileToMini(x1, y1), [c, d] = this.tileToMini(x2, y2);
+      g.save(); g.setLineDash([4, 3]); g.strokeStyle = 'rgba(20,12,4,.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(c, d, 3.5, 0, Math.PI * 2); g.fill(); g.restore();
     }
     // Wielka Wojna: chorągiewka właściciela w środku krainy
     for (const f of this.flags) {

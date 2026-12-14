@@ -27,6 +27,8 @@ const PILG_FIRST = 720, PILG_EVERY: [number, number] = [900, 1300], PILG_TIME = 
  * dest: id miejsca albo budynku; kind 's' (miejsce) / 't' (świątynia sojusznika).
  */
 export interface OwnPilgrimage { team: number; ids: number[]; kind: 's' | 't'; dest: number; t0: number; }
+/** Cel pielgrzymki w oknie wyboru: właściciel, wiara miejsca, odległość i wrogie osady przy szlaku. */
+export interface PilgDest { kind: 's' | 't'; id: number; name: string; x: number; y: number; d: number; paid: boolean; owner: number; faith?: string; risk?: string[]; from?: [number, number]; }
 export const OWN_PILG_COST = { gold: 150, food: 150 };
 /** Co ile wolno wysłać pielgrzymkę, ile musi dojść, ile trwa droga najdłużej, jak często nagroda za ten sam cel. */
 export const OWN_PILG_EVERY = 1800, OWN_PILG_NEED = 3, OWN_PILG_TIME = 900, OWN_PILG_SAME = 7200;
@@ -177,20 +179,31 @@ export class Legends {
   /** Minimalna długość drogi pielgrzymki (na małych mapach krótsza). */
   static pilgMin(g: Game) { return Math.min(80, g.world.size * 0.3); }
   /** Cele pielgrzymki drużyny: miejsca mocy i świątynie sojuszników dość daleko od jej świątyni. */
-  pilgDests(g: Game, team: number): { kind: 's' | 't'; id: number; name: string; x: number; y: number; d: number; paid: boolean }[] {
+  pilgDests(g: Game, team: number): PilgDest[] {
     const tp = g.buildings.find(b => b.team === team && b.kind === 'swiatynia' && b.done);
     if (!tp) return [];
-    const out: { kind: 's' | 't'; id: number; name: string; x: number; y: number; d: number; paid: boolean }[] = [];
+    const out: PilgDest[] = [];
     const min = Legends.pilgMin(g), paid = (k: string) => (this.s.paid ?? []).some(([t, key, at]) => t === team && key === k && g.time - at < OWN_PILG_SAME);
     for (const s of g.places?.s.sites ?? []) {
       if (s.kind !== 'gaj' && s.kind !== 'kapliczka') continue;
       const d = Math.hypot(s.x - tp.x, s.y - tp.y);
-      if (d >= min) out.push({ kind: 's', id: s.id, name: s.kind === 'gaj' ? 'Święty gaj' : 'Kapliczka', x: s.x, y: s.y, d: Math.round(d), paid: paid(`s${s.id}`) });
+      if (d >= min) out.push({ kind: 's', id: s.id, name: s.kind === 'gaj' ? 'Święty gaj' : 'Kapliczka', x: s.x, y: s.y, d: Math.round(d), paid: paid(`s${s.id}`), owner: s.owner ?? -1, faith: s.kind === 'gaj' ? 'dawni' : 'chrzest' });
     }
     for (const b of g.buildings) {
       if (b.kind !== 'swiatynia' || !b.done || b.team === team || !g.contender(b.team) || !g.friends(b.team, team)) continue;
       const d = Math.hypot(b.x - tp.x, b.y - tp.y);
-      if (d >= min) out.push({ kind: 't', id: b.id, name: `Świątynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`) });
+      if (d >= min) out.push({ kind: 't', id: b.id, name: `Świątynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`), owner: b.team, faith: g.players[b.team]?.faith ?? undefined });
+    }
+    // szlak: wrogie osady w pobliżu prostej drogi (ostrzeżenie w oknie wyboru)
+    const foes = g.buildings.filter(b => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team]);
+    for (const d of out) {
+      const risk = new Set<number>(), n = Math.max(1, Math.ceil(d.d / 10));
+      for (let i = 1; i < n; i++) {
+        const px = tp.x + (d.x - tp.x) * i / n, py = tp.y + (d.y - tp.y) * i / n;
+        for (const b of foes) if (!risk.has(b.team) && Math.abs(b.x - px) < 18 && Math.abs(b.y - py) < 18) risk.add(b.team);
+      }
+      d.risk = [...risk].map(t => g.names[t]);
+      d.from = [tp.x + 1, tp.y + 1];
     }
     return out.sort((a, b) => a.d - b.d);
   }
@@ -205,6 +218,7 @@ export class Legends {
     if (g.time < (this.s.outAt[team] ?? 0)) return say(`Pielgrzymka: kolejna za ${Math.ceil((this.s.outAt[team] - g.time) / 60)} min`);
     const d = this.pilgDests(g, team).find(x => x.kind === kind && x.id === dest);
     if (!d) return say('Pielgrzymka: nie można tam iść');
+    if (d.paid) return say('Pielgrzymka: to miejsce udzieliło ci już łaski (raz na 2 godziny), wybierz inne');
     if (!g.tryPay(team, OWN_PILG_COST)) return say('Pielgrzymka: brak złota albo żywności');
     const us = g.spawnUnits(team, tp.x + tp.size, tp.y + tp.size, [['pielgrzym', 4], ['mnich', 1]] as [UnitType, number][]);
     if (!us.length) return;
@@ -212,6 +226,21 @@ export class Legends {
     this.s.outAt[team] = g.time + OWN_PILG_EVERY;
     g.command(team, { t: 'move', ids: us.map(u => u.id), x: d.x + 1, y: d.y + 2 });
     g.story(team, `Pielgrzymka wyrusza: ${d.name}, ${d.d} pól drogi. Dojść musi co najmniej trzech z pięciu: daj im eskortę.`, -1, 'story', [tp.x, tp.y]);
+  }
+
+  /** Gospodarz przyjmuje albo odprawia pielgrzymów sojusznika. */
+  hostPilgrims(g: Game, from: number, host: number, accept: boolean) {
+    const sooner = (t: number, s: number) => { const P = g.players[t]; if (P?.patronAt !== undefined) P.patronAt = Math.max(g.time, P.patronAt - s); };
+    if (!g.players[from] || !g.players[host] || g.defeated[from]) return;
+    if (!accept) {
+      sooner(from, 60);
+      g.story(from, `${g.names[host]} odprawia twoich pielgrzymów: bez daru i bez przysięgi (moc patrona minutę wcześniej).`, -1);
+      return;
+    }
+    for (const t of [from, host]) { sooner(t, 120); g.players[t].res.gold += 100; g.deed(t, 'wiara', 3); }
+    this.s.oaths = [...(this.s.oaths ?? []).filter(([a, b]) => !((a === from && b === host) || (a === host && b === from))), [from, host, g.time + OATH_TIME]];
+    g.story(from, `${g.names[host]} przyjmuje twoich pielgrzymów. Oba rody: +100 złota, moc patrona 2 minuty wcześniej. Przysięga: przez 30 minut zerwanie sojuszu to krzywoprzysięstwo.`, -1);
+    g.story(host, `Przyjmujesz pielgrzymów rodu ${g.names[from]}: +100 złota, moc patrona 2 minuty wcześniej. Sojusz zaprzysiężony na 30 minut.`, -1);
   }
 
   /** Zerwanie sojuszu: krzywoprzysięstwo, jeśli w czasie przysięgi z pielgrzymki. */
@@ -248,11 +277,11 @@ export class Legends {
           sooner(p.team, 240); g.deed(p.team, 'wiara', 5);
           g.story(p.team, `Odpust u miejsca mocy (${site.kind === 'gaj' ? 'święty gaj' : 'kapliczka'}): moc patrona gotowa 4 minuty wcześniej, czyny Wiary.`, -1, 'story', [site.x, site.y]);
         } else {
+          // gospodarz decyduje: przyjąć (dar i przysięga obu) albo odprawić (bez zobowiązań)
           const o = bld!.team;
-          for (const t of [p.team, o]) { sooner(t, 120); g.players[t].res.gold += 100; g.deed(t, 'wiara', 3); }
-          this.s.oaths = [...(this.s.oaths ?? []).filter(([a, b]) => !((a === p.team && b === o) || (a === o && b === p.team))), [p.team, o, g.time + OATH_TIME]];
-          g.story(p.team, `Pielgrzymka w świątyni: ${g.names[o]}. Oba rody: +100 złota, moc patrona 2 minuty wcześniej. Przysięga: przez 30 minut zerwanie sojuszu to krzywoprzysięstwo.`, -1, 'story', [bld!.x, bld!.y]);
-          g.story(o, `Pielgrzymi rodu ${g.names[p.team]} modlą się w twojej świątyni: +100 złota, moc patrona 2 minuty wcześniej. Sojusz zaprzysiężony na 30 minut.`, -1, 'story', [bld!.x, bld!.y]);
+          g.story(p.team, `Pielgrzymi doszli do świątyni: ${g.names[o]}. Czekają, czy gospodarz ich przyjmie.`, -1, 'story', [bld!.x, bld!.y]);
+          if (g.director) g.director.askHost(g, o, p.team);
+          else this.hostPilgrims(g, p.team, o, true);
         }
         continue;
       }
@@ -436,7 +465,7 @@ export interface LegendsView {
   /** Nawia żyje: można na nią wyruszyć; ilu innych właśnie wyrusza. */
   nawia: boolean; nawiaWith: string[];
   /** Pielgrzymka gracza (od 0.47): cele, czy można wysłać (albo dlaczego nie), pielgrzymi w drodze. */
-  pilg?: { why: string | null; dests: { kind: 's' | 't'; id: number; name: string; d: number; paid: boolean }[]; out: number };
+  pilg?: { why: string | null; dests: (PilgDest & { ownerName?: string })[]; out: number; path?: [number, number, number, number] };
 }
 export function legendsView(g: Game, team: number): LegendsView | null {
   const L = g.legends;
@@ -459,7 +488,16 @@ export function legendsView(g: Game, team: number): LegendsView | null {
     pilg: temple ? (() => {
       const out = (L.s.outs ?? []).find(o => o.team === team);
       const pw = out ? 'Pielgrzymi są w drodze' : g.time < (L.s.outAt?.[team] ?? 0) ? `Kolejna za ${Math.ceil((L.s.outAt![team] - g.time) / 60)} min` : null;
-      return { why: pw, dests: L.pilgDests(g, team).map(({ kind, id, name, d, paid }) => ({ kind, id, name, d, paid })), out: out ? out.ids.filter(id => (g.unit(id)?.hp ?? 0) > 0).length : 0 };
+      // właściciel miejsca tylko, jeśli jest teraz widoczny dla nas albo to my
+      const vis = g.fog ? g.visionFor(team) : null;
+      const dests = L.pilgDests(g, team).map(d => ({ ...d, owner: d.kind === 't' || d.owner === team || !vis || vis.visible(d.x, d.y) ? d.owner : -2, ownerName: d.owner >= 0 ? g.names[d.owner] : undefined }));
+      let path: [number, number, number, number] | undefined;
+      if (out) {
+        const ds = L.pilgDests(g, team).find(d => d.kind === out.kind && d.id === out.dest);
+        const us = out.ids.map(id => g.unit(id)).filter(u => u && u.hp > 0);
+        if (ds && us.length) path = [us[0]!.x, us[0]!.y, ds.x, ds.y];
+      }
+      return { why: pw, dests: dests.map(d => d.owner === -2 ? { ...d, ownerName: undefined } : d), out: out ? out.ids.filter(id => (g.unit(id)?.hp ?? 0) > 0).length : 0, path };
     })() : undefined,
   };
 }

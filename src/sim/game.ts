@@ -205,6 +205,8 @@ export interface Building {
   /** Przejmowanie: postęp 0..1 i drużyna, która przejmuje. */
   cap?: number;
   capTeam?: number;
+  /** Czas gry, kiedy budynek przeszedł do obecnej drużyny przez zdobycie (brak: jej własny od początku). */
+  heldAt?: number;
   /** Zdobyty budynek innej frakcji: szkoli jej jednostki. */
   fac?: FactionId;
   /** Naprawa: ile punktów życia jest już opłacone. */
@@ -3645,7 +3647,7 @@ export class Game {
     b.cap = undefined; b.capTeam = undefined; b.rc = 0;
     const of = b.fac ?? this.players[old]?.faction;
     b.fac = of && of !== this.players[team].faction ? of : undefined;
-    b.team = team;
+    b.team = team; b.heldAt = this.time;
     b.hp = Math.max(b.hp, Math.round(b.maxHp * 0.2));
     for (const u of this.units) {
       // zwierzęta z zagrody przechodzą razem z nią; rozkazy dotyczące budynku wygasają

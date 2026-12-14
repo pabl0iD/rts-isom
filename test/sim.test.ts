@@ -1950,6 +1950,17 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const hurt = a[0]; hurt.hp = 40;
   for (let i = 0; i < 30 * 5; i++) g.step(1 / 30);
   check(hurt.hp > 40, 'właściciel leczy się przy swoim miejscu mocy');
+  // jeden wój nie zajmie miejsca; przejmowanie cudzego miejsca alarmuje właściciela
+  const other = sites.find(x => x !== site)!;
+  const woj = g.createUnit('woj', 1, other.x + 0.5, other.y + 1.5);
+  for (let i = 0; i < 30 * 100; i++) g.step(1 / 30);
+  check((other.owner ?? -1) < 0 && (other.cap ?? 0) === 0, 'samotny wój nie zajmuje miejsca mocy');
+  woj.hp = 0;
+  const raiders = [g.createUnit('swordsman', 1, site.x - 1.5, site.y - 1.5), g.createUnit('woj', 1, site.x + 1.5, site.y - 1.5)];
+  for (const u of a) u.hp = 0;
+  for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);
+  check(site.capTeam === 1 && g.messages.some(m => m.team === 0 && m.text.includes('zajmuje twoje miejsce mocy')), 'właściciel dostaje alarm, gdy wróg zaczyna przejmować miejsce mocy');
+  void raiders;
   console.log(`  miejsca mocy: ${Date.now() - t0} ms`);
 }
 
@@ -1977,6 +1988,11 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (const id of out!.ids) { const u = g.unit(id)!; u.x = site!.x + 0.5; u.y = site!.y + 1.5; }
   for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
   check(!L.s.outs!.length && g.players[0].patronAt! <= g.time + 700 - 230, `odpust: moc patrona wcześniej (zostało ${Math.round(g.players[0].patronAt! - g.time)} s)`);
+  // ten sam cel drugi raz w ciągu 2 godzin: odmowa bez pobierania surowców
+  L.s.outAt![0] = 0;
+  const goldP = g.players[0].res.gold;
+  g.command(0, { t: 'pilgrim', kind: 's', dest: site!.id });
+  check(!L.s.outs!.some(o => o.team === 0) && g.players[0].res.gold === goldP, 'pielgrzymka do miejsca, które już udzieliło łaski: odmowa bez kosztu');
   // świątynia sojusznika: przysięga, zerwanie to krzywoprzysięstwo
   g.players[0].ai = false; g.players[1].ai = false;
   g.players[1].bot = null;

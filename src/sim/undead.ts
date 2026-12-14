@@ -198,14 +198,17 @@ export class Nawia {
     let target = -1, home: [number, number] | null = null, bd = Infinity;
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
-      // nakarmieni przodkowie (obrzęd Dziadów): pochód omija ten ród do końca roku
-      if (g.director?.spared(t, g.time)) continue;
       const h = g.homeOf(t);
       if (!h || !g.reachableFrom([cx, cy + 3], h)) continue;
       const d = Math.hypot(h[0] - cx, h[1] - cy);
       if (d < bd) { bd = d; target = t; home = h; }
     }
     if (target < 0 || !home || count >= CAP) return;
+    // nakarmieni przodkowie (obrzęd Dziadów): pochód na ten ród zawraca, zamiast iść na sąsiada
+    if (g.director?.spared(target, g.time)) {
+      g.msg(target, 'Pochód umarłych wyszedł z Nawii, ale nakarmieni przodkowie zawrócili go na granicy.', 'info', [cx, cy]);
+      return;
+    }
     this.s.raids++;
     const n = Math.min(16, 4 + this.s.raids * 2);
     const list: [UnitType, number][] = [['skeleton', Math.ceil(n * 0.45)], ['skwarrior', Math.floor(n * 0.3)], ['skrogue', Math.floor(n * 0.2)], ['skmage', this.s.raids >= 2 ? 1 : 0]];

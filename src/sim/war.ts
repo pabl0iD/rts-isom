@@ -119,11 +119,11 @@ export class GreatWar {
     // samotne warownie w szczerym polu nie przeskakują po mapie
     const linked = new Set<number>();
     if (reach) {
-      const cand = new Map<number, { id: number; x: number; y: number; home: boolean; th: boolean }[]>();
+      const cand = new Map<number, { id: number; x: number; y: number; home: boolean; th: boolean; age: number }[]>();
       // korzeniem jest stolica: gród przy miejscu startu (albo odrodzenia), a po 10 minutach bez niego najstarszy Zamek;
       // drugi Zamek w polu to zwykłe ogniwo łańcucha
       const homeOf = (b: { team: number; kind: string; x: number; y: number; size: number }) => { const sp = g.spawns[b.team]; return b.kind === 'townhall' && !!sp && (b.x + b.size / 2 - sp[0]) ** 2 + (b.y + b.size / 2 - sp[1]) ** 2 <= 12 * 12; };
-      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b), th: b.kind === 'townhall' }); }
+      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) && b.heldAt === undefined, th: b.kind === 'townhall', age: b.heldAt ?? -1 }); }
       const caps = new Map((this.s.cap ?? []).map(([t, id, lost]) => [t, [id, lost] as [number, number]]));
       for (const [team, list] of cand) {
         const home = list.find(c => c.home), cur = caps.get(team), alive = cur && list.find(c => c.id === cur[0]);
@@ -131,7 +131,8 @@ export class GreatWar {
         else if (alive) caps.set(team, [alive.id, -1]);
         else {
           const lost = cur && cur[1] >= 0 ? cur[1] : g.time;
-          const oldest = list.filter(c => c.th).sort((a, b) => a.id - b.id)[0];
+          // najstarszy w rękach rodu: zdobyte grody liczą się od chwili zdobycia (zdobyty gród startowy rywala nie przeskakuje kolejki)
+          const oldest = list.filter(c => c.th).sort((a, b) => a.age - b.age || a.id - b.id)[0];
           if (oldest && g.time - lost >= CAPITAL_MOVE) {
             caps.set(team, [oldest.id, -1]);
             g.msg(team, 'Nowa stolica: najstarszy Zamek rodu jest teraz korzeniem łańcucha ziem.', 'info', [Math.floor(oldest.x), Math.floor(oldest.y)]);

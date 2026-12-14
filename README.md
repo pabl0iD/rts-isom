@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.47)
+# Korona: izometryczny RTS (wersja 0.48)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,38 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.48: **poprawki po szóstej rundzie testów i decyzjach z kwestionariusza.**
+
+**Miejsca mocy:**
+- do zajęcia potrzeba co najmniej dwóch jednostek o łącznej wadze 3 (duchowny i wój ważą 2), więc jeden wój już nie wystarczy;
+- bestie wstrzymują zajmowanie, okręty się nie liczą;
+- właściciel dostaje alarm od razu, gdy wróg zaczyna przejmować;
+- przez mgłę nie widać, kto zajmuje;
+- czyny Wiary z miejsc: co 2 minuty po jednym, najwyżej za trzy miejsca.
+
+**Kwiat paproci:** artefakt najwyżej raz na grę (potem 300 złota), szanse podane w karcie.
+
+**Pielgrzymki:**
+- przy świątyni sojusznika gospodarz dostaje kartę: przyjąć pielgrzymów (dar i przysięga obu rodów) albo odprawić (bez zobowiązań);
+- do celu, który już udzielił łaski, nie da się wysłać (bez straty surowców);
+- okno wyboru pokazuje właściciela, wiarę miejsca i wrogie osady przy szlaku;
+- przycisk „Pokaż na mapie”;
+- szlak pielgrzymki widać na minimapie.
+
+**Obrzędy:**
+- karta jest ważna do końca pory roku i ma pierwszeństwo przed innymi, także przy zaznaczonej świątyni;
+- za nieobecnego wybiera namiestnik (najtańszy obrzęd).
+
+**Dziady:** pochód Nawii na oszczędzony ród zawraca na granicy, zamiast iść na sąsiada.
+
+**Stolica:** zdobyty gród liczy się od chwili zdobycia, więc gród startowy rywala nie zostaje twoją stolicą.
+
+**Marszałek komputera:** limit liczy tylko warownie w łańcuchu, więc po przerwaniu łańcucha komputer odbudowuje ogniwo.
+
+**List od namiestnika:** napastnik, którego ród nie widział, to „nieznany wróg”.
+
+**Telefon:** minimapa otwierana przyciskiem „Mapa” jest większa i chowa panel misji.
 
 W wersji 0.47: **pielgrzymki i obrzędy kołowrotu roku.**
 
