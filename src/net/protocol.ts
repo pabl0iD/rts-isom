@@ -2,7 +2,7 @@
 // Klient wysyła tylko komendy; serwer liczy grę i co 1/15 s odsyła migawkę. Migawka jest binarna i różnicowa:
 // jednostka trafia do niej tylko wtedy, gdy coś się w niej zmieniło, a wrogowie tylko wtedy, gdy ich widać
 // (mgła wojny liczona na serwerze, więc klient nie może jej „podejrzeć”).
-import { Building, Command, Corpse, Effect, FORMS, Game, GameMessage, Loot, Mode, Pace, Projectile, Unit } from '../sim/game';
+import { Barrow, Building, Command, Corpse, Effect, FORMS, Game, GameMessage, Loot, Mode, Pace, Projectile, Unit } from '../sim/game';
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
@@ -177,11 +177,13 @@ export interface SnapshotInfo {
   /** Kronika: [1 = od nowa, nowe wpisy widoczne dla mnie]. */
   kr?: [number, ChronEntry[]];
   /** Mój bohater: [id, mana, maks. many, doświadczenie, przedmioty, odnowienie czarów ×10]. */
-  hr: [number, number, number, number, number[], number[], number?] | null;
+  hr: [number, number, number, number, number[], number[], number?, number?, number?, number?] | null;
+  /** 0.61: kurhany (wysyłane tylko po zmianie liczby). */
+  kh?: Barrow[];
 }
 
 /** Szczegóły własnego bohatera (reszta jest w zwykłych danych jednostki). */
-export interface HeroInfo { id: number; mana: number; maxMana: number; xp: number; items: ItemId[]; scd: number[]; /** Czwarty czar wybrany na 5. poziomie. */ learn?: SpellId; }
+export interface HeroInfo { id: number; mana: number; maxMana: number; xp: number; items: ItemId[]; scd: number[]; /** Czwarty czar wybrany na 5. poziomie. */ learn?: SpellId; /** 0.61: zabici, bestie, czas powołania (s gry). */ kl?: number; bk?: number; bt?: number; }
 
 /** Odczytana migawka: jednostki zmienione od poprzedniej i te, które zniknęły (zginęły albo skryły się we mgle). */
 export interface Snapshot { info: SnapshotInfo; units: number[]; gone: number[]; }
@@ -199,13 +201,14 @@ const UNIT_FIELDS = 14;
 export class ClientView {
   sent = new Map<number, [number, number, number, number, number]>();
   na = '';
+  kh = -1;
   dr = '';
   dv = '';
   ec = '';
   /** Kronika: numer ostatniego wysłanego wpisu (-1: wyślij całą), czy już po końcu gry (wtedy widać wszystko). */
   kr = -1;
   krOver = false;
-  reset() { this.sent.clear(); this.na = ''; this.dr = ''; this.dv = ''; this.ec = ''; this.kr = -1; this.krOver = false; }
+  reset() { this.sent.clear(); this.kh = -1; this.na = ''; this.dr = ''; this.dv = ''; this.ec = ''; this.kr = -1; this.krOver = false; }
 }
 
 function packUnit(u: Unit): [number, number, number, number, number] {
@@ -296,7 +299,8 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     if (key !== view.na) { view.na = key; info.na = nv; }
   }
   const h = g.heroOf(team);
-  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10)), h.learn ? SPELL_LIST.indexOf(h.learn) : -1];
+  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map(i => ITEM_LIST.indexOf(i)), h.scd.map(x => Math.ceil(x * 10)), h.learn ? SPELL_LIST.indexOf(h.learn) : -1, h.kl ?? 0, h.bk ?? 0, Math.floor(h.bt ?? 0)];
+  if (g.barrows.length !== view.kh) { view.kh = g.barrows.length; info.kh = g.barrows; }
   const json = new TextEncoder().encode(JSON.stringify(info));
   const buf = new ArrayBuffer(4 + json.length + 2 + changed.length * UNIT_BYTES + 2 + gone.length * 4);
   const dv = new DataView(buf), bytes = new Uint8Array(buf);
@@ -355,7 +359,7 @@ export const decodeLoot = (a: number[][]): Loot[] => a.map(([id, k, x, y]) => ({
 export const decodeEffects = (a: number[][]): Effect[] => a.map(([k, x, y, r, t]) => ({ k, x: x / 100, y: y / 100, r: r / 10, t: t / 100 }));
 export function decodeHero(h: SnapshotInfo['hr']): HeroInfo | null {
   if (!h) return null;
-  return { id: h[0], mana: h[1], maxMana: h[2], xp: h[3], items: h[4].map(i => ITEM_LIST[i]), scd: h[5].map(x => x / 10), learn: (h[6] ?? -1) >= 0 ? SPELL_LIST[h[6]!] : undefined };
+  return { id: h[0], mana: h[1], maxMana: h[2], xp: h[3], items: h[4].map(i => ITEM_LIST[i]), scd: h[5].map(x => x / 10), learn: (h[6] ?? -1) >= 0 ? SPELL_LIST[h[6]!] : undefined, kl: h[7] ?? 0, bk: h[8] ?? 0, bt: h[9] ?? 0 };
 }
 
 /** Odtworzenie jednostki z migawki po stronie klienta (pozycję ustawia wołający, bo ją wygładza). */

@@ -13,6 +13,8 @@ export interface TeamSpec { hue: [number, number]; sat?: number; }
  * (np. peleryna); bez nich kolor drużyny wyznacza zakres barwy `team`.
  */
 export interface UnitSpec {
+  /** 0.61: portret w dużej rozdzielczości (karta bohatera): ile razy większy niż klatka. */
+  portrait?: number;
   file: string; height?: number; yaw?: number; clips?: { walk?: string; idle?: string; action?: string };
   team?: TeamSpec | null; hide?: string[]; teamMeshes?: string[];
   /** Broń i tarcze z osobnych plików przypinane do kości (np. handslot.r), jak w paczkach KayKit. */
@@ -1374,7 +1376,20 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         frames.push({ c: uc.add(sp.img), m: m ? um.add(m) : null });
       }
     }
-    units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames, ...(spec.group ? { g: spec.group } : {}) };
+    // 0.61: portret do karty bohatera — ta sama poza postoju, przodem, kilka razy większy
+    let portrait: unknown = undefined;
+    if (spec.portrait) {
+      const P = spec.portrait;
+      holder.rotation.y = yawForDir(2) - 0.35; holder.position.y = 0;
+      if (idle) pose(idle, 0.15); else pose(walk, 0);
+      if (horse) poseHorse(horse, null);
+      const s = scene(1.5); s.add(holder);
+      const sp = shoot(s, bw * P, bh * P, bax * P, bay * P);
+      const m = teamNames.size ? meshMask(s, sp, teamNames) : spec.team === null ? null : teamMask(sp, spec.team ?? DEFAULT_TEAM).mask;
+      s.remove(holder);
+      portrait = { w: bw * P, h: bh * P, c: uc.add(sp.img), m: m ? um.add(m) : null };
+    }
+    units[type] = { w: bw, h: bh, ax: bax, ay: bay, frames, ...(spec.group ? { g: spec.group } : {}), ...(portrait ? { portrait } : {}) };
     const used = [walk, idle, action].map(c => c?.name ?? '—').join(' / ');
     log.push(`jednostka ${type}: ${frames.length} klatek${spec.mount ? ', na koniu' : ''}, animacje marsz/postój/akcja: ${used}`);
   }

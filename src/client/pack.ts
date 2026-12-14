@@ -8,7 +8,7 @@ interface Box { w: number; h: number; ax: number; ay: number; }
 interface PackJson {
   version: number;
   sheets: string[];
-  units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[]; g?: string }>;
+  units: Record<string, Box & { frames: { c: Rect; m: Rect | null }[]; g?: string; portrait?: { w: number; h: number; c: Rect; m: Rect | null } }>;
   /** Arkusze nacji (osobne, w znacznikach <script type="text/plain" id="spr:…">): nazwa grupy → pliki. */
   groups?: Record<string, string[]>;
   buildings: Record<string, Box & { c?: Rect; m?: Rect | null; teams?: Rect[] }>;
@@ -66,6 +66,7 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
     if (u.g) continue; // stroje nacji: osobno, dopiero gdy nacja jest w grze
     await step();
     pack.units[type as UnitType] = unitFrames(u, cut);
+    if (u.portrait) PORTRAITS[type] = { base: cut(u.portrait.c, 'color'), mask: u.portrait.m ? cut(u.portrait.m, 'mask') : null };
     pack.count++;
   }
   for (const [kind, b] of Object.entries(p.json.buildings)) {
@@ -103,6 +104,14 @@ export async function loadSpritePack(progress: Progress = () => {}): Promise<Spr
   p.images = {}; // napisy base64 (kilka MB) nie są już potrzebne
   progress(1, 'Gotowe');
   return pack;
+}
+
+/** 0.61: portrety bohaterów w dużej rozdzielczości (karta bohatera): podstawa i maska barwy drużyny. */
+const PORTRAITS: Record<string, { base: HTMLCanvasElement; mask: HTMLCanvasElement | null }> = {};
+/** Portret w barwie drużyny (null: brak w arkuszach, wtedy karta bierze zwykłą klatkę). */
+export function portraitSprite(type: string, color: string): HTMLCanvasElement | null {
+  const p = PORTRAITS[type];
+  return p ? tinted(p.base, p.mask, color) : null;
 }
 
 type Img = { src: CanvasImageSource; k: number; free(): void };

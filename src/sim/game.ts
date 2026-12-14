@@ -33,6 +33,7 @@ import { Chronicle, ChronicleSave } from './chronicle';
 import { GreatWar, WarState } from './war';
 import { FREEZE_LAG, seasonAt } from './seasons';
 import { RARE_CHANCE, TRADE_GOODS, TRADE_REP_CAP, marketTarget, tradeLoad, tradePartner } from './trade';
+import { personName, veteranName } from './names';
 
 export const HUMAN = 0;
 export const ENEMY = 1;
@@ -167,7 +168,14 @@ export interface Unit {
   bArm?: number;
   /** Runa na broni (z wieży magów). */
   rune?: RuneId;
+  /** 0.61: zabici wrogowie (bez zwierząt), w tym bestie i potwory; czas powołania bohatera (s gry). */
+  kl?: number;
+  bk?: number;
+  bt?: number;
 }
+
+/** 0.61: kurhan poległego weterana albo bohatera (imię, drużyna, liczba zabitych, czas). */
+export interface Barrow { x: number; y: number; team: number; name: string; type: UnitType; kills: number; t: number; }
 
 /** Przedmiot leżący na ziemi (z bestii albo po poległym bohaterze). */
 export interface Loot { id: number; kind: ItemId; x: number; y: number; }
@@ -519,6 +527,8 @@ export class Game {
   allied: boolean[][] = [];
   relics: Relic[] = [];
   loot: Loot[] = [];
+  /** 0.61: kurhany poległych weteranów i bohaterów. */
+  barrows: Barrow[] = [];
   effects: Effect[] = [];
   /** Ceny na targu (złoto za 100 jednostek), wspólne dla wszystkich. */
   market: Record<TradeRes, number> = { ...BASE_PRICE };
@@ -1104,7 +1114,7 @@ export class Game {
       maxHp: UNITS[type].hp, xp: 0, rank: 0, age: 0, stock: UNITS[type].animal?.meat ?? 0, trickle: 0, home: -1, hx: tx, hy: ty,
       lvl: UNITS[type].hero ? 1 : 0, mana: UNITS[type].caster ? 40 : 0, items: [], scd: [0, 0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false,
     };
-    if (u.lvl) u.mana = this.maxManaOf(u);
+    if (u.lvl) { u.mana = this.maxManaOf(u); u.bt = this.time; }
     u.maxHp = this.maxHpOf(u); u.hp = u.maxHp;
     if (UNITS[type].animal) u.stock = Math.round(UNITS[type].animal!.meat * this.players[team].mods.animalYield);
     this.units.push(u);
@@ -3590,6 +3600,7 @@ export class Game {
     const d = UNITS[u.type];
     if (!UNITS[victim.type].animal && !UNITS[victim.type].civil && victim.team !== u.team) this.deed(u.team, 'wojna', UNITS[victim.type].hero || UNITS[victim.type].beast ? 3 : 1);
     if (d.gatherer || d.animal || UNITS[victim.type].animal) return;
+    if (victim.team !== u.team) { u.kl = (u.kl ?? 0) + 1; if (UNITS[victim.type].beast || UNITS[victim.type].boss) u.bk = (u.bk ?? 0) + 1; }
     if (u.lvl) {
       u.xp += UNITS[victim.type].beast ? 4 : UNITS[victim.type].hero ? 6 : 1;
       let up = false;
@@ -3607,7 +3618,14 @@ export class Game {
     u.rank++;
     const nm = this.maxHpOf(u);
     u.hp += nm - u.maxHp; u.maxHp = nm;
-    if (!this.players[u.team].ai) this.msg(u.team, `${d.name} awansuje: ${RANKS[u.rank].name}!`, 'info', [Math.floor(u.x), Math.floor(u.y)]);
+    if (!this.players[u.team].ai) this.msg(u.team, u.rank === 2 ? `${d.name} awansuje: ${RANKS[u.rank].name}! Od dziś zwą go ${this.nameOf(u)}` : `${d.name} awansuje: ${RANKS[u.rank].name}!`, 'info', [Math.floor(u.x), Math.floor(u.y)]);
+    if (u.rank === 2) this.chronicle.veteran(this, u);
+  }
+
+  /** 0.61: imię bohatera albo weterana (Elita i wyżej); pozostali bez imienia. */
+  nameOf(u: Unit): string | null {
+    if (UNITS[u.type].hero) return personName(this.world.gen.seedNum, u.id, this.players[u.team]?.faction ?? 'europa');
+    return u.rank >= 2 ? veteranName(this.world.gen.seedNum, u.id, this.players[u.team]?.faction ?? 'europa', u.type) : null;
   }
 
   private updateBuild(u: Unit, o: Extract<Order, { k: 'build' }>, dt: number) {
@@ -3953,6 +3971,11 @@ export class Game {
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
         this.chronicle.unitDied(this, u);
+        // 0.61: kurhan dla poległego weterana (Elita i wyżej) albo bohatera
+        if ((u.rank >= 2 || UNITS[u.type].hero) && this.contender(u.team)) {
+          this.barrows.push({ x: Math.round(u.x * 10) / 10, y: Math.round(u.y * 10) / 10, team: u.team, name: this.nameOf(u) ?? UNITS[u.type].name, type: u.type, kills: u.kl ?? u.xp, t: Math.floor(this.time) });
+          if (this.barrows.length > 200) this.barrows.shift();
+        }
         if (this.hasMorale(u)) for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.team === u.team && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 20) this.shake(v, 7);
         if (u.cargo?.length) { if (!this.players[u.team].ai) this.msg(u.team, `Zatonęła ${UNITS[u.type].name.toLowerCase()}: na dno poszło ${u.cargo.length} jednostek`, 'alert', [Math.floor(u.x), Math.floor(u.y)]); u.cargo = []; }
         if (u.type === 'king' && this.regicide && this.kings[u.team] === u.id && !this.defeated[u.team]) {
@@ -4271,7 +4294,7 @@ export class Game {
       objs: [...w.changed].map(([k, o]) => [k, o]), resLeft: [...this.resLeft],
       explored: this.visions.map(v => (v ? v.exportExplored() : null)),
       messages: this.messages.slice(-20), lastAlert: [...this.lastAlert],
-      loot: this.loot.map(l => ({ ...l })), market: { ...this.market }, bots: this.bots.map(b => b.save()),
+      loot: this.loot.map(l => ({ ...l })), barrows: this.barrows.map(b => ({ ...b })), market: { ...this.market }, bots: this.bots.map(b => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : undefined,
       director: this.director ? this.director.save() : undefined,
       places: this.places ? this.places.save() : undefined,
@@ -4353,6 +4376,7 @@ export class Game {
       this.units.push(u); this.unitById.set(u.id, u);
     }
     if (d.loot) this.loot = d.loot;
+    if (d.barrows) this.barrows = d.barrows;
     if (d.market) Object.assign(this.market, d.market);
     d.bots?.forEach((st, i) => this.bots[i]?.load(st));
     this.messages = d.messages;
@@ -4412,6 +4436,7 @@ export interface SaveData {
   messages: GameMessage[];
   lastAlert?: number[];
   loot?: Loot[];
+  barrows?: Barrow[];
   market?: Record<TradeRes, number>;
   bots?: BotState[];
   nations?: { list: Nation[]; rng: number };

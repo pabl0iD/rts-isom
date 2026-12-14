@@ -293,6 +293,28 @@ for (const players of [1, 3]) {
   check(gb.unitUnlocked(0, 'knight') && gb.unitUnlocked(0, 'katapulta'), 'bitwa: rycerze i katapulty od razu');
 }
 
+// ---------- imienni weterani i kurhany (0.61) ----------
+{
+  const g = new Game({ seed: 'kurhan-61', size: 96, type: 'lad' }, { mode: 'podboj', players: 2, bots: 0, beasts: false, nations: false, events: false, missions: false });
+  const [sx, sy] = g.spawns[0];
+  const v = g.createUnit('swordsman', 0, sx + 3, sy + 3), foe = g.createUnit('spearman', 1, sx + 3, sy + 4);
+  const gx = g as unknown as { gainXp: (u: typeof v, w: typeof foe) => void };
+  for (let i = 0; i < 5; i++) gx.gainXp(v, foe);
+  check(v.rank === 2 && (v.kl ?? 0) === 5, `weteran: Elita po 5 zabitych (stopień ${v.rank}, zabici ${v.kl})`);
+  const nm = g.nameOf(v);
+  check(!!nm && nm.split(' ').length >= 2, `weteran dostaje imię z przydomkiem (${nm})`);
+  check(g.nameOf(v) === nm, 'imię jest stałe');
+  check(g.chronicle.view(0, true).some(e => e.k === 'vet' && e.nm === nm), 'kronika: awans na Elitę z imieniem');
+  v.hp = 0; v.by = 1;
+  g.step(1 / 30);
+  check(g.barrows.length === 1 && g.barrows[0].name === nm, `kurhan poległego weterana (${g.barrows[0]?.name})`);
+  check(g.chronicle.view(0, true).some(e => e.k === 'fallen' && e.nm === nm), 'kronika: poległ weteran, usypano kurhan');
+  const h = g.createUnit('hwarrior', 0, sx + 2, sy + 2);
+  check(!!g.nameOf(h) && h.bt !== undefined, `bohater ma imię (${g.nameOf(h)}) i datę powołania`);
+  const g2 = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  check(g2.barrows.length === 1 && g2.barrows[0].name === nm, 'kurhany przetrwają zapis i wczytanie');
+}
+
 // ---------- targ bez zarobku z niczego (0.55) ----------
 {
   let worst = -1e9;

@@ -4822,8 +4822,8 @@ var require_utils2 = __commonJS({
         return nodeCrypto.createHash("md5").update(string, "utf-8").digest("hex");
       } catch (e) {
         const data = typeof string === "string" ? textEncoder.encode(string) : string;
-        const hash3 = await subtleCrypto.digest("MD5", data);
-        return Array.from(new Uint8Array(hash3)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        const hash4 = await subtleCrypto.digest("MD5", data);
+        return Array.from(new Uint8Array(hash4)).map((b) => b.toString(16).padStart(2, "0")).join("");
       }
     }
     async function postgresMd5PasswordHash(user, password, salt) {
@@ -16473,13 +16473,19 @@ var Chronicle = class {
     const tm = by >= 0 && by !== b.team ? [b.team, by] : [b.team];
     this.add(g, { t: g.time, k: "fall", w: b.kind === "townhall" || b.kind === "nekropolia" ? 3 : 2, tm, vis: b.kind === "nekropolia" ? void 0 : tm, ...placeOf(g, b.x + 1, b.y + 1), s: b.kind, n: b.fire ? [1] : void 0 });
   }
+  /** 0.61: żołnierz awansował na Elitę i dostał imię. */
+  veteran(g, u) {
+    if (!g.contender(u.team)) return;
+    this.add(g, { t: g.time, k: "vet", w: 1, tm: [u.team], vis: [u.team], ...placeOf(g, u.x, u.y), s: u.type, nm: g.nameOf(u) ?? void 0 });
+  }
   defeat(g, team, why) {
     this.add(g, { t: g.time, k: "defeat", w: 3, tm: [team], s: why });
   }
   unitDied(g, u) {
     const d = UNITS[u.type], by = u.by ?? -1;
     if (u.type === "king") this.add(g, { t: g.time, k: "king", w: 3, tm: [u.team, by], ...placeOf(g, u.x, u.y) });
-    else if (d.hero || u.lvl > 0) this.add(g, { t: g.time, k: "hero", w: 2, tm: [u.team, by], ...placeOf(g, u.x, u.y), s: u.type, n: [u.lvl] });
+    else if (d.hero || u.lvl > 0) this.add(g, { t: g.time, k: "hero", w: 2, tm: [u.team, by], ...placeOf(g, u.x, u.y), s: u.type, n: [u.lvl, u.kl ?? 0], nm: g.nameOf(u) ?? void 0 });
+    else if (u.rank >= 2 && g.contender(u.team)) this.add(g, { t: g.time, k: "fallen", w: 2, tm: [u.team, by], vis: [u.team], ...placeOf(g, u.x, u.y), s: u.type, n: [u.kl ?? u.xp], nm: g.nameOf(u) ?? void 0 });
     else if (d.boss && by >= 0 && g.contender(by)) this.add(g, { t: g.time, k: "boss", w: 2, tm: [by], ...placeOf(g, u.x, u.y), s: u.type });
     if (d.animal) return;
     let f = this.fights.find((q) => g.time - q.t1 < FIGHT_GAP && (q.x - u.x) ** 2 + (q.y - u.y) ** 2 < FIGHT_R * FIGHT_R);
@@ -16582,7 +16588,11 @@ function chronText(e, names) {
       return `Bitwa ${w}${len >= 60 ? `, ${Math.round(len / 60)} min walki` : ""}. Straty: ${parts.join(", ")}, razem ${total}. ${lead}`;
     }
     case "hero":
-      return `Poleg\u0142 bohater (${uname(e.s)}${e.n?.[0] ? `, poziom ${e.n[0]}` : ""}): ${nm(e.tm[0])}, ${w}${by ? `. Zab\xF3jca: ${by}` : ""}.`;
+      return `Poleg\u0142 bohater ${e.nm ? `${e.nm} ` : ""}(${uname(e.s)}${e.n?.[0] ? `, poziom ${e.n[0]}` : ""}${e.n?.[1] ? `, zabitych: ${e.n[1]}` : ""}): ${nm(e.tm[0])}, ${w}${by ? `. Zab\xF3jca: ${by}` : ""}.${e.nm ? " Usypano mu kurhan." : ""}`;
+    case "vet":
+      return `${nm(e.tm[0])}: ${uname(e.s).toLowerCase()} awansuje na Elit\u0119 ${w}. Od dzi\u015B zw\u0105 go ${e.nm ?? "bezimiennym"}.`;
+    case "fallen":
+      return `Poleg\u0142 weteran ${e.nm ?? ""} (${uname(e.s).toLowerCase()}, zabitych: ${e.n?.[0] ?? 0}): ${nm(e.tm[0])}, ${w}${by ? `. Zab\xF3jca: ${by}` : ""}. Usypano mu kurhan.`;
     case "king":
       return `Zgin\u0105\u0142 kr\xF3l: ${nm(e.tm[0])}, ${w}${by ? `. Zab\xF3jca: ${by}` : ""}.`;
     case "boss":
@@ -16899,6 +16909,44 @@ function allianceName(g, t) {
   return all.map((u) => g.names[u]).join(" i ");
 }
 
+// src/sim/names.ts
+var POOL = {
+  europa: ["Wit", "Bolko", "Racibor", "Dobros\u0142aw", "Mszczuj", "Sobies\u0142aw", "Jaksa", "Pe\u0142ka", "Zbylut", "Wszebor", "Bogusz", "Domarat", "Sieciech", "\u017Byros\u0142aw", "Gniewko", "Krzesz", "Wojs\u0142aw", "Radwan", "Mirosz", "Sulek"],
+  azja: ["Kenji", "Hayato", "Daisuke", "Ryota", "Takumi", "Haruto", "Sora", "Akio", "Masaru", "Renji", "Tetsuo", "Yuki", "Shiro", "Kaito", "Isamu", "Jiro"],
+  arabia: ["Tarik", "Zahir", "Karim", "Rashid", "Yusuf", "Hamid", "Faris", "Nasir", "Samir", "Jamal", "Malik", "Idris", "Sulejman", "Harun", "Bilal", "Anwar"],
+  natura: ["Le\u015Bmir", "Jaworek", "G\u0142\xF3g", "Olsza", "Wrzos", "D\u0105bek", "Kalina", "Mech", "Rosomak", "Jasion", "Szumek", "Brzezik", "Papro\u0107", "Jarz\u0119bina", "Li\u015Bciec", "Grab"],
+  krasnoludy: ["Thorgrim", "Balin", "Durak", "Grombur", "Hargin", "Kili", "Morgrim", "Nori", "Brokk", "Dwalin", "Gotrek", "Ungrim", "Thrain", "Borin", "Skarr", "Fundin"],
+  wikingowie: ["Ragnar", "Bj\xF8rn", "Leif", "Ulf", "Harald", "Sigurd", "Ivar", "Torvald", "Eryk", "Halfdan", "Knut", "Sven", "Gunnar", "Ketil", "Orm", "Asbj\xF8rn"]
+};
+var EPITHET_ANY = ["Siwobrody", "Niez\u0142omny", "\u017Belazna R\u0119ka", "Bez Strachu", "Milcz\u0105cy", "Krzywonos", "D\u0142ugi", "Wilczy Kie\u0142", "Twardy", "Rudy", "Jednooki", "\u015Amia\u0142y", "Czujny", "Kamienny", "Weso\u0142y", "Pierwszy w Szyku"];
+var EPITHET_BY = {
+  archer: ["Sokole Oko", "Celny", "Ci\u0119ciwa"],
+  crossbowman: ["Be\u0142t", "Pewna R\u0119ka"],
+  spearman: ["Grot", "Dziryt"],
+  swordsman: ["Ostrze", "Trzy Rany"],
+  axeman: ["Trzy Topory", "R\u0105bacz"],
+  horseman: ["Wicher", "Na Siwku"],
+  knight: ["Kopia", "Herbowy"],
+  horsearcher: ["Strza\u0142a z Siod\u0142a", "Stepowy"],
+  berserker: ["Szalony", "Nied\u017Awied\u017A"],
+  ninja: ["Cie\u0144", "Bezszelestny"],
+  treant: ["Stary Korze\u0144", "Mszysty"]
+};
+function hash3(a, b) {
+  let h = (a ^ Math.imul(b + 2654435769, 2246822507)) >>> 0;
+  h = Math.imul(h ^ h >>> 16, 2146121005) >>> 0;
+  h = Math.imul(h ^ h >>> 15, 2221713035) >>> 0;
+  return (h ^ h >>> 16) >>> 0;
+}
+function personName(seed, id, faction2) {
+  const pool = POOL[faction2] ?? POOL.europa;
+  return pool[hash3(seed, id) % pool.length];
+}
+function veteranName(seed, id, faction2, type) {
+  const own = EPITHET_BY[type] ?? [], all = own.concat(EPITHET_ANY), h = hash3(seed + 7, id);
+  return `${personName(seed, id, faction2)} ${all[(h >>> 3) % all.length]}`;
+}
+
 // src/sim/game.ts
 var HUMAN = 0;
 var ENEMY = 1;
@@ -17012,6 +17060,8 @@ var Game = class _Game {
   allied = [];
   relics = [];
   loot = [];
+  /** 0.61: kurhany poległych weteranów i bohaterów. */
+  barrows = [];
   effects = [];
   /** Ceny na targu (złoto za 100 jednostek), wspólne dla wszystkich. */
   market = { ...BASE_PRICE };
@@ -17667,7 +17717,10 @@ var Game = class _Game {
       life: 0,
       charge: false
     };
-    if (u.lvl) u.mana = this.maxManaOf(u);
+    if (u.lvl) {
+      u.mana = this.maxManaOf(u);
+      u.bt = this.time;
+    }
     u.maxHp = this.maxHpOf(u);
     u.hp = u.maxHp;
     if (UNITS[type].animal) u.stock = Math.round(UNITS[type].animal.meat * this.players[team].mods.animalYield);
@@ -20811,6 +20864,10 @@ var Game = class _Game {
     const d = UNITS[u.type];
     if (!UNITS[victim.type].animal && !UNITS[victim.type].civil && victim.team !== u.team) this.deed(u.team, "wojna", UNITS[victim.type].hero || UNITS[victim.type].beast ? 3 : 1);
     if (d.gatherer || d.animal || UNITS[victim.type].animal) return;
+    if (victim.team !== u.team) {
+      u.kl = (u.kl ?? 0) + 1;
+      if (UNITS[victim.type].beast || UNITS[victim.type].boss) u.bk = (u.bk ?? 0) + 1;
+    }
     if (u.lvl) {
       u.xp += UNITS[victim.type].beast ? 4 : UNITS[victim.type].hero ? 6 : 1;
       let up = false;
@@ -20833,7 +20890,13 @@ var Game = class _Game {
     const nm = this.maxHpOf(u);
     u.hp += nm - u.maxHp;
     u.maxHp = nm;
-    if (!this.players[u.team].ai) this.msg(u.team, `${d.name} awansuje: ${RANKS[u.rank].name}!`, "info", [Math.floor(u.x), Math.floor(u.y)]);
+    if (!this.players[u.team].ai) this.msg(u.team, u.rank === 2 ? `${d.name} awansuje: ${RANKS[u.rank].name}! Od dzi\u015B zw\u0105 go ${this.nameOf(u)}` : `${d.name} awansuje: ${RANKS[u.rank].name}!`, "info", [Math.floor(u.x), Math.floor(u.y)]);
+    if (u.rank === 2) this.chronicle.veteran(this, u);
+  }
+  /** 0.61: imię bohatera albo weterana (Elita i wyżej); pozostali bez imienia. */
+  nameOf(u) {
+    if (UNITS[u.type].hero) return personName(this.world.gen.seedNum, u.id, this.players[u.team]?.faction ?? "europa");
+    return u.rank >= 2 ? veteranName(this.world.gen.seedNum, u.id, this.players[u.team]?.faction ?? "europa", u.type) : null;
   }
   updateBuild(u, o, dt) {
     const b = this.bldById.get(o.bld);
@@ -21231,6 +21294,10 @@ var Game = class _Game {
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
         this.chronicle.unitDied(this, u);
+        if ((u.rank >= 2 || UNITS[u.type].hero) && this.contender(u.team)) {
+          this.barrows.push({ x: Math.round(u.x * 10) / 10, y: Math.round(u.y * 10) / 10, team: u.team, name: this.nameOf(u) ?? UNITS[u.type].name, type: u.type, kills: u.kl ?? u.xp, t: Math.floor(this.time) });
+          if (this.barrows.length > 200) this.barrows.shift();
+        }
         if (this.hasMorale(u)) {
           for (const v of this.unitsNear(u.x, u.y, 4.5)) if (v.team === u.team && v.hp > 0 && (v.x - u.x) ** 2 + (v.y - u.y) ** 2 < 20) this.shake(v, 7);
         }
@@ -21590,6 +21657,7 @@ var Game = class _Game {
       messages: this.messages.slice(-20),
       lastAlert: [...this.lastAlert],
       loot: this.loot.map((l) => ({ ...l })),
+      barrows: this.barrows.map((b) => ({ ...b })),
       market: { ...this.market },
       bots: this.bots.map((b) => b.save()),
       nations: this.nations ? JSON.parse(JSON.stringify(this.nations.save())) : void 0,
@@ -21707,6 +21775,7 @@ var Game = class _Game {
       this.unitById.set(u.id, u);
     }
     if (d.loot) this.loot = d.loot;
+    if (d.barrows) this.barrows = d.barrows;
     if (d.market) Object.assign(this.market, d.market);
     d.bots?.forEach((st, i) => this.bots[i]?.load(st));
     this.messages = d.messages;
@@ -21740,6 +21809,7 @@ var UNIT_BYTES = 22;
 var ClientView = class {
   sent = /* @__PURE__ */ new Map();
   na = "";
+  kh = -1;
   dr = "";
   dv = "";
   ec = "";
@@ -21748,6 +21818,7 @@ var ClientView = class {
   krOver = false;
   reset() {
     this.sent.clear();
+    this.kh = -1;
     this.na = "";
     this.dr = "";
     this.dv = "";
@@ -21886,7 +21957,11 @@ function encodeSnapshot(g, team, since, objKeys, view, spectate = false) {
     }
   }
   const h = g.heroOf(team);
-  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map((i) => ITEM_LIST.indexOf(i)), h.scd.map((x) => Math.ceil(x * 10)), h.learn ? SPELL_LIST.indexOf(h.learn) : -1];
+  if (h) info.hr = [h.id, Math.floor(h.mana), g.maxManaOf(h), h.xp, h.items.map((i) => ITEM_LIST.indexOf(i)), h.scd.map((x) => Math.ceil(x * 10)), h.learn ? SPELL_LIST.indexOf(h.learn) : -1, h.kl ?? 0, h.bk ?? 0, Math.floor(h.bt ?? 0)];
+  if (g.barrows.length !== view.kh) {
+    view.kh = g.barrows.length;
+    info.kh = g.barrows;
+  }
   const json = new TextEncoder().encode(JSON.stringify(info));
   const buf = new ArrayBuffer(4 + json.length + 2 + changed.length * UNIT_BYTES + 2 + gone.length * 4);
   const dv = new DataView(buf), bytes = new Uint8Array(buf);

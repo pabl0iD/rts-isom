@@ -32,6 +32,18 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .row{display:flex;gap:6px;align-items:center}
 .row input{flex:1}
 .hidden{display:none!important}
+.herocard .frame,.poczet .frame{max-width:min(96vw,520px);text-align:center}
+.hc{position:relative;display:inline-block;margin:4px auto 10px;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.hc canvas{display:block;width:min(86vw,400px);height:auto}
+@media (max-height:760px){.hc canvas{width:min(86vw,46vh)}}
+.hc.legenda::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.35) 45%,rgba(200,160,255,.25) 52%,transparent 66%);background-size:250% 100%;animation:hcShine 3.2s linear infinite;mix-blend-mode:screen;pointer-events:none}
+.hc.zloto::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,240,190,.28) 50%,transparent 60%);background-size:250% 100%;animation:hcShine 4.5s linear infinite;pointer-events:none}
+@keyframes hcShine{from{background-position:150% 0}to{background-position:-100% 0}}
+.herocard .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:10px;max-height:62vh;overflow:auto;padding:4px}
+.pgrid .pc{padding:0;border-radius:10px;overflow:hidden;background:none;border:0;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.pgrid .pc canvas{display:block;width:100%;height:auto}
+.cardbtn{background:linear-gradient(180deg,#6a4c1e,#3e2a10)!important;border-color:#c9a04a!important;color:#ffe3a0!important}
 </style>
 </head>
 <body>
@@ -733,13 +745,15 @@ button.primary{background:linear-gradient(180deg,#c8963c 0%,#9a6a26 45%,#6e4716 
     <div class="chronBar" id="chronBar">
       <button type="button" data-f="all" class="on">Wszystko</button><button type="button" data-f="big">Wielkie chwile</button><button type="button" data-f="battle">Bitwy</button>
       <span class="sp"></span>
-      <button type="button" id="chronShare" title="Wyślij kronikę znajomym albo skopiuj ją jako tekst">Udostępnij</button><button type="button" id="chronSave" title="Zapisz kronikę jako plik tekstowy">Pobierz</button>
+      <button type="button" id="chronPoczet" title="Poczet bohaterów: karty poległych i zasłużonych bohaterów i weteranów">Poczet</button><button type="button" id="chronShare" title="Wyślij kronikę znajomym albo skopiuj ją jako tekst">Udostępnij</button><button type="button" id="chronSave" title="Zapisz kronikę jako plik tekstowy">Pobierz</button>
     </div>
     <ul id="chronList" class="chron"></ul>
     <button class="primary" id="kronikaClose" type="button">Zamknij</button>
   </div>
 </div>
 
+<div class="modal hidden herocard" id="heroCardBox"><div class="frame"><div id="heroCardImg" class="hc"></div><div class="row"><button type="button" id="hcShare" title="Wyślij kartę znajomym albo pobierz ją jako obrazek PNG">Udostępnij</button><button type="button" id="hcSave">Zachowaj w Poczcie</button><button type="button" id="hcDel" hidden>Usuń z Pocztu</button><button class="primary" id="hcClose" type="button">Zamknij</button></div></div></div>
+<div class="modal hidden poczet" id="poczetBox"><div class="frame"><h2>Poczet bohaterów</h2><p class="sub">Karty bohaterów i weteranów z twoich gier. Ramka zależy od czynów: lniana, srebrna (5. poziom albo artefakt), złota (8. poziom), legendarna (pogromca bestii), żałobna (poległ).</p><div id="poczetList" class="pgrid"></div><button class="primary" id="poczetClose" type="button">Zamknij</button></div></div>
 <div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endGoOn" type="button" hidden title="Bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo">Graj dalej</button><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button><button class="primary" id="endChron" type="button" style="background:var(--wood3)" title="Cała kronika tej wojny, także bitwy innych stron">Kronika</button><button class="primary" id="endReplay" type="button" style="background:var(--wood3)" title="Plik powtórki tej gry: obejrzysz ją od początku (Menu → Zapisy → Wczytaj z pliku)">Powtórka</button></div></div>
 <div class="modal hidden camp" id="crusadeBox"><div class="frame"><h2>Krucjata</h2><p>Ochotnicy ciągną pod świątynię, a twoje wojsko przez 5 minut walczy z zapałem (+20% ataku). Koszt: 300 złota i 200 żywności. Za zwycięstwo: 500 złota oraz czyny Wiary i Wojny. Przeciw komu?</p><div class="cards modes" id="crusadeList"></div><button class="primary" id="crusadeClose" type="button" style="margin-top:10px">Nie teraz</button></div></div>
 <div class="modal hidden camp" id="pilgBox"><div class="frame"><h2>Pielgrzymka</h2><p>Czterech pielgrzymów i mnich wyruszą ze świątyni (150 złota i 150 żywności). Dojść musi co najmniej trzech: daj im eskortę, bo na szlaku czyhają bestie i wrogowie. Dokąd?</p><div class="cards modes" id="pilgList"></div><button class="primary" id="pilgClose" type="button" style="margin-top:10px">Nie teraz</button></div></div>

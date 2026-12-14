@@ -8,7 +8,7 @@ import { MAP_TYPES } from './mapgen';
 
 export const CHRONICLE_VERSION = 1;
 
-export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'session' | 'news';
+export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'session' | 'news' | 'vet' | 'fallen';
 
 /** Miejsce: kraina (r), gród drużyny pv (c), osada ludu (n), strona mapy pv 0–7 albo środek 8 (d). */
 export type PlaceKind = 'r' | 'c' | 'n' | 'd';
@@ -31,6 +31,8 @@ export interface ChronEntry {
   s?: string;
   /** Liczby: straty drużyn (w kolejności tm), epoka, rozmiar mapy… */
   n?: number[];
+  /** 0.61: imię bohatera albo weterana. */
+  nm?: string;
 }
 
 export interface ChronicleSave { v: number; e: ChronEntry[]; }
@@ -112,6 +114,12 @@ export class Chronicle {
     this.add(g, { t: g.time, k: 'fall', w: b.kind === 'townhall' || b.kind === 'nekropolia' ? 3 : 2, tm, vis: b.kind === 'nekropolia' ? undefined : tm, ...placeOf(g, b.x + 1, b.y + 1), s: b.kind, n: b.fire ? [1] : undefined });
   }
 
+  /** 0.61: żołnierz awansował na Elitę i dostał imię. */
+  veteran(g: Game, u: Unit) {
+    if (!g.contender(u.team)) return;
+    this.add(g, { t: g.time, k: 'vet', w: 1, tm: [u.team], vis: [u.team], ...placeOf(g, u.x, u.y), s: u.type, nm: g.nameOf(u) ?? undefined });
+  }
+
   defeat(g: Game, team: number, why: string) {
     this.add(g, { t: g.time, k: 'defeat', w: 3, tm: [team], s: why });
   }
@@ -119,7 +127,8 @@ export class Chronicle {
   unitDied(g: Game, u: Unit) {
     const d = UNITS[u.type], by = u.by ?? -1;
     if (u.type === 'king') this.add(g, { t: g.time, k: 'king', w: 3, tm: [u.team, by], ...placeOf(g, u.x, u.y) });
-    else if (d.hero || u.lvl > 0) this.add(g, { t: g.time, k: 'hero', w: 2, tm: [u.team, by], ...placeOf(g, u.x, u.y), s: u.type, n: [u.lvl] });
+    else if (d.hero || u.lvl > 0) this.add(g, { t: g.time, k: 'hero', w: 2, tm: [u.team, by], ...placeOf(g, u.x, u.y), s: u.type, n: [u.lvl, u.kl ?? 0], nm: g.nameOf(u) ?? undefined });
+    else if (u.rank >= 2 && g.contender(u.team)) this.add(g, { t: g.time, k: 'fallen', w: 2, tm: [u.team, by], vis: [u.team], ...placeOf(g, u.x, u.y), s: u.type, n: [u.kl ?? u.xp], nm: g.nameOf(u) ?? undefined });
     else if (d.boss && by >= 0 && g.contender(by)) this.add(g, { t: g.time, k: 'boss', w: 2, tm: [by], ...placeOf(g, u.x, u.y), s: u.type });
     if (d.animal) return;
     // starcie: polegli blisko siebie i w krótkim odstępie to jedna bitwa
@@ -229,7 +238,9 @@ export function chronText(e: ChronEntry, names: string[]): string {
       const lead = loss[0] < loss[1] ? `Przewaga: ${nm(e.tm![0])}.` : 'Wynik nierozstrzygnięty.';
       return `Bitwa ${w}${len >= 60 ? `, ${Math.round(len / 60)} min walki` : ''}. Straty: ${parts.join(', ')}, razem ${total}. ${lead}`;
     }
-    case 'hero': return `Poległ bohater (${uname(e.s)}${e.n?.[0] ? `, poziom ${e.n[0]}` : ''}): ${nm(e.tm![0])}, ${w}${by ? `. Zabójca: ${by}` : ''}.`;
+    case 'hero': return `Poległ bohater ${e.nm ? `${e.nm} ` : ''}(${uname(e.s)}${e.n?.[0] ? `, poziom ${e.n[0]}` : ''}${e.n?.[1] ? `, zabitych: ${e.n[1]}` : ''}): ${nm(e.tm![0])}, ${w}${by ? `. Zabójca: ${by}` : ''}.${e.nm ? ' Usypano mu kurhan.' : ''}`;
+    case 'vet': return `${nm(e.tm![0])}: ${uname(e.s).toLowerCase()} awansuje na Elitę ${w}. Od dziś zwą go ${e.nm ?? 'bezimiennym'}.`;
+    case 'fallen': return `Poległ weteran ${e.nm ?? ''} (${uname(e.s).toLowerCase()}, zabitych: ${e.n?.[0] ?? 0}): ${nm(e.tm![0])}, ${w}${by ? `. Zabójca: ${by}` : ''}. Usypano mu kurhan.`;
     case 'king': return `Zginął król: ${nm(e.tm![0])}, ${w}${by ? `. Zabójca: ${by}` : ''}.`;
     case 'boss': return `Pokonano potwora (${uname(e.s)}) ${w}. Zasługa: ${nm(e.tm![0])}.`;
     case 'build': return `${nm(e.tm![0])}: ukończona budowla, ${bname(e.s).toLowerCase()}${e.pk === 'c' && e.pv === e.tm![0] ? '' : `, ${w}`}.`;

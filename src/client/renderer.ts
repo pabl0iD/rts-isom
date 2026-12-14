@@ -1,7 +1,7 @@
 // Renderer: teren rysuje WebGL (terrain.ts), a ta warstwa 2D nad nim rysuje to, co stoi na terenie:
 // drzewa, ozdoby, budynki, jednostki, pociski i efekty (dym z kominów, kurz spod stóp, iskry przy trafieniach).
 // Przy dużym oddaleniu drzewa i złoża trafiają do gotowych obrazów chunków (LRU), żeby nie rysować ich pojedynczo.
-import { Building, Corpse, EFFECT, Effect, Loot, Projectile, Relic, Unit } from '../sim/game';
+import { Barrow, Building, Corpse, EFFECT, Effect, Loot, Projectile, Relic, Unit } from '../sim/game';
 import type { Weather } from '../sim/weather';
 import { MAX_LEVEL } from '../sim/mapgen';
 import { hash2 } from '../sim/rng';
@@ -30,6 +30,8 @@ export interface RenderState {
   readonly buildings: Building[];
   readonly projectiles: Projectile[];
   readonly corpses: Corpse[];
+  /** 0.61: kurhany poległych weteranów i bohaterów. */
+  readonly barrows: Barrow[];
   readonly time: number;
   /** Mgła wojny gracza (null: widać wszystko). */
   readonly vision: Vision | null;
@@ -547,6 +549,7 @@ export class Renderer {
     }
     for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     for (const r of this.game.relics) if (!fog || fog.isExplored(r.x, r.y)) entities.push({ d: r.x + r.y + 0.5, k: 5, x: r.x, y: r.y, ref: r });
+    for (const k of this.game.barrows) if (!fog || fog.isExplored(k.x, k.y)) entities.push({ d: k.x + k.y - 0.2, k: 12, x: k.x, y: k.y, ref: k as unknown as Loot });
     for (const l of this.game.loot) if (!fog || fog.isExplored(l.x, l.y)) entities.push({ d: l.x + l.y + 0.5, k: 6, x: l.x, y: l.y, ref: l });
     const pl = this.game.dev?.pl;
     if (pl) {
@@ -572,6 +575,7 @@ export class Renderer {
       else if (e.k === 9) this.drawPoint(g, e.ref as unknown as MissionsView['points'][number], time);
       else if (e.k === 10) this.drawOracle(g, e.x, e.y, time);
       else if (e.k === 11) this.drawTourney(g, e.ref as unknown as TourneyPart, time);
+      else if (e.k === 12) this.drawBarrow(g, e.ref as unknown as Barrow, time);
       else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
       else if (e.k === 4) {
         const c = e.ref as Corpse;
@@ -1057,6 +1061,36 @@ export class Renderer {
     g.save();
     g.strokeStyle = '#ffe9a0'; g.lineWidth = 2; g.globalAlpha = 0.65 + 0.3 * Math.sin(time * 4);
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.stroke();
+    g.restore();
+  }
+
+  /** 0.61: kurhan poległego weterana albo bohatera: kopiec porośnięty trawą z kamieniem; nocą i w jesieni błędny ognik. */
+  private drawBarrow(g: CanvasRenderingContext2D, k: Barrow, time: number) {
+    const [sx, sy] = toScreen(k.x, k.y, this.world.surface(k.x, k.y));
+    const hero = !!UNITS[k.type]?.hero, r = hero ? 20 : 15;
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(sx + 3, sy + 1, r + 2, r * 0.45, 0, 0, Math.PI * 2); g.fill();
+    const grd = g.createRadialGradient(sx - r * 0.3, sy - r * 0.55, 1, sx, sy - r * 0.2, r * 1.1);
+    grd.addColorStop(0, '#8fae5a'); grd.addColorStop(0.7, '#5e7a38'); grd.addColorStop(1, '#3f5426');
+    g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy - 1, r, r * 0.55, 0, Math.PI, 0); g.ellipse(sx, sy - 1, r, r * 0.3, 0, 0, Math.PI); g.fill();
+    g.strokeStyle = 'rgba(40,50,20,.7)'; g.lineWidth = 1.2; g.stroke();
+    // kamienie u podnóża
+    g.fillStyle = '#8c877c'; for (const [ox, oy] of [[-r * 0.8, 0], [r * 0.75, 1], [-r * 0.2, r * 0.22], [r * 0.35, r * 0.2]]) { g.beginPath(); g.ellipse(sx + ox, sy - 1 + oy, 2.6, 1.7, 0, 0, Math.PI * 2); g.fill(); }
+    // kamień nagrobny (u bohatera wyższy, z wyrytym znakiem)
+    const sh = hero ? 15 : 10;
+    g.fillStyle = '#9c968a'; g.strokeStyle = '#3c3a34'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(sx - 3, sy - r * 0.45); g.lineTo(sx - 3, sy - r * 0.45 - sh + 2); g.quadraticCurveTo(sx, sy - r * 0.45 - sh - 2, sx + 3, sy - r * 0.45 - sh + 2); g.lineTo(sx + 3, sy - r * 0.45); g.closePath(); g.fill(); g.stroke();
+    if (hero) { g.strokeStyle = '#5a564c'; g.beginPath(); g.moveTo(sx, sy - r * 0.45 - sh + 3); g.lineTo(sx, sy - r * 0.45 - 4); g.moveTo(sx - 2, sy - r * 0.45 - sh + 6); g.lineTo(sx + 2, sy - r * 0.45 - sh + 6); g.stroke(); }
+    g.fillStyle = TEAM_COLORS[this.game.color(k.team)]; g.fillRect(sx + 4, sy - r * 0.45 - 7, 4, 3);
+    // błędny ognik: nocą (a jesienią, w porze Dziadów, także o zmierzchu)
+    const dark = 1 - daylight(time), autumn = this.game.season?.kind === 'jesien';
+    const a = Math.max(0, dark - (autumn ? 0.15 : 0.45)) * 1.6;
+    if (a > 0.02) {
+      const wx = sx + Math.sin(time * 0.9 + k.t) * 6, wy = sy - r - 8 + Math.sin(time * 1.7 + k.x) * 3;
+      const wg = g.createRadialGradient(wx, wy, 0, wx, wy, 9);
+      wg.addColorStop(0, `rgba(190,240,255,${Math.min(0.9, a)})`); wg.addColorStop(1, 'rgba(120,200,255,0)');
+      g.fillStyle = wg; g.beginPath(); g.arc(wx, wy, 9, 0, Math.PI * 2); g.fill();
+    }
     g.restore();
   }
 

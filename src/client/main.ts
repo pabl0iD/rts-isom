@@ -39,7 +39,9 @@ import type { KoronaInfo, KoronaMe } from '../net/protocol';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
-import { loadSpriteGroup, loadSpritePack } from './pack';
+import { CardData, drawCard, imageOf, loadPoczet, rarityOf, removeFromPoczet, saveToPoczet, shareCard } from './herocard';
+import { personName, veteranName } from '../sim/names';
+import { loadSpriteGroup, loadSpritePack, portraitSprite } from './pack';
 import { PREGEN_FROM, pregenWorld } from './pregen';
 import type { World } from '../sim/world';
 import { GameAudio } from './audio';
@@ -1096,6 +1098,97 @@ import { GameAudio } from './audio';
     }
     return c;
   }
+  // ---------- 0.61: imiona, karta bohatera i Poczet ----------
+  const LAND: Record<number, string> = { [T.GRASS]: '#6f9a4a', [T.MEADOW]: '#86a856', [T.FOREST]: '#3f6a34', [T.SAND]: '#c9b27a', [T.DRY]: '#b59a5a', [T.DIRT]: '#8a7050', [T.ROCK]: '#7c7a74', [T.SNOW]: '#dfe6ea', [T.SHALLOW]: '#5a8aa0', [T.FORD]: '#6a8a80' };
+  /** Imię bohatera albo weterana (Elita i wyżej): z ziarna mapy i numeru jednostki, tak samo jak w symulacji. */
+  const unitName = (u: Unit): string | null => {
+    const f = game.factions[u.team] ?? 'europa', s = game.world.gen.seedNum;
+    return UNITS[u.type].hero ? personName(s, u.id, f) : u.rank >= 2 ? veteranName(s, u.id, f, u.type) : null;
+  };
+  /** Przydomek bohatera z czynów. */
+  const heroEpithet = (lvl: number, kl: number, bk: number) => bk >= 3 ? 'Pogromca Bestii' : bk >= 1 ? 'Łowca Potworów' : kl >= 60 ? 'Krwawy' : kl >= 25 ? 'Mężny' : lvl >= 8 ? 'Wielki' : lvl >= 5 ? 'Doświadczony' : 'Młody';
+  function portraitOf(type: UnitType, team: number): HTMLCanvasElement | null {
+    const big = portraitSprite(type, TEAM_COLORS[game.color(team)]);
+    if (big) return cropAlpha(big);
+    const set = renderer.unitSet(type, game.me), sp = (set[game.color(team)] ?? set[0])?.[2 * UNIT_FRAMES + 4];
+    if (!sp) return null;
+    const c = document.createElement('canvas'); c.width = sp.w; c.height = sp.h; c.getContext('2d')!.drawImage(sp.img, 0, 0, sp.w, sp.h);
+    return cropAlpha(c);
+  }
+  /** Przycina płótno do nieprzezroczystej zawartości (postać bez pustego marginesu klatki). */
+  function cropAlpha(c: HTMLCanvasElement): HTMLCanvasElement {
+    const g = c.getContext('2d')!, d = g.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return c;
+    const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+    o.getContext('2d')!.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+    return o;
+  }
+  function cardOf(u: Unit, dead = false): CardData {
+    const d = UNITS[u.type], hi = game.hero?.id === u.id ? game.hero : null, lg = game instanceof LocalSession ? game.game : null;
+    const fac = game.factions[u.team] ?? 'europa', mo = u.team === game.me ? game.dev.mo : undefined;
+    const atk = lg ? lg.atkOf(u) : mo ? Math.round(modAtk(u.type, fac, mo) * RANKS[u.rank].mul) : d.atk;
+    const arm = lg ? lg.armorOf(u) : mo ? modArmor(u.type, fac, mo) + RANKS[u.rank].armor : d.armor;
+    const kl = hi?.kl ?? u.kl ?? u.xp, bk = hi?.bk ?? u.bk ?? 0, bt = hi?.bt ?? u.bt;
+    const items = (hi?.items ?? u.items ?? []), artifact = items.some(it => !ITEMS[it].cost);
+    const full = unitName(u) ?? d.name, first = full.split(' ')[0];
+    const seals: string[] = [];
+    if (bk >= 1) seals.push('Pogromca bestii');
+    if (artifact) seals.push('Artefakt');
+    if (u.lvl >= 5) seals.push(`Poziom ${u.lvl >= 10 ? 10 : u.lvl >= 8 ? 8 : 5}`);
+    if (kl >= 25) seals.push(`${kl >= 100 ? 100 : kl >= 50 ? 50 : 25} zabitych`);
+    if (!d.hero && u.rank >= 2) seals.push(RANKS[u.rank].name);
+    const land = LAND[game.world.terrain(Math.floor(u.x), Math.floor(u.y))] ?? '#6f8a4a';
+    return {
+      key: `${game.world.params.seed}|${u.id}`, name: d.hero ? first : first, epithet: d.hero ? heroEpithet(u.lvl, kl, bk) : full.slice(first.length + 1),
+      role: `${d.name} · ${FACTIONS[fac].name}`, lvl: u.lvl, rank: u.lvl ? undefined : RANKS[u.rank].name,
+      atk, hp: Math.ceil(u.maxHp || d.hp), armor: arm, mana: hi?.maxMana,
+      spells: d.hero ? [...d.hero.map(s => ({ name: SPELLS[s].name })), ...(hi?.learn ? [{ name: SPELLS[hi.learn].name, extra: true }] : [])] : [],
+      items: items.map(it => ({ name: ITEMS[it].name, color: ITEMS[it].color })),
+      kills: kl, beasts: bk, service: bt !== undefined ? Math.max(0, Math.round((game.time - bt) / 60)) : 0, dead,
+      seals, rarity: rarityOf(u.lvl, bk, artifact, dead, !!d.hero), seed: game.world.params.seed, ver: __VERSION__,
+      team: TEAM_COLORS[game.color(u.team)] ?? '#c9a04a', land, season: game.season?.kind,
+    };
+  }
+  let cardShown: { d: CardData; c: HTMLCanvasElement; p: HTMLCanvasElement | null } | null = null;
+  async function openCard(d: CardData, portrait: CanvasImageSource | null, saved: boolean) {
+    try { await Promise.all([document.fonts.load('700 40px Cinzel'), document.fonts.load('500 30px "Alegreya Sans"'), document.fonts.load('italic 30px "Alegreya Sans"')]); } catch { /* bez czcionek */ }
+    const c = drawCard(d, portrait);
+    cardShown = { d, c, p: portrait instanceof HTMLCanvasElement ? portrait : null };
+    const box = $('heroCardImg'); box.className = `hc ${d.rarity}`; box.replaceChildren(c);
+    $('hcSave').hidden = saved; $('hcDel').hidden = !saved;
+    modal($('heroCardBox'), true);
+  }
+  /** Ostatnia znana karta mojego bohatera: gdy polegnie, trafia do Pocztu jako żałobna. */
+  let heroLive: { d: CardData; p: HTMLCanvasElement | null; id: number; t: number; seed: string } | null = null, heroCardAt = 0;
+  function trackHeroCard() {
+    if (!game || watching()) return;
+    // nowa gra albo wczytany zapis: poprzedni bohater nie „ginie”
+    if (heroLive && (heroLive.seed !== game.world.params.seed || game.time + 1 < heroLive.t)) heroLive = null;
+    const h = game.hero, u = h ? game.unit(h.id) : null;
+    if (u) { heroLive = { d: cardOf(u), p: heroLive?.id === u.id ? heroLive.p : portraitOf(u.type, u.team), id: u.id, t: game.time, seed: game.world.params.seed }; return; }
+    if (heroLive && !h) {
+      const d: CardData = { ...heroLive.d, dead: true, rarity: 'zaloba' };
+      if (saveToPoczet(d, heroLive.p)) flashTip(`${d.name} poległ. Jego karta trafiła do Pocztu bohaterów (Kronika → Poczet)`);
+      heroLive = null;
+    }
+  }
+  /** Koniec gry: żyjący bohater trafia do Pocztu (z kartą z chwili zwycięstwa albo porażki). */
+  function keepHeroCard(dead: boolean) { if (heroLive) { saveToPoczet({ ...heroLive.d, dead }, heroLive.p); heroLive = null; } }
+  async function renderPoczet() {
+    const list = loadPoczet(), box = $('poczetList');
+    box.replaceChildren();
+    if (!list.length) { box.append(el('p', { className: 'sub', textContent: 'Poczet jest pusty. Bohaterowie trafiają tu, gdy polegną albo gdy gra się skończy; kartę żyjącego bohatera albo weterana zachowasz też przyciskiem „Zachowaj w Poczcie”.' })); return; }
+    for (const s of list) {
+      const img = await imageOf(s.img), c = drawCard(s.d, img);
+      const t = el('button', { type: 'button', className: `pc ${s.d.rarity}`, title: `${s.d.name} ${s.d.epithet}` });
+      const th = document.createElement('canvas'); th.width = 216; th.height = 270; th.getContext('2d')!.drawImage(c, 0, 0, 216, 270);
+      t.append(th); t.addEventListener('click', () => { void openCard(s.d, img, true); });
+      box.append(t);
+    }
+  }
+
   const SVG: Record<string, string> = {
     stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
     szyk: '<path d="M4 7h3M10.5 7h3M17 7h3M4 12h3M10.5 12h3M17 12h3M7 17h3M14 17h3"/>',
@@ -1171,7 +1264,7 @@ import { GameAudio } from './audio';
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name];
-    if (color) s.style.color = color;
+    if (color) { s.style.color = color; s.style.stroke = color; }
     return s;
   };
 
@@ -1816,13 +1909,20 @@ import { GameAudio } from './audio';
           }
         }
       } else if (us.length === 1) {
-        const u = us[0], d = UNITS[u.type];
-        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), d.name + (u.lvl ? ` · poziom ${u.lvl}` : u.rank ? ` · ${RANKS[u.rank].name}` : '')));
+        const u = us[0], d = UNITS[u.type], uname = unitName(u);
+        kids.push(el('h2', {}, icon('unit', u.type, 40, 44), (uname ? `${uname} · ` : '') + d.name + (u.lvl ? ` · poziom ${u.lvl}` : u.rank ? ` · ${RANKS[u.rank].name}` : '')));
         const hp = el('div', { className: 'hp' }); hpFill = el('b'); hp.append(hpFill); kids.push(hp);
         if (d.hero && u.team === game.me) { const mp = el('div', { className: 'hp mana' }); manaFill = el('b'); mp.append(manaFill); kids.push(mp); }
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
         const items = d.hero && game.hero?.id === u.id ? game.hero.items : [];
         if (items.length) kids.push(el('div', { className: 'items' }, ...items.map(it => el('span', { title: ITEMS[it].info, style: `--c:${ITEMS[it].color}` }, ITEMS[it].name))));
+        // 0.61: karta bohatera albo weterana (Poczet)
+        if (u.team === game.me && (d.hero || u.rank >= 2)) {
+          const f = el('div', { className: 'filters' });
+          const bt = el('button', { type: 'button', className: 'cardbtn', textContent: d.hero ? 'Karta bohatera' : 'Karta weterana', title: 'Karta jak do gry: wizerunek, czyny, rynsztunek; możesz ją udostępnić i zachować w Poczcie' });
+          bt.addEventListener('click', () => { const live = game.unit(u.id) ?? u; openCard(cardOf(live), portraitOf(live.type, live.team), false); });
+          f.append(bt); kids.push(f);
+        }
         // 5. poziom: bohater wybiera czwarty czar
         const choice = HERO_CHOICE[u.type];
         if (choice && u.team === game.me && game.hero?.id === u.id && !game.hero.learn) {
@@ -2689,6 +2789,7 @@ import { GameAudio } from './audio';
         if (game.outcome && !isOpen(endBox) && !endShown && !watching()) {
           endShown = true;
           clearLive();
+          keepHeroCard(false);
           const win = game.outcome === 'win';
           const camp = game.dev.mi?.camp;
           if (camp && win) { campWon(camp.n); showCampCard(camp.n, true); } else {
@@ -2707,6 +2808,7 @@ import { GameAudio } from './audio';
         }
       }
       updateSel();
+      if (now - heroCardAt > 2000) { heroCardAt = now; trackHeroCard(); }
     }
     requestAnimationFrame(frame);
   }
@@ -3278,6 +3380,14 @@ import { GameAudio } from './audio';
   });
   $('kronikaBtn').addEventListener('click', () => openKronika());
   $('kronikaClose').addEventListener('click', () => modal(kronikaBox, false));
+  // 0.61: karta bohatera i Poczet
+  $('hcClose').addEventListener('click', () => modal($('heroCardBox'), false));
+  $('hcShare').addEventListener('click', () => { if (cardShown) void shareCard(cardShown.c, `${cardShown.d.name} ${cardShown.d.epithet}`.trim()); });
+  $('hcSave').addEventListener('click', () => { if (cardShown && saveToPoczet(cardShown.d, cardShown.p)) { flashTip(`${cardShown.d.name}: karta zachowana w Poczcie`); $('hcSave').hidden = true; } });
+  $('hcDel').addEventListener('click', () => { if (cardShown) { removeFromPoczet(cardShown.d.key); modal($('heroCardBox'), false); void renderPoczet(); } });
+  $('chronPoczet').addEventListener('click', () => { void renderPoczet(); modal($('poczetBox'), true); });
+  $('poczetClose').addEventListener('click', () => modal($('poczetBox'), false));
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (isOpen($('heroCardBox'))) modal($('heroCardBox'), false); else if (isOpen($('poczetBox'))) modal($('poczetBox'), false); } }, true);
   kronikaBox.addEventListener('pointerdown', e => { if (e.target === kronikaBox) modal(kronikaBox, false); });
 
   $('diploBtn').addEventListener('click', () => { warArm = -1; renderDiplo(); modal(diploBox, true); });

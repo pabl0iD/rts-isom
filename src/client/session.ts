@@ -2,7 +2,7 @@
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
 import { DevView, devView, epochOf, newDev } from '../sim/dev';
 import { EconView, econView, newSteward } from '../sim/steward';
-import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime, playerColor } from '../sim/game';
+import { Barrow, Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime, playerColor } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
 import { NationInfo, QuestInfo, REP_HOSTILE, nationsView } from '../sim/nations';
 import { CHRONICLE_MAX, ChronEntry } from '../sim/chronicle';
@@ -27,6 +27,7 @@ export interface Session {
   readonly buildings: Building[];
   readonly projectiles: Projectile[];
   readonly corpses: Corpse[];
+  readonly barrows: Barrow[];
   readonly time: number;
   readonly player: Player;
   /** Komunikaty dla tego gracza (najnowsze na końcu). */
@@ -100,6 +101,7 @@ export class LocalSession implements Session {
   get buildings() { return this.game.buildings; }
   get projectiles() { return this.game.projectiles; }
   get corpses() { return this.game.corpses; }
+  get barrows() { return this.game.barrows; }
   get time() { return this.game.time; }
   get player() { return this.game.players[this.me]; }
   get messages() { return this.game.messages.filter(m => m.team === this.me || m.team === -1); }
@@ -121,7 +123,7 @@ export class LocalSession implements Session {
   get season() { return this.game.seasons ? seasonAt(this.game.time) : null; }
   get hero(): HeroInfo | null {
     const h = this.game.heroOf(this.me);
-    return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd, learn: h.learn } : null;
+    return h ? { id: h.id, mana: h.mana, maxMana: this.game.maxManaOf(h), xp: h.xp, items: h.items, scd: h.scd, learn: h.learn, kl: h.kl ?? 0, bk: h.bk ?? 0, bt: h.bt ?? 0 } : null;
   }
   friendly(a: number, b: number) { return this.game.friends(a, b); }
   wantsAlly(a: number, b: number) { return !!this.game.allied[a]?.[b]; }
@@ -204,6 +206,7 @@ export class NetSession implements Session {
   buildings: Building[] = [];
   projectiles: Projectile[] = [];
   corpses: Corpse[] = [];
+  barrows: Barrow[] = [];
   time = 0;
   player: Player;
   messages: GameMessage[] = [];
@@ -310,6 +313,7 @@ export class NetSession implements Session {
     [this.player.pop, this.player.popCap] = info.pop;
     for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
+    if (info.kh) this.barrows = info.kh;
     if (info.kr) {
       this.chronicle = info.kr[0] ? info.kr[1] : this.chronicle.concat(info.kr[1]);
       if (this.chronicle.length > CHRONICLE_MAX) this.chronicle = this.chronicle.slice(-CHRONICLE_MAX);
