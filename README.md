@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.60)
+# Korona: izometryczny RTS (wersja 0.61)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,25 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.61: **drzewa, Poczet bohaterów i imienni weterani.**
+- **Graficzne drzewo badań** w oknie Rozwój (H):
+  - kolumny epok, wiersze budynków, strzałki łańcuchów;
+  - stany: zbadane, dostępne, trwa (z paskiem), zablokowane, brak budynku;
+  - filtr „tylko moje budynki”;
+  - panel szczegółów z przyciskami „Badaj” i „Pokaż budynek”.
+
+  Na telefonie przewija się w bok, a kolumna budynków zostaje na miejscu.
+- **Drzewo rozwoju:** oś pięciu epok z wymaganiami, ścieżki jako paski poziomów, karty doktryn.
+- **Poczet bohaterów:** karta jak do gry dla bohatera i weterana. Zawiera:
+  - imię i przydomek z czynów;
+  - portret w dużej rozdzielczości w barwie drużyny, na tle krainy i pory roku;
+  - statystyki, czary (czwarty oznaczony gwiazdką), rynsztunek, czyny;
+  - do trzech pieczęci osiągnięć.
+
+  Ramka zależy od czynów: lniana, srebrna, złota albo legendarna (z połyskiem), a po śmierci żałobna z kirem. Kartę można udostępnić jako obrazek. Poległy bohater sam trafia do Pocztu (Kronika → Poczet).
+- **Imienni weterani:** żołnierz z awansem na Elitę dostaje imię i przydomek, np. „Wit Siwobrody”. Imiona liczą się z ziarna mapy, więc w grze sieciowej każdy widzi te same.
+- **Kurhany:** poległy weteran albo bohater dostaje kurhan na polu bitwy, a kronika to zapisuje. Nocą, a jesienią już o zmierzchu, nad kurhanem unosi się błędny ognik.
 
 W wersji 0.60: **poprawki po jedenastej rundzie (balans badań i interfejs).**
 - **Bitwa:** jednostki elitarne są odblokowane od razu, ale bez darmowych zbroi. Wcześniej +3 pancerza odwracało pojedynki, np. łucznik przegrywał z miecznikiem.

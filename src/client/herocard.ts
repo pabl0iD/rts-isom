@@ -91,7 +91,8 @@ export function drawCard(d: CardData, portrait: CanvasImageSource | null): HTMLC
   g.fillStyle = glow; g.fillRect(px, py, pw, ph);
   if (portrait) {
     const iw = (portrait as HTMLCanvasElement).width || 100, ih = (portrait as HTMLCanvasElement).height || 100;
-    const k = Math.min((ph * 0.9) / ih, (pw * 0.8) / iw), dw = iw * k, dh = ih * k, dx = W / 2 - dw / 2, dy = py + ph - dh - 14;
+    // mała klatka (weteran bez portretu): mniejsze powiększenie, żeby nie rozmywać postaci
+    const k = Math.min((ph * 0.9) / ih, (pw * 0.8) / iw, iw < 160 ? 3.4 : 99), dw = iw * k, dh = ih * k, dx = W / 2 - dw / 2, dy = py + ph - dh - 14;
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     // cień pod stopami
     g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(W / 2, py + ph - 18, dw * 0.38, 16, 0, 0, Math.PI * 2); g.fill();
@@ -130,7 +131,7 @@ export function drawCard(d: CardData, portrait: CanvasImageSource | null): HTMLC
   g.fillStyle = '#6a4a20'; g.font = '700 30px "Alegreya Sans", sans-serif'; g.fillText(d.lvl ? 'Rynsztunek' : 'Czyny', 84, y);
   if (d.lvl) {
     for (let i = 0; i < 4; i++) {
-      const it = d.items[i], x = 226 + (i % 2) * 380, iy = y + Math.floor(i / 2) * 50;
+      const it = d.items[i], x = 262 + (i % 2) * 370, iy = y + Math.floor(i / 2) * 50;
       g.beginPath(); g.arc(x, iy - 10, 20, 0, Math.PI * 2); g.fillStyle = it ? it.color : 'rgba(90,60,20,.12)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#5a4020'; g.stroke();
       g.fillStyle = it ? '#2e1d0c' : '#8a7550'; g.font = '500 28px "Alegreya Sans", sans-serif'; g.fillText(it ? it.name : 'wolne miejsce', x + 30, iy, 330);
     }
