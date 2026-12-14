@@ -21,7 +21,7 @@ import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } f
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
   BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TECH_LIST, TechId, TRADE_LOT, TRADE_RES,
-  UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
+  UNITS, UnitType, canTrain, costText, daylight, modArmor, modAtk, repairCostOf, tradeQuote,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
@@ -1136,10 +1136,10 @@ import { GameAudio } from './audio';
   /** Ikona badania według rodzaju (wcześniej wszystkie miały tę samą kolbę). */
   const TECH_ICON: Partial<Record<TechId, string>> = {
     ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'szarza', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
-    podkowy: 'army', ciezkajazda: 'army', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'naprawa', hodowla: 'wilki',
+    podkowy: 'army', ciezkajazda: 'tarcza', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'item', hodowla: 'wilki',
     cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
     kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
-    f_kopia: 'szarza', f_cechy: 'naprawa', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'szarza', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
+    f_kopia: 'szarza', f_cechy: 'kamien', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'grom', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
   };
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1281,8 +1281,8 @@ import { GameAudio } from './audio';
       const def = BUILDINGS[b.kind];
       if (b.kind === 'market') {
         const fair = game.director.world.some(w => w.kind === 'jarmark');
-        const tr = 0.04 * game.dev.lv[1];
-        const bp = (p: number) => Math.ceil(buyPrice(p) * (fair ? 0.85 : 1) * (1 - tr)), sp = (p: number) => Math.floor(sellPrice(p) * (fair ? 1.15 : 1) * (1 + tr));
+        const tr = game.dev.mo?.trade ?? 0.04 * game.dev.lv[1];
+        const bp = (p: number) => tradeQuote(p, fair, tr).buy, sp = (p: number) => tradeQuote(p, fair, tr).sell;
         TRADE_RES.forEach((r, i) => {
           const price = game.market[i], gi = RES_LIST.indexOf(r);
           const lvl = price / BASE_PRICE[r], supply = lvl > 1.1 ? ` Teraz drogo (${Math.round((lvl - 1) * 100)}% ponad zwykłą cenę): w królestwach brakuje tego towaru.` : lvl < 0.9 ? ` Teraz tanio (${Math.round((1 - lvl) * 100)}% poniżej zwykłej ceny): w królestwach jest go pod dostatkiem.` : '';
@@ -1346,7 +1346,8 @@ import { GameAudio } from './audio';
       const techs = (def.research || []).filter(t => !P0.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1)
         && (!TECHS[t].faith || TECHS[t].faith === faith) && (!TECHS[t].faction || TECHS[t].faction === P0.faction) && !TECHS[t].group);
       // w świątyni pola 4–6 i 8 zajmują patroni, 10 krucjata: badania wiary idą na wolne pola
-      const slots = b.kind === 'swiatynia' ? [3, 7, 9] : null;
+      // patroni zajmują 4–7 (do czterech), moc patrona 8, krucjata 10: badania wiary na 2, 3 i 9
+      const slots = b.kind === 'swiatynia' ? [2, 3, 9] : null;
       techs.forEach((t, i) => {
         const tech = TECHS[t], at = slots ? slots[i] ?? 99 : (trains.length ? Math.max(4, trains.length) : 0) + i;
         if (at > 10) return;
@@ -1361,11 +1362,14 @@ import { GameAudio } from './audio';
         };
       });
       if (b.kind === 'townhall' && b.team === game.me) {
-        const grp = (['dok2', 'dok3'] as const).find(g => !TECH_LIST.some(x => TECHS[x].group === g && P0.techs.includes(x)));
-        if (grp) {
+        // jedno pole: najpierw doktryna Księstwa, potem Królestwa (siatka zamku w Królestwie jest pełna; trwające badanie doktryny ma pierwszeństwo)
+        const open = (['dok2', 'dok3'] as const).filter(g => !TECH_LIST.some(x => TECHS[x].group === g && P0.techs.includes(x)));
+        const busyG = open.find(g => TECH_LIST.some(x => TECHS[x].group === g && game.buildings.some(o => o.team === game.me && o.research === x)));
+        const shown = busyG ? [busyG] : open.slice(0, 1);
+        shown.forEach((grp, gi) => {
           const opts = TECH_LIST.filter(x => TECHS[x].group === grp), ep = TECHS[opts[0]].epoch!;
           const busy = opts.find(x => game.buildings.some(o => o.team === game.me && o.research === x));
-          const at = Math.min(10, (trains.length ? Math.max(4, trains.length) : 0) + techs.length);
+          const at = Math.min(10, (trains.length ? Math.max(4, trains.length) : 0) + techs.length + gi);
           cells[at] = {
             label: busy ? TECHS[busy].short ?? TECHS[busy].name : 'Doktryna',
             tip: busy ? `Trwa badanie doktryny: ${TECHS[busy].name} (kliknij, by przerwać)` : `Doktryna ${ep === 2 ? 'Księstwa' : 'Królestwa'}: jedna z trzech na całą grę (${opts.map(x => TECHS[x].name).join(', ')})${ep > game.dev.era ? ` · wymaga epoki: ${EPOCHS[ep].name}` : ''}`,
@@ -1373,7 +1377,7 @@ import { GameAudio } from './audio';
             icon: () => svgIcon('flaga', '#ffd36a'),
             act: () => { if (busy && b.research === busy) send({ t: 'unresearch', bld: b.id }); else if (!busy) doctrineCard(b.id, opts, ep); },
           };
-        }
+        });
       }
       if (b.kind === 'wieza' && b.done && b.team === game.me) {
         // mikstury i zwoje dla bohatera, runy na broń żołnierzy stojących przy wieży
@@ -1395,7 +1399,8 @@ import { GameAudio } from './audio';
       }
       if (b.done && b.hp < b.maxHp && b.team === game.me) {
         const rc = repairCostOf(b.kind);
-        cells[10] = {
+        // naprawa na wolnym polu: 11, a gdy zajęte, 10 (wcześniej zawsze 10 i zasłaniała doktrynę i krucjatę)
+        cells[cells[11] ? 10 : 11] = {
           label: 'Napraw', tip: `Wysyła do naprawy trzech najbliższych chłopów (oderwanych od pracy). Każde 10% życia kosztuje ${costText(rc)}. Możesz też zaznaczyć chłopów i kliknąć budynek prawym przyciskiem.`,
           cost: rc, poor: !affordable(rc), icon: () => svgIcon('naprawa'),
           act: () => {
@@ -1829,10 +1834,14 @@ import { GameAudio } from './audio';
         metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · ${grown ? '<b>dorosła</b>' : `rośnie: <b>${Math.floor(Math.min(1, u.age / d.animal.grow) * 100)}%</b>`}`
           + (lg ? ` · mięsa <b>${u.stock}</b>` : '');
       } else {
-        const atk = lg ? lg.atkOf(u) : d.atk, arm = lg ? lg.armorOf(u) : d.armor;
+        // w sieci: premie drużyny z widoku rozwoju (wcześniej gołe liczby z tabeli, bez badań i doktryn)
+        const mo = u.team === game.me ? game.dev.mo : undefined;
+        const atk = lg ? lg.atkOf(u) : mo ? Math.round(modAtk(u.type, game.factions[u.team], mo) * RANKS[u.rank].mul) : d.atk;
+        const arm = lg ? lg.armorOf(u) : mo ? modArmor(u.type, game.factions[u.team], mo) + RANKS[u.rank].armor : d.armor;
+        const rng = d.ranged ? Math.round((lg ? lg.rangeOf(u) : d.range + (mo?.range ?? 0)) * 10) / 10 : 0;
         const hi = d.hero && game.hero?.id === u.id ? game.hero : null;
         if (manaFill && hi) manaFill.style.width = `${Math.min(100, hi.mana / hi.maxMana * 100)}%`;
-        metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${atk}</b> · pancerz <b>${arm}</b>${d.ranged ? ` · zasięg <b>${d.range}</b>` : ''}`
+        metaLine.innerHTML = `Zdrowie <b>${Math.ceil(u.hp)} / ${max}</b> · atak <b>${atk}</b> · pancerz <b>${arm}</b>${d.ranged ? ` · zasięg <b>${rng}</b>` : ''}`
           + (hi ? ` · mana <b>${Math.floor(hi.mana)} / ${hi.maxMana}</b>` + (u.lvl < HERO_MAX_LEVEL ? ` · doświadczenie <b>${hi.xp}</b>/${HERO_XP[u.lvl]}` : '') : '')
           + (u.rank < 3 && !d.gatherer && !d.hero && lg ? ` · zabici <b>${u.xp}</b>/${RANKS[u.rank + 1].kills}` : '')
           + (u.carryN && u.carry ? ` · niesie <b>${u.carryN}</b> ${RES_NAMES[u.carry].toLowerCase()}` : '')
@@ -2949,7 +2958,7 @@ import { GameAudio } from './audio';
   function lw(t: string) { const n = Math.max(...t.split(/\s+/).map(w => w.length)); return n >= 9 ? ' w3' : n >= 7 ? ' w2' : ''; }
   let treeOpen = false;
   function techTree(era: number): HTMLElement {
-    const P = game.player, box = el('details', { className: 'ttree' }, el('summary', { textContent: 'Drzewo badań (wszystkie epoki)' })) as HTMLDetailsElement;
+    const P = { techs: game.player.techs, faction: game.player.faction, faith: game.dev.dyn?.faith ?? null }, box = el('details', { className: 'ttree' }, el('summary', { textContent: 'Drzewo badań (wszystkie epoki)' })) as HTMLDetailsElement;
     box.open = treeOpen; box.addEventListener('toggle', () => { treeOpen = box.open; });
     for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
       const list = (BUILDINGS[k].research ?? []).filter(t => !TECHS[t].era && (!TECHS[t].faction || TECHS[t].faction === P.faction) && (!TECHS[t].faith || TECHS[t].faith === P.faith));

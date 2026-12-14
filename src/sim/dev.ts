@@ -144,6 +144,8 @@ export function unityFor(g: Game, team: number) {
 
 export interface DevView {
   era: number;
+  /** Premie drużyny (podgląd ataku, pancerza, zasięgu i cen w grze sieciowej). */
+  mo?: Mods;
   lv: number[];
   pts: number;
   /** Postęp czynów do następnego punktu w każdej ścieżce (0..1). */
@@ -173,7 +175,7 @@ export function devView(g: Game, team: number): DevView {
   const u = g.unity;
   const me = g.mode === 'podboj' && g.nations ? unityFor(g, team) : null;
   return {
-    era, lv: [...d.lv], pts: d.pts,
+    era, lv: [...d.lv], pts: d.pts, mo: P.mods,
     prog: PATH_LIST.map((p, i) => (d.deeds[i] % PATHS[p].per) / PATHS[p].per),
     needs: era < 4 ? eraNeeds(g, team, era + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,

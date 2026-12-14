@@ -9346,7 +9346,7 @@ var BUILDINGS = {
   stable: { epoch: 1, name: "Stajnia", size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ["horseman", "horsearcher", "knight"], research: ["f_kopia", "ciezkajazda", "podkowy"], info: "Szkoli jazd\u0119" },
   forge: { epoch: 1, name: "Ku\u017Ania", size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ["ostrza1", "ostrza2", "pancerz1", "pancerz2", "belty", "plonace"], info: "Badania: lepsza bro\u0144 i zbroje, p\u0142on\u0105ce strza\u0142y" },
   pen: { name: "Zagroda", size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ["cow", "pig", "sheep"], research: ["hodowla"], info: "Hodowla kr\xF3w, \u015Bwi\u0144 i owiec (do 6 zwierz\u0105t); PPM ch\u0142opami na doros\u0142e zwierz\u0119: ub\xF3j" },
-  townhall: { epoch: 2, name: "Zamek", size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ["peasant", "hwarrior", "hmage", "hhunter"], research: ["epoka1", "epoka2", "epoka3", "epoka4", "narzedzia", "taczki", "murarstwo", "medycyna", "d_rycerska", "d_piechota", "d_strzelcy", "d_gospodarna", "d_obronna", "d_wojenna", "f_cechy", "f_tarasy", "f_karawany", "f_zywica", "f_sztolnie"], info: "Szkoli ch\u0142op\xF3w i bohater\xF3w, przyjmuje surowce, +20 ludno\u015Bci; tu przechodzi si\u0119 do kolejnej epoki" },
+  townhall: { epoch: 2, name: "Zamek", size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ["peasant", "hwarrior", "hmage", "hhunter"], research: ["epoka1", "epoka2", "epoka3", "epoka4", "narzedzia", "taczki", "murarstwo", "medycyna", "d_rycerska", "d_piechota", "d_strzelcy", "d_gospodarna", "d_obronna", "d_wojenna", "f_cechy", "f_tarasy", "f_karawany", "f_zywica", "f_sztolnie", "f_kadluby"], info: "Szkoli ch\u0142op\xF3w i bohater\xF3w, przyjmuje surowce, +20 ludno\u015Bci; tu przechodzi si\u0119 do kolejnej epoki" },
   dwor: { name: "Dw\xF3r kniazia", size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Siedziba kniazia: zburzysz j\u0105, a plemi\u0119 z\u0142o\u017Cy ho\u0142d" },
   gontyna: { name: "Gontyna", size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: "\u015Awi\u0105tynia z pos\u0105giem czterolicego boga" },
   chata: { name: "Chata", size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Kryta strzech\u0105 chata z bali" },
@@ -9362,7 +9362,7 @@ var BUILDINGS = {
   warsztat: { epoch: 2, name: "Warsztat obl\u0119\u017Cniczy", size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ["taran", "katapulta"], info: "Buduje tarany (epoka Ksi\u0119stwo) i katapulty (epoka Kr\xF3lestwo)" },
   nekropolia: { name: "Nekropolia", size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Serce Nawii: p\xF3ki stoi, umarli wstaj\u0105, a pochody szkielet\xF3w wychodz\u0105 na osady. Zburz j\u0105, a kraina zostanie oczyszczona" },
   krypta: { name: "Krypta", size: 2, hp: 1100, armor: 4, cost: {}, buildTime: 1, pop: 0, nation: true, info: "Grobowiec, z kt\xF3rego co jaki\u015B czas wychodz\u0105 szkielety. Zburzona daje \u0142up" },
-  przystan: { name: "Przysta\u0144", size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ["lodz", "kog", "drakkar", "galera", "okret"], research: ["f_kadluby"], info: "Stawiana na brzegu: buduje \u0142odzie rybackie, kogi (Wikingowie tak\u017Ce drakkary) i okr\u0119ty; tu \u0142odzie oddaj\u0105 ryby" },
+  przystan: { name: "Przysta\u0144", size: 3, hp: 900, armor: 2, cost: { wood: 150 }, buildTime: 30, pop: 0, dropoff: true, trains: ["lodz", "kog", "drakkar", "galera", "okret"], info: "Stawiana na brzegu: buduje \u0142odzie rybackie, kogi (Wikingowie tak\u017Ce drakkary) i okr\u0119ty; tu \u0142odzie oddaj\u0105 ryby" },
   // ---------- wersja 0.28: umocnienia ----------
   baszta: { name: "Baszta", size: 2, hp: 1e3, armor: 6, cost: { wood: 80, stone: 160 }, buildTime: 35, pop: 0, fort: { atk: 11, range: 7.5, cd: 1.8, shots: 1 }, crew: 4, info: "Kamienna wie\u017Ca strzelnicza: sama ostrzeliwuje wrog\xF3w; za\u0142oga (do 4) dok\u0142ada strza\u0142y i jest bezpieczna w \u015Brodku" },
   warownia: { epoch: 1, name: "Warownia", size: 3, hp: 2400, armor: 7, cost: { wood: 160, stone: 380, gold: 60 }, buildTime: 55, pop: 5, fort: { atk: 11, range: 8.5, cd: 2, shots: 2 }, crew: 8, info: "Umocniony gr\xF3d z blankami: dwie strza\u0142y na salw\u0119, za\u0142oga do 8, +5 ludno\u015Bci" },
@@ -9409,6 +9409,9 @@ var BASE_MODS = {
   shipHp: 1,
   shipSpeed: 1,
   build: 1,
+  fortAtk: 0,
+  wojRegen: 0,
+  woodGather: 1,
   research: 1,
   pop: 0,
   trade: 0,
@@ -9478,8 +9481,9 @@ var TECHS = {
   plonace: { epoch: 1, name: "P\u0142on\u0105ce strza\u0142y", info: "strzelcy i galery podpalaj\u0105 budynki (drewniane \u0142atwo, kamienne rzadko); po\u017Car ro\u015Bnie, przerzuca si\u0119 na s\u0105siednie budynki i ga\u015Bnie, gdy ch\u0142opi go zdusz\u0105", cost: { wood: 100, gold: 60 }, time: 40, apply: () => {
   } },
   // 0.52: badania świątyni (tylko dla wybranej wiary)
-  kacina: { epoch: 1, faith: "dawni", short: "K\u0105cina", name: "K\u0105cina \u015Awi\u0119towita", info: "\u015Bwi\u0105tynie, kap\u0142ani i mnisi lecz\u0105 o 50% mocniej", cost: { wood: 150, gold: 100 }, time: 45, apply: (m) => {
+  kacina: { epoch: 1, faith: "dawni", short: "K\u0105cina", name: "K\u0105cina \u015Awi\u0119towita", info: "\u015Bwi\u0105tynie i kap\u0142ani lecz\u0105 o 50% mocniej, a woje lecz\u0105 si\u0119 nawet w walce (+1 zdrowia na sekund\u0119)", cost: { wood: 150, gold: 100 }, time: 45, apply: (m) => {
     m.templeHeal *= 1.5;
+    m.wojRegen += 1;
   } },
   druzyna: { epoch: 2, faith: "dawni", short: "Dru\u017Cyna", name: "Dru\u017Cyna Peruna", info: "woje: +25% zdrowia i +2 ataku", cost: { food: 200, gold: 150 }, time: 55, apply: (m) => {
     m.wojHp *= 1.25;
@@ -9489,15 +9493,14 @@ var TECHS = {
     m.cavAtk += 1;
     m.cavArmor += 1;
   } },
-  dziesiecina: { epoch: 1, faith: "chrzest", name: "Dziesi\u0119cina", info: "dziesi\u0119cina ro\u015Bnie: kolejne +9 z\u0142ota na minut\u0119", cost: { food: 150, gold: 50 }, time: 45, apply: (m) => {
-    m.income.gold = (m.income.gold ?? 0) + 0.15;
+  dziesiecina: { epoch: 1, faith: "chrzest", name: "Dziesi\u0119cina", info: "dziesi\u0119cina ro\u015Bnie: kolejne +6 z\u0142ota na minut\u0119", cost: { food: 150, gold: 50 }, time: 45, apply: (m) => {
+    m.income.gold = (m.income.gold ?? 0) + 0.1;
   } },
-  relikwie: { epoch: 2, faith: "chrzest", name: "Relikwie", info: "relikwie niesione przed wojskiem: ca\u0142e wojsko ma o 10% wi\u0119cej zdrowia", cost: { gold: 250, stone: 100 }, time: 55, apply: (m) => {
+  relikwie: { epoch: 2, faith: "chrzest", name: "Relikwie", info: "relikwie niesione przed wojskiem: \u017Co\u0142nierze i okr\u0119ty wojenne maj\u0105 o 10% wi\u0119cej zdrowia", cost: { gold: 300, stone: 150 }, time: 60, apply: (m) => {
     m.milHp *= 1.1;
   } },
-  skryptorium: { epoch: 2, faith: "chrzest", name: "Skryptorium", info: "badania o 15% szybsze, a kap\u0142ani, mnisi i \u015Bwi\u0105tynie lecz\u0105 o 50% mocniej", cost: { wood: 150, gold: 200 }, time: 55, apply: (m) => {
-    m.research *= 1.15;
-    m.templeHeal *= 1.5;
+  skryptorium: { epoch: 2, faith: "chrzest", name: "Skryptorium", info: "badania o 20% szybsze", cost: { wood: 150, gold: 200 }, time: 55, apply: (m) => {
+    m.research *= 1.2;
   } },
   // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
   d_rycerska: { epoch: 2, group: "dok2", short: "Rycerska", name: "Doktryna rycerska", info: "jazda: +1 ataku i +10% zdrowia", cost: { food: 250, gold: 200 }, time: 60, apply: (m) => {
@@ -9511,13 +9514,14 @@ var TECHS = {
     m.rangedAtk += 1;
     m.range += 0.5;
   } },
-  d_gospodarna: { epoch: 3, group: "dok3", short: "Gospodarna", name: "Korona gospodarna", info: "zbieranie o 10% szybsze i +10 ludno\u015Bci", cost: { food: 300, gold: 300 }, time: 70, apply: (m) => {
-    m.gather *= 1.1;
-    m.pop += 10;
+  d_gospodarna: { epoch: 3, group: "dok3", short: "Gospodarna", name: "Korona gospodarna", info: "zbieranie o 15% szybsze i +15 ludno\u015Bci", cost: { food: 300, gold: 300 }, time: 70, apply: (m) => {
+    m.gather *= 1.15;
+    m.pop += 15;
   } },
-  d_obronna: { epoch: 3, group: "dok3", short: "Obronna", name: "Korona obronna", info: "mury i bramy, baszty, warownie i fortece o 25% wytrzymalsze", cost: { stone: 300, gold: 300 }, time: 70, apply: (m) => {
+  d_obronna: { epoch: 3, group: "dok3", short: "Obronna", name: "Korona obronna", info: "mury, bramy, baszty, warownie i fortece o 25% wytrzymalsze, a baszty, warownie i fortece strzelaj\u0105 mocniej (+3 ataku)", cost: { stone: 300, gold: 300 }, time: 70, apply: (m) => {
     m.wallHp *= 1.25;
     m.fortHp *= 1.25;
+    m.fortAtk += 3;
   } },
   d_wojenna: { epoch: 3, group: "dok3", short: "Wojenna", name: "Korona wojenna", info: "ca\u0142e wojsko: +1 ataku", cost: { iron: 300, gold: 300 }, time: 70, apply: (m) => {
     m.atkAdd += 1;
@@ -9527,8 +9531,8 @@ var TECHS = {
     m.uniqAtk += 3;
     m.uniqArmor += 1;
   } },
-  f_cechy: { epoch: 1, faction: "europa", short: "Cechy", name: "Cechy rzemie\u015Blnicze", info: "budowa o 20% szybsza", cost: { wood: 150, gold: 100 }, time: 45, apply: (m) => {
-    m.build *= 1.2;
+  f_cechy: { epoch: 1, faction: "europa", short: "Cechy", name: "Cechy rzemie\u015Blnicze", info: "budowa i naprawa o 30% szybsze", cost: { wood: 150, gold: 100 }, time: 45, apply: (m) => {
+    m.build *= 1.3;
   } },
   f_cienie: { epoch: 2, faction: "azja", short: "Szko\u0142a cieni", name: "Szko\u0142a cieni", info: "ninja: +2 ataku i o 15% szybsi", cost: { food: 200, gold: 200 }, time: 60, apply: (m) => {
     m.uniqAtk += 2;
@@ -9537,9 +9541,9 @@ var TECHS = {
   f_tarasy: { epoch: 1, faction: "azja", short: "Tarasy", name: "Tarasy ry\u017Cowe", info: "\u017Cywno\u015B\u0107 zbierana o 15% szybciej", cost: { wood: 150, food: 100 }, time: 45, apply: (m) => {
     m.foodGather *= 1.15;
   } },
-  f_alchemia: { epoch: 2, faction: "arabia", name: "Alchemia", info: "czarownicy: +30% zdrowia i +2 ataku", cost: { food: 150, gold: 250 }, time: 60, apply: (m) => {
+  f_alchemia: { epoch: 2, faction: "arabia", name: "Alchemia", info: "czarownicy: +30% zdrowia i +3 ataku", cost: { food: 150, gold: 250 }, time: 60, apply: (m) => {
     m.uniqHp *= 1.3;
-    m.uniqAtk += 2;
+    m.uniqAtk += 3;
   } },
   f_karawany: { epoch: 1, faction: "arabia", short: "Karawany", name: "Szlaki karawan", info: "+6 z\u0142ota na minut\u0119 i targ z narzutem mniejszym o 5%", cost: { food: 100, gold: 100 }, time: 45, apply: (m) => {
     m.income.gold = (m.income.gold ?? 0) + 0.1;
@@ -9563,9 +9567,10 @@ var TECHS = {
     m.uniqHp *= 1.3;
     m.uniqAtk += 1;
   } },
-  f_kadluby: { epoch: 1, faction: "wikingowie", short: "Kad\u0142uby", name: "Smo\u0142owane kad\u0142uby", info: "statki: +25% zdrowia i o 10% szybsze", cost: { wood: 200, gold: 50 }, time: 45, apply: (m) => {
+  f_kadluby: { epoch: 1, faction: "wikingowie", short: "Kad\u0142uby", name: "Smo\u0142owane kad\u0142uby", info: "drewno zbierane o 10% szybciej, a statki maj\u0105 +25% zdrowia i s\u0105 o 10% szybsze", cost: { wood: 200, gold: 50 }, time: 45, apply: (m) => {
     m.shipHp *= 1.25;
     m.shipSpeed *= 1.1;
+    m.woodGather *= 1.1;
   } },
   epoka4: { era: 4, name: "Epoka: Korona", info: "szczyt pot\u0119gi: +10% ataku i zbierania, \u015Bcie\u017Cki do 5. poziomu; +2 punkty \u015Bcie\u017Cek", cost: { food: 2500, gold: 1500, stone: 600, iron: 500 }, time: 180, apply: (m) => {
     m.atkMul *= 1.1;
@@ -9656,6 +9661,31 @@ var BASE_PRICE = { food: 80, wood: 80, stone: 100, iron: 120 };
 var TRADE_LOT = 100;
 var buyPrice = (p) => Math.ceil(p * 1.15);
 var sellPrice = (p) => Math.floor(p * 0.85);
+var TRADE_CAP = 0.1;
+function tradeQuote(p, fair, tr) {
+  const t = Math.min(TRADE_CAP, tr), fb = (fair ? 0.85 : 1) * (1 - t), fs = (fair ? 1.15 : 1) * (1 + t);
+  const buy = (q) => Math.ceil(buyPrice(q) * fb);
+  return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1, buy(p * 0.94) - 1)) };
+}
+function modAtk(type, faction2, m) {
+  const d = UNITS[type];
+  let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
+  if (type === "swordsman") a += m.swordAtk;
+  if (type === "woj") a += m.wojAtk;
+  if (d.mounted) a += m.cavAtk;
+  if (faction2 && type === FACTION_UNIQUE[faction2]) a += m.uniqAtk;
+  if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
+  return a;
+}
+var soldierLike = (type) => {
+  const d = UNITS[type];
+  return !d.gatherer && !d.civil && !d.animal && !d.hero && type !== "king" && !d.beast && type !== "taran" && type !== "katapulta";
+};
+function modArmor(type, faction2, m) {
+  const d = UNITS[type];
+  if (d.gatherer || d.animal) return d.armor;
+  return d.armor + m.armor + (faction2 && type === FACTION_UNIQUE[faction2] ? m.uniqArmor : 0) + (d.mounted ? m.cavArmor : !d.ranged && !d.ship && soldierLike(type) ? m.infArmor : 0);
+}
 var DAY_LENGTH = 480;
 function daylight(time) {
   const t = (time % DAY_LENGTH + DAY_LENGTH) % DAY_LENGTH / DAY_LENGTH;
@@ -13836,6 +13866,7 @@ function devView(g, team) {
     era: era2,
     lv: [...d.lv],
     pts: d.pts,
+    mo: P.mods,
     prog: PATH_LIST.map((p, i) => d.deeds[i] % PATHS[p].per / PATHS[p].per),
     needs: era2 < 4 ? eraNeeds(g, team, era2 + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
@@ -14306,7 +14337,7 @@ var SkirmishAI = class {
         if (def.faith && def.faith !== P.faith || def.faction && def.faction !== P.faction) continue;
         if (def.group) {
           const grp = TECH_LIST.filter((x) => TECHS[x].group === def.group);
-          if (grp.some((x) => P.techs.includes(x) || blds.some((b) => b.research === x)) || grp[me % grp.length] !== tech) continue;
+          if (grp.some((x) => P.techs.includes(x) || blds.some((b) => b.research === x)) || this.doctrine(g, def.group) !== tech) continue;
         }
         const at = blds.find((b) => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
         if (!at) continue;
@@ -14573,6 +14604,15 @@ var SkirmishAI = class {
     const [rx, ry] = this.rally(g, home);
     const strays = army2.filter((u) => u.order.k === "idle" && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: "move", ids: strays.map((u) => u.id), x: rx, y: ry });
+  }
+  /** Doktryna według składu wojska (0.55; wcześniej według numeru drużyny): jazda, strzelcy albo piechota; w Królestwie wojenna przy dużej armii, w Koronie obronna. */
+  doctrine(g, group) {
+    const army2 = g.units.filter((u) => u.team === this.team && u.hp > 0 && soldierLike(u.type));
+    if (group === "dok2") {
+      const cav = army2.filter((u) => UNITS[u.type].mounted).length, rng = army2.filter((u) => UNITS[u.type].ranged && !UNITS[u.type].mounted).length, inf = army2.length - cav - rng;
+      return cav >= Math.max(inf, rng) && cav > 0 ? "d_rycerska" : rng > inf ? "d_strzelcy" : "d_piechota";
+    }
+    return g.war ? "d_obronna" : army2.length >= 20 ? "d_wojenna" : "d_gospodarna";
   }
   centroid(us) {
     return [us.reduce((s, u) => s + u.x, 0) / us.length, us.reduce((s, u) => s + u.y, 0) / us.length];
@@ -16737,7 +16777,6 @@ var FACE = Array.from({ length: 8 }, (_, d) => {
 });
 var PRESS_NEAR = 25;
 var PRESS_SIEGE = 150;
-var MACHINES = /* @__PURE__ */ new Set(["taran", "katapulta"]);
 var FORTS = /* @__PURE__ */ new Set(["baszta", "warownia", "forteca"]);
 var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 };
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
@@ -18103,7 +18142,7 @@ var Game = class _Game {
         if (!b || b.team !== team || b.kind !== "market" || !b.done || !TRADE_RES.includes(c.res)) break;
         const price = this.market[c.res];
         if (c.buy) {
-          const cost = Math.ceil(buyPrice(price) * this.fairBuy(team));
+          const cost = this.quote(team, price).buy;
           if (P.res.gold < cost) {
             this.msg(team, `Za ma\u0142o z\u0142ota: ${TRADE_LOT} ${RES_GENITIVE[c.res]} kosztuje ${cost}`, "warn");
             break;
@@ -18117,7 +18156,7 @@ var Game = class _Game {
             break;
           }
           P.res[c.res] -= TRADE_LOT;
-          P.res.gold += Math.floor(sellPrice(price) * this.fairSell(team));
+          P.res.gold += this.quote(team, price).sell;
           this.market[c.res] = Math.max(25, price * 0.94);
         }
         this.deed(team, "handel", 1);
@@ -18235,6 +18274,10 @@ var Game = class _Game {
     return RES_LIST.every((r) => (c[r] ?? 0) <= P.res[r]);
   }
   /** Jarmark: kupno taniej, sprzedaż drożej, przedmioty o 30% tańsze. */
+  /** Ceny targu dla drużyny (jarmark i premia handlowa, bez zarobku na kupnie i sprzedaży w kółko). */
+  quote(team, price) {
+    return tradeQuote(price, !!this.director?.active("jarmark", this.time), this.players[team]?.mods.trade ?? 0);
+  }
   fairBuy(team = -1) {
     return (this.director?.active("jarmark", this.time) ? 0.85 : 1) * (1 - (this.players[team]?.mods.trade ?? 0));
   }
@@ -19383,7 +19426,7 @@ var Game = class _Game {
       b.volley = (b.volley ?? 0) + 1;
       const crew = b.crew ?? [];
       const shots = f.shots + crew.filter((u) => UNITS[u.type].ranged).length + Math.floor(crew.filter((u) => !UNITS[u.type].ranged).length / 2);
-      const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk;
+      const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk + P.mods.fortAtk;
       foes.sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy));
       const sz = this.world.footprint(b.x, b.y, b.size).h + 3;
       for (let i = 0; i < shots; i++) {
@@ -19724,6 +19767,7 @@ var Game = class _Game {
           this.deed(b.team, "wiedza", 1);
         }
         this.applyMods(b.team);
+        this.recountPop();
       }
     }
     if (!b.queue.length) return;
@@ -19903,6 +19947,7 @@ var Game = class _Game {
       if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1 + p.mods.forestHeal;
       if (def.beast && o.k === "idle" && u.life <= 0) heal += 6;
       if (u.items.includes("pierscien")) heal += 2;
+      if (u.type === "woj") heal += p.mods.wojRegen;
       if (heal) u.hp = Math.min(u.maxHp, u.hp + heal);
     }
     if (def.heals && this.steps % 30 === u.id % 30) {
@@ -20412,7 +20457,7 @@ var Game = class _Game {
       const F = FACTION_MUL[P.faction];
       const bl = P.bless && P.bless[1] > this.time ? P.bless[0] : null;
       const holy = bl === "mokosza" && o.res === "food" || bl === "kinga" && (o.res === "stone" || o.res === "gold" || o.res === "iron") ? 1.3 : 1;
-      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === "wood" ? F.wood : o.res === "food" ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
+      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === "wood" ? F.wood * P.mods.woodGather : o.res === "food" ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
       if (u.timer >= GATHER_TIME[o.res]) {
         u.timer = 0;
         if (!farm) {
@@ -20557,19 +20602,14 @@ var Game = class _Game {
     if (u.type === "woj") hp *= m.wojHp;
     if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) hp *= m.uniqHp;
     if (d.ship) hp *= m.shipHp;
-    if (!d.gatherer && !d.civil && !d.animal && !d.ship && !MACHINES.has(u.type)) hp *= m.milHp;
+    if (soldierLike(u.type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
   /** Atak jednostki; foe: drużyna celu (zapał krucjaty działa tylko przeciw jej celowi). */
   atkOf(u, foe = -1) {
     const d = UNITS[u.type], m = this.players[u.team].mods;
-    let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
-    if (u.type === "swordsman") a += m.swordAtk;
-    if (u.type === "woj") a += m.wojAtk;
-    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) a += m.uniqAtk;
-    if (d.mounted) a += m.cavAtk;
-    if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
+    let a = modAtk(u.type, this.players[u.team].faction, m);
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -20580,8 +20620,7 @@ var Game = class _Game {
   }
   armorOf(u) {
     const d = UNITS[u.type];
-    const m = this.players[u.team].mods;
-    return d.armor + (u.type === FACTION_UNIQUE[this.players[u.team].faction] ? m.uniqArmor : 0) + (d.gatherer || d.animal ? 0 : m.armor + (d.mounted ? m.cavArmor : !d.ranged && !d.civil && !d.ship && !MACHINES.has(u.type) ? m.infArmor : 0)) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, "swarog") ? 2 : 0);
+    return modArmor(u.type, this.players[u.team].faction, this.players[u.team].mods) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, "swarog") ? 2 : 0);
   }
   rangeOf(u) {
     const d = UNITS[u.type];
@@ -20709,7 +20748,7 @@ var Game = class _Game {
       u.working = true;
       return;
     }
-    const add = Math.min(b.maxHp - b.hp, b.maxHp * REPAIR_SPEED * dt / def.buildTime * this.players[u.team].mods.work);
+    const add = Math.min(b.maxHp - b.hp, b.maxHp * REPAIR_SPEED * dt / def.buildTime * this.players[u.team].mods.work * this.players[u.team].mods.build);
     if ((b.rc ?? 0) < add) {
       const cost = repairCost(b);
       if (!this.afford(u.team, cost, true)) {
@@ -22652,6 +22691,13 @@ var KoronaServer = class {
         break;
       case "cmd": {
         if (!g || !m.c || typeof m.c !== "object" || m.c.t === "evening") break;
+        {
+          const c2 = m.c;
+          if (c2.t === "research" && TECHS[c2.tech]?.group && this.elder(s.team) !== s.account) {
+            this.chat(conn, "Doktryn\u0119 rodu wybiera starszy rodu.");
+            break;
+          }
+        }
         if (ELDER_ONLY.has(m.c.t) && this.elder(s.team) !== s.account) {
           const e = this.members.get(this.elder(s.team));
           this.chat(conn, `Skarbiec, dyplomacj\u0119, wiar\u0119 i dynasti\u0119 prowadzi starszy rodu${e ? `: ${e.name}` : ""}. Starszym jest najdawniejszy cz\u0142onek rodu, kt\xF3ry jest w grze.`);

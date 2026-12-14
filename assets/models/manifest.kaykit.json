@@ -2515,6 +2515,15 @@
     "house@2": {
       "proc": "house",
       "tier": 2
+    },
+    "townhall@europa2": {
+      "proc": "castle",
+      "fac": "europa",
+      "tier": 2
+    },
+    "house@1": {
+      "proc": "house",
+      "tier": 1
     }
   },
   "objects": {

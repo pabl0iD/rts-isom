@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
 import { PATRONS, PatronId, patronsOf } from './patrons';
@@ -549,7 +549,7 @@ export class SkirmishAI {
         // doktryny: każdy komputer ma swoją (różne drużyny wybierają różne), jedna z grupy
         if (def.group) {
           const grp = TECH_LIST.filter(x => TECHS[x].group === def.group);
-          if (grp.some(x => P.techs.includes(x) || blds.some(b => b.research === x)) || grp[me % grp.length] !== tech) continue;
+          if (grp.some(x => P.techs.includes(x) || blds.some(b => b.research === x)) || this.doctrine(g, def.group) !== tech) continue;
         }
         const at = blds.find(b => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
         if (!at) continue;
@@ -844,6 +844,16 @@ export class SkirmishAI {
     const [rx, ry] = this.rally(g, home);
     const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id));
     if (strays.length) g.command(me, { t: 'move', ids: strays.map(u => u.id), x: rx, y: ry });
+  }
+
+  /** Doktryna według składu wojska (0.55; wcześniej według numeru drużyny): jazda, strzelcy albo piechota; w Królestwie wojenna przy dużej armii, w Koronie obronna. */
+  private doctrine(g: Game, group: string): TechId {
+    const army = g.units.filter(u => u.team === this.team && u.hp > 0 && soldierLike(u.type));
+    if (group === 'dok2') {
+      const cav = army.filter(u => UNITS[u.type].mounted).length, rng = army.filter(u => UNITS[u.type].ranged && !UNITS[u.type].mounted).length, inf = army.length - cav - rng;
+      return cav >= Math.max(inf, rng) && cav > 0 ? 'd_rycerska' : rng > inf ? 'd_strzelcy' : 'd_piechota';
+    }
+    return g.war ? 'd_obronna' : army.length >= 20 ? 'd_wojenna' : 'd_gospodarna';
   }
 
   private centroid(us: Unit[]): [number, number] {

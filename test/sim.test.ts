@@ -13,7 +13,7 @@ import { O, T, TERRAIN } from '../src/sim/terrain';
 import { placesView } from '../src/sim/places';
 import { chronExport, chronText, chronWhen } from '../src/sim/chronicle';
 import { tradePorts } from '../src/sim/trade';
-import { flammable } from '../src/sim/rules';
+import { flammable, tradeQuote } from '../src/sim/rules';
 import { SEASON_LEN, seasonAt } from '../src/sim/seasons';
 
 let failures = 0;
@@ -225,6 +225,16 @@ for (const players of [1, 3]) {
   g.command(0, { t: 'research', bld: th.id, tech: 'd_wojenna' });
   check(th.research === 'd_wojenna', 'doktryna Królestwa to osobny wybór');
   console.log(`doktryny i wiara: ${P.techs.filter(t => TECHS[t].group || TECHS[t].faith).join(', ')}`);
+}
+
+// ---------- targ bez zarobku z niczego (0.55) ----------
+{
+  let worst = -1e9;
+  for (const fair of [false, true]) for (const tr of [0, 0.05, 0.1, 0.17, 0.3]) for (let p = 25; p <= 500; p += 3) {
+    const q = tradeQuote(p, fair, tr);
+    worst = Math.max(worst, tradeQuote(Math.min(500, p * 1.06), fair, tr).sell - q.buy, q.sell - tradeQuote(Math.max(25, p * 0.94), fair, tr).buy);
+  }
+  check(worst < 0, `kupno i sprzedaż w kółko zawsze traci (najlepszy cykl: ${worst} złota)`);
 }
 
 // ---------- badania frakcji (0.53) ----------

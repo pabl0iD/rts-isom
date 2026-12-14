@@ -102,6 +102,8 @@ function place(root: THREE.Object3D, opts: { yaw?: number; height?: number; foot
 function meshMask(s: THREE.Scene, sp: Sprite, names: Set<string>): HTMLCanvasElement | null {
   const saved: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff }), black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  // dwustronne płachty (kropierz, chorągwie) widać często od tyłu: maska musi je rysować tak samo
+  const white2 = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), black2 = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
   s.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -109,7 +111,8 @@ function meshMask(s: THREE.Scene, sp: Sprite, names: Set<string>): HTMLCanvasEle
     if (m.material instanceof THREE.ShadowMaterial) { m.visible = false; return; }
     let team = false;
     for (let p: THREE.Object3D | null = m; p; p = p.parent) if (names.has(p.name)) { team = true; break; }
-    m.material = team ? white : black;
+    const two = !Array.isArray(m.material) && m.material.side === THREE.DoubleSide;
+    m.material = team ? (two ? white2 : white) : (two ? black2 : black);
   });
   const shot = shoot(s, sp.w, sp.h, sp.ax, sp.ay);
   for (const [m, mat] of saved) { m.material = mat; if (mat instanceof THREE.ShadowMaterial) m.visible = true; }
@@ -230,9 +233,13 @@ function makeHorse(war: boolean): Horse {
     // kropierz: płachta w barwach drużyny i zbroja na łbie
     const cloth = flat(0xff1a1a, 0.95);
     // kropierz układa się na obłym tułowiu i opada fałdą (bez pudła)
-    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), cloth); c1.scale.set(0.37, 0.34, 0.88); c1.position.set(0, 0.53, -0.01); c1.name = 'Caparison'; body.add(c1);
-    const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.22, 14, 1, true), cloth); c2.scale.z = 2.15; c2.position.set(0, 0.38, -0.01); c2.name = 'Caparison2';
-    (c2.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; body.add(c2);
+    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), cloth); c1.scale.set(0.34, 0.32, 0.84); c1.position.set(0, 0.53, -0.01); c1.name = 'Caparison'; body.add(c1);
+    // (0.55) zamiast walca dwie boczne płachty rozcięte z przodu i z tyłu: widać nogi, sylwetka konia zostaje
+    const c2 = new THREE.Group(); c2.name = 'Caparison2';
+    for (const sx of [-1, 1]) { const pnl = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.22), cloth); (pnl.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; pnl.rotation.y = Math.PI / 2; pnl.rotation.x = 0; pnl.position.set(sx * 0.17, 0.4, -0.01); pnl.rotation.z = sx * 0.12; pnl.name = 'Caparison2'; c2.add(pnl); }
+    const hem = flat(0xd8c070, 0.4, 0.5);
+    for (const sx of [-1, 1]) c2.add(box(0.012, 0.025, 0.62, hem, sx * 0.185, 0.29, -0.01));
+    body.add(c2);
     teamNames.push('Caparison', 'Caparison2');
     head.add(blb(0.135, 0.1, 0.21, flat(0xb0b4ba, 0.4, 0.6), 0, 0.035, 0.04));
   } else {

@@ -1315,7 +1315,7 @@ export class Renderer {
     if (b.kind === 'townhall' || b.kind === 'house' || b.kind === 'swiatynia') {
       const f = this.game.factions?.[b.team], era = this.eraNow[b.team] ?? 0;
       if (b.kind === 'townhall' && f) { const tier = era <= 1 ? 0 : era === 2 ? 1 : 2; key = `townhall@${f}${tier}`; }
-      else if (b.kind === 'house') key = era === 0 ? 'house@0' : era >= 3 ? 'house@2' : null;
+      else if (b.kind === 'house') key = era === 0 ? 'house@0' : era >= 3 ? 'house@2' : 'house@1';
       else if (f) key = `swiatynia@${f}`;
     }
     const set = (key && this.bldSprites[key as BuildingKind]) || this.bldSprites[b.kind];

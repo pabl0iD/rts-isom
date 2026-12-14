@@ -8,7 +8,7 @@ import {
   FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
-  bldMaxHp, buyPrice, canCapture, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sellPrice, sightMul,
+  bldMaxHp, canCapture, modAtk, modArmor, soldierLike, tradeQuote, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
   flammable,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
@@ -176,8 +176,6 @@ export interface Effect { k: number; x: number; y: number; r: number; t: number;
 /** Nacisk: promień wokół siedziby, w którym rany jednostek się liczą, i próg „ataku”. */
 export const PRESS_NEAR = 25, PRESS_SIEGE = 150;
 /** Umocnienia, które wzmacnia murarstwo (obok murów i bram). */
-/** Machiny oblężnicze: nie dostają premii dla żołnierzy (relikwie, doktryna piesza). */
-const MACHINES = new Set<string>(['taran', 'katapulta']);
 const FORTS = new Set<string>(['baszta', 'warownia', 'forteca']);
 export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 } as const;
 
@@ -1562,13 +1560,13 @@ export class Game {
         if (!b || b.team !== team || b.kind !== 'market' || !b.done || !TRADE_RES.includes(c.res)) break;
         const price = this.market[c.res];
         if (c.buy) {
-          const cost = Math.ceil(buyPrice(price) * this.fairBuy(team));
+          const cost = this.quote(team, price).buy;
           if (P.res.gold < cost) { this.msg(team, `Za mało złota: ${TRADE_LOT} ${RES_GENITIVE[c.res]} kosztuje ${cost}`, 'warn'); break; }
           P.res.gold -= cost; P.res[c.res] += TRADE_LOT;
           this.market[c.res] = Math.min(500, price * 1.06);
         } else {
           if (P.res[c.res] < TRADE_LOT) { this.msg(team, `Za mało ${RES_GENITIVE[c.res]} na sprzedaż (potrzeba ${TRADE_LOT})`, 'warn'); break; }
-          P.res[c.res] -= TRADE_LOT; P.res.gold += Math.floor(sellPrice(price) * this.fairSell(team));
+          P.res[c.res] -= TRADE_LOT; P.res.gold += this.quote(team, price).sell;
           this.market[c.res] = Math.max(25, price * 0.94);
         }
         this.deed(team, 'handel', 1);
@@ -1657,6 +1655,8 @@ export class Game {
   newId(): number { return this.nextId++; }
   canAfford(team: number, c: Cost): boolean { const P = this.players[team]; return RES_LIST.every(r => (c[r] ?? 0) <= P.res[r]); }
   /** Jarmark: kupno taniej, sprzedaż drożej, przedmioty o 30% tańsze. */
+  /** Ceny targu dla drużyny (jarmark i premia handlowa, bez zarobku na kupnie i sprzedaży w kółko). */
+  quote(team: number, price: number) { return tradeQuote(price, !!this.director?.active('jarmark', this.time), this.players[team]?.mods.trade ?? 0); }
   fairBuy(team = -1) { return (this.director?.active('jarmark', this.time) ? 0.85 : 1) * (1 - (this.players[team]?.mods.trade ?? 0)); }
   fairSell(team = -1) { return (this.director?.active('jarmark', this.time) ? 1.15 : 1) * (1 + (this.players[team]?.mods.trade ?? 0)); }
   /** Czy drużyna jest już w epoce wymaganej przez budynek, jednostkę albo badanie (obóz, Horda i bestie bez ograniczeń). */
@@ -2556,7 +2556,7 @@ export class Game {
       b.volley = (b.volley ?? 0) + 1;
       const crew = b.crew ?? [];
       const shots = f.shots + crew.filter(u => UNITS[u.type].ranged).length + Math.floor(crew.filter(u => !UNITS[u.type].ranged).length / 2);
-      const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk;
+      const P = this.players[b.team], atk = f.atk + P.mods.rangedAtk + P.mods.fortAtk;
       foes.sort((a, c) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(c.x - cx, c.y - cy));
       const sz = this.world.footprint(b.x, b.y, b.size).h + 3;
       for (let i = 0; i < shots; i++) {
@@ -2850,6 +2850,8 @@ export class Game {
           this.deed(b.team, 'wiedza', 1);
         }
         this.applyMods(b.team);
+        // limit ludności mógł urosnąć (Korona gospodarna): odświeżony od razu, nie dopiero po stracie
+        this.recountPop();
       }
     }
     if (!b.queue.length) return;
@@ -2992,6 +2994,7 @@ export class Game {
       if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1 + p.mods.forestHeal;
       if (def.beast && o.k === 'idle' && u.life <= 0) heal += 6;
       if (u.items.includes('pierscien')) heal += 2;
+      if (u.type === 'woj') heal += p.mods.wojRegen;
       if (heal) u.hp = Math.min(u.maxHp, u.hp + heal);
     }
     if (def.heals && this.steps % 30 === (u.id % 30)) {
@@ -3406,7 +3409,7 @@ export class Game {
       const F = FACTION_MUL[P.faction];
       const bl = P.bless && P.bless[1] > this.time ? P.bless[0] : null;
       const holy = (bl === 'mokosza' && o.res === 'food') || (bl === 'kinga' && (o.res === 'stone' || o.res === 'gold' || o.res === 'iron')) ? 1.3 : 1;
-      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood : o.res === 'food' ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
+      u.timer += dt * F.gather * P.mods.gather * holy * (o.res === 'wood' ? F.wood * P.mods.woodGather : o.res === 'food' ? this.wfx.food * P.mods.foodGather : F.mine * P.mods.mineGather);
       if (u.timer >= GATHER_TIME[o.res]) {
         u.timer = 0;
         if (!farm) {
@@ -3506,7 +3509,7 @@ export class Game {
     if (u.type === 'woj') hp *= m.wojHp;
     if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) hp *= m.uniqHp;
     if (d.ship) hp *= m.shipHp;
-    if (!d.gatherer && !d.civil && !d.animal && !d.ship && !MACHINES.has(u.type)) hp *= m.milHp;
+    if (soldierLike(u.type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
@@ -3514,12 +3517,7 @@ export class Game {
   /** Atak jednostki; foe: drużyna celu (zapał krucjaty działa tylko przeciw jej celowi). */
   atkOf(u: Unit, foe = -1): number {
     const d = UNITS[u.type], m = this.players[u.team].mods;
-    let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
-    if (u.type === 'swordsman') a += m.swordAtk;
-    if (u.type === 'woj') a += m.wojAtk;
-    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) a += m.uniqAtk;
-    if (d.mounted) a += m.cavAtk;
-    if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
+    let a = modAtk(u.type, this.players[u.team].faction, m);
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -3532,8 +3530,7 @@ export class Game {
 
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
-    const m = this.players[u.team].mods;
-    return d.armor + (u.type === FACTION_UNIQUE[this.players[u.team].faction] ? m.uniqArmor : 0) + (d.gatherer || d.animal ? 0 : m.armor + (d.mounted ? m.cavArmor : !d.ranged && !d.civil && !d.ship && !MACHINES.has(u.type) ? m.infArmor : 0)) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
+    return modArmor(u.type, this.players[u.team].faction, this.players[u.team].mods) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -3632,7 +3629,7 @@ export class Game {
     u.dir = screenDir(b.x + b.size / 2 - u.x, b.y + b.size / 2 - u.y);
     // płonący budynek: najpierw gaszenie (liczone w updateFires), naprawa dopiero po ugaszeniu
     if (b.fire) { u.working = true; return; }
-    const add = Math.min(b.maxHp - b.hp, (b.maxHp * REPAIR_SPEED * dt) / def.buildTime * this.players[u.team].mods.work);
+    const add = Math.min(b.maxHp - b.hp, (b.maxHp * REPAIR_SPEED * dt) / def.buildTime * this.players[u.team].mods.work * this.players[u.team].mods.build);
     if ((b.rc ?? 0) < add) {
       const cost = repairCost(b);
       if (!this.afford(u.team, cost, true)) {

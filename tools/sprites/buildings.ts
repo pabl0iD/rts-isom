@@ -61,7 +61,7 @@ const PAL: Record<Fac, Pal> = {
   azja: { wall: 0xe0d6c0, wallD: 0x8f8a80, roof: 0x3b4350, roof2: 0x2c323c, wood: 0x6a3a30, trim: 0xd8b14a, ground: 0x8d8670 },
   arabia: { wall: 0xdcc396, wallD: 0xbfa475, roof: 0xf0e8d6, roof2: 0x1f9e94, wood: 0x7a5232, trim: 0xd8b14a, ground: 0xc8ae7c },
   natura: { wall: 0x6b4a2e, wallD: 0x4e3622, roof: 0x3f7a35, roof2: 0x5c9a3e, wood: 0x6b4a2e, trim: 0xd8c86a, ground: 0x6a7a44 },
-  krasnoludy: { wall: 0x77736c, wallD: 0x57534e, roof: 0x4a4744, roof2: 0x3a3734, wood: 0x5a3b22, trim: 0xc9a24a, ground: 0x6e6a60 },
+  krasnoludy: { wall: 0x948e84, wallD: 0x6f6a62, roof: 0x5a5652, roof2: 0x4a4744, wood: 0x5a3b22, trim: 0xc9a24a, ground: 0x6e6a60 },
   wikingowie: { wall: 0x7a5232, wallD: 0x4e3420, roof: 0x5a4a3a, roof2: 0x4a3c2e, wood: 0x7a5232, trim: 0xb8b0a0, ground: 0x7a6e50 },
 };
 
@@ -77,6 +77,16 @@ function towerRoof(g: THREE.Group, fac: Fac, x: number, y: number, z: number, r:
   else if (fac === 'natura') { g.add(blob(r * 2.6, r * 1.8, r * 2.6, roof, x, y + r * 0.6, z)); g.add(blob(r * 1.7, r * 1.3, r * 1.7, roof2, x + r * 0.3, y + r * 1.3, z + r * 0.2)); }
   else if (fac === 'krasnoludy') { crenels(g, x - r, z + r, x + r, z + r, y, flat(P.wall), 0.12, 0.08); crenels(g, x + r, z - r, x + r, z + r, y, flat(P.wall), 0.12, 0.08); g.add(cyl(r * 0.45, r * 0.35, 0.12, flat(0x3a3734), x, y + 0.06, z)); g.add(cone(r * 0.35, 0.22, glow(0xffa030, 0xff6a00), x, y + 0.22, z, 6)); }
   else { g.add(cone(r * 1.3, r * 2.0, roof, x, y + r, z, 4)); }
+}
+
+/** Płachta w barwie drużyny zwisająca z lica budynku (+x albo +z), żeby siedzibę Korony było widać z daleka. */
+function drape(g: THREE.Group, x: number, y: number, z: number, w: number, h: number, faceX: boolean) {
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), RED()); (p.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  p.position.set(x, y - h / 2, z); if (faceX) p.rotation.y = Math.PI / 2; g.add(p);
+  const tip = new THREE.Shape(); tip.moveTo(-w / 2, 0); tip.lineTo(w / 2, 0); tip.lineTo(0, -w * 0.45); tip.closePath();
+  const t = new THREE.Mesh(new THREE.ShapeGeometry(tip), RED()); (t.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  t.position.set(x, y - h, z); if (faceX) t.rotation.y = Math.PI / 2; g.add(t);
+  const rod = box(faceX ? 0.03 : w + 0.08, 0.03, faceX ? w + 0.08 : 0.03, flat(0xc9a24a, 0.3, 0.7), x, y + 0.01, z); g.add(rod);
 }
 
 /** Wieża narożna: okrągła albo kwadratowa, w stylu frakcji. */
@@ -195,6 +205,18 @@ export function makeCastle(fac: Fac, tier: number): THREE.Group {
   banner(g, kx + 0.05, keepTop, kz - 0.05, 0.6 + tier * 0.15, 0.28 + tier * 0.04);
   if (tier >= 1) { banner(g, hi + 0.02, 0.5, c - 0.5, 0.75); banner(g, c - 0.5, 0.5, hi + 0.02, 0.75); }
   if (tier >= 2) {
+    // płachty drużyny na licach siedziby: wyraźny skok między zamkiem a siedzibą Korony
+    const off: Partial<Record<Fac, [number, number, number]>> = {
+      europa: [k / 2 + 0.012, kh - 0.12, 0.3], azja: [k * 0.41 + 0.012, 0.95, 0.24], arabia: [k * 0.475 + 0.012, kh * 0.78, 0.26],
+      krasnoludy: [k * 0.405 + 0.012, 1.08, 0.2], wikingowie: [k * 0.375 + 0.012, 0.5, 0.2],
+    };
+    const o = off[fac];
+    if (o) {
+      for (const s of [-1, 1]) {
+        if (fac !== 'wikingowie') drape(g, kx + o[0], o[1], kz + s * o[2], 0.18, o[1] * 0.55, true);
+        drape(g, kx + s * o[2], o[1], kz + (fac === 'wikingowie' ? k * 0.375 + 0.012 : o[0]), 0.18, o[1] * 0.55, false);
+      }
+    } else for (const [x, z] of [[0.55, 0.2], [-0.2, 0.55]]) banner(g, kx + x, 1.6, kz + z, 0.9, 0.34);
     // korona nad bramą i złote tarcze
     const cr = new THREE.Group(); cr.position.set(hi + 0.04, 0.95, c + 0.02);
     cr.add(cyl(0.12, 0.11, 0.07, trim, 0, 0, 0, 10)); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; cr.add(cone(0.025, 0.08, trim, Math.cos(a) * 0.1, 0.07, Math.sin(a) * 0.1, 4)); }
@@ -215,6 +237,20 @@ export function makeHouse(tier: number): THREE.Group {
     for (let i = 0; i < 3; i++) g.add(box(0.45, 0.08, 0.08, flat(0x9a7048), c + 0.55, 0.05 + i * 0.08, c + 0.62));
     // barwa drużyny: płachta na płocie
     g.add(box(0.03, 0.3, 0.03, logD, c - 0.62, 0.15, c + 0.66)); g.add(box(0.22, 0.14, 0.02, RED(), c - 0.5, 0.22, c + 0.66));
+    return g;
+  }
+  if (tier === 1) {
+    // dom z bali na kamiennej podmurówce, gontowy dach w barwie drużyny, ganek i stos drewna
+    const log = flat(0x8a5f3a), logD = flat(0x5a3b22), stone = flat(0x8d877c), sh = flat(0xff1a1a, 0.9), shD = flat(0xd01515, 0.9);
+    g.add(box(1.32, 0.12, 1.02, stone, c, 0.06, c));
+    g.add(box(1.28, 0.5, 0.98, log, c, 0.37, c)); for (let i = 0; i < 4; i++) g.add(box(1.3, 0.022, 1.0, logD, c, 0.18 + i * 0.12, c));
+    g.add(box(0.24, 0.34, 0.03, flat(0x2e1d10), c + 0.25, 0.29, c + 0.5));
+    g.add(box(0.16, 0.14, 0.03, glow(0xf6d68a, 0x6a4a10), c - 0.3, 0.42, c + 0.5));
+    gable(g, 1.5, 1.15, 0.62, c, c, sh, shD, 0.78);
+    g.add(box(0.13, 0.42, 0.13, stone, c - 0.42, 1.05, c - 0.2));
+    for (const x of [0.06, 0.44]) g.add(box(0.04, 0.3, 0.04, logD, c + x, 0.27, c + 0.7));
+    const pr = box(0.52, 0.03, 0.26, shD, c + 0.25, 0.44, c + 0.62); pr.rotation.x = 0.25; g.add(pr);
+    for (let i = 0; i < 3; i++) g.add(box(0.08, 0.08, 0.36, flat(0x9a7048), c + 0.72, 0.05 + i * 0.08, c - 0.1 + (i % 2) * 0.02));
     return g;
   }
   const wall = flat(0xe4dccb), beam = flat(0x5a3b22), stone = flat(0x8d877c), tile = flat(0xff1a1a, 0.9), tileD = flat(0xd01515, 0.9);
@@ -249,11 +285,12 @@ export function makeTemple(fac: Fac): THREE.Group {
     g.add(cyl(0.07, 0.08, 1.4, flat(P.wall), c - 0.68, 0.7, c - 0.68)); g.add(cyl(0.1, 0.1, 0.05, flat(P.wallD), c - 0.68, 1.15, c - 0.68)); g.add(dome(0.085, flat(P.roof2, 0.6), c - 0.68, 1.4, c - 0.68, 1.3));
     banner(g, c + 0.72, 0.05, c + 0.72, 0.7);
   } else if (fac === 'natura') {
-    // święty gaj: krąg kamieni wokół starego drzewa, ołtarz ze światłem
-    g.add(cyl(0.2, 0.28, 0.8, flat(P.wall), c, 0.4, c, 9));
-    g.add(blob(1.25, 0.8, 1.25, flat(P.roof, 0.95), c, 1.05, c)); g.add(blob(0.8, 0.55, 0.8, flat(P.roof2, 0.95), c + 0.2, 1.35, c + 0.15));
-    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const st = box(0.12, 0.34 + (i % 3) * 0.06, 0.09, flat(0x8a8a7a), c + Math.cos(a) * 0.78, 0.18, c + Math.sin(a) * 0.78); st.rotation.y = -a; g.add(st); }
-    g.add(box(0.3, 0.16, 0.2, flat(0x77736c), c + 0.35, 0.08, c + 0.45)); g.add(blob(0.1, 0.1, 0.1, glow(0xffe680, 0xc0a020), c + 0.35, 0.22, c + 0.45));
+    // kamienny krąg: wysokie głazy z nadprożami, ołtarz ze światłem w środku i dwie młode brzozy
+    const st = flat(0x9a988a), stD = flat(0x7a786c);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2, h = 0.62 + (i % 2) * 0.12; const m = box(0.16, h, 0.11, i % 3 ? st : stD, c + Math.cos(a) * 0.72, h / 2, c + Math.sin(a) * 0.72); m.rotation.y = -a; g.add(m); }
+    for (const a of [0.2 + Math.PI / 8 * 1, 0.2 + Math.PI / 8 * 9]) { const l = box(0.12, 0.08, 0.5, stD, c + Math.cos(a) * 0.72, 0.78, c + Math.sin(a) * 0.72); l.rotation.y = -a; g.add(l); }
+    g.add(box(0.36, 0.2, 0.26, flat(0x77736c), c, 0.1, c)); g.add(blob(0.16, 0.16, 0.16, glow(0xffe680, 0xc0a020), c, 0.3, c));
+    for (const [x, z] of [[-0.75, 0.6], [0.7, -0.7]]) { g.add(cyl(0.025, 0.035, 0.6, flat(0xe8e4d8), c + x, 0.3, c + z, 6)); g.add(blob(0.3, 0.36, 0.3, flat(P.roof2, 0.95), c + x, 0.72, c + z)); }
     banner(g, c - 0.75, 0.05, c + 0.65, 0.7);
   } else if (fac === 'krasnoludy') {
     // kamienna kaplica przodków z runami i ogniem przed wrotami

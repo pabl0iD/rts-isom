@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.54)
+# Korona: izometryczny RTS (wersja 0.55)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,33 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.55: **poprawki po dziewiątej rundzie testów (krytyk: balans, siatka rozkazów, grafika).**
+
+**Błędy:**
+- świątynia: czwarty patron (Swaróg, św. Kinga) był zasłonięty przez badanie wiary; badania wiary są teraz na wolnych polach;
+- naprawa nie zasłania już pola „Doktryna” w zamku ani krucjaty w świątyni (idzie na wolne pole);
+- targ: kupno i sprzedaż w kółko dawały zysk (na jarmarku nawet bez premii, a z Handlem i Karawanami do +300 złota na 10 cykli). Premia handlowa ma teraz limit 10%, a sprzedaż jest zawsze tańsza od odkupienia. Ceny pokazywane na targu uwzględniają wszystkie premie;
+- gra sieciowa: drzewo badań pokazuje badania wiary, a panel jednostki pokazuje atak, pancerz i zasięg z badaniami i doktrynami (wcześniej gołe liczby z tabeli);
+- Korona gospodarna od razu podnosi limit ludności; w Koronie doktrynę rodu wybiera tylko starszy;
+- komputer wybiera doktrynę według swojej armii (jazda, strzelcy, piechota), w Królestwie wojenną przy dużej armii, a w Koronie obronną;
+- Relikwie i doktryna piesza nie obejmują już bohaterów ani króla; Relikwie obejmują okręty wojenne.
+
+**Balans:**
+- Kącina Świętowita: woje leczą się także w walce (+1 zdrowia na sekundę), więc nie jest już gorszą kopią Skryptorium. Skryptorium to badania +20%;
+- Dziesięcina: +6 złota na minutę, Relikwie droższe (300 złota, 150 kamienia), bo Chrzest wygrywał;
+- Korona gospodarna: zbieranie +15% i +15 ludności; Korona obronna: forty strzelają mocniej (+3 ataku), więc przydaje się też poza Koroną;
+- Cechy rzemieślnicze: budowa i naprawa +30%; Alchemia: czarownicy +3 ataku;
+- Smołowane kadłuby bada się w zamku i dają też drewno +10%, więc na mapach bez wody nie są martwe.
+
+**Grafika:**
+- Europejczycy w Królestwie mają własną siedzibę zamiast starego malowanego zamku;
+- dom od Grodu jest z bali z gontowym dachem w barwie drużyny, w tym samym stylu co pozostałe;
+- siedziba Korony ma płachty w barwie drużyny na licach, więc epokę przeciwnika widać z daleka;
+- krasnoludy są jaśniejsze (nie giną na ciemnym terenie);
+- świątynia Natury to kamienny krąg z brzozami (wcześniej wyglądała jak mały zamek);
+- kropierz rycerza: dwie boczne płachty w barwie drużyny ze złotym obszyciem zamiast białego walca; widać nogi konia;
+- ikony badań w jednym budynku się nie powtarzają.
 
 W wersji 0.54: **budynki rosną z epokami i mają styl frakcji.**
 - **Zamek** w trzech stopniach. W Osadzie i Grodzie to gród za częstokołem, w Księstwie kamienny zamek, w Królestwie i Koronie okazała siedziba z czterema wieżami, koroną nad bramą i złotymi zwieńczeniami. Każda frakcja ma własną bryłę:
