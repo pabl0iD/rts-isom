@@ -42,6 +42,8 @@ export interface RenderState {
   readonly me: number;
   /** Frakcja każdej drużyny (stroje nacji). */
   readonly factions: string[];
+  /** Epoka każdej drużyny: zamki i domy zmieniają wygląd (0.54). */
+  readonly eras?: number[];
   /** Miejsca na mapie i mój skarb (z widoku rozwoju). */
   readonly dev?: { pl: PlacesView | null; mi?: MissionsView | null };
   building(id: number): Building | undefined;
@@ -199,7 +201,7 @@ export class Renderer {
       if (!this.seesBuilding(b)) continue;
       if (t && t[0] >= b.x && t[1] >= b.y && t[0] < b.x + b.size && t[1] < b.y + b.size) return b;
       // trafienie w ściany i dach nad podstawą
-      const sp = this.bldSprites[b.kind][this.game.color(b.team)];
+      const sp = this.bldSprite(b);
       const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - this.world.footprint(b.x, b.y, b.size).h * LH;
       const half = b.size * HW * 0.7;
       if (b.kind !== 'farm' && b.size > 1 && wx > sx - half && wx < sx + half && wy > sy - sp.ay + 40 && wy < sy + b.size * HH) best = b;
@@ -338,7 +340,7 @@ export class Renderer {
     const w = this.world;
     for (const b of this.game.buildings) {
       if (!b.done || (b.kind !== 'house' && b.kind !== 'townhall' && b.kind !== 'barracks' && b.kind !== 'stable') || !this.seesBuilding(b)) continue;
-      const sp = this.bldSprites[b.kind][this.game.color(b.team)];
+      const sp = this.bldSprite(b);
       const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - w.footprint(b.x, b.y, b.size).h * LH;
       const top = sy + b.size * HH - (sp.ay - 44);
       if (sx < v.l - 100 || sx > v.r + 100 || top < v.t - 100 || top > v.b + 100) continue;
@@ -411,6 +413,7 @@ export class Renderer {
   render(time: number, sel: Selection, hover: [number, number] | null, markers: Marker[], ghost: Ghost | null) {
     const selected = sel.units;
     this.frame++;
+    this.eraNow = this.game.eras ?? [];
     const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
     this.lastTime = time;
     const cam = this.cam, w = this.world, z = cam.zoom;
@@ -1300,9 +1303,28 @@ export class Renderer {
     if (selected || b.hp < b.maxHp) this.hpBar(g, sx, sy - 44, 22, b.hp / b.maxHp);
   }
 
+  /** Epoki drużyn w bieżącej klatce. */
+  private eraNow: number[] = [];
+  /**
+   * Wygląd budynku (0.54): zamek według frakcji i epoki (gród, zamek, siedziba), dom według epoki,
+   * świątynia według frakcji; brak wariantu w paczce sprite'ów: wygląd podstawowy.
+   */
+  bldSprite(b: { kind: BuildingKind; team: number }): Sprite {
+    const ci = this.game.color(b.team);
+    let key: string | null = null;
+    if (b.kind === 'townhall' || b.kind === 'house' || b.kind === 'swiatynia') {
+      const f = this.game.factions?.[b.team], era = this.eraNow[b.team] ?? 0;
+      if (b.kind === 'townhall' && f) { const tier = era <= 1 ? 0 : era === 2 ? 1 : 2; key = `townhall@${f}${tier}`; }
+      else if (b.kind === 'house') key = era === 0 ? 'house@0' : era >= 3 ? 'house@2' : null;
+      else if (f) key = `swiatynia@${f}`;
+    }
+    const set = (key && this.bldSprites[key as BuildingKind]) || this.bldSprites[b.kind];
+    return set[ci] ?? set[0];
+  }
+
   private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
     if (b.kind === 'wall' || b.kind === 'gate') { this.drawWall(g, b, selected); return; }
-    const sp = this.bldSprites[b.kind][this.game.color(b.team)];
+    const sp = this.bldSprite(b);
     const h = this.world.footprint(b.x, b.y, b.size).h;
     const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH;
     if (selected) {

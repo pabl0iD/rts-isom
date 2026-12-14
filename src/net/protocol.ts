@@ -6,7 +6,7 @@ import { Building, Command, Corpse, Effect, FORMS, Game, GameMessage, Loot, Mode
 import { Difficulty } from '../sim/skirmish';
 import { NationInfo, QuestInfo, nationsView } from '../sim/nations';
 import { DirectorView, directorView } from '../sim/director';
-import { DevView, devView } from '../sim/dev';
+import { DevView, devView, epochOf } from '../sim/dev';
 import { EconView, econView } from '../sim/steward';
 import { MapParams } from '../sim/mapgen';
 import { ChronEntry } from '../sim/chronicle';
@@ -151,6 +151,8 @@ export interface SnapshotInfo {
   win: number[] | null;
   /** Dyplomacja: dla każdej drużyny maska drużyn, z którymi chce sojuszu. */
   al: number[];
+  /** Epoka każdej drużyny (wygląd zamków i domów). */
+  er?: number[];
   /** Moje technologie i artefakty (indeksy). */
   tech: number[];
   rel: number[];
@@ -261,6 +263,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map(x => (x ? 1 : 0)), win: g.endless ? null : g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),
+    er: g.players.map(p => epochOf(p)),
     tech: P.techs.map(t => TECH_LIST.indexOf(t)), rel: P.relics.map(r => ARTIFACT_KEYS.indexOf(r)),
     rl: g.relics.filter(r => !vis || vis.isExplored(r.x, r.y)).map(r => [r.id, ARTIFACT_KEYS.indexOf(r.kind), r.x, r.y]),
     mk: TRADE_RES.map(r => Math.round(g.market[r])),

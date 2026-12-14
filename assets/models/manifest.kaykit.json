@@ -2314,22 +2314,10 @@
       "fit": 0.78
     },
     "barracks": {
-      "teamFiles": [
-        "building_barracks_blue.glb",
-        "building_barracks_red.glb",
-        "building_barracks_green.glb",
-        "building_barracks_yellow.glb"
-      ],
-      "fit": 0.9
+      "proc": "koszary"
     },
     "stable": {
-      "teamFiles": [
-        "building_tavern_blue.glb",
-        "building_tavern_red.glb",
-        "building_tavern_green.glb",
-        "building_tavern_yellow.glb"
-      ],
-      "fit": 0.86
+      "proc": "stajnia"
     },
     "house": {
       "teamFiles": [
@@ -2414,6 +2402,119 @@
     },
     "warsztat": {
       "proc": "warsztat"
+    },
+    "townhall@europa0": {
+      "proc": "castle",
+      "fac": "europa",
+      "tier": 0
+    },
+    "townhall@europa1": {
+      "proc": "castle",
+      "fac": "europa",
+      "tier": 1
+    },
+    "townhall@azja0": {
+      "proc": "castle",
+      "fac": "azja",
+      "tier": 0
+    },
+    "townhall@azja1": {
+      "proc": "castle",
+      "fac": "azja",
+      "tier": 1
+    },
+    "townhall@azja2": {
+      "proc": "castle",
+      "fac": "azja",
+      "tier": 2
+    },
+    "townhall@arabia0": {
+      "proc": "castle",
+      "fac": "arabia",
+      "tier": 0
+    },
+    "townhall@arabia1": {
+      "proc": "castle",
+      "fac": "arabia",
+      "tier": 1
+    },
+    "townhall@arabia2": {
+      "proc": "castle",
+      "fac": "arabia",
+      "tier": 2
+    },
+    "townhall@natura0": {
+      "proc": "castle",
+      "fac": "natura",
+      "tier": 0
+    },
+    "townhall@natura1": {
+      "proc": "castle",
+      "fac": "natura",
+      "tier": 1
+    },
+    "townhall@natura2": {
+      "proc": "castle",
+      "fac": "natura",
+      "tier": 2
+    },
+    "townhall@krasnoludy0": {
+      "proc": "castle",
+      "fac": "krasnoludy",
+      "tier": 0
+    },
+    "townhall@krasnoludy1": {
+      "proc": "castle",
+      "fac": "krasnoludy",
+      "tier": 1
+    },
+    "townhall@krasnoludy2": {
+      "proc": "castle",
+      "fac": "krasnoludy",
+      "tier": 2
+    },
+    "townhall@wikingowie0": {
+      "proc": "castle",
+      "fac": "wikingowie",
+      "tier": 0
+    },
+    "townhall@wikingowie1": {
+      "proc": "castle",
+      "fac": "wikingowie",
+      "tier": 1
+    },
+    "townhall@wikingowie2": {
+      "proc": "castle",
+      "fac": "wikingowie",
+      "tier": 2
+    },
+    "swiatynia@azja": {
+      "proc": "temple",
+      "fac": "azja"
+    },
+    "swiatynia@arabia": {
+      "proc": "temple",
+      "fac": "arabia"
+    },
+    "swiatynia@natura": {
+      "proc": "temple",
+      "fac": "natura"
+    },
+    "swiatynia@krasnoludy": {
+      "proc": "temple",
+      "fac": "krasnoludy"
+    },
+    "swiatynia@wikingowie": {
+      "proc": "temple",
+      "fac": "wikingowie"
+    },
+    "house@0": {
+      "proc": "house",
+      "tier": 0
+    },
+    "house@2": {
+      "proc": "house",
+      "tier": 2
     }
   },
   "objects": {

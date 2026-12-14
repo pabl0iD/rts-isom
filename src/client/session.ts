@@ -1,6 +1,6 @@
 // Sesja gry widziana przez interfejs: lokalna (symulacja w przeglądarce) albo sieciowa (stan z serwera).
 // Renderer i panele korzystają tylko z tego interfejsu, więc nie wiedzą, skąd pochodzi stan.
-import { DevView, devView, newDev } from '../sim/dev';
+import { DevView, devView, epochOf, newDev } from '../sim/dev';
 import { EconView, econView, newSteward } from '../sim/steward';
 import { Building, Command, Corpse, Effect, Game, GameMessage, Loot, Mode, Player, Projectile, Relic, Unit, canPlaceAt, peaceTime, playerColor } from '../sim/game';
 import { Weather, weatherAt } from '../sim/weather';
@@ -94,6 +94,7 @@ export class LocalSession implements Session {
   get world() { return this.game.world; }
   get names() { return this.game.names; }
   get factions() { return this.game.players.map(p => p.faction); }
+  get eras() { return this.game.players.map(p => epochOf(p)); }
   get units() { return this.game.units; }
   get buildings() { return this.game.buildings; }
   get projectiles() { return this.game.projectiles; }
@@ -224,6 +225,7 @@ export class NetSession implements Session {
   private colors?: number[];
   private winners: number[] | null = null;
   private al: number[] = [];
+  eras: number[] = [];
   private readonly allies: number[];
   private readonly ai: boolean[];
   private um = new Map<number, NetUnit>();
@@ -318,6 +320,7 @@ export class NetSession implements Session {
     this.defeated = info.def.map(x => x === 1);
     this.winners = info.win;
     this.al = info.al;
+    if (info.er) this.eras = info.er;
     this.player.techs = decodeTechs(info.tech);
     this.player.relics = decodeRelicKinds(info.rel);
     this.relics = info.rl.map(([id, k, x, y]) => ({ id, kind: ARTIFACT_KEYS[k], x, y }));

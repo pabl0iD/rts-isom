@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.53)
+# Korona: izometryczny RTS (wersja 0.54)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,19 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.54: **budynki rosną z epokami i mają styl frakcji.**
+- **Zamek** w trzech stopniach. W Osadzie i Grodzie to gród za częstokołem, w Księstwie kamienny zamek, w Królestwie i Koronie okazała siedziba z czterema wieżami, koroną nad bramą i złotymi zwieńczeniami. Każda frakcja ma własną bryłę:
+  - Europejczycy: wieże ze spiczastymi dachami w barwie drużyny;
+  - Azjaci: piętrowa pagoda;
+  - Arabowie: kopuła i minarety;
+  - Królestwo Natury: dom w pradawnym drzewie;
+  - Krasnoludy: kamienna brama w zboczu z ogniem;
+  - Wikingowie: długi dom ze smoczymi łbami za częstokołem z tarczami.
+- **Dom**: chałupa pod strzechą w Osadzie, dom z czerwonym dachem od Grodu, murowany dom z muru pruskiego od Królestwa.
+- **Świątynia** według frakcji: gontyna (Europejczycy), pagoda z bramą torii, meczet z kopułą, święty gaj z kręgiem kamieni, kaplica przodków z runami i hof wikingów.
+- **Koszary** to plac ćwiczeń z kukłami, stojakiem włóczni i tarczą strzelniczą, a **stajnia** ma boksy, siano i konia na wybiegu. Wcześniej koszary wyglądały jak zamek, a stajnia jak karczma.
+- Barwa drużyny jest na każdym nowym budynku: chorągwie, tarcze, derki, a u Europejczyków dachy wież. W grze sieciowej serwer przesyła epoki drużyn, więc każdy widzi te same zamki.
 
 W wersji 0.53: **badania frakcji.** Każda frakcja ma dwa własne badania: jedno gospodarcze (od Grodu) i jedno dla jednostki wyjątkowej (od Księstwa):
 - Europejczycy: Cechy rzemieślnicze (zamek: budowa o 20% szybsza), Kopia kruszona (stajnia: rycerze +3 ataku i +1 pancerza);

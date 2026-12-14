@@ -21624,6 +21624,7 @@ function encodeSnapshot(g, team, since, objKeys, view, spectate = false) {
     wave: g.nextWaveIn ?? -1,
     wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b2) => g.wantsAlly(a, b2) ? m | 1 << b2 : m, 0)),
+    er: g.players.map((p2) => epochOf(p2)),
     tech: P.techs.map((t) => TECH_LIST.indexOf(t)),
     rel: P.relics.map((r) => ARTIFACT_KEYS.indexOf(r)),
     rl: g.relics.filter((r) => !vis || vis.isExplored(r.x, r.y)).map((r) => [r.id, ARTIFACT_KEYS.indexOf(r.kind), r.x, r.y]),

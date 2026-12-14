@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
+import { Fac, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
 /**
@@ -40,7 +41,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat'; props?: string[]; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -1385,6 +1386,20 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
   }
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
+    // 0.54: zamki, domy i świątynie frakcji według epok, własne koszary i stajnia (warianty: „rodzaj@wariant”)
+    if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia') {
+      const n = BUILDING_SIZE[kind.split('@')[0]] ?? 3;
+      const g = spec.proc === 'castle' ? makeCastle(spec.fac ?? 'europa', spec.tier ?? 1) : spec.proc === 'house' ? makeHouse(spec.tier ?? 0)
+        : spec.proc === 'temple' ? makeTemple(spec.fac ?? 'azja') : spec.proc === 'koszary' ? makeKoszary() : makeStajnia(() => makeHorse(false).root);
+      const s = scene(4); s.add(g);
+      const bb = new THREE.Box3().setFromObject(g);
+      const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      const tm = teamMask(sp, DEFAULT_TEAM).mask;
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: tm ? mask.add(tm) : null };
+      log.push(`budynek ${kind}: z kodu (${spec.proc}${spec.fac ? ' ' + spec.fac : ''}${spec.tier !== undefined ? ' ' + spec.tier : ''})`);
+      continue;
+    }
     if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot' || spec.proc === 'wieza' || spec.proc === 'warsztat') {
       const n = BUILDING_SIZE[kind] ?? 3;
       let g: THREE.Group;
