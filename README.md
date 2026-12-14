@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.56)
+# Korona: izometryczny RTS (wersja 0.56.1)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,15 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.56.1: **równy rytm „Oblężenia”.** Motyw gra stały marszowy wzór zamiast losowych ozdobników:
+- kotły w dwutaktowej frazie (takt A: BUM . . BUM BUM . BUM ., takt B narasta), co cztery takty przejście na tomach;
+- grzechotka równo na słabych częściach taktu, smyczki w stałym ostinato;
+- rogi grają frazę z dźwięków akordu, bez przypadkowych przesunięć;
+- warstwa wielkiej bitwy wzmacnia mocne części taktu, zamiast dokładać uderzenia między nimi;
+- „Bitwa” ma mniej losowych ozdobników.
+
+Muzykę można też wyrenderować bez gry (`audio.renderTheme`), czysto i równo w takcie: tak powstają próbki do odsłuchu.
 
 W wersji 0.56: **doktryny z mechaniką, podgląd „przed i po” i budynki na modelach KayKit.**
 

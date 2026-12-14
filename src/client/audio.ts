@@ -441,57 +441,88 @@ export class GameAudio {
   }
 
   /** Generowana muzyka: motywy z własną skalą, tempem, instrumentami i bębnami, zmieniane na granicy taktów. */
+  private melody = 7;
   private startMusic() {
     const ctx = this.ctx!;
     this.nextNote = ctx.currentTime + 0.5;
-    let melody = 7;
     setInterval(() => {
-      if (!this.ctx) return;
-      while (this.nextNote < ctx.currentTime + 0.4) {
-        const t = this.nextNote, st = this.step16;
-        // zmiana motywu na początku taktu; walka i groza wchodzą od razu, reszta po co najmniej dwóch taktach
-        if (st === 0) {
-          this.moodBars++;
-          const urgent = this.want === 'bitwa' || this.want === 'grozba' || this.want === 'oblezenie';
-          if (this.want !== this.mood && (urgent || this.moodBars >= 2)) { this.mood = this.want; this.moodBars = 0; this.bar = 0; melody = 7; }
-        }
-        const th = THEMES[this.mood];
-        const beat = 60 / th.bpm / 2;
-        const scale = (deg: number, oct = 0) => th.root + th.scale[((deg % 7) + 7) % 7] + 12 * (Math.floor(deg / 7) + oct);
-        if (st === 0) {
-          this.chord = th.prog[this.bar % th.prog.length];
-          if (this.musicOn) {
-            if (th.drone) this.drone(scale(this.chord, -1), t, beat * 8);
-            if (th.pad) this.pad([scale(this.chord), scale(this.chord + 2), scale(this.chord + 4)], t, beat * 8, th.pad);
-          }
-        }
-        if (this.musicOn) {
-          const arp = th.arp[st % th.arp.length];
-          if (arp !== null && (st % 2 === 0 || Math.random() < th.busy)) {
-            const n = scale(this.chord + arp);
-            if (th.lead === 'bell') this.bell(n + 12, t, 0.07); else this.playPluck(n, t, th.pluck);
-          }
-          if (st % th.every === 0 && Math.random() < 0.8) {
-            melody += [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)];
-            melody = Math.max(4, Math.min(14, melody));
-            const n = scale(melody, 1), off = Math.random() < 0.3 ? beat / 2 : 0;
-            if (th.lead === 'flute') this.flute(n, t + off, beat * th.every * 0.9, 0.075);
-            else if (th.lead === 'horn') this.horn(n - 12, t, beat * th.every * 0.95, 0.09);
-            else if (th.lead === 'bell') this.bell(n, t + off, 0.12);
-            else this.playPluck(n, t + off, 0.14);
-          }
-          th.drums(this, st, t);
-          // wielka bitwa albo szturm: rogi na początku taktu i dodatkowe kotły
-          if (this.intense && (this.mood === 'bitwa' || this.mood === 'oblezenie')) {
-            if (st === 0 && this.bar % 2 === 0) this.horn(scale(this.chord, -1), t, beat * 3.5, 0.08);
-            if (st === 1 || st === 5) this.hit('low', t, 0.3);
-          }
-        }
-        this.nextNote += beat;
-        this.step16 = (st + 1) % 8;
-        if (this.step16 === 0) this.bar++;
-      }
+      if (!this.ctx || this.ctx !== ctx) return;
+      while (this.nextNote < ctx.currentTime + 0.4) this.tick();
     }, 120);
+  }
+
+  /** Jedna ósemka muzyki w czasie this.nextNote (wspólne dla gry i dla renderu offline). */
+  private tick() {
+    const t = this.nextNote, st = this.step16;
+    // zmiana motywu na początku taktu; walka, groza i oblężenie wchodzą od razu, reszta po co najmniej dwóch taktach
+    if (st === 0) {
+      this.moodBars++;
+      const urgent = this.want === 'bitwa' || this.want === 'grozba' || this.want === 'oblezenie';
+      if (this.want !== this.mood && (urgent || this.moodBars >= 2)) { this.mood = this.want; this.moodBars = 0; this.bar = 0; this.melody = 7; }
+    }
+    const th = THEMES[this.mood];
+    const beat = 60 / th.bpm / 2;
+    const scale = (deg: number, oct = 0) => th.root + th.scale[((deg % 7) + 7) % 7] + 12 * (Math.floor(deg / 7) + oct);
+    if (st === 0) {
+      this.chord = th.prog[this.bar % th.prog.length];
+      if (this.musicOn) {
+        if (th.drone) this.drone(scale(this.chord, -1), t, beat * 8);
+        if (th.pad) this.pad([scale(this.chord), scale(this.chord + 2), scale(this.chord + 4)], t, beat * 8, th.pad);
+      }
+    }
+    if (this.musicOn) {
+      const arp = th.arp[st % th.arp.length];
+      // ścisłe motywy (oblężenie) grają ostinato bez losowych ozdobników: rytm ma być równy jak marsz
+      if (arp !== null && (th.strict || st % 2 === 0 || Math.random() < th.busy)) {
+        const n = scale(this.chord + arp);
+        if (th.lead === 'bell') this.bell(n + 12, t, 0.07); else this.playPluck(n, t, th.pluck * (th.strict && st % 4 !== 0 ? 0.7 : 1));
+      }
+      if (th.motif) {
+        // melodia z dźwięków akordu w stałej frazie (bez błądzenia i przesunięć)
+        if (st === 0 || (st === 4 && th.motif.length > 4)) {
+          const k = (this.bar * (th.motif.length > 4 ? 2 : 1) + (st === 4 ? 1 : 0)) % th.motif.length;
+          const n = scale(this.chord + th.motif[k], 1), len = beat * (th.motif.length > 4 ? 3.6 : 7.4);
+          if (th.lead === 'horn') this.horn(n - 12, t, len, 0.09); else if (th.lead === 'flute') this.flute(n, t, len, 0.075); else this.playPluck(n, t, 0.14);
+        }
+      } else if (st % th.every === 0 && Math.random() < 0.8) {
+        this.melody += [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)];
+        this.melody = Math.max(4, Math.min(14, this.melody));
+        const n = scale(this.melody, 1), off = Math.random() < 0.3 ? beat / 2 : 0;
+        if (th.lead === 'flute') this.flute(n, t + off, beat * th.every * 0.9, 0.075);
+        else if (th.lead === 'horn') this.horn(n - 12, t, beat * th.every * 0.95, 0.09);
+        else if (th.lead === 'bell') this.bell(n, t + off, 0.12);
+        else this.playPluck(n, t + off, 0.14);
+      }
+      th.drums(this, st, t, this.bar);
+      // wielka bitwa albo szturm: róg co dwa takty i mocniejsze uderzenia na mocnych częściach (bez rozbijania wzoru)
+      if (this.intense && (this.mood === 'bitwa' || this.mood === 'oblezenie')) {
+        if (st === 0 && this.bar % 2 === 1) this.horn(scale(this.chord, -1), t, beat * 3.5, 0.08);
+        if (st === 0 || st === 4) this.hit('kick', t, 0.35);
+      }
+    }
+    this.nextNote += beat;
+    this.step16 = (st + 1) % 8;
+    if (this.step16 === 0) this.bar++;
+  }
+
+  /**
+   * Render motywu bez gry (podgląd i testy): czysta muzyka w OfflineAudioContext, równo w takcie.
+   * intense: warstwa wielkiej bitwy.
+   */
+  async renderTheme(mood: Mood, seconds: number, intense = false): Promise<AudioBuffer> {
+    const sr = 44100, off = new OfflineAudioContext(2, Math.ceil(sr * seconds), sr);
+    const keep = { ctx: this.ctx, master: this.master, musicBus: this.musicBus, sfxBus: this.sfxBus, noise: this.noise, nextNote: this.nextNote, step16: this.step16, bar: this.bar, mood: this.mood, want: this.want, heat: this.heat, siege: this.siege, musicOn: this.musicOn };
+    this.ctx = off as unknown as AudioContext;
+    this.master = off.createGain(); this.master.gain.value = 0.8;
+    const comp = off.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; this.master.connect(comp); comp.connect(off.destination);
+    this.musicBus = off.createGain(); this.musicBus.gain.value = 0.32; this.musicBus.connect(this.master);
+    this.sfxBus = off.createGain(); this.sfxBus.connect(this.master);
+    this.noise = off.createBuffer(1, sr, sr); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.mood = mood; this.want = mood; this.nextNote = 0.05; this.step16 = 0; this.bar = 0; this.musicOn = true;
+    this.heat = intense ? 15 : 0; this.siege = intense ? 20 : 0;
+    while (this.nextNote < seconds - 0.5) this.tick();
+    Object.assign(this, keep);
+    return off.startRendering();
   }
 
   /** Dla wzorców bębnów w motywach. */
@@ -510,7 +541,11 @@ interface Theme {
   drone: boolean; pad: number;
   /** Instrument melodii, wzór arpeggia (stopnie od akordu; null = pauza), gęstość ozdobników, co ile ósemek nuta melodii. */
   lead: 'pluck' | 'flute' | 'bell' | 'horn'; arp: (number | null)[]; busy: number; every: number; pluck: number;
-  drums: (a: GameAudio, st: number, t: number) => void;
+  drums: (a: GameAudio, st: number, t: number, bar: number) => void;
+  /** Ścisły rytm: ostinato bez losowych ozdobników. */
+  strict?: boolean;
+  /** Melodia z dźwięków akordu w stałej frazie (stopnie od akordu; 4 = nuta na takt, 8 = dwie). */
+  motif?: number[];
 }
 const AEOLIAN = [0, 2, 3, 5, 7, 8, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], MIXOLYDIAN = [0, 2, 4, 5, 7, 9, 10], HARMONIC = [0, 1, 4, 5, 7, 8, 10];
 const THEMES: Record<Mood, Theme> = {
@@ -529,7 +564,7 @@ const THEMES: Record<Mood, Theme> = {
   // bitwa: szybko, frygijsko, kotły i tomy
   bitwa: {
     name: 'Bitwa', bpm: 116, root: 45, scale: PHRYGIAN, prog: [0, 0, 1, 0, 6, 6, 1, 0], drone: true, pad: 0,
-    lead: 'pluck', arp: [0, 0, 4, 0, 1, 0, 4, 7], busy: 0.6, every: 2, pluck: 0.2,
+    lead: 'pluck', arp: [0, 0, 4, 0, 1, 0, 4, 7], busy: 0.3, every: 2, pluck: 0.2,
     drums: (a, st, t) => { if (st === 0 || st === 3 || st === 6) a.hit('low', t, 0.42); if (st === 2 || st === 7) a.hit('tom', t, 0.22); if (st % 2) a.hit('shake', t, 0.05); },
   },
   // groza: potwór w pobliżu (smok, Grambuar, Liściec): wolne, ciężkie kroki i skala harmoniczna
@@ -540,9 +575,19 @@ const THEMES: Record<Mood, Theme> = {
   },
   // oblężenie: wróg szturmuje osadę: szybkie kotły co ósemkę, rogi i ostra skala harmoniczna (najmocniejszy motyw)
   oblezenie: {
-    name: 'Oblężenie', bpm: 128, root: 43, scale: HARMONIC, prog: [0, 0, 1, 1, 5, 5, 4, 4], drone: true, pad: 0.035,
-    lead: 'horn', arp: [0, 0, 7, 0, 1, 0, 4, 0], busy: 0.7, every: 4, pluck: 0.22,
-    drums: (a, st, t) => { a.hit('low', t, st % 4 === 0 ? 0.55 : 0.32); if (st === 2 || st === 6) a.hit('tom', t, 0.3); if (st === 0) a.hit('kick', t, 0.45); a.hit('shake', t, 0.05); },
+    name: 'Oblężenie', bpm: 120, root: 43, scale: HARMONIC, prog: [0, 0, 1, 1, 5, 5, 4, 4], drone: true, pad: 0.035,
+    lead: 'horn', arp: [0, null, 0, 0, null, 0, 1, null], busy: 0, every: 8, pluck: 0.2, strict: true,
+    motif: [4, 2, 0, 1, 4, 5, 4, 2],
+    // marsz wojenny: fraza dwutaktowa (takt A: DUM . . DUM DUM . DUM ., takt B narasta), co cztery takty przejście na tomach
+    drums: (a, st, t, bar) => {
+      const fill = bar % 4 === 3, b = bar % 2 === 1;
+      if (st === 0) { a.hit('low', t, 0.7); a.hit('kick', t, 0.5); }
+      else if (st === 3 || st === 4 || st === 6) a.hit('low', t, st === 4 ? 0.58 : 0.42);
+      else if (b && !fill && (st === 5 || st === 7)) a.hit('low', t, 0.34);
+      if (fill && st >= 4) a.hit('tom', t, 0.2 + (st - 4) * 0.05);
+      else if (st === 2 || (!b && st === 6)) a.hit('tom', t, 0.18);
+      if (st % 2 === 1) a.hit('shake', t, 0.05);
+    },
   },
   // mroźna północ: dzwonki i smyczki, bez bębnów
   polnoc: {
