@@ -20,7 +20,7 @@ import { PATRONS, PATRON_CD, PatronId, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
-  BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TRADE_LOT, TRADE_RES,
+  BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TechId, TRADE_LOT, TRADE_RES,
   UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
@@ -1133,6 +1133,12 @@ import { GameAudio } from './audio';
     flaga: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>',
     wilki: '<path d="M4 20l3-9-3-6 5 3h6l5-3-3 6 3 9-8-4z"/>',
   };
+  /** Ikona badania według rodzaju (wcześniej wszystkie miały tę samą kolbę). */
+  const TECH_ICON: Partial<Record<TechId, string>> = {
+    ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'szarza', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
+    podkowy: 'army', ciezkajazda: 'army', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'naprawa', hodowla: 'wilki',
+    cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
+  };
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name];
@@ -1315,9 +1321,9 @@ import { GameAudio } from './audio';
         const locked = (!!tech.req && !game.player.techs.includes(tech.req)) || early || needs.some(n => !n.ok);
         const busy = game.buildings.some(o => o.team === game.me && o.research === t);
         cells[at] = {
-          label: tech.name, tip: `${tech.info}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
+          label: tech.short ?? tech.name, tip: `${tech.short ? `${tech.name}: ` : ''}${tech.info}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
           cost: tech.cost, poor: locked || !affordable(tech.cost), active: b.research === t,
-          icon: () => svgIcon('tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
+          icon: () => svgIcon(TECH_ICON[t] ?? 'tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
       });
       if (b.kind === 'wieza' && b.done && b.team === game.me) {
@@ -1843,6 +1849,11 @@ import { GameAudio } from './audio';
       if (d.uni) parts.push(el('span', { className: 'wave', title: 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, wygrywa', textContent: `${d.uni.team === game.me ? 'Jednoczysz krainę' : `${game.names[d.uni.team]} jednoczy`} ${Math.floor(d.uni.left / 60)}:${String(d.uni.left % 60).padStart(2, '0')}` }));
       const btn = $('devBtn');
       btn.textContent = d.pts > 0 ? `Rozwój ★${d.pts}` : 'Rozwój';
+      if (d.pts > 0) {
+        const star = el('span', { className: 'wave devstar', title: 'Masz punkty ścieżek rozwoju do rozdania (otwórz Rozwój)', textContent: `★ ${d.pts}` });
+        star.addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+        parts.push(star);
+      }
       btn.classList.toggle('glow', d.pts > 0 || (d.era < 4 && d.needs.length > 0 && d.needs.every(n => n.ok)));
     }
     if (game.player.relics.length) parts.push(el('span', { title: game.player.relics.map(r => `${ARTIFACTS[r].name}: ${ARTIFACTS[r].info}`).join('\n'), textContent: `✦ ${game.player.relics.length}` }));
@@ -2873,6 +2884,37 @@ import { GameAudio } from './audio';
     $('econBody').replaceChildren(...kids);
   }
 
+  /** Co odblokowuje epoka: budowle, jednostki (twojej frakcji) i badania, liczone z danych gry (opisy ręczne pomijały połowę). */
+  function unlocksOf(era: number): string {
+    const f = game.player.faction;
+    const blds = (Object.keys(BUILDINGS) as BuildingKind[]).filter(k => (BUILDINGS[k].epoch ?? 0) === era).map(k => BUILDINGS[k].name);
+    const units = (Object.keys(UNITS) as UnitType[]).filter(u => (UNITS[u].epoch ?? 0) === era && canTrain(u, f) && !UNITS[u].hero).map(u => UNITS[u].name);
+    const techs = (Object.keys(TECHS) as TechId[]).filter(t => (TECHS[t].epoch ?? 0) === era && !TECHS[t].era && !TECHS[t].faith && !TECHS[t].faction).map(t => TECHS[t].name);
+    const parts = [blds.length ? `budowle: ${blds.join(', ')}` : '', units.length ? `jednostki: ${units.join(', ')}` : '', techs.length ? `badania: ${techs.join(', ')}` : ''].filter(Boolean);
+    if (era === 4) parts.push('szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu');
+    parts.push('+2 punkty ścieżek');
+    return parts.join('; ');
+  }
+  /** Drzewo badań: każde badanie z miejscem, epoką i stanem (zrobione, trwa, dostępne, zablokowane). */
+  let treeOpen = false;
+  function techTree(era: number): HTMLElement {
+    const P = game.player, box = el('details', { className: 'ttree' }, el('summary', { textContent: 'Drzewo badań (wszystkie epoki)' })) as HTMLDetailsElement;
+    box.open = treeOpen; box.addEventListener('toggle', () => { treeOpen = box.open; });
+    for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
+      const list = (BUILDINGS[k].research ?? []).filter(t => !TECHS[t].era && (!TECHS[t].faction || TECHS[t].faction === P.faction) && (!TECHS[t].faith || TECHS[t].faith === P.faith));
+      if (!list.length) continue;
+      box.append(el('h4', { textContent: BUILDINGS[k].name }));
+      for (const t of list.sort((a, b) => (TECHS[a].epoch ?? 0) - (TECHS[b].epoch ?? 0))) {
+        const T = TECHS[t], done = P.techs.includes(t), busy = game.buildings.some(b => b.team === game.me && b.research === t);
+        const reqOk = !T.req || P.techs.includes(T.req), early = (T.epoch ?? 0) > era;
+        const state = done ? '✓' : busy ? '◷' : !early && reqOk ? '●' : '🔒';
+        const why = done ? 'zbadane' : busy ? 'trwa' : early ? `epoka: ${EPOCHS[T.epoch!].name}` : !reqOk ? `najpierw: ${TECHS[T.req!].name}` : costText(T.cost);
+        box.append(el('div', { className: `trow ${done ? 'done' : !early && reqOk ? 'ok' : 'lock'}` }, el('span', { className: 'st', textContent: state }), el('b', { textContent: T.name }), el('small', { textContent: ` · ${T.info} · ${why}` })));
+      }
+    }
+    return box;
+  }
+
   function renderDev(force = false) {
     if (!game || (!force && !isOpen(devBox))) return;
     const d = game.dev, P = game.player;
@@ -2884,7 +2926,7 @@ import { GameAudio } from './audio';
     if (d.era < EPOCHS.length - 1) {
       const next = d.era + 1, tid = (['epoka1', 'epoka2', 'epoka3', 'epoka4'] as const)[d.era], tech = TECHS[tid];
       const busy = game.buildings.find(b => b.team === game.me && b.research === tid);
-      kids.push(el('p', { className: 'sub', textContent: `Następna epoka: ${EPOCHS[next].name}. Odblokuje: ${EPOCHS[next].info}. Koszt: ${costText(tech.cost)}; badanie trwa ${tech.time} s w zamku.` }));
+      kids.push(el('p', { className: 'sub', textContent: `Następna epoka: ${EPOCHS[next].name}. Odblokuje: ${unlocksOf(next)}. Koszt: ${costText(tech.cost)}; badanie trwa ${tech.time} s w zamku.` }));
       kids.push(el('ul', { className: 'needs' }, ...d.needs.map(n => el('li', { className: n.ok ? 'ok' : 'no', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }))));
       if (busy) {
         const bar = el('div', { className: 'dbar' }), fill = el('b'); fill.style.width = `${Math.min(100, busy.rt / tech.time * 100)}%`; bar.append(fill);
@@ -2901,6 +2943,7 @@ import { GameAudio } from './audio';
         kids.push(go);
       }
     } else kids.push(el('p', { className: 'sub', textContent: 'Twoje królestwo jest u szczytu potęgi.' }));
+    kids.push(techTree(d.era));
     kids.push(el('div', { className: 'pts' }, 'Punkty ścieżek do rozdania: ', el('b', { textContent: String(d.pts) }), el('span', { className: 'sub', textContent: ` · najwyższy poziom w tej epoce: ${pathCap(d.era)}` })));
     PATH_LIST.forEach((p, i) => {
       const def = PATHS[p], lv = d.lv[i], cap = pathCap(d.era);

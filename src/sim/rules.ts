@@ -276,6 +276,12 @@ export interface Mods {
   gather: number; carry: number; wallHp: number; heal: number; animalGrow: number; animalYield: number; work: number;
   /** Mnożnik ataku (wydarzenia: natchnienie, ciemność). */
   atkMul: number;
+  /** Płaska premia do ataku wojska (0.51: zamiast +5%, które ginęło przy zaokrąglaniu słabych jednostek). */
+  atkAdd: number; meleeAdd: number;
+  /** Wytrzymałość baszt, warowni i fortec (murarstwo). */
+  fortHp: number;
+  /** Jazda nie zwalnia w śniegu i błocie (podkowy). */
+  shod: number;
   /** Tempo badań (ścieżka Wiedzy), dodatkowa ludność (Ziemia), mniejszy narzut na targu (Handel). */
   research: number; pop: number; trade: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
@@ -283,30 +289,30 @@ export interface Mods {
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, research: 1, pop: 0, trade: 0, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, research: 1, pop: 0, trade: 0, income: {},
 };
 
 /** Technologia. `epoch`: od której epoki można badać; `era`: badanie przenosi do tej epoki. */
-export interface TechDef { name: string; info: string; cost: Cost; time: number; req?: TechId; epoch?: number; era?: number; apply(m: Mods): void; }
+export interface TechDef { name: string; info: string; cost: Cost; time: number; req?: TechId; epoch?: number; era?: number; /** tylko dla tej wiary (badania świątyni) */ faith?: 'dawni' | 'chrzest'; /** tylko dla tej frakcji */ faction?: FactionId; /** wykluczające się doktryny: jedna z grupy */ group?: string; /** krótka etykieta na przycisk (telefon) */ short?: string; apply(m: Mods): void; }
 export const TECHS: Record<TechId, TechDef> = {
-  ostrza1: { epoch: 1, name: 'Hartowane ostrza', info: '+2 do ataku wręcz', cost: { iron: 100, gold: 50 }, time: 40, apply: m => { m.meleeAtk += 2; } },
-  ostrza2: { epoch: 3, name: 'Stal damasceńska', info: 'kolejne +2 do ataku wręcz', cost: { iron: 200, gold: 150 }, time: 60, req: 'ostrza1', apply: m => { m.meleeAtk += 2; } },
+  ostrza1: { short: 'Ostrza I', epoch: 1, name: 'Hartowane ostrza', info: '+2 do ataku wręcz', cost: { iron: 100, gold: 50 }, time: 40, apply: m => { m.meleeAtk += 2; } },
+  ostrza2: { short: 'Ostrza II', epoch: 3, name: 'Stal damasceńska', info: 'kolejne +2 do ataku wręcz', cost: { iron: 200, gold: 150 }, time: 60, req: 'ostrza1', apply: m => { m.meleeAtk += 2; } },
   pancerz1: { epoch: 1, name: 'Kolczugi', info: '+1 pancerza dla wojska', cost: { iron: 120, gold: 60 }, time: 45, apply: m => { m.armor += 1; } },
-  pancerz2: { epoch: 3, name: 'Zbroje płytowe', info: 'kolejne +2 pancerza', cost: { iron: 250, gold: 150 }, time: 70, req: 'pancerz1', apply: m => { m.armor += 2; } },
-  belty: { epoch: 1, name: 'Stalowe bełty', info: '+2 do ataku z dystansu, +0,5 zasięgu', cost: { iron: 120, wood: 80 }, time: 45, apply: m => { m.rangedAtk += 2; m.range += 0.5; } },
-  podkowy: { epoch: 1, name: 'Podkowy', info: 'jazda o 15% szybsza', cost: { iron: 100, gold: 50 }, time: 35, apply: m => { m.cavSpeed *= 1.15; } },
-  ciezkajazda: { epoch: 3, name: 'Ciężka jazda', info: 'jazda ma o 25% więcej zdrowia', cost: { food: 200, gold: 200 }, time: 60, apply: m => { m.cavHp *= 1.25; } },
+  pancerz2: { short: 'Zbroje płytowe', epoch: 3, name: 'Zbroje płytowe', info: 'kolejne +2 pancerza', cost: { iron: 250, gold: 150 }, time: 70, req: 'pancerz1', apply: m => { m.armor += 2; } },
+  belty: { short: 'Bełty', epoch: 1, name: 'Stalowe bełty', info: '+2 do ataku z dystansu, +0,5 zasięgu', cost: { iron: 120, wood: 80 }, time: 45, apply: m => { m.rangedAtk += 2; m.range += 0.5; } },
+  podkowy: { epoch: 1, name: 'Podkowy', info: 'jazda o 10% szybsza i nie zwalnia w śniegu ani w błocie', cost: { iron: 60, gold: 40 }, time: 35, apply: m => { m.cavSpeed *= 1.1; m.shod = 1; } },
+  ciezkajazda: { epoch: 3, name: 'Ciężka jazda', info: 'jazda ma o 25% więcej zdrowia', cost: { food: 150, gold: 150 }, time: 60, apply: m => { m.cavHp *= 1.25; } },
   gwardia: { epoch: 2, name: 'Gwardia', info: 'miecznicy: +25% zdrowia i +2 ataku', cost: { food: 200, gold: 150 }, time: 55, apply: m => { m.swordHp *= 1.25; m.swordAtk += 2; } },
-  narzedzia: { name: 'Lepsze narzędzia', info: 'zbieranie surowców o 15% szybsze', cost: { wood: 150, iron: 50 }, time: 40, apply: m => { m.gather *= 1.15; } },
-  taczki: { epoch: 1, name: 'Taczki', info: 'chłop niesie 15 zamiast 10', cost: { wood: 200, gold: 50 }, time: 45, req: 'narzedzia', apply: m => { m.carry += 5; } },
-  murarstwo: { epoch: 2, name: 'Murarstwo', info: 'mury i bramy o 50% wytrzymalsze', cost: { stone: 200, gold: 100 }, time: 50, apply: m => { m.wallHp *= 1.5; } },
+  narzedzia: { short: 'Narzędzia', name: 'Lepsze narzędzia', info: 'zbieranie surowców o 20% szybsze', cost: { wood: 150, iron: 50 }, time: 40, apply: m => { m.gather *= 1.2; } },
+  taczki: { epoch: 1, name: 'Taczki', info: 'chłop niesie 15 zamiast 10', cost: { wood: 200, gold: 50 }, time: 45, apply: m => { m.carry += 5; } },
+  murarstwo: { epoch: 2, name: 'Murarstwo', info: 'mury i bramy o 50% wytrzymalsze, baszty, warownie i fortece o 25%', cost: { stone: 200, gold: 100 }, time: 50, apply: m => { m.wallHp *= 1.5; m.fortHp *= 1.25; } },
   medycyna: { epoch: 2, name: 'Medycyna', info: 'ranni powoli wracają do zdrowia poza walką', cost: { gold: 200, food: 100 }, time: 60, apply: m => { m.heal += 0.5; } },
-  cz_ogien: { epoch: 1, name: 'Czar: Kula ognia', info: 'czarodzieje rzucają kulę ognia w skupiska wrogów', cost: { gold: 150, wood: 50 }, time: 40, apply: () => {} },
-  cz_leczenie: { epoch: 1, name: 'Czar: Leczenie', info: 'czarodzieje leczą rannych sojuszników', cost: { gold: 150, food: 100 }, time: 40, apply: () => {} },
-  cz_lod: { epoch: 2, name: 'Czar: Burza lodowa', info: 'czarodzieje ranią i spowalniają skupiska wrogów', cost: { gold: 220, stone: 80 }, time: 55, apply: () => {} },
-  cz_kamien: { epoch: 3, name: 'Czar: Petryfikacja', info: 'czarodzieje zamieniają w kamień najsilniejszego wroga w pobliżu (8 s)', cost: { gold: 300, stone: 150 }, time: 70, req: 'cz_ogien', apply: () => {} },
+  cz_ogien: { short: 'Kula ognia', epoch: 1, name: 'Czar: Kula ognia', info: 'czarodzieje rzucają kulę ognia w skupiska wrogów', cost: { gold: 150, wood: 50 }, time: 40, apply: () => {} },
+  cz_leczenie: { short: 'Leczenie', epoch: 1, name: 'Czar: Leczenie', info: 'czarodzieje leczą rannych sojuszników', cost: { gold: 150, food: 100 }, time: 40, apply: () => {} },
+  cz_lod: { short: 'Burza lodowa', epoch: 2, name: 'Czar: Burza lodowa', info: 'czarodzieje ranią i spowalniają skupiska wrogów', cost: { gold: 220, stone: 80 }, time: 55, apply: () => {} },
+  cz_kamien: { short: 'Petryfikacja', epoch: 3, name: 'Czar: Petryfikacja', info: 'czarodzieje zamieniają w kamień najsilniejszego wroga w pobliżu (8 s)', cost: { gold: 300, stone: 150 }, time: 70, req: 'cz_ogien', apply: () => {} },
   runy: { epoch: 2, name: 'Runy', info: 'wieża zaklina broń żołnierzy stojących obok: runa ognia, lodu albo krwi', cost: { gold: 250, iron: 100 }, time: 60, apply: () => {} },
-  hodowla: { name: 'Selekcja hodowlana', info: 'zwierzęta rosną dwa razy szybciej i dają o 25% więcej', cost: { food: 100, gold: 100 }, time: 40, apply: m => { m.animalGrow *= 2; m.animalYield *= 1.25; } },
+  hodowla: { short: 'Hodowla', name: 'Selekcja hodowlana', info: 'zwierzęta rosną dwa razy szybciej i dają o 25% więcej', cost: { food: 100, gold: 100 }, time: 40, apply: m => { m.animalGrow *= 2; m.animalYield *= 1.25; } },
   epoka1: { era: 1, name: 'Epoka: Gród', info: 'stajnia, kuźnia, targ, świątynia, brama i bohaterowie; +2 punkty ścieżek', cost: { food: 400, wood: 250 }, time: 60, apply: () => {} },
   epoka2: { era: 2, name: 'Epoka: Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo; +2 punkty ścieżek', cost: { food: 1000, gold: 400, stone: 300 }, time: 100, apply: () => {} },
   epoka3: { era: 3, name: 'Epoka: Królestwo', info: 'stal damasceńska, zbroje płytowe, ciężka jazda; +2 punkty ścieżek', cost: { food: 1500, gold: 800, stone: 400, iron: 300 }, time: 150, apply: () => {} },

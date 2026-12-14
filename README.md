@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.50)
+# Korona: izometryczny RTS (wersja 0.51)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,20 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.51: **drzewo badań i obłe konie (po ósmej rundzie: projektant technologii i grafik).**
+
+**Drzewo badań.** W oknie Rozwój jest rozwijane „Drzewo badań” z każdym badaniem dostępnym dla twojej frakcji i wiary. Badania są pogrupowane według budowli, a przy każdym widać stan (✓ zbadane, ◷ trwa, ● dostępne, 🔒 zablokowane) i powód blokady: brakującą epokę albo poprzednie badanie. „Odblokuje” przy następnej epoce jest teraz liczone z danych gry (budowle, jednostki twojej frakcji, badania), a nie z ręcznego opisu, który pomijał połowę rzeczy.
+
+**Przyciski badań.** Każde badanie ma ikonę swojego rodzaju (ostrza, tarcza, celownik, mur, leczenie, czary) zamiast jednej kolby dla wszystkich. Na telefonie etykiety łamią się na dwa wiersze, a długie nazwy mają krótkie wersje (np. „Ostrza I”), więc nie znikają za wielokropkiem. Punkty ścieżek do rozdania widać jako klikalną ★ w linii zasobów.
+
+**Martwe liczby w symulacji:**
+- premie „+5% ataku” (ścieżka Wojny, wiara dawnych, okrutny władca) ginęły przy zaokrąglaniu słabych jednostek, więc są teraz płaskie: „+1 ataku”;
+- podkowy szkodziły, bo kosztowały dużo i dawały mało; teraz kosztują 60 żelaza i 40 złota, a jazda jest o 10% szybsza i nie zwalnia w śniegu ani w błocie;
+- murarstwo wzmacnia też baszty, warownie i fortece (+25%), więc liczy się w Koronie;
+- lepsze narzędzia +20%, taczki bez wymagań, ciężka jazda tańsza (150 żywności i 150 złota).
+
+**Modele.** Konie zbudowane od nowa: zamiast pudełek mają obły tułów, wysoką szyję, łeb z pyskiem i uszami, grzywę i zwężające się nogi. Derka i kropierz układają się na grzbiecie i mają barwę drużyny. Ramka klatki jeźdźców jest szersza, bo wcześniej ucinała koniom łby. Barwa drużyny jest teraz widoczna z każdej strony: tarcze, chorągwie, opaski i czuby na hełmach. Kusznik wikingów trzyma kuszę, a nie łuk, jazda lekka nosi kopie, a chorąży ma większą chorągiew.
 
 W wersji 0.50: **kodeks i lekcja Korony.**
 

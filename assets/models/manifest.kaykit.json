@@ -31,7 +31,8 @@
         "2H_Sword"
       ],
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Round_Shield"
       ],
       "clips": {
         "walk": "Walking_A",
@@ -138,16 +139,25 @@
       "hide": [
         "1H_Axe_Offhand",
         "2H_Axe",
-        "Mug"
+        "Mug",
+        "1H_Axe"
       ],
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield",
+        "Banner"
       ],
       "clips": {
         "walk": "Idle",
         "idle": "Idle",
         "action": "1H_Melee_Attack_Chop"
-      }
+      },
+      "props": [
+        {
+          "kind": "lance",
+          "bone": "chest"
+        }
+      ]
     },
     "knight": {
       "file": "Knight.glb",
@@ -161,7 +171,8 @@
         "2H_Sword"
       ],
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Badge_Shield"
       ],
       "clips": {
         "walk": "Idle",
@@ -345,12 +356,17 @@
         "Barbarian_Hat"
       ],
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "clips": {
         "walk": "Walking_A",
         "idle": "2H_Melee_Idle",
         "action": "2H_Melee_Attack_Chop"
+      },
+      "hat": {
+        "kind": "rogaty",
+        "team": true
       }
     },
     "hwarrior": {
@@ -460,7 +476,8 @@
         "Barbarian_ArmRight": "#f3ead6"
       },
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield"
       ],
       "clips": {
         "walk": "Walking_A",
@@ -507,12 +524,6 @@
         "Knife_Offhand",
         "Throwable"
       ],
-      "tint": {
-        "Rogue_Body": "#fff4dc",
-        "Rogue_Head_Hooded": "#fff4dc",
-        "Rogue_ArmLeft": "#fff4dc",
-        "Rogue_ArmRight": "#fff4dc"
-      },
       "teamMeshes": [
         "Rogue_Cape"
       ],
@@ -520,6 +531,12 @@
         "walk": "Idle",
         "idle": "1H_Ranged_Aiming",
         "action": "1H_Ranged_Shoot"
+      },
+      "paint": {
+        "Rogue_Body": "#c8a870",
+        "Rogue_Head_Hooded": "#fff4dc",
+        "Rogue_ArmLeft": "#fff4dc",
+        "Rogue_ArmRight": "#fff4dc"
       }
     },
     "szejk": {
@@ -533,12 +550,6 @@
         "Knife_Offhand",
         "Throwable"
       ],
-      "tint": {
-        "Rogue_Body": "#fff4dc",
-        "Rogue_Head_Hooded": "#fff4dc",
-        "Rogue_ArmLeft": "#fff4dc",
-        "Rogue_ArmRight": "#fff4dc"
-      },
       "teamMeshes": [
         "Rogue_Cape"
       ],
@@ -546,6 +557,12 @@
         "walk": "Idle",
         "idle": "Idle",
         "action": "1H_Melee_Attack_Slice_Diagonal"
+      },
+      "paint": {
+        "Rogue_Body": "#c8a870",
+        "Rogue_Head_Hooded": "#fff4dc",
+        "Rogue_ArmLeft": "#fff4dc",
+        "Rogue_ArmRight": "#fff4dc"
       }
     },
     "mnich": {
@@ -721,7 +738,9 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Rectangle_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -743,14 +762,16 @@
         "action": "1H_Melee_Attack_Stab"
       },
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       }
     },
     "archer": {
       "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
         "Knife_Offhand",
@@ -772,6 +793,10 @@
         "walk": "Walking_A",
         "idle": "2H_Ranged_Aiming",
         "action": "2H_Ranged_Shoot"
+      },
+      "hat": {
+        "kind": "kapalin",
+        "team": true
       }
     },
     "horsearcher": {
@@ -855,7 +880,8 @@
       "file": "Barbarian.glb",
       "height": 0.66,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -870,7 +896,8 @@
         "Barbarian_ArmRight": "#c9a882"
       },
       "hat": {
-        "kind": "kasa"
+        "kind": "kasa",
+        "team": true
       },
       "clips": {
         "walk": "Walking_A",
@@ -883,7 +910,8 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -903,7 +931,8 @@
         "Knight_LegRight": "#4a3a40"
       },
       "hat": {
-        "kind": "kabuto"
+        "kind": "kabuto",
+        "team": true
       },
       "props": [
         {
@@ -921,7 +950,8 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -942,7 +972,8 @@
       },
       "hat": {
         "kind": "kasa",
-        "color": "#3a3036"
+        "color": "#3a3036",
+        "team": true
       },
       "props": [
         {
@@ -960,7 +991,8 @@
       "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
         "Knife_Offhand",
@@ -975,7 +1007,8 @@
         "Rogue_ArmRight": "#b85a48"
       },
       "hat": {
-        "kind": "kasa"
+        "kind": "kasa",
+        "team": true
       },
       "props": [
         {
@@ -994,7 +1027,8 @@
       "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
         "Knife_Offhand",
@@ -1009,7 +1043,8 @@
       },
       "hat": {
         "kind": "kasa",
-        "color": "#3a3036"
+        "color": "#3a3036",
+        "team": true
       },
       "clips": {
         "walk": "Walking_A",
@@ -1022,7 +1057,8 @@
       "file": "Knight.glb",
       "height": 0.62,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "TeamHat"
       ],
       "mount": "horse",
       "hide": [
@@ -1043,7 +1079,8 @@
         "Knight_LegRight": "#4a3a40"
       },
       "hat": {
-        "kind": "kabuto"
+        "kind": "kabuto",
+        "team": true
       },
       "props": [
         {
@@ -1061,7 +1098,8 @@
       "file": "Rogue.glb",
       "height": 0.6,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "mount": "horse",
       "hide": [
@@ -1077,7 +1115,8 @@
         "Rogue_ArmRight": "#b85a48"
       },
       "hat": {
-        "kind": "kasa"
+        "kind": "kasa",
+        "team": true
       },
       "props": [
         {
@@ -1124,7 +1163,9 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Round_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1143,7 +1184,8 @@
         "Knight_LegRight": "#8a6a4a"
       },
       "hat": {
-        "kind": "szyszak"
+        "kind": "szyszak",
+        "team": true
       },
       "props": [
         {
@@ -1161,7 +1203,8 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Round_Shield"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1356,7 +1399,8 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Round_Shield"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1482,14 +1526,17 @@
       "file": "Barbarian.glb",
       "height": 0.6,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield",
+        "Banner"
       ],
       "mount": "horse",
       "hide": [
         "1H_Axe_Offhand",
         "2H_Axe",
         "Mug",
-        "Barbarian_Hat"
+        "Barbarian_Hat",
+        "1H_Axe"
       ],
       "tint": {
         "Barbarian_Body": "#8fb070",
@@ -1504,7 +1551,13 @@
         "idle": "Idle",
         "action": "1H_Melee_Attack_Chop"
       },
-      "group": "natura"
+      "group": "natura",
+      "props": [
+        {
+          "kind": "lance",
+          "bone": "chest"
+        }
+      ]
     },
     "horsearcher@natura": {
       "file": "Rogue_Hooded.glb",
@@ -1543,7 +1596,8 @@
       "file": "Barbarian.glb",
       "height": 0.66,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -1559,7 +1613,8 @@
       },
       "beard": "#a0522d",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "clips": {
         "walk": "Walking_A",
@@ -1576,7 +1631,9 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Round_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1596,7 +1653,8 @@
       },
       "beard": "#c8642c",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "props": [
         {
@@ -1618,7 +1676,9 @@
       "file": "Knight.glb",
       "height": 0.7,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "Rectangle_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1638,7 +1698,8 @@
       },
       "beard": "#d9a050",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "props": [
         {
@@ -1660,7 +1721,8 @@
       "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
         "Knife_Offhand",
@@ -1676,7 +1738,8 @@
       },
       "beard": "#b05a2a",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "props": [
         {
@@ -1699,7 +1762,8 @@
       "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
         "Knife_Offhand",
@@ -1714,7 +1778,8 @@
       },
       "beard": "#7a4a2a",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "clips": {
         "walk": "Walking_A",
@@ -1731,7 +1796,8 @@
       "file": "Knight.glb",
       "height": 0.6,
       "teamMeshes": [
-        "Knight_Cape"
+        "Knight_Cape",
+        "TeamHat"
       ],
       "mount": "horse",
       "hide": [
@@ -1753,7 +1819,8 @@
       },
       "beard": "#c8642c",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "props": [
         {
@@ -1775,7 +1842,8 @@
       "file": "Rogue.glb",
       "height": 0.58,
       "teamMeshes": [
-        "Rogue_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "mount": "horse",
       "hide": [
@@ -1792,7 +1860,8 @@
       },
       "beard": "#b05a2a",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "props": [
         {
@@ -1915,7 +1984,8 @@
       "height": 0.7,
       "teamMeshes": [
         "Knight_Cape",
-        "Banner"
+        "Banner",
+        "Rectangle_Shield"
       ],
       "hide": [
         "1H_Sword_Offhand",
@@ -1935,7 +2005,13 @@
         "walk": "Walking_A",
         "idle": "Idle",
         "action": "Idle"
-      }
+      },
+      "box": [
+        44,
+        84,
+        22,
+        76
+      ]
     },
     "peasant@wikingowie": {
       "file": "Barbarian.glb",
@@ -1968,7 +2044,9 @@
       "file": "Barbarian.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -1984,7 +2062,8 @@
       "group": "wikingowie",
       "beard": "#c8642c",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "clips": {
         "walk": "Walking_A",
@@ -1996,7 +2075,9 @@
       "file": "Barbarian.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -2013,7 +2094,8 @@
       "group": "wikingowie",
       "beard": "#e0c070",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "props": [
         {
@@ -2030,7 +2112,8 @@
       "file": "Barbarian.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -2048,7 +2131,8 @@
       "group": "wikingowie",
       "beard": "#b05a2a",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "props": [
         {
@@ -2063,35 +2147,31 @@
       }
     },
     "crossbowman@wikingowie": {
-      "file": "Barbarian.glb",
+      "file": "Rogue.glb",
       "height": 0.68,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Rogue_Cape",
+        "TeamHat"
       ],
       "hide": [
-        "1H_Axe_Offhand",
-        "Barbarian_Round_Shield",
-        "1H_Axe",
-        "2H_Axe",
-        "Mug",
-        "Barbarian_Hat"
+        "Knife_Offhand",
+        "1H_Crossbow",
+        "Knife",
+        "Throwable"
       ],
+      "paint": {
+        "Rogue_Body": "#8a6a48"
+      },
       "tint": {
-        "Barbarian_Body": "#8a6a48",
-        "Barbarian_ArmLeft": "#e2b892",
-        "Barbarian_ArmRight": "#e2b892"
+        "Rogue_ArmLeft": "#e2b892",
+        "Rogue_ArmRight": "#e2b892"
       },
       "group": "wikingowie",
       "beard": "#d8a050",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
-      "props": [
-        {
-          "kind": "bow",
-          "bone": "handslot.l"
-        }
-      ],
       "clips": {
         "walk": "Walking_A",
         "idle": "2H_Ranged_Aiming",
@@ -2102,13 +2182,17 @@
       "file": "Barbarian.glb",
       "height": 0.6,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "Barbarian_Round_Shield",
+        "TeamHat",
+        "Banner"
       ],
       "hide": [
         "1H_Axe_Offhand",
         "2H_Axe",
         "Mug",
-        "Barbarian_Hat"
+        "Barbarian_Hat",
+        "1H_Axe"
       ],
       "tint": {
         "Barbarian_Body": "#8a6a48",
@@ -2118,20 +2202,28 @@
       "group": "wikingowie",
       "beard": "#c8642c",
       "hat": {
-        "kind": "rogaty"
+        "kind": "rogaty",
+        "team": true
       },
       "mount": "horse",
       "clips": {
         "walk": "Idle",
         "idle": "Idle",
         "action": "1H_Melee_Attack_Chop"
-      }
+      },
+      "props": [
+        {
+          "kind": "lance",
+          "bone": "chest"
+        }
+      ]
     },
     "horsearcher@wikingowie": {
       "file": "Barbarian.glb",
       "height": 0.58,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -2149,7 +2241,8 @@
       "group": "wikingowie",
       "beard": "#b05a2a",
       "hat": {
-        "kind": "kapalin"
+        "kind": "kapalin",
+        "team": true
       },
       "mount": "horse",
       "props": [
@@ -2168,7 +2261,8 @@
       "file": "Barbarian.glb",
       "height": 0.76,
       "teamMeshes": [
-        "Barbarian_Cape"
+        "Barbarian_Cape",
+        "TeamHat"
       ],
       "hide": [
         "1H_Axe_Offhand",
@@ -2193,7 +2287,8 @@
         1.0
       ],
       "hat": {
-        "kind": "wilk"
+        "kind": "wilk",
+        "team": true
       }
     },
     "drakkar": {

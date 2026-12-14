@@ -807,7 +807,12 @@ export class SkirmishAI {
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
-        if (tg) { const [x, y] = this.around(g, c, tg); g.command(me, { t: 'amove', ids: idle.map(u => u.id), x, y }); }
+        const mid = idle.reduce((b, u) => ((u.x - c[0]) ** 2 + (u.y - c[1]) ** 2 < (b.x - c[0]) ** 2 + (b.y - c[1]) ** 2 ? u : b), idle[0]);
+        // 0.51: fala, która nie weszła na statki, stała w domu z celem za wodą do końca gry; teraz cel odkładamy i szukamy innego
+        if (tg && !g.landReach([Math.floor(mid.x), Math.floor(mid.y)], tg) && !this.s.sea) {
+          this.noReach.set(this.s.target, t + 240);
+          this.s.target = -1; this.s.sent = undefined; this.s.attackAt = t + 30;
+        } else if (tg) { const [x, y] = this.around(g, c, tg); g.command(me, { t: 'amove', ids: idle.map(u => u.id), x, y }); }
         else this.s.target = -1;
       }
       return;

@@ -175,6 +175,8 @@ export interface Loot { id: number; kind: ItemId; x: number; y: number; }
 export interface Effect { k: number; x: number; y: number; r: number; t: number; }
 /** Nacisk: promień wokół siedziby, w którym rany jednostek się liczą, i próg „ataku”. */
 export const PRESS_NEAR = 25, PRESS_SIEGE = 150;
+/** Umocnienia, które wzmacnia murarstwo (obok murów i bram). */
+const FORTS = new Set<string>(['baszta', 'warownia', 'forteca']);
 export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 } as const;
 
 /** Artefakt na mapie, strzeżony przez bestie; zdobywa go, kto pierwszy dotrze, gdy strażnicy padną. */
@@ -1124,6 +1126,7 @@ export class Game {
       progress: done ? 1 : 0, done, queue: [], qt: 0, rally: null, stalled: false, research: null, rt: 0,
     };
     if (def.wall || def.gate) { b.maxHp = Math.round(b.maxHp * this.players[team].mods.wallHp); b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1); }
+    else if (FORTS.has(kind) && this.players[team]?.mods.fortHp !== 1) { b.maxHp = Math.round(b.maxHp * this.players[team].mods.fortHp); b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1); }
     const block: boolean | number = def.gate ? team : true;
     if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(x + dx, y + dy, block);
     this.buildings.push(b);
@@ -2581,7 +2584,8 @@ export class Game {
     if (u.think <= 0 || (u.pathIndex >= u.path.length && !u.pathWait)) {
       u.think = 0.6; u.goal = -1;
       // statek stoi daleko od brzegu: podpływa do najbliższego lądu, gdzie czeka oddział
-      if (s.order.k === 'idle' && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
+      // (0.51: do 30 kafelków; przy 9 oddział komputera stał na plaży, a koga czekała dalej w zatoce)
+      if (s.order.k === 'idle' && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 30) {
         const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y), s);
         if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: 'move', x: spot[0], y: spot[1] });
       }
@@ -3472,7 +3476,7 @@ export class Game {
     applyFaithMods(m, p.faith ?? null);
     applyDynMods(m, p.dyn);
     if (this.director) { const f = this.director.fxFor(team, this.time); m.atkMul *= f.atk; m.gather *= f.gather; }
-    const oldWall = p.mods.wallHp;
+    const oldWall = p.mods.wallHp, oldFort = p.mods.fortHp;
     p.mods = m;
     for (const u of this.units) if (u.team === team) {
       const nm = this.maxHpOf(u);
@@ -3480,6 +3484,10 @@ export class Game {
     }
     if (m.wallHp !== oldWall) for (const b of this.buildings) if (b.team === team && (BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate)) {
       const nm = Math.round(bldMaxHp(b.kind, p.faction) * m.wallHp);
+      b.hp = b.hp * nm / b.maxHp; b.maxHp = nm;
+    }
+    if (m.fortHp !== oldFort) for (const b of this.buildings) if (b.team === team && FORTS.has(b.kind)) {
+      const nm = Math.round(bldMaxHp(b.kind, p.faction) * m.fortHp);
       b.hp = b.hp * nm / b.maxHp; b.maxHp = nm;
     }
   }
@@ -3498,7 +3506,7 @@ export class Game {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
     if (u.type === 'swordsman') a += m.swordAtk;
-    if (!d.gatherer) a *= m.atkMul;
+    if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -3528,7 +3536,7 @@ export class Game {
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1;
     // zimowy śnieg: marsz wolniejszy poza traktami (statki i latające bez zmian)
-    if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
+    if (this.snow > 0 && !d.ship && !d.flier && !(d.mounted && m.shod) && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
   }
 

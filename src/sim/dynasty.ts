@@ -13,7 +13,7 @@ export interface FaithDef { name: string; info: string; unit: UnitType; likes: s
 export const FAITHS: Record<FaithId, FaithDef> = {
   dawni: {
     name: 'Dawni bogowie', unit: 'woj', likes: ['slowianie'], dislikes: ['klasztor'],
-    info: 'Perun i Weles. Świątynia szkoli Wojów, wojsko ma +5% ataku. Słowianie cię pokochają, klasztor odwróci się od ciebie.',
+    info: 'Perun i Weles. Świątynia szkoli Wojów, piechota ma +1 ataku wręcz. Słowianie cię pokochają, klasztor odwróci się od ciebie.',
   },
   chrzest: {
     name: 'Chrzest', unit: 'mnich', likes: ['klasztor', 'kupcy'], dislikes: ['slowianie'],
@@ -22,7 +22,7 @@ export const FAITHS: Record<FaithId, FaithDef> = {
 };
 
 export function applyFaithMods(m: Mods, f: FaithId | null) {
-  if (f === 'dawni') m.atkMul *= 1.05;
+  if (f === 'dawni') m.meleeAdd += 1;
   if (f === 'chrzest') m.income.gold = (m.income.gold ?? 0) + 0.15;
 }
 
@@ -44,7 +44,7 @@ export const TRAITS: Record<TraitId, { name: string; info: string; good: boolean
   budowniczy: { name: 'Budowniczy', info: 'budowa i badania o 10% szybsze', good: true },
   krzepki: { name: 'Krzepki', info: 'żyje dłużej', good: true },
   chorowity: { name: 'Chorowity', info: 'żyje krócej', good: false },
-  okrutny: { name: 'Okrutny', info: '+5% ataku, ale ludy niezależne go nie lubią', good: false },
+  okrutny: { name: 'Okrutny', info: '+1 ataku wojska, ale ludy niezależne go nie lubią', good: false },
   wyksztalcony: { name: 'Wykształcony', info: 'przygotowany do rządów: +5% zbierania i badań', good: true },
 };
 const RANDOM_TRAITS: TraitId[] = ['waleczny', 'madry', 'pobozny', 'gospodarny', 'hojny', 'budowniczy', 'krzepki', 'chorowity', 'okrutny'];
@@ -94,7 +94,7 @@ export function applyDynMods(m: Mods, d: DynState | undefined) {
   if (!d) return;
   for (const t of d.ruler.traits) {
     if (t === 'waleczny') m.atkMul *= 1.06;
-    if (t === 'okrutny') m.atkMul *= 1.05;
+    if (t === 'okrutny') m.atkAdd += 1;
     if (t === 'madry') m.research *= 1.12;
     if (t === 'pobozny') m.heal += 0.3;
     if (t === 'gospodarny') m.gather *= 1.06;

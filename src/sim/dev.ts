@@ -62,7 +62,7 @@ export const PATH_LIST: PathId[] = ['wojna', 'handel', 'wiara', 'wiedza', 'ziemi
 export const PATH_MAX = 5;
 export interface PathDef { name: string; info: string; deed: string; per: number; }
 export const PATHS: Record<PathId, PathDef> = {
-  wojna: { name: 'Wojna', info: '+5% ataku wojska na poziom; od 3. poziomu +1 pancerza', deed: 'pokonani wrogowie', per: 25 },
+  wojna: { name: 'Wojna', info: '+1 ataku wojska na poziomach 1, 3 i 5; od 3. poziomu +1 pancerza', deed: 'pokonani wrogowie', per: 25 },
   handel: { name: 'Handel', info: 'targ: narzut mniejszy o 4% na poziom; +6 złota na minutę na poziom', deed: 'transakcje na targu i trybuty', per: 12 },
   wiara: { name: 'Wiara', info: 'ranni wracają do zdrowia (+0,3/s na poziom), świątynie leczą mocniej', deed: 'minuty modlitw w świątyniach', per: 5 },
   wiedza: { name: 'Wiedza i magia', info: 'badania o 8% szybsze na poziom', deed: 'ukończone badania', per: 3 },
@@ -86,7 +86,8 @@ export const newDev = (): DevState => ({ lv: [0, 0, 0, 0, 0], pts: 0, deeds: [0,
 
 export function applyPathMods(m: Mods, d: DevState) {
   const [wo, ha, wi, wd, zi] = d.lv;
-  m.atkMul *= 1 + 0.05 * wo;
+  // Wojna: +1 ataku na poziomach 1, 3 i 5 (+5% ginęło w zaokrągleniu przy ataku 6–9)
+  m.atkAdd += Math.ceil(wo / 2);
   if (wo >= 3) m.armor += 1;
   m.trade += 0.04 * ha;
   if (ha) m.income.gold = (m.income.gold ?? 0) + 0.1 * ha;

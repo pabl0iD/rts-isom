@@ -25,7 +25,7 @@ export interface UnitSpec {
   /** Krępa sylwetka: mnożnik szerokości i wysokości (krasnolud). */
   squash?: [number, number];
   /** Nakrycie głowy narysowane kodem (stroje nacji). */
-  hat?: { kind: HatKind; color?: string };
+  hat?: { kind: HatKind; color?: string; /** Opaska i czub w barwie drużyny (siatka TeamHat: dopisz do teamMeshes). */ team?: boolean };
   /** Broń i rekwizyty narysowane kodem w dłoni (kość handslot.r albo handslot.l). */
   props?: { kind: PropKind; bone?: string; color?: string }[];
   /** Grupa arkuszy: jednostki nacji trafiają do osobnych arkuszy, wczytywanych tylko dla nacji w grze. */
@@ -207,33 +207,50 @@ function makeHorse(war: boolean): Horse {
   const root = new THREE.Group();
   const coat = flat(war ? 0x5e4636 : 0x8a5a34), dark = flat(0x2a1c12), hoof = flat(0x1e1712);
   const body = new THREE.Group(); root.add(body);
-  body.add(box(0.26, 0.24, 0.62, coat, 0, 0.5, 0));
-  body.add(box(0.22, 0.2, 0.18, coat, 0, 0.52, 0.34));
-  // szyja i głowa
-  const neck = box(0.15, 0.32, 0.16, coat, 0, 0.7, 0.4); neck.rotation.x = -0.55; body.add(neck);
-  const head = box(0.13, 0.13, 0.28, coat, 0, 0.84, 0.56); head.rotation.x = 0.35; body.add(head);
-  body.add(box(0.135, 0.06, 0.08, dark, 0, 0.8, 0.69));
-  for (const sx of [-0.04, 0.04]) body.add(box(0.03, 0.08, 0.03, coat, sx, 0.95, 0.47));
-  const mane = box(0.04, 0.3, 0.1, dark, 0, 0.76, 0.36); mane.rotation.x = -0.55; body.add(mane);
-  const tail = box(0.06, 0.28, 0.07, dark, 0, 0.44, -0.36); tail.rotation.x = 0.35; body.add(tail);
+  // (0.51: obłe bryły zamiast pudełek) tułów: beczka z wyraźną klatką piersiową i zadem
+  const blb = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), m); o.scale.set(w, h, d); o.position.set(x, y, z); return o; };
+  // jedna kapsuła zamiast trzech kulek (koraliki były widać pod światło), lekko wypukła pierś i zad wtopione w nią
+  const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(0.135, 0.4, 6, 14), coat); trunk.rotation.x = Math.PI / 2; trunk.scale.set(1, 1, 1.08); trunk.position.set(0, 0.53, 0); body.add(trunk);
+  body.add(blb(0.25, 0.27, 0.3, coat, 0, 0.535, 0.19));
+  body.add(blb(0.27, 0.27, 0.32, coat, 0, 0.545, -0.2));
+  // szyja: wysoka i wąska bryła (jak u konia, nie walec), pochylona ku przodowi
+  const neck = blb(0.12, 0.38, 0.2, coat, 0, 0.72, 0.36); neck.rotation.x = 0.55; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, 0.85, 0.54); head.rotation.x = 0.55; body.add(head);
+  head.add(blb(0.12, 0.13, 0.17, coat, 0, 0, 0));
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.17, 8), coat); muzzle.rotation.x = Math.PI / 2; muzzle.position.set(0, -0.02, 0.13); head.add(muzzle);
+  head.add(blb(0.085, 0.075, 0.06, dark, 0, -0.025, 0.215));
+  for (const sx of [-0.04, 0.04]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.08, 4), coat); ear.position.set(sx, 0.09, -0.04); head.add(ear); }
+  for (const sx of [-0.055, 0.055]) head.add(blb(0.02, 0.02, 0.02, flat(0x0a0806), sx, 0.02, 0.04));
+  // grzywa: szereg kępek wzdłuż szyi, ogon: dwa zwężające się pasma
+  for (let i = 0; i < 5; i++) { const t = i / 4; const tuft = blb(0.045, 0.09, 0.08, dark, 0, 0.67 + t * 0.2, 0.27 + t * 0.15); tuft.rotation.x = 0.6; body.add(tuft); }
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.42, 7), dark); tail.position.set(0, 0.38, -0.44); tail.rotation.x = Math.PI + 0.3; tail.scale.z = 0.7; body.add(tail);
   const teamNames: string[] = [];
   if (war) {
     // kropierz: płachta w barwach drużyny i zbroja na łbie
     const cloth = flat(0xff1a1a, 0.95);
-    const c1 = box(0.3, 0.2, 0.66, cloth, 0, 0.42, 0, 'Caparison'); body.add(c1);
-    const c2 = box(0.31, 0.1, 0.5, cloth, 0, 0.3, 0, 'Caparison2'); body.add(c2);
+    // kropierz układa się na obłym tułowiu i opada fałdą (bez pudła)
+    const c1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), cloth); c1.scale.set(0.37, 0.34, 0.88); c1.position.set(0, 0.53, -0.01); c1.name = 'Caparison'; body.add(c1);
+    const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.22, 14, 1, true), cloth); c2.scale.z = 2.15; c2.position.set(0, 0.38, -0.01); c2.name = 'Caparison2';
+    (c2.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; body.add(c2);
     teamNames.push('Caparison', 'Caparison2');
-    body.add(box(0.14, 0.05, 0.22, flat(0xb0b4ba, 0.4, 0.6), 0, 0.9, 0.55));
+    head.add(blb(0.135, 0.1, 0.21, flat(0xb0b4ba, 0.4, 0.6), 0, 0.035, 0.04));
   } else {
-    const blanket = box(0.3, 0.14, 0.26, flat(0xff1a1a, 0.95), 0, 0.58, -0.02, 'Blanket');
+    // derka: czasza okrywająca grzbiet i boki (zamiast pudełka), w barwach drużyny
+    const blanket = new THREE.Mesh(new THREE.SphereGeometry(0.5, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), flat(0xff1a1a, 0.95));
+    (blanket.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+    blanket.scale.set(0.34, 0.5, 0.36); blanket.position.set(0, 0.43, -0.02); blanket.name = 'Blanket';
     body.add(blanket); teamNames.push('Blanket');
   }
-  body.add(box(0.28, 0.05, 0.22, flat(0x5a3a1e), 0, 0.64, -0.02));
+  // siodło: niska czasza z łękiem
+  const saddle = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.3), flat(0x5a3a1e)); saddle.scale.set(0.3, 0.3, 0.26); saddle.position.set(0, 0.55, -0.02); body.add(saddle);
+  body.add(blb(0.12, 0.06, 0.04, flat(0x4a2e16), 0, 0.665, 0.1));
   const legs: THREE.Object3D[] = [];
   for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 0.44, z);
-    pivot.add(box(0.075, 0.36, 0.08, coat, 0, -0.18, 0));
-    pivot.add(box(0.08, 0.06, 0.09, hoof, 0, -0.41, 0.005));
+    // noga zwężająca się ku pęcinie, udo obłe, kopyto ścięte
+    pivot.add(blb(0.1, 0.16, 0.12, coat, 0, -0.03, 0));
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.05, 0.32, 7), coat); shin.position.y = -0.22; pivot.add(shin);
+    const hf = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.06, 7), hoof); hf.position.set(0, -0.41, 0.005); pivot.add(hf);
     body.add(pivot); legs.push(pivot);
   }
   return { root, legs, saddleY: 0.67, teamNames };
@@ -292,6 +309,13 @@ interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; le
 
 type HatKind = 'kasa' | 'kabuto' | 'turban' | 'szyszak' | 'rogaty' | 'lisc' | 'kapalin' | 'wilk' | 'kaptur';
 /** Nakrycie głowy w skali głowy KayKit (szerokość ok. 0,26), środek dna w (0, 0, 0). */
+/** Barwa drużyny widoczna z każdej strony: opaska wokół nakrycia i czub (koński włos) na szczycie. */
+function addTeamHat(g: THREE.Group, kind: HatKind) {
+  const red = flat(0xff1a1a, 0.95);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(kind === 'kasa' ? 0.125 : 0.142, 0.022, 6, 18), red); band.rotation.x = Math.PI / 2; band.position.y = 0.0; band.name = 'TeamHat'; g.add(band);
+  const top = kind === 'szyszak' ? 0.2 : kind === 'kasa' ? 0.09 : 0.12;
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.16), red); crest.position.set(0, top + 0.02, -0.03); crest.name = 'TeamHat'; g.add(crest);
+}
 function makeHat(kind: HatKind, color?: string): THREE.Group {
   const g = new THREE.Group();
   const c = (hex: number) => flat(color ? new THREE.Color(color).getHex() : hex, 0.8);
@@ -349,7 +373,7 @@ function makeHat(kind: HatKind, color?: string): THREE.Group {
   return g;
 }
 
-type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear' | 'banner' | 'cross' | 'axe2';
+type PropKind = 'spear' | 'yari' | 'bow' | 'scimitar' | 'katana' | 'hammer' | 'staff' | 'woodspear' | 'banner' | 'cross' | 'axe2' | 'lance';
 /** Broń w skali modelu (H: wysokość postaci w jednostkach pliku); rękojeść w (0, 0, 0), ostrze w stronę +Y. */
 function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
   const g = new THREE.Group(), k = H / 2.6;
@@ -360,6 +384,16 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
     cyl(0.055, 2.9, wood, 0.75);
     const head = new THREE.Mesh(kind === 'yari' ? new THREE.ConeGeometry(0.07 * k, 0.55 * k, 4) : new THREE.ConeGeometry(0.13 * k, 0.46 * k, 4), kind === 'woodspear' ? flat(0x5a4a3a) : steel);
     head.position.y = (2.2 + (kind === 'yari' ? 0.27 : 0.23)) * k; g.add(head);
+  } else if (kind === 'lance') {
+    // kopia jeźdźca trzymana pionowo przy prawym boku (kość chest), z proporcem w barwie drużyny (siatka Banner)
+    const side = new THREE.Group(); side.position.set(-0.42 * k, 0, 0.12 * k); g.add(side);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * k, 0.045 * k, 3.4 * k, 6), wood); pole.position.y = 0.6 * k; side.add(pole);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09 * k, 0.4 * k, 4), steel); tip.position.y = 2.5 * k; side.add(tip);
+    const pen = new THREE.Mesh(new THREE.BoxGeometry(0.02 * k, 0.4 * k, 0.8 * k, 1, 2, 4), flat(0xff1a1a, 0.95));
+    pen.position.set(0, 2.05 * k, -0.4 * k); pen.rotation.y = -Math.PI / 4; pen.name = 'Banner';
+    const pp = pen.geometry.attributes.position as THREE.BufferAttribute;
+    for (let q = 0; q < pp.count; q++) { const z = pp.getZ(q), t = (z / k + 0.4) / 0.8; pp.setY(q, pp.getY(q) * (0.35 + 0.65 * t)); pp.setX(q, pp.getX(q) + Math.sin(z * 8 / k) * 0.04 * k); }
+    pen.geometry.computeVertexNormals(); side.add(pen);
   } else if (kind === 'bow') {
     // łuk: łuk torusa i cięciwa
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.68 * k, 0.05 * k, 6, 16, Math.PI * 0.9), wood);
@@ -377,13 +411,14 @@ function makeProp(kind: PropKind, H: number, color?: string): THREE.Group {
   } else if (kind === 'banner') {
     // chorągiew na plecach (jak u husarza): drzewce za karkiem, płat w barwach drużyny (maska), złoty grot
     const back = new THREE.Group(); back.position.set(0, 0, -0.32 * k); g.add(back);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * k, 0.035 * k, 2.1 * k, 6), wood); pole.position.y = 0.72 * k; back.add(pole);
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.02 * k, 0.6 * k, 0.72 * k, 1, 3, 5), flat(0xff1a1a, 0.95));
-    cloth.position.set(-0.26 * k, 1.38 * k, -0.26 * k); cloth.rotation.y = -Math.PI / 4; cloth.name = 'Banner';
+    // (0.51: większa chorągiew i wyżej: wcześniej 6 px w grze, chorąży mylił się z miecznikiem)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * k, 0.04 * k, 2.9 * k, 6), wood); pole.position.y = 1.0 * k; back.add(pole);
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.02 * k, 1.0 * k, 1.15 * k, 1, 4, 6), flat(0xff1a1a, 0.95));
+    cloth.position.set(-0.4 * k, 1.85 * k, -0.4 * k); cloth.rotation.y = -Math.PI / 4; cloth.name = 'Banner';
     const pos = cloth.geometry.attributes.position as THREE.BufferAttribute;
     for (let q = 0; q < pos.count; q++) { const z = pos.getZ(q); pos.setX(q, pos.getX(q) + Math.sin(z * 8 / k) * 0.05 * k); }
     cloth.geometry.computeVertexNormals(); back.add(cloth);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06 * k, 0.22 * k, 4), gold); tip.position.y = 1.85 * k; back.add(tip);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07 * k, 0.26 * k, 4), gold); tip.position.y = 2.55 * k; back.add(tip);
   } else if (kind === 'cross') {
     // pastorał kapłana: wysoka laska ze złotym krzyżem (z daleka odróżnia go od chłopa w bieli)
     // wysoki i gruby krzyż: widać go nad głową z każdej strony
@@ -1220,7 +1255,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       root.updateMatrixWorld(true);
       const H = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y || 2.6;
       for (const pr of spec.props ?? []) {
-        if ((pr.kind === 'banner') !== late) continue;
+        if ((pr.kind === 'banner' || pr.kind === 'lance') !== late) continue;
         const bone = root.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(pr.bone ?? 'handslot.r'));
         if (!bone) { log.push(`${type}: brak kości ${pr.bone}`); continue; }
         const prop = makeProp(pr.kind, H, pr.color);
@@ -1266,6 +1301,8 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const head = root.getObjectByName('head');
       const hm = root.getObjectByName(spec.file.replace('.glb', '') + '_Head') ?? head;
       if (head && hm) {
+        // ramka siatki ze skórą jest liczona raz (w pozie z place()) i zapamiętana: liczymy ją od nowa w bieżącej pozie (jeździec siedzi)
+        if ((hm as THREE.SkinnedMesh).isSkinnedMesh) (hm as THREE.SkinnedMesh).computeBoundingBox();
         const bb = new THREE.Box3().setFromObject(hm);
         const beard = makeBeard(spec.beard);
         const k = (bb.max.x - bb.min.x) / 0.3;
@@ -1280,6 +1317,8 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const head = root.getObjectByName('head');
       const hm = root.getObjectByName(spec.file.replace('.glb', '') + '_Head') ?? head;
       if (head && hm) {
+        // ramka siatki ze skórą jest liczona raz (w pozie z place()) i zapamiętana: liczymy ją od nowa w bieżącej pozie (jeździec siedzi)
+        if ((hm as THREE.SkinnedMesh).isSkinnedMesh) (hm as THREE.SkinnedMesh).computeBoundingBox();
         const bb = new THREE.Box3().setFromObject(hm);
         const crown = makeCrown();
         const k = (bb.max.x - bb.min.x) / 0.26;
@@ -1295,8 +1334,11 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const head = root.getObjectByName('head');
       const hm = root.getObjectByName(spec.file.replace('.glb', '') + '_Head') ?? root.getObjectByName(spec.file.replace('.glb', '') + '_Head_Hooded') ?? head;
       if (head && hm) {
+        // ramka siatki ze skórą jest liczona raz (w pozie z place()) i zapamiętana: liczymy ją od nowa w bieżącej pozie (jeździec siedzi)
+        if ((hm as THREE.SkinnedMesh).isSkinnedMesh) (hm as THREE.SkinnedMesh).computeBoundingBox();
         const bb = new THREE.Box3().setFromObject(hm);
         const hat = makeHat(spec.hat.kind, spec.hat.color);
+        if (spec.hat.team) addTeamHat(hat, spec.hat.kind);
         const k = (bb.max.x - bb.min.x) / 0.26;
         hat.scale.setScalar(k);
         hat.position.set((bb.min.x + bb.max.x) / 2, bb.max.y - 0.05 * k, (bb.min.z + bb.max.z) / 2);
@@ -1304,7 +1346,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         head.attach(hat);
       }
     }
-    const [bw, bh, bax, bay] = spec.box ?? (spec.mount ? [60, 60, 30, 48] : [36, 48, 18, 42]);
+    const [bw, bh, bax, bay] = spec.box ?? (spec.mount ? [84, 80, 42, 66] : [36, 48, 18, 42]);
     const frames: unknown[] = [];
     for (let dir = 0; dir < 8; dir++) {
       holder.rotation.y = yawForDir(dir);

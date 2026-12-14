@@ -9388,61 +9388,67 @@ var BASE_MODS = {
   animalYield: 1,
   work: 1,
   atkMul: 1,
+  atkAdd: 0,
+  meleeAdd: 0,
+  fortHp: 1,
+  shod: 0,
   research: 1,
   pop: 0,
   trade: 0,
   income: {}
 };
 var TECHS = {
-  ostrza1: { epoch: 1, name: "Hartowane ostrza", info: "+2 do ataku wr\u0119cz", cost: { iron: 100, gold: 50 }, time: 40, apply: (m) => {
+  ostrza1: { short: "Ostrza I", epoch: 1, name: "Hartowane ostrza", info: "+2 do ataku wr\u0119cz", cost: { iron: 100, gold: 50 }, time: 40, apply: (m) => {
     m.meleeAtk += 2;
   } },
-  ostrza2: { epoch: 3, name: "Stal damasce\u0144ska", info: "kolejne +2 do ataku wr\u0119cz", cost: { iron: 200, gold: 150 }, time: 60, req: "ostrza1", apply: (m) => {
+  ostrza2: { short: "Ostrza II", epoch: 3, name: "Stal damasce\u0144ska", info: "kolejne +2 do ataku wr\u0119cz", cost: { iron: 200, gold: 150 }, time: 60, req: "ostrza1", apply: (m) => {
     m.meleeAtk += 2;
   } },
   pancerz1: { epoch: 1, name: "Kolczugi", info: "+1 pancerza dla wojska", cost: { iron: 120, gold: 60 }, time: 45, apply: (m) => {
     m.armor += 1;
   } },
-  pancerz2: { epoch: 3, name: "Zbroje p\u0142ytowe", info: "kolejne +2 pancerza", cost: { iron: 250, gold: 150 }, time: 70, req: "pancerz1", apply: (m) => {
+  pancerz2: { short: "Zbroje p\u0142ytowe", epoch: 3, name: "Zbroje p\u0142ytowe", info: "kolejne +2 pancerza", cost: { iron: 250, gold: 150 }, time: 70, req: "pancerz1", apply: (m) => {
     m.armor += 2;
   } },
-  belty: { epoch: 1, name: "Stalowe be\u0142ty", info: "+2 do ataku z dystansu, +0,5 zasi\u0119gu", cost: { iron: 120, wood: 80 }, time: 45, apply: (m) => {
+  belty: { short: "Be\u0142ty", epoch: 1, name: "Stalowe be\u0142ty", info: "+2 do ataku z dystansu, +0,5 zasi\u0119gu", cost: { iron: 120, wood: 80 }, time: 45, apply: (m) => {
     m.rangedAtk += 2;
     m.range += 0.5;
   } },
-  podkowy: { epoch: 1, name: "Podkowy", info: "jazda o 15% szybsza", cost: { iron: 100, gold: 50 }, time: 35, apply: (m) => {
-    m.cavSpeed *= 1.15;
+  podkowy: { epoch: 1, name: "Podkowy", info: "jazda o 10% szybsza i nie zwalnia w \u015Bniegu ani w b\u0142ocie", cost: { iron: 60, gold: 40 }, time: 35, apply: (m) => {
+    m.cavSpeed *= 1.1;
+    m.shod = 1;
   } },
-  ciezkajazda: { epoch: 3, name: "Ci\u0119\u017Cka jazda", info: "jazda ma o 25% wi\u0119cej zdrowia", cost: { food: 200, gold: 200 }, time: 60, apply: (m) => {
+  ciezkajazda: { epoch: 3, name: "Ci\u0119\u017Cka jazda", info: "jazda ma o 25% wi\u0119cej zdrowia", cost: { food: 150, gold: 150 }, time: 60, apply: (m) => {
     m.cavHp *= 1.25;
   } },
   gwardia: { epoch: 2, name: "Gwardia", info: "miecznicy: +25% zdrowia i +2 ataku", cost: { food: 200, gold: 150 }, time: 55, apply: (m) => {
     m.swordHp *= 1.25;
     m.swordAtk += 2;
   } },
-  narzedzia: { name: "Lepsze narz\u0119dzia", info: "zbieranie surowc\xF3w o 15% szybsze", cost: { wood: 150, iron: 50 }, time: 40, apply: (m) => {
-    m.gather *= 1.15;
+  narzedzia: { short: "Narz\u0119dzia", name: "Lepsze narz\u0119dzia", info: "zbieranie surowc\xF3w o 20% szybsze", cost: { wood: 150, iron: 50 }, time: 40, apply: (m) => {
+    m.gather *= 1.2;
   } },
-  taczki: { epoch: 1, name: "Taczki", info: "ch\u0142op niesie 15 zamiast 10", cost: { wood: 200, gold: 50 }, time: 45, req: "narzedzia", apply: (m) => {
+  taczki: { epoch: 1, name: "Taczki", info: "ch\u0142op niesie 15 zamiast 10", cost: { wood: 200, gold: 50 }, time: 45, apply: (m) => {
     m.carry += 5;
   } },
-  murarstwo: { epoch: 2, name: "Murarstwo", info: "mury i bramy o 50% wytrzymalsze", cost: { stone: 200, gold: 100 }, time: 50, apply: (m) => {
+  murarstwo: { epoch: 2, name: "Murarstwo", info: "mury i bramy o 50% wytrzymalsze, baszty, warownie i fortece o 25%", cost: { stone: 200, gold: 100 }, time: 50, apply: (m) => {
     m.wallHp *= 1.5;
+    m.fortHp *= 1.25;
   } },
   medycyna: { epoch: 2, name: "Medycyna", info: "ranni powoli wracaj\u0105 do zdrowia poza walk\u0105", cost: { gold: 200, food: 100 }, time: 60, apply: (m) => {
     m.heal += 0.5;
   } },
-  cz_ogien: { epoch: 1, name: "Czar: Kula ognia", info: "czarodzieje rzucaj\u0105 kul\u0119 ognia w skupiska wrog\xF3w", cost: { gold: 150, wood: 50 }, time: 40, apply: () => {
+  cz_ogien: { short: "Kula ognia", epoch: 1, name: "Czar: Kula ognia", info: "czarodzieje rzucaj\u0105 kul\u0119 ognia w skupiska wrog\xF3w", cost: { gold: 150, wood: 50 }, time: 40, apply: () => {
   } },
-  cz_leczenie: { epoch: 1, name: "Czar: Leczenie", info: "czarodzieje lecz\u0105 rannych sojusznik\xF3w", cost: { gold: 150, food: 100 }, time: 40, apply: () => {
+  cz_leczenie: { short: "Leczenie", epoch: 1, name: "Czar: Leczenie", info: "czarodzieje lecz\u0105 rannych sojusznik\xF3w", cost: { gold: 150, food: 100 }, time: 40, apply: () => {
   } },
-  cz_lod: { epoch: 2, name: "Czar: Burza lodowa", info: "czarodzieje rani\u0105 i spowalniaj\u0105 skupiska wrog\xF3w", cost: { gold: 220, stone: 80 }, time: 55, apply: () => {
+  cz_lod: { short: "Burza lodowa", epoch: 2, name: "Czar: Burza lodowa", info: "czarodzieje rani\u0105 i spowalniaj\u0105 skupiska wrog\xF3w", cost: { gold: 220, stone: 80 }, time: 55, apply: () => {
   } },
-  cz_kamien: { epoch: 3, name: "Czar: Petryfikacja", info: "czarodzieje zamieniaj\u0105 w kamie\u0144 najsilniejszego wroga w pobli\u017Cu (8 s)", cost: { gold: 300, stone: 150 }, time: 70, req: "cz_ogien", apply: () => {
+  cz_kamien: { short: "Petryfikacja", epoch: 3, name: "Czar: Petryfikacja", info: "czarodzieje zamieniaj\u0105 w kamie\u0144 najsilniejszego wroga w pobli\u017Cu (8 s)", cost: { gold: 300, stone: 150 }, time: 70, req: "cz_ogien", apply: () => {
   } },
   runy: { epoch: 2, name: "Runy", info: "wie\u017Ca zaklina bro\u0144 \u017Co\u0142nierzy stoj\u0105cych obok: runa ognia, lodu albo krwi", cost: { gold: 250, iron: 100 }, time: 60, apply: () => {
   } },
-  hodowla: { name: "Selekcja hodowlana", info: "zwierz\u0119ta rosn\u0105 dwa razy szybciej i daj\u0105 o 25% wi\u0119cej", cost: { food: 100, gold: 100 }, time: 40, apply: (m) => {
+  hodowla: { short: "Hodowla", name: "Selekcja hodowlana", info: "zwierz\u0119ta rosn\u0105 dwa razy szybciej i daj\u0105 o 25% wi\u0119cej", cost: { food: 100, gold: 100 }, time: 40, apply: (m) => {
     m.animalGrow *= 2;
     m.animalYield *= 1.25;
   } },
@@ -9680,7 +9686,7 @@ var FAITHS = {
     unit: "woj",
     likes: ["slowianie"],
     dislikes: ["klasztor"],
-    info: "Perun i Weles. \u015Awi\u0105tynia szkoli Woj\xF3w, wojsko ma +5% ataku. S\u0142owianie ci\u0119 pokochaj\u0105, klasztor odwr\xF3ci si\u0119 od ciebie."
+    info: "Perun i Weles. \u015Awi\u0105tynia szkoli Woj\xF3w, piechota ma +1 ataku wr\u0119cz. S\u0142owianie ci\u0119 pokochaj\u0105, klasztor odwr\xF3ci si\u0119 od ciebie."
   },
   chrzest: {
     name: "Chrzest",
@@ -9691,7 +9697,7 @@ var FAITHS = {
   }
 };
 function applyFaithMods(m, f) {
-  if (f === "dawni") m.atkMul *= 1.05;
+  if (f === "dawni") m.meleeAdd += 1;
   if (f === "chrzest") m.income.gold = (m.income.gold ?? 0) + 0.15;
 }
 var YEAR = 60;
@@ -9706,7 +9712,7 @@ var TRAITS = {
   budowniczy: { name: "Budowniczy", info: "budowa i badania o 10% szybsze", good: true },
   krzepki: { name: "Krzepki", info: "\u017Cyje d\u0142u\u017Cej", good: true },
   chorowity: { name: "Chorowity", info: "\u017Cyje kr\xF3cej", good: false },
-  okrutny: { name: "Okrutny", info: "+5% ataku, ale ludy niezale\u017Cne go nie lubi\u0105", good: false },
+  okrutny: { name: "Okrutny", info: "+1 ataku wojska, ale ludy niezale\u017Cne go nie lubi\u0105", good: false },
   wyksztalcony: { name: "Wykszta\u0142cony", info: "przygotowany do rz\u0105d\xF3w: +5% zbierania i bada\u0144", good: true }
 };
 var RANDOM_TRAITS = ["waleczny", "madry", "pobozny", "gospodarny", "hojny", "budowniczy", "krzepki", "chorowity", "okrutny"];
@@ -9737,7 +9743,7 @@ function applyDynMods(m, d) {
   if (!d) return;
   for (const t of d.ruler.traits) {
     if (t === "waleczny") m.atkMul *= 1.06;
-    if (t === "okrutny") m.atkMul *= 1.05;
+    if (t === "okrutny") m.atkAdd += 1;
     if (t === "madry") m.research *= 1.12;
     if (t === "pobozny") m.heal += 0.3;
     if (t === "gospodarny") m.gather *= 1.06;
@@ -13662,7 +13668,7 @@ function eraNeeds(g, team, era2) {
 var PATH_LIST = ["wojna", "handel", "wiara", "wiedza", "ziemia"];
 var PATH_MAX = 5;
 var PATHS = {
-  wojna: { name: "Wojna", info: "+5% ataku wojska na poziom; od 3. poziomu +1 pancerza", deed: "pokonani wrogowie", per: 25 },
+  wojna: { name: "Wojna", info: "+1 ataku wojska na poziomach 1, 3 i 5; od 3. poziomu +1 pancerza", deed: "pokonani wrogowie", per: 25 },
   handel: { name: "Handel", info: "targ: narzut mniejszy o 4% na poziom; +6 z\u0142ota na minut\u0119 na poziom", deed: "transakcje na targu i trybuty", per: 12 },
   wiara: { name: "Wiara", info: "ranni wracaj\u0105 do zdrowia (+0,3/s na poziom), \u015Bwi\u0105tynie lecz\u0105 mocniej", deed: "minuty modlitw w \u015Bwi\u0105tyniach", per: 5 },
   wiedza: { name: "Wiedza i magia", info: "badania o 8% szybsze na poziom", deed: "uko\u0144czone badania", per: 3 },
@@ -13672,7 +13678,7 @@ var pathCap = (era2) => Math.min(PATH_MAX, era2 + 1);
 var newDev = () => ({ lv: [0, 0, 0, 0, 0], pts: 0, deeds: [0, 0, 0, 0, 0], paid: [0, 0, 0, 0, 0] });
 function applyPathMods(m, d) {
   const [wo, ha, wi, wd, zi] = d.lv;
-  m.atkMul *= 1 + 0.05 * wo;
+  m.atkAdd += Math.ceil(wo / 2);
   if (wo >= 3) m.armor += 1;
   m.trade += 0.04 * ha;
   if (ha) m.income.gold = (m.income.gold ?? 0) + 0.1 * ha;
@@ -14428,7 +14434,13 @@ var SkirmishAI = class {
       if (idle.length) {
         const c = this.centroid(idle);
         const tg = this.targetPoint(g, this.s.target, c);
-        if (tg) {
+        const mid = idle.reduce((b, u) => (u.x - c[0]) ** 2 + (u.y - c[1]) ** 2 < (b.x - c[0]) ** 2 + (b.y - c[1]) ** 2 ? u : b, idle[0]);
+        if (tg && !g.landReach([Math.floor(mid.x), Math.floor(mid.y)], tg) && !this.s.sea) {
+          this.noReach.set(this.s.target, t + 240);
+          this.s.target = -1;
+          this.s.sent = void 0;
+          this.s.attackAt = t + 30;
+        } else if (tg) {
           const [x, y] = this.around(g, c, tg);
           g.command(me, { t: "amove", ids: idle.map((u) => u.id), x, y });
         } else this.s.target = -1;
@@ -16613,6 +16625,7 @@ var FACE = Array.from({ length: 8 }, (_, d) => {
 });
 var PRESS_NEAR = 25;
 var PRESS_SIEGE = 150;
+var FORTS = /* @__PURE__ */ new Set(["baszta", "warownia", "forteca"]);
 var EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 };
 var MODE_NAMES = { obrona: "Obrona przed falami", podboj: "Podb\xF3j", bitwa: "Bitwa", najazd: "Najazd Hord (razem)" };
 var MAX_PLAYERS = 8;
@@ -17411,6 +17424,9 @@ var Game = class _Game {
     };
     if (def.wall || def.gate) {
       b.maxHp = Math.round(b.maxHp * this.players[team].mods.wallHp);
+      b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1);
+    } else if (FORTS.has(kind) && this.players[team]?.mods.fortHp !== 1) {
+      b.maxHp = Math.round(b.maxHp * this.players[team].mods.fortHp);
       b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1);
     }
     const block = def.gate ? team : true;
@@ -19293,7 +19309,7 @@ var Game = class _Game {
     if (u.think <= 0 || u.pathIndex >= u.path.length && !u.pathWait) {
       u.think = 0.6;
       u.goal = -1;
-      if (s.order.k === "idle" && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 9) {
+      if (s.order.k === "idle" && !s.moving && u.pathIndex >= u.path.length && Math.hypot(s.x - u.x, s.y - u.y) < 30) {
         const spot = this.landingSpot(s.team, Math.floor(u.x), Math.floor(u.y), s);
         if (spot && Math.hypot(spot[0] - s.x, spot[1] - s.y) > 1) this.setOrder(s, { k: "move", x: spot[0], y: spot[1] });
       }
@@ -20390,7 +20406,7 @@ var Game = class _Game {
       m.atkMul *= f.atk;
       m.gather *= f.gather;
     }
-    const oldWall = p.mods.wallHp;
+    const oldWall = p.mods.wallHp, oldFort = p.mods.fortHp;
     p.mods = m;
     for (const u of this.units) if (u.team === team) {
       const nm = this.maxHpOf(u);
@@ -20402,6 +20418,13 @@ var Game = class _Game {
     if (m.wallHp !== oldWall) {
       for (const b of this.buildings) if (b.team === team && (BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate)) {
         const nm = Math.round(bldMaxHp(b.kind, p.faction) * m.wallHp);
+        b.hp = b.hp * nm / b.maxHp;
+        b.maxHp = nm;
+      }
+    }
+    if (m.fortHp !== oldFort) {
+      for (const b of this.buildings) if (b.team === team && FORTS.has(b.kind)) {
+        const nm = Math.round(bldMaxHp(b.kind, p.faction) * m.fortHp);
         b.hp = b.hp * nm / b.maxHp;
         b.maxHp = nm;
       }
@@ -20420,7 +20443,7 @@ var Game = class _Game {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
     if (u.type === "swordsman") a += m.swordAtk;
-    if (!d.gatherer) a *= m.atkMul;
+    if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -20445,7 +20468,7 @@ var Game = class _Game {
     if (u.fok) s *= u.form === "linia" ? 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1;
-    if (this.snow > 0 && !d.ship && !d.flier && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
+    if (this.snow > 0 && !d.ship && !d.flier && !(d.mounted && m.shod) && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
   }
   /** Zabity wróg: doświadczenie i awans na kolejny stopień. */
