@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.51)
+# Korona: izometryczny RTS (wersja 0.52)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,20 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.52: **badania wiary i doktryny.**
+
+**Badania świątyni.** Po wyborze wiary świątynia bada trzy nauki tej wiary:
+- Dawni bogowie: Kącina Świętowita (leczenie świątyń, kapłanów i mnichów +50%), Drużyna Peruna (woje +25% zdrowia i +2 ataku), Wróżba z białego konia (jazda +1 ataku i +1 pancerza);
+- Chrzest: Dziesięcina (kolejne +9 złota na minutę), Relikwie (całe wojsko +10% zdrowia), Skryptorium (badania +15%, leczenie +50%).
+
+**Doktryny.** W zamku jest pole „Doktryna”. Otwiera kartę z trzema drogami i kosztami; wybierasz jedną na całą grę, a pozostałe dwie przepadają:
+- Księstwo: rycerska (jazda +1 ataku i +10% zdrowia), piesza (piechota wręcz +1 pancerza), strzelecka (strzelcy +1 ataku i +0,5 zasięgu);
+- Królestwo: gospodarna (zbieranie +10%, +10 ludności), obronna (mury i forty +25%), wojenna (całe wojsko +1 ataku).
+
+Zasady Korony się nie zmieniają: to zwykłe premie, jak w kuźni. Komputer też wybiera doktryny (różne drużyny różne) i bada nauki swojej wiary. Drzewo badań pokazuje doktryny z dopiskiem „jedna z trzech”, a te, które przepadły, oznacza ✗.
+
+**Etykiety na telefonie.** Długie słowa na przyciskach nie łamią się już w środku („Wojowni-k”), tylko dostają mniejsze pismo.
 
 W wersji 0.51: **drzewo badań i obłe konie (po ósmej rundzie: projektant technologii i grafik).**
 

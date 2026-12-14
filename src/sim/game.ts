@@ -176,6 +176,8 @@ export interface Effect { k: number; x: number; y: number; r: number; t: number;
 /** Nacisk: promień wokół siedziby, w którym rany jednostek się liczą, i próg „ataku”. */
 export const PRESS_NEAR = 25, PRESS_SIEGE = 150;
 /** Umocnienia, które wzmacnia murarstwo (obok murów i bram). */
+/** Machiny oblężnicze: nie dostają premii dla żołnierzy (relikwie, doktryna piesza). */
+const MACHINES = new Set<string>(['taran', 'katapulta']);
 const FORTS = new Set<string>(['baszta', 'warownia', 'forteca']);
 export const EFFECT = { okrzyk: 0, wir: 1, leczenie: 2, burza: 3, wybuch: 4, przyzwanie: 5, poziom: 6, szarza: 7, tarcza: 8, grom: 9, kamien: 10, sidla: 11, runa: 12, flanka: 13, chmura: 14 } as const;
 
@@ -1472,6 +1474,10 @@ export class Game {
         if (!b || b.team !== team || !b.done || !tech || !BUILDINGS[b.kind].research?.includes(c.tech) || b.research) break;
         if (P.techs.includes(c.tech) || this.buildings.some(o => o.team === team && o.research === c.tech)) break;
         if (tech.req && !P.techs.includes(tech.req)) { this.msg(team, `Najpierw: ${TECHS[tech.req].name}`, 'warn'); break; }
+        if (tech.faith && P.faith !== tech.faith) break;
+        if (tech.faction && P.faction !== tech.faction) break;
+        // doktryna: jedna z grupy na całą grę (także gdy inna z grupy jest właśnie badana)
+        if (tech.group && (P.techs.some(x => TECHS[x].group === tech.group) || this.buildings.some(o => o.team === team && o.research && TECHS[o.research].group === tech.group))) { this.msg(team, `${tech.name}: doktrynę z tej epoki już wybrano`, 'warn'); break; }
         if (!this.epochOk(team, tech.epoch)) { this.msg(team, `${tech.name}: potrzebna epoka ${EPOCHS[tech.epoch!].name}`, 'warn'); break; }
         if (tech.era) {
           if (tech.era !== epochOf(P) + 1) break;
@@ -2995,7 +3001,7 @@ export class Game {
         const N = this.nations?.of(u.team);
         if (N && !this.nations!.of(v.team) && (N.rep[v.team] ?? 0) < 0) continue;
         if (Math.hypot(v.x - u.x, v.y - u.y) > 4.5) continue;
-        v.hp = Math.min(v.maxHp, v.hp + def.heals); u.working = true;
+        v.hp = Math.min(v.maxHp, v.hp + def.heals * this.players[u.team].mods.templeHeal); u.working = true;
       }
     }
     const h = this.world.surface(u.x, u.y);
@@ -3497,6 +3503,8 @@ export class Game {
     let hp = d.hp * RANKS[u.rank].mul;
     if (u.type === 'swordsman') hp *= m.swordHp;
     if (d.mounted) hp *= m.cavHp;
+    if (u.type === 'woj') hp *= m.wojHp;
+    if (!d.gatherer && !d.civil && !d.animal && !d.ship && !MACHINES.has(u.type)) hp *= m.milHp;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
@@ -3506,6 +3514,8 @@ export class Game {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
     if (u.type === 'swordsman') a += m.swordAtk;
+    if (u.type === 'woj') a += m.wojAtk;
+    if (d.mounted) a += m.cavAtk;
     if (!d.gatherer) a = a * m.atkMul + m.atkAdd + (!d.ranged ? m.meleeAdd : 0);
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
@@ -3519,7 +3529,8 @@ export class Game {
 
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
-    return d.armor + (d.gatherer || d.animal ? 0 : this.players[u.team].mods.armor) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
+    const m = this.players[u.team].mods;
+    return d.armor + (d.gatherer || d.animal ? 0 : m.armor + (d.mounted ? m.cavArmor : !d.ranged && !d.civil && !d.ship && !MACHINES.has(u.type) ? m.infArmor : 0)) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -4174,7 +4185,7 @@ export class Game {
       const lv = this.players[b.team].dev.lv[2], cx = b.x + 1, cy = b.y + 1;
       for (const u of this.unitsNear(cx, cy, 5)) {
         if (u.hp <= 0 || u.hp >= u.maxHp || !this.friends(u.team, b.team) || UNITS[u.type].animal) continue;
-        u.hp = Math.min(u.maxHp, u.hp + 1.5 + lv);
+        u.hp = Math.min(u.maxHp, u.hp + (1.5 + lv) * this.players[b.team].mods.templeHeal);
       }
     }
     this.updateUnity();

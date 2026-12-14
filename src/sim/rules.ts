@@ -233,7 +233,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   stable: { epoch: 1, name: 'Stajnia', size: 3, hp: 900, armor: 2, cost: { wood: 175, stone: 60 }, buildTime: 40, pop: 0, trains: ['horseman', 'horsearcher', 'knight'], research: ['ciezkajazda', 'podkowy'], info: 'Szkoli jazdę' },
   forge: { epoch: 1, name: 'Kuźnia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 80 }, buildTime: 30, pop: 0, research: ['ostrza1', 'ostrza2', 'pancerz1', 'pancerz2', 'belty', 'plonace'], info: 'Badania: lepsza broń i zbroje, płonące strzały' },
   pen: { name: 'Zagroda', size: 3, hp: 400, armor: 1, cost: { wood: 100 }, buildTime: 20, pop: 0, walkable: true, trains: ['cow', 'pig', 'sheep'], research: ['hodowla'], info: 'Hodowla krów, świń i owiec (do 6 zwierząt); PPM chłopami na dorosłe zwierzę: ubój' },
-  townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
+  townhall: { epoch: 2, name: 'Zamek', size: 3, hp: 1800, armor: 3, cost: { wood: 300, stone: 250 }, buildTime: 60, pop: 20, dropoff: true, trains: ['peasant', 'hwarrior', 'hmage', 'hhunter'], research: ['epoka1', 'epoka2', 'epoka3', 'epoka4', 'narzedzia', 'taczki', 'murarstwo', 'medycyna', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'd_gospodarna', 'd_obronna', 'd_wojenna'], info: 'Szkoli chłopów i bohaterów, przyjmuje surowce, +20 ludności; tu przechodzi się do kolejnej epoki' },
   dwor: { name: 'Dwór kniazia', size: 3, hp: 900, armor: 2, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Siedziba kniazia: zburzysz ją, a plemię złoży hołd' },
   gontyna: { name: 'Gontyna', size: 2, hp: 500, armor: 1, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Świątynia z posągiem czterolicego boga' },
   chata: { name: 'Chata', size: 2, hp: 300, armor: 0, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Kryta strzechą chata z bali' },
@@ -244,7 +244,7 @@ export const BUILDINGS: Record<BuildingKind, BuildingDef> = {
   market: { epoch: 1, name: 'Targ', size: 3, hp: 700, armor: 1, cost: { wood: 150, gold: 50 }, buildTime: 35, pop: 0, info: 'Kupno i sprzedaż surowców za złoto (ceny rosną z popytem) oraz przedmioty dla bohatera' },
   wall: { name: 'Mur', size: 1, hp: 500, armor: 6, cost: { stone: 5 }, buildTime: 3, pop: 0, wall: true, info: 'Przeciągnij, żeby postawić linię muru' },
   wieza: { epoch: 1, name: 'Wieża magów', size: 2, hp: 800, armor: 3, cost: { wood: 100, stone: 200, gold: 100 }, buildTime: 40, pop: 0, trains: ['czarodziej'], research: ['cz_ogien', 'cz_lod', 'cz_leczenie', 'cz_kamien', 'runy'], info: 'Szkoli czarodziejów i bada ich czary; zaklina broń oddziałów runami; sprzedaje mikstury i zwoje bohaterom' },
-  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['kaplan', 'woj', 'mnich'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
+  swiatynia: { epoch: 1, name: 'Świątynia', size: 2, hp: 700, armor: 2, cost: { wood: 120, stone: 120, gold: 60 }, buildTime: 35, pop: 0, trains: ['kaplan', 'woj', 'mnich'], research: ['kacina', 'druzyna', 'bialykon', 'dziesiecina', 'relikwie', 'skryptorium'], info: 'Leczy pobliskie jednostki; modlitwy to czyny Wiary; tu wybierasz wiarę i szkolisz jej wojowników' },
   gate: { epoch: 1, name: 'Brama', size: 1, hp: 800, armor: 6, cost: { stone: 25, wood: 15 }, buildTime: 10, pop: 0, gate: true, info: 'Przepuszcza tylko twoje i sojusznicze wojska; można ją postawić na murze' },
   warsztat: { epoch: 2, name: 'Warsztat oblężniczy', size: 3, hp: 900, armor: 2, cost: { wood: 250, stone: 80, iron: 40 }, buildTime: 40, pop: 0, trains: ['taran', 'katapulta'], info: 'Buduje tarany (epoka Księstwo) i katapulty (epoka Królestwo)' },
   nekropolia: { name: 'Nekropolia', size: 4, hp: 4500, armor: 5, cost: {}, buildTime: 1, pop: 0, nation: true, info: 'Serce Nawii: póki stoi, umarli wstają, a pochody szkieletów wychodzą na osady. Zburz ją, a kraina zostanie oczyszczona' },
@@ -267,7 +267,9 @@ export type TechId = 'ostrza1' | 'ostrza2' | 'pancerz1' | 'pancerz2' | 'belty' |
   | 'narzedzia' | 'taczki' | 'murarstwo' | 'medycyna' | 'hodowla'
   | 'epoka1' | 'epoka2' | 'epoka3' | 'epoka4'
   | 'cz_ogien' | 'cz_lod' | 'cz_leczenie' | 'cz_kamien' | 'runy'
-  | 'plonace';
+  | 'plonace'
+  | 'kacina' | 'druzyna' | 'bialykon' | 'dziesiecina' | 'relikwie' | 'skryptorium'
+  | 'd_rycerska' | 'd_piechota' | 'd_strzelcy' | 'd_gospodarna' | 'd_obronna' | 'd_wojenna';
 
 /** Modyfikatory drużyny z technologii i artefaktów (jedno miejsce, z którego czyta cała symulacja). */
 export interface Mods {
@@ -282,6 +284,8 @@ export interface Mods {
   fortHp: number;
   /** Jazda nie zwalnia w śniegu i błocie (podkowy). */
   shod: number;
+  /** 0.52: premie płaskie dla rodzajów wojska (jazda, piechota wręcz), zdrowie całego wojska, woje, leczenie świątyń i kapłanów. */
+  cavAtk: number; cavArmor: number; infArmor: number; milHp: number; wojHp: number; wojAtk: number; templeHeal: number;
   /** Tempo badań (ścieżka Wiedzy), dodatkowa ludność (Ziemia), mniejszy narzut na targu (Handel). */
   research: number; pop: number; trade: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
@@ -289,7 +293,7 @@ export interface Mods {
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, research: 1, pop: 0, trade: 0, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, cavAtk: 0, cavArmor: 0, infArmor: 0, milHp: 1, wojHp: 1, wojAtk: 0, templeHeal: 1, research: 1, pop: 0, trade: 0, income: {},
 };
 
 /** Technologia. `epoch`: od której epoki można badać; `era`: badanie przenosi do tej epoki. */
@@ -317,6 +321,20 @@ export const TECHS: Record<TechId, TechDef> = {
   epoka2: { era: 2, name: 'Epoka: Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo; +2 punkty ścieżek', cost: { food: 1000, gold: 400, stone: 300 }, time: 100, apply: () => {} },
   epoka3: { era: 3, name: 'Epoka: Królestwo', info: 'stal damasceńska, zbroje płytowe, ciężka jazda; +2 punkty ścieżek', cost: { food: 1500, gold: 800, stone: 400, iron: 300 }, time: 150, apply: () => {} },
   plonace: { epoch: 1, name: 'Płonące strzały', info: 'strzelcy i galery podpalają budynki (drewniane łatwo, kamienne rzadko); pożar rośnie, przerzuca się na sąsiednie budynki i gaśnie, gdy chłopi go zduszą', cost: { wood: 100, gold: 60 }, time: 40, apply: () => {} },
+  // 0.52: badania świątyni (tylko dla wybranej wiary)
+  kacina: { epoch: 1, faith: 'dawni', short: 'Kącina', name: 'Kącina Świętowita', info: 'świątynie, kapłani i mnisi leczą o 50% mocniej', cost: { wood: 150, gold: 100 }, time: 45, apply: m => { m.templeHeal *= 1.5; } },
+  druzyna: { epoch: 2, faith: 'dawni', short: 'Drużyna', name: 'Drużyna Peruna', info: 'woje: +25% zdrowia i +2 ataku', cost: { food: 200, gold: 150 }, time: 55, apply: m => { m.wojHp *= 1.25; m.wojAtk += 2; } },
+  bialykon: { epoch: 2, faith: 'dawni', short: 'Biały koń', name: 'Wróżba z białego konia', info: 'jazda: +1 ataku i +1 pancerza', cost: { food: 150, gold: 150 }, time: 50, apply: m => { m.cavAtk += 1; m.cavArmor += 1; } },
+  dziesiecina: { epoch: 1, faith: 'chrzest', name: 'Dziesięcina', info: 'dziesięcina rośnie: kolejne +9 złota na minutę', cost: { food: 150, gold: 50 }, time: 45, apply: m => { m.income.gold = (m.income.gold ?? 0) + 0.15; } },
+  relikwie: { epoch: 2, faith: 'chrzest', name: 'Relikwie', info: 'relikwie niesione przed wojskiem: całe wojsko ma o 10% więcej zdrowia', cost: { gold: 250, stone: 100 }, time: 55, apply: m => { m.milHp *= 1.1; } },
+  skryptorium: { epoch: 2, faith: 'chrzest', name: 'Skryptorium', info: 'badania o 15% szybsze, a kapłani, mnisi i świątynie leczą o 50% mocniej', cost: { wood: 150, gold: 200 }, time: 55, apply: m => { m.research *= 1.15; m.templeHeal *= 1.5; } },
+  // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
+  d_rycerska: { epoch: 2, group: 'dok2', short: 'Rycerska', name: 'Doktryna rycerska', info: 'jazda: +1 ataku i +10% zdrowia', cost: { food: 250, gold: 200 }, time: 60, apply: m => { m.cavAtk += 1; m.cavHp *= 1.1; } },
+  d_piechota: { epoch: 2, group: 'dok2', short: 'Piesza', name: 'Doktryna piesza', info: 'piechota walcząca wręcz: +1 pancerza', cost: { food: 250, iron: 150 }, time: 60, apply: m => { m.infArmor += 1; } },
+  d_strzelcy: { epoch: 2, group: 'dok2', short: 'Strzelecka', name: 'Doktryna strzelecka', info: 'strzelcy: +1 ataku i +0,5 zasięgu', cost: { wood: 250, gold: 150 }, time: 60, apply: m => { m.rangedAtk += 1; m.range += 0.5; } },
+  d_gospodarna: { epoch: 3, group: 'dok3', short: 'Gospodarna', name: 'Korona gospodarna', info: 'zbieranie o 10% szybsze i +10 ludności', cost: { food: 300, gold: 300 }, time: 70, apply: m => { m.gather *= 1.1; m.pop += 10; } },
+  d_obronna: { epoch: 3, group: 'dok3', short: 'Obronna', name: 'Korona obronna', info: 'mury i bramy, baszty, warownie i fortece o 25% wytrzymalsze', cost: { stone: 300, gold: 300 }, time: 70, apply: m => { m.wallHp *= 1.25; m.fortHp *= 1.25; } },
+  d_wojenna: { epoch: 3, group: 'dok3', short: 'Wojenna', name: 'Korona wojenna', info: 'całe wojsko: +1 ataku', cost: { iron: 300, gold: 300 }, time: 70, apply: m => { m.atkAdd += 1; } },
   epoka4: { era: 4, name: 'Epoka: Korona', info: 'szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu; +2 punkty ścieżek', cost: { food: 2500, gold: 1500, stone: 600, iron: 500 }, time: 180, apply: m => { m.atkMul *= 1.1; m.gather *= 1.1; } },
 };
 export const TECH_LIST = Object.keys(TECHS) as TechId[];

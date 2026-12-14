@@ -188,6 +188,45 @@ for (const players of [1, 3]) {
   check(ms < 25, `krok symulacji za wolny: ${ms.toFixed(1)} ms przy ${n} jednostkach`);
 }
 
+// ---------- doktryny i badania wiary (0.52) ----------
+{
+  const g = new Game({ seed: 'doktryna-52', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });
+  const P = g.players[0];
+  P.res = { food: 9000, wood: 9000, stone: 9000, gold: 9000, iron: 9000 };
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let tpl: ReturnType<Game['addBuilding']> | null = null;
+  for (let r = 4; r < 16 && !tpl; r++) for (let dy = -r; dy <= r && !tpl; dy++) for (let dx = -r; dx <= r && !tpl; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && g.canPlace('swiatynia', th.x + dx, th.y + dy, 0)) tpl = g.addBuilding('swiatynia', 0, th.x + dx, th.y + dy, true);
+  check(!!th && !!tpl, 'zamek i świątynia');
+  const done = (b: { research?: string | null }) => { for (let i = 0; i < 30 * 90 && b.research; i++) g.step(1 / 30); };
+  // badanie wiary bez wiary i cudzej wiary: odrzucone
+  g.command(0, { t: 'research', bld: tpl!.id, tech: 'kacina' });
+  check(!tpl!.research, 'badanie świątyni wymaga wiary');
+  g.command(0, { t: 'faith', f: 'dawni' });
+  g.command(0, { t: 'research', bld: tpl!.id, tech: 'dziesiecina' });
+  check(!tpl!.research, 'dawni nie badają dziesięciny');
+  const horse = g.createUnit('horseman', 0, th.x - 2, th.y - 2);
+  const atk0 = g.atkOf(horse), arm0 = g.armorOf(horse);
+  g.command(0, { t: 'research', bld: tpl!.id, tech: 'bialykon' });
+  check(tpl!.research === 'bialykon', 'wróżba z białego konia badana');
+  done(tpl!);
+  check(g.atkOf(horse) === atk0 + 1 && g.armorOf(horse) === arm0 + 1, `biały koń: atak ${atk0} → ${g.atkOf(horse)}, pancerz ${arm0} → ${g.armorOf(horse)}`);
+  // doktryny: jedna z trzech
+  g.command(0, { t: 'research', bld: th.id, tech: 'd_piechota' });
+  check(th.research === 'd_piechota', 'doktryna piesza badana');
+  g.command(0, { t: 'research', bld: tpl!.id, tech: 'd_rycerska' });
+  check(!tpl!.research, 'doktryny bada tylko zamek');
+  done(th);
+  const sw = g.createUnit('swordsman', 0, th.x - 2, th.y - 3), ar = g.createUnit('archer', 0, th.x - 3, th.y - 2);
+  check(g.armorOf(sw) === UNITS.swordsman.armor + P.mods.armor + 1 && g.armorOf(ar) === UNITS.archer.armor + P.mods.armor, `doktryna piesza: miecznik ${g.armorOf(sw)}, łucznik ${g.armorOf(ar)}`);
+  g.command(0, { t: 'research', bld: th.id, tech: 'd_strzelcy' });
+  check(!th.research, 'doktryna Księstwa wybrana na całą grę');
+  g.command(0, { t: 'research', bld: th.id, tech: 'd_wojenna' });
+  check(th.research === 'd_wojenna', 'doktryna Królestwa to osobny wybór');
+  console.log(`doktryny i wiara: ${P.techs.filter(t => TECHS[t].group || TECHS[t].faith).join(', ')}`);
+}
+
 // ---------- technologie, hodowla, awanse ----------
 {
   const g = new Game({ seed: 'zagroda-5', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });

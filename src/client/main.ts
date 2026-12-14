@@ -20,7 +20,7 @@ import { PATRONS, PATRON_CD, PatronId, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
-  BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TechId, TRADE_LOT, TRADE_RES,
+  BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TECH_LIST, TechId, TRADE_LOT, TRADE_RES,
   UNITS, UnitType, buyPrice, canTrain, costText, daylight, repairCostOf, sellPrice,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
@@ -1138,6 +1138,7 @@ import { GameAudio } from './audio';
     ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'szarza', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
     podkowy: 'army', ciezkajazda: 'army', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'naprawa', hodowla: 'wilki',
     cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
+    kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
   };
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1202,6 +1203,7 @@ import { GameAudio } from './audio';
     $('pickText').textContent = `${d.info[0].toUpperCase()}${d.info.slice(1)}. Moc odnawia się co ${PATRON_CD / 60} minut. Patrona wybiera się raz na całą grę.`;
     const ok = $('pickOk');
     ok.textContent = `Wybierz: ${d.name}`;
+    (ok as HTMLButtonElement).disabled = false;
     ok.onclick = () => { send({ t: 'patron', id }); audio.play('order', 0.6); modal($('pickBox'), false); };
     pickMore = 'Patron';
     modal($('pickBox'), true);
@@ -1216,8 +1218,34 @@ import { GameAudio } from './audio';
     $('pickText').textContent = `${F.info} Wiarę wybiera się raz na całą grę: od niej zależą patroni, jednostka świątyni i przychylność ludów.`;
     const ok = $('pickOk');
     ok.textContent = `Wybierz: ${F.name}`;
+    (ok as HTMLButtonElement).disabled = false;
     ok.onclick = () => { send({ t: 'faith', f }); audio.play('order', 0.6); modal($('pickBox'), false); };
     pickMore = 'Wiara';
+    modal($('pickBox'), true);
+  }
+
+  /** Doktryna: karta z trzema drogami, wybór raz na całą grę (pozostałe dwie przepadają). */
+  function doctrineCard(bld: number, opts: TechId[], ep: number) {
+    const early = ep > game.dev.era;
+    $('pickTitle').textContent = `Doktryna ${ep === 2 ? 'Księstwa' : 'Królestwa'}`;
+    const txt = $('pickText'); txt.textContent = '';
+    txt.append(el('span', { textContent: `Wybierasz jedną z trzech na całą grę; pozostałe dwie przepadną.${early ? ` Badanie zaczniesz w epoce: ${EPOCHS[ep].name}.` : ''}` }));
+    let pick: TechId | null = null;
+    const ok = $('pickOk') as HTMLButtonElement;
+    const list = el('div', { className: 'dopts' });
+    for (const t of opts) {
+      const T = TECHS[t];
+      const o = el('button', { type: 'button', className: 'dopt' }, el('b', { textContent: T.name }), el('small', { textContent: `${T.info} · ${costText(T.cost)} · ${T.time} s` }));
+      o.addEventListener('click', () => {
+        pick = t; list.querySelectorAll('.dopt').forEach(x => x.classList.toggle('on', x === o));
+        ok.disabled = early || !affordable(T.cost); ok.textContent = `Badaj: ${T.short ?? T.name}`;
+      });
+      list.append(o);
+    }
+    txt.append(list);
+    ok.textContent = 'Wybierz doktrynę'; ok.disabled = true;
+    ok.onclick = () => { if (!pick) return; send({ t: 'research', bld, tech: pick }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    pickMore = 'Doktryny';
     modal($('pickBox'), true);
   }
 
@@ -1312,9 +1340,14 @@ import { GameAudio } from './audio';
       }
       // badania: od drugiego rzędu (albo od początku, gdy budynek nic nie szkoli)
       // z epok pokazujemy tylko następną; badania z późniejszych epok są widoczne, ale zablokowane
-      const techs = (def.research || []).filter(t => !game.player.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1));
+      // badania wiary tylko dla wybranej wiary, frakcyjne tylko dla swojej frakcji; doktryny mają osobne pole z kartą wyboru
+      const P0 = game.player;
+      const techs = (def.research || []).filter(t => !P0.techs.includes(t) && (!TECHS[t].era || TECHS[t].era === game.dev.era + 1)
+        && (!TECHS[t].faith || TECHS[t].faith === faith) && (!TECHS[t].faction || TECHS[t].faction === P0.faction) && !TECHS[t].group);
+      // w świątyni pola 4–6 i 8 zajmują patroni, 10 krucjata: badania wiary idą na wolne pola
+      const slots = b.kind === 'swiatynia' ? [3, 7, 9] : null;
       techs.forEach((t, i) => {
-        const tech = TECHS[t], at = (trains.length ? Math.max(4, trains.length) : 0) + i;
+        const tech = TECHS[t], at = slots ? slots[i] ?? 99 : (trains.length ? Math.max(4, trains.length) : 0) + i;
         if (at > 10) return;
         const needs = tech.era ? game.dev.needs : [];
         const early = (tech.epoch ?? 0) > game.dev.era;
@@ -1326,6 +1359,21 @@ import { GameAudio } from './audio';
           icon: () => svgIcon(TECH_ICON[t] ?? 'tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
       });
+      if (b.kind === 'townhall' && b.team === game.me) {
+        const grp = (['dok2', 'dok3'] as const).find(g => !TECH_LIST.some(x => TECHS[x].group === g && P0.techs.includes(x)));
+        if (grp) {
+          const opts = TECH_LIST.filter(x => TECHS[x].group === grp), ep = TECHS[opts[0]].epoch!;
+          const busy = opts.find(x => game.buildings.some(o => o.team === game.me && o.research === x));
+          const at = Math.min(10, (trains.length ? Math.max(4, trains.length) : 0) + techs.length);
+          cells[at] = {
+            label: busy ? TECHS[busy].short ?? TECHS[busy].name : 'Doktryna',
+            tip: busy ? `Trwa badanie doktryny: ${TECHS[busy].name} (kliknij, by przerwać)` : `Doktryna ${ep === 2 ? 'Księstwa' : 'Królestwa'}: jedna z trzech na całą grę (${opts.map(x => TECHS[x].name).join(', ')})${ep > game.dev.era ? ` · wymaga epoki: ${EPOCHS[ep].name}` : ''}`,
+            poor: ep > game.dev.era && !busy, active: !!busy && b.research === busy,
+            icon: () => svgIcon('flaga', '#ffd36a'),
+            act: () => { if (busy && b.research === busy) send({ t: 'unresearch', bld: b.id }); else if (!busy) doctrineCard(b.id, opts, ep); },
+          };
+        }
+      }
       if (b.kind === 'wieza' && b.done && b.team === game.me) {
         // mikstury i zwoje dla bohatera, runy na broń żołnierzy stojących przy wieży
         const hero = game.hero;
@@ -1479,7 +1527,7 @@ import { GameAudio } from './audio';
     cmdBox.replaceChildren(...m.map((b, i) => {
       if (!b) return el('button', { type: 'button', className: 'empty', tabIndex: -1 });
       const e = el('button', { type: 'button', className: `${b.poor ? 'poor' : ''} ${b.active ? 'active' : ''}`, title: '' },
-        b.icon(), el('kbd', { textContent: (GRID_KEYS[i] ?? '').toUpperCase() }), el('span', { className: 'lb', textContent: b.label }));
+        b.icon(), el('kbd', { textContent: (GRID_KEYS[i] ?? '').toUpperCase() }), el('span', { className: `lb${lw(b.label)}`, textContent: b.label }));
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
       const showTip = () => {
         tip.replaceChildren(el('b', { textContent: b.label }), ...(b.cost && Object.keys(b.cost).length ? [el('small', { textContent: costText(b.cost) })] : []), ...(b.tip ? [el('small', { textContent: b.tip })] : []));
@@ -2896,6 +2944,8 @@ import { GameAudio } from './audio';
     return parts.join('; ');
   }
   /** Drzewo badań: każde badanie z miejscem, epoką i stanem (zrobione, trwa, dostępne, zablokowane). */
+  /** Klasa etykiety przycisku według najdłuższego słowa: na telefonie zamiast łamać wyraz w środku zmniejszamy pismo. */
+  function lw(t: string) { const n = Math.max(...t.split(/\s+/).map(w => w.length)); return n >= 9 ? ' w3' : n >= 7 ? ' w2' : ''; }
   let treeOpen = false;
   function techTree(era: number): HTMLElement {
     const P = game.player, box = el('details', { className: 'ttree' }, el('summary', { textContent: 'Drzewo badań (wszystkie epoki)' })) as HTMLDetailsElement;
@@ -2907,9 +2957,10 @@ import { GameAudio } from './audio';
       for (const t of list.sort((a, b) => (TECHS[a].epoch ?? 0) - (TECHS[b].epoch ?? 0))) {
         const T = TECHS[t], done = P.techs.includes(t), busy = game.buildings.some(b => b.team === game.me && b.research === t);
         const reqOk = !T.req || P.techs.includes(T.req), early = (T.epoch ?? 0) > era;
-        const state = done ? '✓' : busy ? '◷' : !early && reqOk ? '●' : '🔒';
-        const why = done ? 'zbadane' : busy ? 'trwa' : early ? `epoka: ${EPOCHS[T.epoch!].name}` : !reqOk ? `najpierw: ${TECHS[T.req!].name}` : costText(T.cost);
-        box.append(el('div', { className: `trow ${done ? 'done' : !early && reqOk ? 'ok' : 'lock'}` }, el('span', { className: 'st', textContent: state }), el('b', { textContent: T.name }), el('small', { textContent: ` · ${T.info} · ${why}` })));
+        const lost = !!T.group && !done && P.techs.some(x => x !== t && TECHS[x].group === T.group);
+        const state = done ? '✓' : busy ? '◷' : lost ? '✗' : !early && reqOk ? '●' : '🔒';
+        const why = done ? 'zbadane' : busy ? 'trwa' : lost ? 'wybrano inną doktrynę' : early ? `epoka: ${EPOCHS[T.epoch!].name}` : !reqOk ? `najpierw: ${TECHS[T.req!].name}` : costText(T.cost);
+        box.append(el('div', { className: `trow ${done ? 'done' : !early && reqOk && !lost ? 'ok' : 'lock'}` }, el('span', { className: 'st', textContent: state }), el('b', { textContent: T.name + (T.group ? ' (doktryna, jedna z trzech)' : '') }), el('small', { textContent: ` · ${T.info} · ${why}` })));
       }
     }
     return box;

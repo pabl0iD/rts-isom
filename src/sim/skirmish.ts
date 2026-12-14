@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
 import { PATRONS, PatronId, patronsOf } from './patrons';
@@ -44,7 +44,7 @@ const PROFILES: Record<Difficulty, Profile> = {
   sredni: { think: 1.5, workers: 22, firstAttack: 420, wave: 10, waveGrow: 4, allIn: 900, barracks: 1, stable: true, techs: true, hero: true, market: true },
   trudny: { think: 0.7, workers: 40, firstAttack: 320, wave: 12, waveGrow: 5, allIn: 780, barracks: 2, stable: true, techs: true, hero: true, market: true },
 };
-const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'medycyna', 'murarstwo', 'hodowla'];
+const TECH_ORDER: TechId[] = ['narzedzia', 'ostrza1', 'pancerz1', 'belty', 'plonace', 'gwardia', 'cz_ogien', 'cz_leczenie', 'taczki', 'ostrza2', 'pancerz2', 'ciezkajazda', 'podkowy', 'kacina', 'dziesiecina', 'd_rycerska', 'd_piechota', 'd_strzelcy', 'druzyna', 'bialykon', 'relikwie', 'skryptorium', 'medycyna', 'murarstwo', 'd_gospodarna', 'd_obronna', 'd_wojenna', 'hodowla'];
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -539,6 +539,12 @@ export class SkirmishAI {
         const def = TECHS[tech];
         if (def.req && !P.techs.includes(def.req)) continue;
         if ((def.epoch ?? 0) > era) continue;
+        if (def.faith && def.faith !== P.faith || def.faction && def.faction !== P.faction) continue;
+        // doktryny: każdy komputer ma swoją (różne drużyny wybierają różne), jedna z grupy
+        if (def.group) {
+          const grp = TECH_LIST.filter(x => TECHS[x].group === def.group);
+          if (grp.some(x => P.techs.includes(x) || blds.some(b => b.research === x)) || grp[me % grp.length] !== tech) continue;
+        }
         const at = blds.find(b => b.done && !b.research && BUILDINGS[b.kind].research?.includes(tech));
         if (!at) continue;
         if (this.afford(g, def.cost, { food: 100 })) g.command(me, { t: 'research', bld: at.id, tech });
