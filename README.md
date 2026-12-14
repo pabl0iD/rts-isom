@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.44)
+# Korona: izometryczny RTS (wersja 0.45)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,15 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.45: **komputer walczy o ziemie w Koronie.**
+- **Marszałek ziem:** co mniej więcej minutę komputer szuka ziemi niczyjej albo słabo trzymanej w zasięgu łańcucha. Stawia tam warownię najwyżej 58 pól od swojej kotwicy, z trzema chłopami i eskortą.
+  - Omija ziemie pod nosem cudzych kotwic i Nawię.
+  - Liczba warowni rośnie z czasem: jedna na 20 minut, najwyżej 4 na poziomie średnim i 6 na trudnym.
+  - Przestaje się rozbudowywać po zajęciu 15% ziem: koronę mają zdobywać ludzie.
+- Namiestnik nieobecnego gracza łańcucha nie rozbudowuje.
+- **Ataki:** fale komputera celują chętniej w warownie i fortece rywala, czyli ogniwa jego łańcucha. Ród, który ma 80% ziem potrzebnych do korony, staje się celem wszystkich komputerów.
+- W próbnym świecie (mapa 512, 8 rodów komputera) po 30–60 minutach komputery miały po 1–4 warownie i 1–4 ziemie.
 
 W wersji 0.44: **stolica, widoczny łańcuch ziem i list od namiestnika** (po piątej rundzie testów i wyborze kierunku).
 - **Stolica:** korzeniem łańcucha ziem jest gród startowy. Gdy padnie, po 10 minutach stolicą zostaje najstarszy Zamek rodu. Wcześniej ziemie przepadały na zawsze.

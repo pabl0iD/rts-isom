@@ -73,7 +73,13 @@ export interface BotState {
   needSea?: boolean;
   /** Desant w toku: kogi, wojsko, cel i etap (załadunek, rejs). */
   sea?: { ships: number[]; ids: number[]; tx: number; ty: number; phase: 'load' | 'sail'; until: number };
+  /** Korona (od 0.45): marszałek ziem — kiedy następny przegląd i planowana warownia [x, y, od kiedy]. */
+  mAt?: number;
+  mSite?: [number, number, number];
 }
+
+/** Komputer w Koronie przestaje rozbudowywać łańcuch po zajęciu tej części ziem. */
+export const MARSHAL_CAP = 0.15;
 
 export class SkirmishAI {
   private s: BotState;
@@ -134,6 +140,61 @@ export class SkirmishAI {
     const hero = army.find(u => u.lvl > 0);
     if (hero) this.heroSpells(g, hero);
     if (!battle) this.patron(g, home, army, blds);
+    if (!battle && g.war?.rules) this.marshal(g, home, army, peasants, blds);
+  }
+
+  /**
+   * Marszałek ziem (Korona): komputer buduje łańcuch warowni od stolicy na ziemie niczyje albo słabo trzymane,
+   * z eskortą, do sufitu 15% ziem (koronę mają zdobywać ludzie). Namiestnik nieobecnego gracza nie rozbudowuje łańcucha.
+   */
+  private marshal(g: Game, home: [number, number], army: Unit[], peasants: Unit[], blds: Building[]) {
+    const W = g.war!, me = this.team, R = W.rules!;
+    if (g.time < (this.s.mAt ?? 0)) return;
+    this.s.mAt = g.time + 45 + this.rng.next() * 30;
+    if (this.keeper || this.diff === 'latwy') return;
+    // trwająca budowa: warownia stoi albo plac się zestarzał
+    if (this.s.mSite) {
+      const [x, y, since] = this.s.mSite;
+      const b = blds.find(b => b.kind === 'warownia' && Math.abs(b.x - x) <= 1 && Math.abs(b.y - y) <= 1);
+      if (b?.done || g.time - since > 600 || (!b && g.time - since > 120)) this.s.mSite = undefined;
+      else return;
+    }
+    const P = g.players[me], v = W.view(g, me);
+    const own = v.own.find(([t]) => t === me)?.[1] ?? 0;
+    if (own >= Math.ceil(v.total * MARSHAL_CAP)) return;
+    const warownie = blds.filter(b => b.kind === 'warownia' || b.kind === 'forteca').length;
+    const limit = Math.min(this.diff === 'trudny' ? 6 : 4, 1 + Math.floor(g.time / 1200));
+    if (warownie >= limit || epochOf(P) < (BUILDINGS.warownia.epoch ?? 1) || army.length < 6 || g.underAttack(me)) return;
+    if (!this.afford(g, BUILDINGS.warownia.cost, { wood: 200, stone: 150, gold: 100, food: 200 })) return;
+    const anchors = W.chainAnchors(me);
+    if (!anchors.length) return;
+    const hop = R.reach * 3, { ids, at } = W.landPoints(g), owner = v.reg ?? [];
+    // cudze kotwice (grody, warownie, fortece) blisko celu wykluczają go: nie budujemy pod nosem rywala
+    const foreign = g.buildings.filter(b => b.team !== me && b.hp > 0 && (b.kind === 'townhall' || b.kind === 'warownia' || b.kind === 'forteca') && !g.friends(b.team, me));
+    let best: [number, number, number] | null = null;
+    for (const id of ids) {
+      if (owner[id] === me) continue;
+      const c = at[id];
+      let d = Infinity, from: [number, number] = c;
+      for (const a of anchors) { const k = Math.hypot(a[0] - c[0], a[1] - c[1]); if (k < d) { d = k; from = a; } }
+      if (d < 20 || d > hop + 30 || foreign.some(b => Math.hypot(b.x - c[0], b.y - c[1]) < 25)) continue;
+      if (g.nawia?.alive && g.world.gen.realm.regionAt(c[0], c[1]).kind === 'nawia') continue;
+      const score = (owner[id] < 0 ? 3 : 1) - d / 40 + this.rng.next() * 0.3;
+      // punkt budowy: na linii od kotwicy, nie dalej niż skok łańcucha (z zapasem na szukanie miejsca)
+      const k = Math.min(1, (hop - 14) / d), px = from[0] + (c[0] - from[0]) * k, py = from[1] + (c[1] - from[1]) * k;
+      if (!best || score > best[2]) best = [px, py, score];
+    }
+    if (!best) return;
+    const spot = this.findSpot(g, 'warownia', [best[0], best[1]], 0);
+    if (!spot || !anchors.some(a => Math.hypot(a[0] - spot[0] - 1.5, a[1] - spot[1] - 1.5) <= hop - 1)) return;
+    if (!g.landReach(home, spot)) return;
+    const ids2 = peasants.filter(u => u.order.k !== 'build').sort((a, b) => Math.hypot(a.x - spot[0], a.y - spot[1]) - Math.hypot(b.x - spot[0], b.y - spot[1])).slice(0, 3).map(u => u.id);
+    if (!ids2.length) return;
+    g.command(me, { t: 'build', ids: ids2, kind: 'warownia', x: spot[0], y: spot[1] });
+    // eskorta: część wojska stoi przy budowie
+    const esc = army.filter(u => !u.lvl).slice(0, Math.max(3, Math.floor(army.length * 0.3))).map(u => u.id);
+    if (esc.length) g.command(me, { t: 'amove', ids: esc, x: spot[0] + 1, y: spot[1] + 4 });
+    this.s.mSite = [spot[0], spot[1], g.time];
   }
 
   /** Patron: wybór po wierze i użycie mocy w sytuacji, do której pasuje (bitwa, ranni, pożar, spokój). */
@@ -777,6 +838,8 @@ export class SkirmishAI {
   /** Cel ataku: najbliższy żywy rywal; ludzie mają pierwszeństwo, gdy są niewiele dalej. */
   private pickTarget(g: Game, home: [number, number]): number {
     let best = -1, bd = Infinity;
+    const wv = g.war?.rules ? g.war.view(g) : null, top = wv?.own[0];
+    const lead = top && wv && top[1] >= wv.need * 0.8 ? top : null;
     for (let t = 0; t < g.players.length; t++) {
       if (t === this.team || g.defeated[t] || !g.contender(t) || !g.active[t] || g.friends(t, this.team)) continue;
       // rywal, do którego nie ma drogi ani lądem, ani morzem z naszej przystani: na razie pomijamy (sprawdzamy co 5 min)
@@ -792,6 +855,8 @@ export class SkirmishAI {
       const others = [...g.bots, ...g.keepers.values()].filter(b => b !== this && !g.defeated[b.team] && b.targetTeam === t).length;
       d *= 1 + 0.5 * others;
       d *= 0.85 + (((this.team * 7919 + t * 104729) % 31) / 30) * 0.3;
+      // Korona: ród bliski korony (80% potrzebnych ziem) staje się celem wszystkich
+      if (lead && lead[0] === t) d *= 0.3;
       if (d < bd) { bd = d; best = t; }
     }
     return best;
@@ -902,9 +967,11 @@ export class SkirmishAI {
 
   private targetPoint(g: Game, team: number, from: [number, number]): [number, number] | null {
     let best: [number, number] | null = null, bd = Infinity;
+    // Korona: warownie i fortece rywala (ogniwa łańcucha ziem) są ważniejsze niż najbliższa chata
+    const korona = !!g.war?.rules;
     for (const b of g.buildings) {
       if (b.team !== team || BUILDINGS[b.kind].wall || BUILDINGS[b.kind].gate) continue;
-      const d = Math.hypot(b.x - from[0], b.y - from[1]);
+      const d = Math.hypot(b.x - from[0], b.y - from[1]) * (korona && (b.kind === 'warownia' || b.kind === 'forteca') ? 0.6 : 1);
       if (d < bd) { bd = d; best = [b.x + Math.floor(b.size / 2), b.y + b.size]; }
     }
     if (best) return best;

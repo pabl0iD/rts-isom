@@ -259,6 +259,15 @@ export class GreatWar {
     };
   }
 
+  /** Ziemie lądowe: identyfikatory i środki (dla komputera planującego łańcuch). */
+  landPoints(g: Game): { ids: number[]; at: [number, number][] } { this.lands(g); return this.landInfo!; }
+  /** Kotwice w łańcuchu drużyny (stolica i połączone warownie) z ostatniego przeliczenia. */
+  chainAnchors(team: number): [number, number][] {
+    const c = this.chains.get(team);
+    if (!c) return [];
+    return [...(c.cap ? [c.cap] : []), ...c.links.map(l => [l[2], l[3]] as [number, number])];
+  }
+
   /** Raport stanu: krainy, budowle, wojsko i złoto każdej strony (do kroniki na koniec wieczoru). */
   report(g: Game): number[] {
     const lands = this.lands(g), out: number[] = [];
