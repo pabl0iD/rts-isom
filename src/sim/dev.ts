@@ -182,7 +182,7 @@ export function devView(g: Game, team: number): DevView {
     mi: missionsView(g, team),
     lg: legendsView(g, team),
     nw: g.nawia ? g.nawia.view(g) : null,
-    wr: g.war ? g.war.view(g) : null,
+    wr: g.war ? g.war.view(g, team) : null,
   };
 }
 

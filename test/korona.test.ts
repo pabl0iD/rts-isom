@@ -152,8 +152,11 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   k.handle(b, { t: 'cmd', c: { t: 'tribute', to: (team + 1) % 8, res: 'gold', amount: 500 } as never });
   k.advance(1);
   check(g().players[team].res.gold >= 799 && last(b, 'chat')?.text.includes('limit') === true, `danina bez założyciela z limitem: zostało ${Math.round(g().players[team].res.gold)} z 1000`);
+  clock += 20 * 60e3;
   a2 = conn();
   await enter(k, a2, 'Ala', key);
+  const rep = last(a2, 'kwelcome')?.report;
+  check(!!rep && rep.length >= 3 && rep[0].includes('20 min') && rep.some(l => l.startsWith('Skarbiec')), `list od namiestnika po 20 min nieobecności (${rep?.length ?? 0} linii)`);
 
   // chwała za wygraną bitwę (wpis kroniki z mniejszymi stratami rodu)
   const enemy = HOUSES.findIndex((_, t) => t !== team && !g().friends(t, team));

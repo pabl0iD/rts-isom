@@ -10863,6 +10863,7 @@ var PATRON_CD = 720;
 var PERUN_DELAY = 1.5;
 var PERUN_DMG = 50;
 var PERUN_MAX = 10;
+var PERUN_MISS_CD = 60;
 var PATRON_GIFT = { mokosza: { food: 350 }, kinga: { gold: 120, stone: 120, iron: 80 } };
 var patronsOf = (f) => PATRON_LIST.filter((p) => PATRONS[p].faith === f);
 
@@ -13469,7 +13470,7 @@ function devView(g, team) {
     mi: missionsView(g, team),
     lg: legendsView(g, team),
     nw: g.nawia ? g.nawia.view(g) : null,
-    wr: g.war ? g.war.view(g) : null
+    wr: g.war ? g.war.view(g, team) : null
   };
 }
 var BOT_PATH_ORDER = ["ziemia", "wojna", "wiedza", "wojna", "handel", "wiara", "ziemia", "wojna", "wiedza", "wiara"];
@@ -13798,7 +13799,10 @@ var SkirmishAI = class {
     const building = blds.filter((b) => !b.done && !BUILDINGS[b.kind].wall);
     if (th?.done && peasants2.length + th.queue.filter((q) => q === "peasant").length < this.p.workers && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: "train", bld: th.id, unit: "peasant" });
-    if (!th && peasants2.length && this.afford(g, BUILDINGS.townhall.cost)) this.build(g, "townhall", home, peasants2, 2);
+    if (!th && peasants2.length && this.afford(g, BUILDINGS.townhall.cost)) {
+      const sp = g.spawns[me], at = sp && this.findSpot(g, "townhall", [Math.round(sp[0]), Math.round(sp[1])], 4) ? [Math.round(sp[0]), Math.round(sp[1])] : home;
+      this.build(g, "townhall", at, peasants2, 2);
+    }
     const houseBuilding = building.some((b) => b.kind === "house");
     if (P.popCap < 200 && P.popCap - P.pop <= 3 + Math.floor(P.pop / 12) && !houseBuilding) {
       if (this.afford(g, BUILDINGS.house.cost)) this.build(g, "house", home, peasants2, 1);
@@ -15818,6 +15822,7 @@ function chronText(e, names) {
 // src/sim/war.ts
 var WAR_SHARE = 0.6;
 var WAR_HOLD = 300;
+var CAPITAL_MOVE = 600;
 var weight = (k) => k === "townhall" ? 10 : BUILDINGS[k].fort ? 5 : BUILDINGS[k].wall || BUILDINGS[k].gate ? 0 : 1;
 function holdText(sec) {
   if (sec >= 3600) {
@@ -15835,6 +15840,8 @@ var GreatWar = class _GreatWar {
   /** Ile sekund gry trzeba utrzymać przewagę (Korona: wiele godzin; ustawia serwer świata, nie trafia do zapisu). */
   hold = WAR_HOLD;
   rules = null;
+  /** Łańcuchy ziem z ostatniego przeliczenia (nie trafiają do zapisu). */
+  chains = /* @__PURE__ */ new Map();
   get share() {
     return this.rules?.share ?? WAR_SHARE;
   }
@@ -15891,11 +15898,33 @@ var GreatWar = class _GreatWar {
       for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) {
         let c = cand.get(b.team);
         if (!c) cand.set(b.team, c = []);
-        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) });
+        c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b), th: b.kind === "townhall" });
       }
-      const hop = (3 * reach) ** 2;
+      const caps = new Map((this.s.cap ?? []).map(([t, id, lost]) => [t, [id, lost]]));
       for (const [team, list] of cand) {
-        const a = [];
+        const home = list.find((c) => c.home), cur = caps.get(team), alive = cur && list.find((c) => c.id === cur[0]);
+        if (home) caps.set(team, [home.id, -1]);
+        else if (alive) caps.set(team, [alive.id, -1]);
+        else {
+          const lost = cur && cur[1] >= 0 ? cur[1] : g.time;
+          const oldest = list.filter((c) => c.th).sort((a, b) => a.id - b.id)[0];
+          if (oldest && g.time - lost >= CAPITAL_MOVE) {
+            caps.set(team, [oldest.id, -1]);
+            g.msg(team, "Nowa stolica: najstarszy Zamek rodu jest teraz korzeniem \u0142a\u0144cucha ziem.", "info", [Math.floor(oldest.x), Math.floor(oldest.y)]);
+          } else {
+            if (!cur || cur[1] < 0) g.msg(team, `Stolica pad\u0142a: ziemie licz\u0105 si\u0119 zn\xF3w po odbudowie grodu przy miejscu startu albo za ${CAPITAL_MOVE / 60} minut, gdy stolic\u0105 zostanie najstarszy Zamek.`, "alert");
+            caps.set(team, [cur?.[0] ?? -1, lost]);
+          }
+        }
+        const root = caps.get(team);
+        if (root[1] >= 0) for (const c of list) c.home = false;
+        else for (const c of list) c.home = c.id === root[0] || c.home;
+      }
+      this.s.cap = [...caps].map(([t, [id, lost]]) => [t, id, lost]);
+      const hop = (3 * reach) ** 2;
+      this.chains.clear();
+      for (const [team, list] of cand) {
+        const a = [], links = [];
         const open = list.filter((c) => c.home);
         for (const c of open) linked.add(c.id);
         while (open.length) {
@@ -15904,9 +15933,12 @@ var GreatWar = class _GreatWar {
           for (const d of list) if (!linked.has(d.id) && (d.x - c.x) ** 2 + (d.y - c.y) ** 2 <= hop) {
             linked.add(d.id);
             open.push(d);
+            links.push([c.x, c.y, d.x, d.y]);
           }
         }
         anchors.set(team, a);
+        const cap = caps.get(team), cb = cap && cap[1] < 0 ? list.find((c) => c.id === cap[0]) : void 0;
+        this.chains.set(team, { links, cap: cb ? [cb.x, cb.y] : null, loose: list.filter((c) => !linked.has(c.id)).map((c) => [c.x, c.y]), moveIn: cap && cap[1] >= 0 ? Math.max(0, Math.ceil(CAPITAL_MOVE - (g.time - cap[1]))) : -1 });
       }
     }
     for (const b of g.buildings) {
@@ -16017,7 +16049,7 @@ var GreatWar = class _GreatWar {
       g.crown([h], `Korona rozstrzygni\u0119ta: ${name(h)} zdobywa koron\u0119, trzymaj\u0105c ${leadN} z ${total} ziem.`);
     }
   }
-  view(g) {
+  view(g, team = -1) {
     const lands = this.lands(g), counts = /* @__PURE__ */ new Map();
     for (const id of lands) {
       const o = this.s.owner[id] ?? -1;
@@ -16031,7 +16063,9 @@ var GreatWar = class _GreatWar {
       left: this.s.holder < 0 ? -1 : Math.max(0, Math.ceil(this.hold - (this.rules ? this.s.prog ?? 0 : g.time - this.s.since))),
       evening: this.s.evening,
       reg: this.s.owner,
-      at: this.landInfo?.at
+      at: this.landInfo?.at,
+      chain: team >= 0 ? this.chains.get(team) : void 0,
+      reach: this.rules?.reach
     };
   }
   /** Raport stanu: krainy, budowle, wojsko i złoto każdej strony (do kroniki na koniec wieczoru). */
@@ -20454,8 +20488,8 @@ var Game = class _Game {
       hit++;
     }
     this.fx(EFFECT.grom, cx, cy, R);
-    if (!hit) P.patronAt = this.time;
-    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : "wrogowie zd\u0105\u017Cyli uciec (moc wci\u0105\u017C gotowa)"}.`, "info", [st[0], st[1]]);
+    if (!hit) P.patronAt = this.time + PERUN_MISS_CD;
+    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : "wrogowie zd\u0105\u017Cyli uciec (moc wr\xF3ci za minut\u0119)"}.`, "info", [st[0], st[1]]);
   }
   /**
    * Odrodzenie pokonanego rodu (Korona): nowy gród z kilkoma chłopami i strażą z dala od cudzych budowli.
@@ -21513,11 +21547,11 @@ var DEFAULT_KORONA = {
   log: () => {
   }
 };
-var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "faith", "marry", "heir", "path", "buymap", "crusade", "tournament", "steward", "assign", "choose", "decide", "patron", "pray"]);
+var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "dropitem", "faith", "marry", "heir", "path", "buymap", "crusade", "tournament", "steward", "assign", "choose", "decide", "patron", "pray"]);
 var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance"]);
 var WINDOWS_PER_DAY = 36;
 var MEMBER_TTL = 48 * 36e5;
-var memberTtl = (m) => m.active < 900 ? 2 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
+var memberTtl = (m) => m.active < 900 ? 2 * 36e5 : m.active < 3600 ? 24 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
 var expired = (m, now) => m.active < 900 ? now - m.joined > 2 * 36e5 : now - m.seen > memberTtl(m);
 function ipKey(ip) {
   const a = ip.replace(/^::ffff:/i, "");
@@ -21944,11 +21978,20 @@ var KoronaServer = class {
         }
         if (ELDER_ONLY.has(m.c.t) && s.account !== this.founder(s.team)) {
           const c2 = m.c;
+          if (c2.t === "trade") {
+            const now = this.cfg.now(), log2 = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 36e5);
+            if (log2.reduce((a, [, n]) => a + n, 0) + 100 > TRIBUTE_CAP * 3) {
+              this.chat(conn, "Targ: bez za\u0142o\u017Cyciela rodu najwy\u017Cej kilka transakcji na godzin\u0119 (limit wyczerpany).");
+              break;
+            }
+            log2.push([now, 100]);
+            this.tributes.set(s.team, log2);
+          }
           if (c2.t === "tribute") {
             const now = this.cfg.now(), log2 = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 36e5);
             const used = log2.reduce((a, [, n]) => a + n, 0), amount = Math.max(0, Math.min(Number(c2.amount) || 0, TRIBUTE_CAP - used));
             if (amount <= 0) {
-              this.chat(conn, `Danina: bez za\u0142o\u017Cyciela rodu najwy\u017Cej ${TRIBUTE_CAP} na godzin\u0119 (limit wyczerpany).`);
+              this.chat(conn, Number(c2.amount) > 0 ? `Danina: bez za\u0142o\u017Cyciela rodu najwy\u017Cej ${TRIBUTE_CAP} na godzin\u0119 (limit wyczerpany).` : "Danina: podaj dodatni\u0105 kwot\u0119.");
               break;
             }
             log2.push([now, amount]);
@@ -22061,6 +22104,7 @@ var KoronaServer = class {
         }
         this.broadcast(`${acc.name} wst\u0119puje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
+      const report = mem.joined < this.cfg.now() - 1e3 ? this.report(g, mem.team, (this.cfg.now() - mem.seen) / 1e3) : void 0;
       mem.seen = this.cfg.now();
       void this.store.memberSeen(s.id, acc.id, mem.seen).catch(() => {
       });
@@ -22075,7 +22119,7 @@ var KoronaServer = class {
       this.ver++;
       void this.store.seen(acc.id, this.cfg.now()).catch(() => {
       });
-      this.send(conn, { t: "kwelcome", name: acc.name, key, house: mem.team, glory: mem.glory, text });
+      this.send(conn, { t: "kwelcome", name: acc.name, key, house: mem.team, glory: mem.glory, text, report });
       this.sendStart(sess);
       this.control();
       this.send(conn, { t: "kinfo", info: await this.info() });
@@ -22286,6 +22330,36 @@ var KoronaServer = class {
     const now = this.cfg.now(), from = g.time - 86400;
     const big = g.chronicle.entries.filter((e) => e.t >= from && e.k !== "news" && e.k !== "trade" && e.k !== "session" && e.k !== "start" && (e.w >= 2 || e.k === "defeat" || e.k === "win") && (!e.tm || e.tm.some((t) => t >= 0 && t < HOUSES.length)));
     return big.slice(-6).reverse().map((e) => ({ at: Math.round(now - (g.time - e.t) * 1e3), text: chronText(e, g.names) }));
+  }
+  /**
+   * List od namiestnika: co działo się z rodem przez `away` sekund nieobecności (bitwy, straty, budowy, najazdy, ziemie).
+   * Tylko po dłuższej nieobecności (od 10 minut); liczone z kroniki i stanu świata, bez osobnego zapisu.
+   */
+  report(g, team, away) {
+    if (away < 600) return void 0;
+    const from = g.time - away, mine = (e) => !!e.tm?.includes(team);
+    const es = g.chronicle.entries.filter((e) => e.t >= from && mine(e));
+    const out = [];
+    const h = Math.floor(away / 3600), mn = Math.round(away % 3600 / 60);
+    out.push(`Nie by\u0142o ci\u0119 ${h ? `${h} h ` : ""}${mn} min. Rodem kierowa\u0142 namiestnik.`);
+    const battles = es.filter((e) => e.k === "battle").length;
+    const lost = es.filter((e) => e.k === "fall" && e.tm[0] === team), razed = es.filter((e) => e.k === "fall" && e.tm[0] !== team);
+    const built = es.filter((e) => e.k === "build").length;
+    out.push(battles ? `Bitwy z udzia\u0142em rodu: ${battles}.` : "\u017Badnej wi\u0119kszej bitwy.");
+    if (lost.length) out.push(`Utracone budowle: ${lost.length}${lost.some((e) => e.s === "townhall") ? " (w tym gr\xF3d!)" : ""}.`);
+    if (razed.length) out.push(`Zburzone budowle wroga: ${razed.length}.`);
+    if (built) out.push(`Nowe wa\u017Cne budowle: ${built}.`);
+    const raid = g.raidedBy[team];
+    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${g.names[raid[0]] ?? "?"} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
+    const wv = g.war?.view(g, team);
+    if (wv) {
+      const own = wv.own.find(([t]) => t === team)?.[1] ?? 0;
+      out.push(`Ziemie rodu: ${own} z ${wv.total} (korona wymaga ${wv.need}).${wv.chain && wv.chain.moveIn >= 0 ? " Stolica pad\u0142a!" : ""}`);
+    }
+    const P = g.players[team];
+    out.push(`Skarbiec: ${Math.floor(P.res.food)} \u017Cywno\u015Bci, ${Math.floor(P.res.wood)} drewna, ${Math.floor(P.res.stone)} kamienia, ${Math.floor(P.res.gold)} z\u0142ota. Wojsko: ${g.units.filter((u) => u.team === team && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal).length}.`);
+    for (const e of es.filter((e2) => e2.w >= 3 && e2.k !== "session").slice(-2)) out.push(chronText(e, g.names));
+    return out;
   }
   /** Testy i podgląd: członkowie rodów. */
   memberList() {
@@ -22640,8 +22714,11 @@ var http = (0, import_node_http.createServer)((req, res2) => {
 });
 var wss = new import_websocket_server.default({ server: http, path: "/ws", maxPayload: 64 * 1024 });
 wss.on("connection", (ws, req) => {
-  const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
-  const conn = { send: (d) => ws.send(d), isOpen: () => ws.readyState === import_websocket.default.OPEN, buffered: () => ws.bufferedAmount, ip: fwd || req.socket.remoteAddress || "?" };
+  const remote = req.socket.remoteAddress ?? "?";
+  const trusted = process.env.TRUST_PROXY === "1" || /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$|^f[cd]/i.test(remote);
+  const cf = String(req.headers["cf-connecting-ip"] ?? "").trim();
+  const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean).pop() ?? "";
+  const conn = { send: (d) => ws.send(d), isOpen: () => ws.readyState === import_websocket.default.OPEN, buffered: () => ws.bufferedAmount, ip: trusted && (cf || fwd) || remote };
   conns.set(ws, conn);
   ws.on("message", (data) => {
     let m;

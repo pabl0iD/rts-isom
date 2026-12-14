@@ -11,6 +11,7 @@ import { ClientMsg, ClientView, DEFAULT_OPTIONS, KoronaHouse, KoronaInfo, Korona
 import type { Conn } from '../src/net/rooms';
 import { FACTION_LIST, FactionId } from '../src/sim/rules';
 import { chronText } from '../src/sim/chronicle';
+import { UNITS } from '../src/sim/rules';
 import { MapType } from '../src/sim/mapgen';
 import { KoronaStore, SeasonRow, SeasonSummary } from './store';
 
@@ -64,7 +65,7 @@ interface Member {
   day: string; windows: number;
 }
 /** Rozkazy tylko dla starszego rodu: skarbiec, dyplomacja, wiara, dynastia, zarządca i decyzje (inaczej jeden członek mógłby zaszkodzić całemu rodowi). */
-const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
+const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'dropitem', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
 /** Rozkazy, które liczą się jako aktywność (chwała): realne działanie wojskiem, chłopami albo budynkami. */
 const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'capture', 'gather', 'build', 'wall', 'help', 'train', 'research', 'rally', 'patrol', 'guard', 'garrison', 'ungarrison', 'sortie', 'board', 'unload', 'seatrade', 'cast', 'expedition', 'retreat', 'stance']);
 /** Najwięcej okresów chwały (po 5 min) na dobę: 3 godziny gry. */
@@ -75,7 +76,8 @@ const MEMBER_TTL = 48 * 3600e3;
  * Jak długo miejsce w rodzie czeka na nieobecnego: konto, które nigdy nic nie zrobiło (słup zajmujący ród) 2 h,
  * zwykły członek dwie doby, a wierny (ponad 3 h gry w sezonie) cztery doby, żeby weekend nie kosztował rodu.
  */
-const memberTtl = (m: { active: number }) => m.active < 900 ? 2 * 3600e3 : m.active >= 3 * 3600 ? 96 * 3600e3 : MEMBER_TTL;
+// (kwadrans gry: doba; godzina: dwie doby; trzy godziny: cztery doby; kwadrans nie trzyma już rodu przez 48 h)
+const memberTtl = (m: { active: number }) => m.active < 900 ? 2 * 3600e3 : m.active < 3600 ? 24 * 3600e3 : m.active >= 3 * 3600 ? 96 * 3600e3 : MEMBER_TTL;
 /**
  * Czy miejsce w rodzie wygasło. Konto z mniej niż kwadransem gry liczy 2 h od wstąpienia (wcześniej od ostatniego wejścia,
  * więc słup wchodzący co 110 minut trzymał ród bez końca); reszta od ostatniej obecności.
@@ -444,10 +446,16 @@ export class KoronaServer {
         // (wcześniej mógł oddać cały skarbiec pod nieobecność założyciela)
         if (ELDER_ONLY.has((m.c as Command).t) && s.account !== this.founder(s.team)) {
           const c = m.c as Command;
+          // handel na targu też ma limit (za zły kurs da się przepalić skarbiec): każda transakcja liczy się jako 100
+          if (c.t === 'trade') {
+            const now = this.cfg.now(), log = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 3600e3);
+            if (log.reduce((a, [, n]) => a + n, 0) + 100 > TRIBUTE_CAP * 3) { this.chat(conn, 'Targ: bez założyciela rodu najwyżej kilka transakcji na godzinę (limit wyczerpany).'); break; }
+            log.push([now, 100]); this.tributes.set(s.team, log);
+          }
           if (c.t === 'tribute') {
             const now = this.cfg.now(), log = (this.tributes.get(s.team) ?? []).filter(([t]) => now - t < 3600e3);
             const used = log.reduce((a, [, n]) => a + n, 0), amount = Math.max(0, Math.min(Number(c.amount) || 0, TRIBUTE_CAP - used));
-            if (amount <= 0) { this.chat(conn, `Danina: bez założyciela rodu najwyżej ${TRIBUTE_CAP} na godzinę (limit wyczerpany).`); break; }
+            if (amount <= 0) { this.chat(conn, Number(c.amount) > 0 ? `Danina: bez założyciela rodu najwyżej ${TRIBUTE_CAP} na godzinę (limit wyczerpany).` : 'Danina: podaj dodatnią kwotę.'); break; }
             log.push([now, amount]); this.tributes.set(s.team, log);
             (c as { amount: number }).amount = amount;
           }
@@ -560,6 +568,7 @@ export class KoronaServer {
         }
         this.broadcast(`${acc.name} wstępuje do rodu: ${HOUSES[t]}`);
       } else text = `Witaj z powrotem w rodzie: ${HOUSES[mem.team]}.`;
+      const report = mem.joined < this.cfg.now() - 1000 ? this.report(g, mem.team, (this.cfg.now() - mem.seen) / 1000) : undefined;
       mem.seen = this.cfg.now();
       void this.store.memberSeen(s.id, acc.id, mem.seen).catch(() => {});
       if (g.defeated[mem.team]) text += ` Twój ród został pokonany; odrodzi się w nowym miejscu za ${Math.max(1, Math.ceil(((this.reviveAt[mem.team] < 0 ? g.time + this.cfg.reviveMin * 60 : this.reviveAt[mem.team]) - g.time) / 60))} min.`;
@@ -570,7 +579,7 @@ export class KoronaServer {
       this.sessions.set(conn, sess);
       this.ver++;
       void this.store.seen(acc.id, this.cfg.now()).catch(() => {});
-      this.send(conn, { t: 'kwelcome', name: acc.name, key, house: mem.team, glory: mem.glory, text });
+      this.send(conn, { t: 'kwelcome', name: acc.name, key, house: mem.team, glory: mem.glory, text, report });
       this.sendStart(sess);
       this.control();
       this.send(conn, { t: 'kinfo', info: await this.info() });
@@ -748,6 +757,37 @@ export class KoronaServer {
     const big = g.chronicle.entries.filter(e => e.t >= from && e.k !== 'news' && e.k !== 'trade' && e.k !== 'session' && e.k !== 'start'
       && (e.w >= 2 || e.k === 'defeat' || e.k === 'win') && (!e.tm || e.tm.some(t => t >= 0 && t < HOUSES.length)));
     return big.slice(-6).reverse().map(e => ({ at: Math.round(now - (g.time - e.t) * 1000), text: chronText(e, g.names) }));
+  }
+
+  /**
+   * List od namiestnika: co działo się z rodem przez `away` sekund nieobecności (bitwy, straty, budowy, najazdy, ziemie).
+   * Tylko po dłuższej nieobecności (od 10 minut); liczone z kroniki i stanu świata, bez osobnego zapisu.
+   */
+  report(g: Game, team: number, away: number): string[] | undefined {
+    if (away < 600) return undefined;
+    const from = g.time - away, mine = (e: { tm?: number[] }) => !!e.tm?.includes(team);
+    const es = g.chronicle.entries.filter(e => e.t >= from && mine(e));
+    const out: string[] = [];
+    const h = Math.floor(away / 3600), mn = Math.round((away % 3600) / 60);
+    out.push(`Nie było cię ${h ? `${h} h ` : ''}${mn} min. Rodem kierował namiestnik.`);
+    const battles = es.filter(e => e.k === 'battle').length;
+    const lost = es.filter(e => e.k === 'fall' && e.tm![0] === team), razed = es.filter(e => e.k === 'fall' && e.tm![0] !== team);
+    const built = es.filter(e => e.k === 'build').length;
+    out.push(battles ? `Bitwy z udziałem rodu: ${battles}.` : 'Żadnej większej bitwy.');
+    if (lost.length) out.push(`Utracone budowle: ${lost.length}${lost.some(e => e.s === 'townhall') ? ' (w tym gród!)' : ''}.`);
+    if (razed.length) out.push(`Zburzone budowle wroga: ${razed.length}.`);
+    if (built) out.push(`Nowe ważne budowle: ${built}.`);
+    const raid = g.raidedBy[team];
+    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${g.names[raid[0]] ?? '?'} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
+    const wv = g.war?.view(g, team);
+    if (wv) {
+      const own = wv.own.find(([t]) => t === team)?.[1] ?? 0;
+      out.push(`Ziemie rodu: ${own} z ${wv.total} (korona wymaga ${wv.need}).${wv.chain && wv.chain.moveIn >= 0 ? ' Stolica padła!' : ''}`);
+    }
+    const P = g.players[team];
+    out.push(`Skarbiec: ${Math.floor(P.res.food)} żywności, ${Math.floor(P.res.wood)} drewna, ${Math.floor(P.res.stone)} kamienia, ${Math.floor(P.res.gold)} złota. Wojsko: ${g.units.filter(u => u.team === team && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal).length}.`);
+    for (const e of es.filter(e => e.w >= 3 && e.k !== 'session').slice(-2)) out.push(chronText(e, g.names));
+    return out;
   }
 
   /** Testy i podgląd: członkowie rodów. */

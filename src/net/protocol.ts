@@ -128,7 +128,7 @@ export type ServerMsg =
   /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
   | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] }
   /** Korona: wejście przyjęte (nowe konto dostaje klucz do zapamiętania w przeglądarce) i stan świata. */
-  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string }
+  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string; /** List od namiestnika: co się działo pod nieobecność. */ report?: string[] }
   | { t: 'kinfo'; info: KoronaInfo }
   | { t: 'kme'; me: KoronaMe };
 

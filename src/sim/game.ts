@@ -16,7 +16,7 @@ import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
 import { NATIONS, NATION_LIST, Nation, Nations } from './nations';
 import { Director, DirectorState } from './director';
 import { DynState, FAITHS, FaithId, applyDynMods, applyFaithMods, chooseFaith, marry, newDynasty, updateDynasty } from './dynasty';
-import { PATRONS, PATRON_CD, PATRON_GIFT, PERUN_DELAY, PERUN_DMG, PERUN_MAX, PatronId } from './patrons';
+import { PATRONS, PATRON_CD, PATRON_GIFT, PERUN_DELAY, PERUN_DMG, PERUN_MAX, PERUN_MISS_CD, PatronId } from './patrons';
 import { Places, PlacesState } from './places';
 import { CAMPAIGN, Missions, MissionsState } from './missions';
 import { Legends, LegendsState } from './legends';
@@ -4002,9 +4002,9 @@ export class Game {
       if (this.rnd() < 0.4 * flammable(b.kind) * (ward ? WARD_MUL : 1)) this.ignite(b, team); hit++;
     }
     this.fx(EFFECT.grom, cx, cy, R);
-    // pusty grom (wszyscy uciekli): moc nie przepada
-    if (!hit) P.patronAt = this.time;
-    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : 'wrogowie zdążyli uciec (moc wciąż gotowa)'}.`, 'info', [st[0], st[1]]);
+    // pusty grom (wszyscy uciekli): moc wraca po minucie (nie przepada na 12 minut, ale nie jest też darmowym straszakiem)
+    if (!hit) P.patronAt = this.time + PERUN_MISS_CD;
+    if (!P.ai) this.msg(team, `${d.power}: ${hit ? `trafionych ${hit}` : 'wrogowie zdążyli uciec (moc wróci za minutę)'}.`, 'info', [st[0], st[1]]);
   }
 
   /**

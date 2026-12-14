@@ -33,6 +33,8 @@ export const PATRONS: Record<PatronId, PatronDef> = {
 export const PATRON_CD = 720;
 /** Grom Peruna (0.42: wcześniej 90 obrażeń bez limitu zabijało od razu dwie trzecie armii). */
 export const PERUN_DELAY = 1.5, PERUN_DMG = 50, PERUN_MAX = 10;
+/** Pusty grom: odnowienie tylko minuty. */
+export const PERUN_MISS_CD = 60;
 /** Dar od razu (Mokosza, Kinga). */
 export const PATRON_GIFT: Partial<Record<PatronId, Partial<Record<Res, number>>>> = { mokosza: { food: 350 }, kinga: { gold: 120, stone: 120, iron: 80 } };
 export const patronsOf = (f: FaithId): PatronId[] => PATRON_LIST.filter(p => PATRONS[p].faith === f);

@@ -101,6 +101,8 @@ export class Minimap {
 
   /** Chorągiewki właścicieli krain (Wielka Wojna). */
   flags: { x: number; y: number; c: string }[] = [];
+  /** Korona: łańcuch ziem własnego rodu (linie między kotwicami, stolica, kotwice poza łańcuchem). */
+  chain: { links: [number, number, number, number][]; cap: [number, number] | null; loose: [number, number][]; c: string } | null = null;
   /** Znaczniki misji (ustawia je klient przed rysowaniem). */
   marks: { x: number; y: number; c: string; star?: boolean; dot?: boolean }[] = [];
   render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
@@ -129,6 +131,22 @@ export class Minimap {
       const [mx, my] = this.tileToMini(u.x, u.y);
       g.fillStyle = TEAM_COLORS[color(u.team)];
       g.fillRect(mx - 1.5, my - 1.5, 3, 3);
+    }
+    // Korona: łańcuch ziem (złote linie od stolicy), kotwice poza łańcuchem przekreślone na szaro
+    if (this.chain) {
+      const ch = this.chain;
+      g.save(); g.strokeStyle = 'rgba(20,12,4,.85)'; g.lineWidth = 3.2;
+      for (const [x1, y1, x2, y2] of ch.links) { const [a, b] = this.tileToMini(x1, y1), [c, d] = this.tileToMini(x2, y2); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }
+      g.strokeStyle = '#f2d46a'; g.lineWidth = 1.4;
+      for (const [x1, y1, x2, y2] of ch.links) { const [a, b] = this.tileToMini(x1, y1), [c, d] = this.tileToMini(x2, y2); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }
+      g.strokeStyle = '#9a9a9a'; g.lineWidth = 1.5;
+      for (const [x, y] of ch.loose) { const [a, b] = this.tileToMini(x, y); g.beginPath(); g.moveTo(a - 4, b - 4); g.lineTo(a + 4, b + 4); g.moveTo(a + 4, b - 4); g.lineTo(a - 4, b + 4); g.stroke(); }
+      if (ch.cap) {
+        const [a, b] = this.tileToMini(ch.cap[0], ch.cap[1]);
+        g.fillStyle = '#f2d46a'; g.strokeStyle = 'rgba(20,12,4,.95)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(a - 5, b + 2); g.lineTo(a - 5, b - 3); g.lineTo(a - 2.5, b - 0.5); g.lineTo(a, b - 4); g.lineTo(a + 2.5, b - 0.5); g.lineTo(a + 5, b - 3); g.lineTo(a + 5, b + 2); g.closePath(); g.fill(); g.stroke();
+      }
+      g.restore();
     }
     // Wielka Wojna: chorągiewka właściciela w środku krainy
     for (const f of this.flags) {

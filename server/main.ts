@@ -65,9 +65,15 @@ const http = createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 64 * 1024 });
 wss.on('connection', (ws, req) => {
-  // adres gracza: za Caddy pierwszy z X-Forwarded-For (limity zakładania kont w Koronie)
-  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
-  const conn: Conn = { send: d => ws.send(d), isOpen: () => ws.readyState === WebSocket.OPEN, buffered: () => ws.bufferedAmount, ip: fwd || req.socket.remoteAddress || '?' };
+  // adres gracza (limity kont w Koronie). Nagłówkom ufamy tylko za własnym pośrednikiem: Caddy w sieci dockera
+  // albo tunel Cloudflare na tej samej maszynie (połączenie z adresu prywatnego) lub przy TRUST_PROXY=1.
+  // Wtedy CF-Connecting-IP (ustawia go Cloudflare) albo OSTATNI wpis X-Forwarded-For (dopisany przez nasz pośrednik);
+  // pierwszy wpis podaje sam klient, więc dało się nim obejść limity.
+  const remote = req.socket.remoteAddress ?? '?';
+  const trusted = process.env.TRUST_PROXY === '1' || /^(::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^::1$|^f[cd]/i.test(remote);
+  const cf = String(req.headers['cf-connecting-ip'] ?? '').trim();
+  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',').map(x => x.trim()).filter(Boolean).pop() ?? '';
+  const conn: Conn = { send: d => ws.send(d), isOpen: () => ws.readyState === WebSocket.OPEN, buffered: () => ws.bufferedAmount, ip: (trusted && (cf || fwd)) || remote };
   conns.set(ws, conn);
   ws.on('message', data => {
     let m: ClientMsg;

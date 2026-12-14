@@ -727,6 +727,10 @@ import { GameAudio } from './audio';
       const acc: KoronaAccount = { name: m.name, key: m.key ?? (old && old.name.toLowerCase() === m.name.toLowerCase() ? old.key : $<HTMLInputElement>('kkey').value.trim()), season: koronaInfo?.season, house: m.house };
       saveAccount(url, acc);
       koronaWelcome = m.text;
+      if (m.report?.length) {
+        $('reportList').replaceChildren(...m.report.map(l => el('li', { textContent: l })));
+        modal($('reportBox'), true);
+      }
       if (lastJoin) lastJoin.name = m.name;
     },
     kme(me) { koronaMe = me; koronaUi(); },
@@ -2378,7 +2382,18 @@ import { GameAudio } from './audio';
       document.body.classList.toggle('aiming', mode.k === 'pray' || mode.k === 'cast');
       {
         const pat = game.dev.dyn?.pat, at = $('aimTip');
-        const txt = mode.k === 'pray' && pat ? (matchMedia('(pointer:coarse)').matches ? (mode.at ? `${PATRONS[pat.id].power}: stuknij w krąg, żeby uderzyć` : `${PATRONS[pat.id].power}: stuknij miejsce na mapie`) : `${PATRONS[pat.id].power}: wskaż miejsce (Esc: anuluj)`) : '';
+        // Korona: czy stawiana budowla będzie się liczyć do ziem (łańcuch od stolicy)
+        let chainTip = '';
+        const wv = game.dev.wr;
+        if (mode.k === 'place' && hover && wv?.chain && wv.reach) {
+          const pts: [number, number][] = [...(wv.chain.cap ? [wv.chain.cap] : []), ...wv.chain.links.map(l => [l[2], l[3]] as [number, number])];
+          const d = pts.length ? Math.min(...pts.map(p => Math.hypot(p[0] - hover![0], p[1] - hover![1]))) : Infinity;
+          const anchorKind = mode.kind === 'warownia' || mode.kind === 'forteca' || mode.kind === 'townhall';
+          const lim = anchorKind ? wv.reach * 3 : wv.reach;
+          if (!pts.length) chainTip = wv.chain.moveIn >= 0 ? `Bez stolicy: ziemie wrócą po odbudowie grodu przy miejscu startu albo za ${Math.ceil(wv.chain.moveIn / 60)} min` : '';
+          else if (d > lim && !BUILDINGS[mode.kind].wall) chainTip = anchorKind ? `Poza łańcuchem ziem (${Math.round(d)} pól od kotwicy, skok do ${lim}): nie da ziemi` : `Poza zasięgiem warowni (${Math.round(d)} z ${lim} pól): nie liczy się do ziem`;
+        }
+        const txt = chainTip || (mode.k === 'pray' && pat ? (matchMedia('(pointer:coarse)').matches ? (mode.at ? `${PATRONS[pat.id].power}: stuknij w krąg, żeby uderzyć` : `${PATRONS[pat.id].power}: stuknij miejsce na mapie`) : `${PATRONS[pat.id].power}: wskaż miejsce (Esc: anuluj)`) : '');
         if (at.textContent !== txt) { at.textContent = txt; at.classList.toggle('hidden', !txt); }
       }
       if (mode.k === 'pray') {
@@ -2400,6 +2415,7 @@ import { GameAudio } from './audio';
         ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : []),
         ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : [])];
       const wv = game.dev.wr;
+      minimap.chain = wv?.chain ? { ...wv.chain, c: TEAM_COLORS[game.color(game.me)] } : null;
       minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
@@ -2898,6 +2914,7 @@ import { GameAudio } from './audio';
   $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
   $('armyClose').addEventListener('click', () => modal(armyBox, false));
   $('pickNo').addEventListener('click', () => modal($('pickBox'), false));
+  $('reportOk').addEventListener('click', () => modal($('reportBox'), false));
   armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
   $('econClose').addEventListener('click', () => modal(econBox, false));
   econBox.addEventListener('pointerdown', e => { if (e.target === econBox) modal(econBox, false); });

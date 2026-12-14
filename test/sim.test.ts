@@ -1909,6 +1909,17 @@ for (const pace of ['spokojne', 'brak'] as const) {
   }
   W.update(g);
   check(W.s.owner[id] === 0, 'warownia w łańcuchu od grodu zajmuje ziemię');
+  // stolica pada: ziemie łańcucha przepadają, a po 10 minutach stolicą zostaje najstarszy Zamek
+  const mid = g.buildings.filter(b => b.team === 0 && b.kind === 'warownia').sort((a, b) => Math.hypot(a.x - th.x, a.y - th.y) - Math.hypot(b.x - th.x, b.y - th.y))[1];
+  let th3 = null as ReturnType<typeof g.addBuilding> | null;
+  for (let r = 3; r < 16 && !th3; r++) for (let a = 0; a < 8 && !th3; a++) { const px = mid.x + Math.round(Math.cos(a * Math.PI / 4) * r), py = mid.y + Math.round(Math.sin(a * Math.PI / 4) * r); if (g.canPlace('townhall', px, py, 0)) th3 = g.addBuilding('townhall', 0, px, py, true); }
+  th.hp = 0; g.step(1 / 30);
+  W.update(g);
+  check(!!th3 && W.s.owner[id] !== 0, 'po upadku stolicy ziemie łańcucha przepadają');
+  check(g.war!.view(g, 0).chain?.moveIn === 600, `przeniesienie stolicy za ${g.war!.view(g, 0).chain?.moveIn} s`);
+  (g as unknown as { time: number }).time += 601;
+  W.update(g);
+  check(W.s.owner[id] === 0 && !!g.war!.view(g, 0).chain?.cap, 'po 10 minutach stolicą jest najstarszy Zamek i łańcuch znów działa');
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

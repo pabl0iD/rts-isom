@@ -390,7 +390,11 @@ export class SkirmishAI {
     if (th?.done && peasants.length + th.queue.filter(q => q === 'peasant').length < this.p.workers && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: 'train', bld: th.id, unit: 'peasant' });
     // bez zamku: odbuduj go, jeśli się da
-    if (!th && peasants.length && this.afford(g, BUILDINGS.townhall.cost)) this.build(g, 'townhall', home, peasants, 2);
+    // (najpierw na miejscu startu: tylko gród przy nim jest korzeniem ziem Korony)
+    if (!th && peasants.length && this.afford(g, BUILDINGS.townhall.cost)) {
+      const sp = g.spawns[me], at: [number, number] = sp && this.findSpot(g, 'townhall', [Math.round(sp[0]), Math.round(sp[1])], 4) ? [Math.round(sp[0]), Math.round(sp[1])] : home;
+      this.build(g, 'townhall', at, peasants, 2);
+    }
 
     // domy z wyprzedzeniem
     const houseBuilding = building.some(b => b.kind === 'house');

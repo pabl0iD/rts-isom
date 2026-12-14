@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.43)
+# Korona: izometryczny RTS (wersja 0.44)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,22 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.44: **stolica, widoczny łańcuch ziem i list od namiestnika** (po piątej rundzie testów i wyborze kierunku).
+- **Stolica:** korzeniem łańcucha ziem jest gród startowy. Gdy padnie, po 10 minutach stolicą zostaje najstarszy Zamek rodu. Wcześniej ziemie przepadały na zawsze.
+- Komputer odbudowuje gród przy miejscu startu.
+- **Łańcuch na minimapie:**
+  - złote linie między połączonymi kotwicami;
+  - korona nad stolicą;
+  - szare krzyżyki na warowniach poza łańcuchem.
+- Podgląd budowy ostrzega, gdy warownia albo dom nie będą się liczyć do ziem.
+- **List od namiestnika:** po co najmniej 10 minutach nieobecności karta z bitwami, stratami, najazdami, ziemiami, skarbcem i najważniejszymi wieściami.
+- **Łatki:**
+  - adres gracza brany z nagłówków tylko za własnym pośrednikiem (Caddy, tunel); wcześniej dało się nim obejść limity;
+  - pusty grom Peruna odnawia się po minucie (wcześniej był darmowym straszakiem);
+  - miejsce w rodzie czeka 24 h, gdy masz mniej niż godzinę gry;
+  - starszy bez założyciela ma limit na targu;
+  - przedmioty bohatera wyrzuca tylko starszy.
 
 W wersji 0.43.1:
 - rozejm uczestników wyprawy na Nawię zaczyna się dopiero 45 s po jej ogłoszeniu, więc nie da się nim zatrzymać ciosu, który już nadchodzi;

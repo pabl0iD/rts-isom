@@ -21,7 +21,14 @@ export interface WarState {
   prog?: number;
   /** Korona: ziemia przejmowana — [ziemia, kto ma przewagę, od kiedy]; właściciel zmienia się po `claim` sekundach. */
   pend?: [number, number, number][];
+  /** Korona: stolica rodu (korzeń łańcucha ziem): [drużyna, id grodu, od kiedy bez stolicy (−1: stoi)]. */
+  cap?: [number, number, number][];
 }
+
+/** Po tylu sekundach bez stolicy staje się nią najstarszy Zamek rodu. */
+export const CAPITAL_MOVE = 600;
+/** Łańcuch ziem drużyny (do minimapy): połączenia [x1, y1, x2, y2], stolica i kotwice poza łańcuchem. */
+export interface ChainView { links: [number, number, number, number][]; cap: [number, number] | null; loose: [number, number][]; moveIn: number; }
 
 /**
  * Zasady Korony (trwały świat; ustawia serwer, nie trafiają do zapisu):
@@ -42,6 +49,10 @@ export interface WarView {
   /** Właściciel każdej ziemi i jej środek (do chorągiewek na minimapie). */
   reg?: number[];
   at?: [number, number][];
+  /** Korona: łańcuch ziem patrzącego rodu. */
+  chain?: ChainView;
+  /** Zasięg zwykłych budowli i skok między kotwicami (do podglądu budowy). */
+  reach?: number;
 }
 
 /** Strony ziemi względem środka krainy (tak, jak widzi je gracz w widoku izometrycznym). */
@@ -63,6 +74,8 @@ export class GreatWar {
   /** Ile sekund gry trzeba utrzymać przewagę (Korona: wiele godzin; ustawia serwer świata, nie trafia do zapisu). */
   hold = WAR_HOLD;
   rules: WarRules | null = null;
+  /** Łańcuchy ziem z ostatniego przeliczenia (nie trafiają do zapisu). */
+  private chains = new Map<number, ChainView>();
   private get share() { return this.rules?.share ?? WAR_SHARE; }
   save(): WarState { return JSON.parse(JSON.stringify(this.s)); }
   load(d: WarState | undefined) { if (d) this.s = JSON.parse(JSON.stringify(d)); }
@@ -106,21 +119,46 @@ export class GreatWar {
     // samotne warownie w szczerym polu nie przeskakują po mapie
     const linked = new Set<number>();
     if (reach) {
-      const cand = new Map<number, { id: number; x: number; y: number; home: boolean }[]>();
-      // korzeniem jest tylko gród przy miejscu startu (albo odrodzenia); drugi Zamek w polu to zwykłe ogniwo łańcucha
+      const cand = new Map<number, { id: number; x: number; y: number; home: boolean; th: boolean }[]>();
+      // korzeniem jest stolica: gród przy miejscu startu (albo odrodzenia), a po 10 minutach bez niego najstarszy Zamek;
+      // drugi Zamek w polu to zwykłe ogniwo łańcucha
       const homeOf = (b: { team: number; kind: string; x: number; y: number; size: number }) => { const sp = g.spawns[b.team]; return b.kind === 'townhall' && !!sp && (b.x + b.size / 2 - sp[0]) ** 2 + (b.y + b.size / 2 - sp[1]) ** 2 <= 12 * 12; };
-      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b) }); }
-      const hop = (3 * reach) ** 2;
+      for (const b of g.buildings) if (b.done && b.hp > 0 && anchor(b.kind)) { let c = cand.get(b.team); if (!c) cand.set(b.team, c = []); c.push({ id: b.id, x: b.x + b.size / 2, y: b.y + b.size / 2, home: homeOf(b), th: b.kind === 'townhall' }); }
+      const caps = new Map((this.s.cap ?? []).map(([t, id, lost]) => [t, [id, lost] as [number, number]]));
       for (const [team, list] of cand) {
-        const a: [number, number][] = [];
+        const home = list.find(c => c.home), cur = caps.get(team), alive = cur && list.find(c => c.id === cur[0]);
+        if (home) caps.set(team, [home.id, -1]);
+        else if (alive) caps.set(team, [alive.id, -1]);
+        else {
+          const lost = cur && cur[1] >= 0 ? cur[1] : g.time;
+          const oldest = list.filter(c => c.th).sort((a, b) => a.id - b.id)[0];
+          if (oldest && g.time - lost >= CAPITAL_MOVE) {
+            caps.set(team, [oldest.id, -1]);
+            g.msg(team, 'Nowa stolica: najstarszy Zamek rodu jest teraz korzeniem łańcucha ziem.', 'info', [Math.floor(oldest.x), Math.floor(oldest.y)]);
+          } else {
+            if (!cur || cur[1] < 0) g.msg(team, `Stolica padła: ziemie liczą się znów po odbudowie grodu przy miejscu startu albo za ${CAPITAL_MOVE / 60} minut, gdy stolicą zostanie najstarszy Zamek.`, 'alert');
+            caps.set(team, [cur?.[0] ?? -1, lost]);
+          }
+        }
+        const root = caps.get(team)!;
+        if (root[1] >= 0) for (const c of list) c.home = false;
+        else for (const c of list) c.home = c.id === root[0] || c.home;
+      }
+      this.s.cap = [...caps].map(([t, [id, lost]]) => [t, id, lost]);
+      const hop = (3 * reach) ** 2;
+      this.chains.clear();
+      for (const [team, list] of cand) {
+        const a: [number, number][] = [], links: [number, number, number, number][] = [];
         const open = list.filter(c => c.home);
         for (const c of open) linked.add(c.id);
         while (open.length) {
           const c = open.pop()!;
           a.push([c.x, c.y]);
-          for (const d of list) if (!linked.has(d.id) && (d.x - c.x) ** 2 + (d.y - c.y) ** 2 <= hop) { linked.add(d.id); open.push(d); }
+          for (const d of list) if (!linked.has(d.id) && (d.x - c.x) ** 2 + (d.y - c.y) ** 2 <= hop) { linked.add(d.id); open.push(d); links.push([c.x, c.y, d.x, d.y]); }
         }
         anchors.set(team, a);
+        const cap = caps.get(team), cb = cap && cap[1] < 0 ? list.find(c => c.id === cap[0]) : undefined;
+        this.chains.set(team, { links, cap: cb ? [cb.x, cb.y] : null, loose: list.filter(c => !linked.has(c.id)).map(c => [c.x, c.y]), moveIn: cap && cap[1] >= 0 ? Math.max(0, Math.ceil(CAPITAL_MOVE - (g.time - cap[1]))) : -1 });
       }
     }
     for (const b of g.buildings) {
@@ -211,12 +249,13 @@ export class GreatWar {
     }
   }
 
-  view(g: Game): WarView {
+  view(g: Game, team = -1): WarView {
     const lands = this.lands(g), counts = new Map<number, number>();
     for (const id of lands) { const o = this.s.owner[id] ?? -1; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1); }
     return {
       own: [...counts].sort((a, b) => b[1] - a[1]), total: lands.length, need: Math.ceil(lands.length * this.share),
       holder: this.s.holder, left: this.s.holder < 0 ? -1 : Math.max(0, Math.ceil(this.hold - (this.rules ? this.s.prog ?? 0 : g.time - this.s.since))), evening: this.s.evening, reg: this.s.owner, at: this.landInfo?.at,
+      chain: team >= 0 ? this.chains.get(team) : undefined, reach: this.rules?.reach,
     };
   }
 
