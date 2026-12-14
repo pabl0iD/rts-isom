@@ -1953,5 +1953,72 @@ for (const pace of ['spokojne', 'brak'] as const) {
   console.log(`  miejsca mocy: ${Date.now() - t0} ms`);
 }
 
+// ---------- 0.47: pielgrzymki graczy ----------
+{
+  const g = new Game({ seed: 'miejsca-mocy', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, missions: false, nawia: false });
+  endPeace(g);
+  for (const t of [0, 1]) {
+    const th = g.buildings.find(b => b.team === t && b.kind === 'townhall')!;
+    let ok = false;
+    for (let r = 4; r < 14 && !ok; r++) for (let a = 0; a < 8 && !ok; a++) { const x = th.x + Math.round(Math.cos(a * Math.PI / 4) * r), y = th.y + Math.round(Math.sin(a * Math.PI / 4) * r); if (g.canPlace('swiatynia', x, y, t)) { g.addBuilding('swiatynia', t, x, y, true); ok = true; } }
+    g.players[t].res.gold = 2000; g.players[t].res.food = 2000;
+    g.command(t, { t: 'faith', f: 'dawni' }); g.command(t, { t: 'patron', id: 'perun' });
+  }
+  const L = g.legends!;
+  const site = L.pilgDests(g, 0).find(d => d.kind === 's');
+  check(!!site, `cel pielgrzymki: miejsce mocy (${L.pilgDests(g, 0).map(d => `${d.name} ${d.d}`).join(', ')})`);
+  g.players[0].patronAt = g.time + 700;
+  g.command(0, { t: 'pilgrim', kind: 's', dest: site!.id });
+  const out = L.s.outs?.find(o => o.team === 0);
+  check(!!out && out.ids.length === 5 && g.players[0].res.gold === 1850, 'pielgrzymka wyrusza: 5 osób, 150 złota');
+  g.command(0, { t: 'pilgrim', kind: 's', dest: site!.id });
+  check(L.s.outs!.filter(o => o.team === 0).length === 1, 'druga pielgrzymka w drodze odrzucona');
+  // pielgrzymi docierają (przeniesieni pod miejsce)
+  for (const id of out!.ids) { const u = g.unit(id)!; u.x = site!.x + 0.5; u.y = site!.y + 1.5; }
+  for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+  check(!L.s.outs!.length && g.players[0].patronAt! <= g.time + 700 - 230, `odpust: moc patrona wcześniej (zostało ${Math.round(g.players[0].patronAt! - g.time)} s)`);
+  // świątynia sojusznika: przysięga, zerwanie to krzywoprzysięstwo
+  g.players[0].ai = false; g.players[1].ai = false;
+  g.players[1].bot = null;
+  g.command(0, { t: 'diplo', to: 1, ally: true }); g.command(1, { t: 'diplo', to: 0, ally: true });
+  const tdest = L.pilgDests(g, 1).find(d => d.kind === 't');
+  if (tdest) {
+    g.command(1, { t: 'pilgrim', kind: 't', dest: tdest.id });
+    const o1 = L.s.outs!.find(o => o.team === 1)!;
+    const tb = g.building(tdest.id)!;
+    for (const id of o1.ids) { const u = g.unit(id)!; u.x = tb.x + tb.size + 0.5; u.y = tb.y + tb.size + 0.5; }
+    const gold0 = g.players[0].res.gold;
+    for (let i = 0; i < 30 * 2; i++) g.step(1 / 30);
+    check(g.players[0].res.gold >= gold0 + 100 && (L.s.oaths ?? []).length === 1, 'pielgrzymka do sojusznika: dar dla gospodarza i przysięga');
+    g.command(1, { t: 'diplo', to: 0, ally: false });
+    check(!(L.s.oaths ?? []).length && g.messages.some(m => m.text.includes('łamie przysięgę')), 'zerwanie sojuszu w czasie przysięgi: krzywoprzysięstwo');
+  } else check(false, 'świątynia sojusznika jako cel pielgrzymki');
+}
+
+// ---------- 0.47: obrzędy kołowrotu roku ----------
+{
+  const g = new Game({ seed: 'obrzedy-47', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: true, missions: false, nawia: false });
+  endPeace(g);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let ok = false;
+  for (let r = 4; r < 14 && !ok; r++) for (let a = 0; a < 8 && !ok; a++) { const x = th.x + Math.round(Math.cos(a * Math.PI / 4) * r), y = th.y + Math.round(Math.sin(a * Math.PI / 4) * r); if (g.canPlace('swiatynia', x, y, 0)) { g.addBuilding('swiatynia', 0, x, y, true); ok = true; } }
+  g.command(0, { t: 'faith', f: 'dawni' });
+  g.players[0].res.wood = 1000; g.players[0].res.food = 1000;
+  const D = g.director!;
+  (g as unknown as { time: number }).time = SEASON_LEN - 0.5;
+  for (let i = 0; i < 60; i++) g.step(1 / 30);
+  const d = D.s.decisions.find(x => x.team === 0 && x.kind === 'obrzed');
+  check(!!d && d.title === 'Kupała'.replace('Kupała', 'Noc Kupały') && d.options.length === 3, `obrzęd lata u Dawnych: ${d?.title} (${d?.options.map(o => o.label).join(' / ')})`);
+  g.command(0, { t: 'decide', id: d!.id, option: 1 });
+  check(D.fxFor(0, g.time).atk > 1.05 && g.players[0].res.food === 900, 'wianki: atak +6% przez lato za 100 żywności');
+  // jesień: Dziady chronią przed pochodem Nawii
+  (g as unknown as { time: number }).time = 2 * SEASON_LEN - 0.5;
+  for (let i = 0; i < 60; i++) g.step(1 / 30);
+  const d2 = D.s.decisions.find(x => x.team === 0 && x.kind === 'obrzed');
+  check(d2?.title === 'Dziady', `obrzęd jesieni: ${d2?.title}`);
+  g.command(0, { t: 'decide', id: d2!.id, option: 0 });
+  check(D.spared(0, g.time) && D.spared(0, g.time + 1.5 * SEASON_LEN) && !D.spared(0, g.time + 2.2 * SEASON_LEN), 'przodkowie nakarmieni: Nawia omija ród do końca roku');
+}
+
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');
 process.exit(failures ? 1 : 0);

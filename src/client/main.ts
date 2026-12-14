@@ -10,7 +10,7 @@ import { MAP_SIZES, MAP_TYPES, MapParams, MapType } from '../sim/mapgen';
 import { EPOCHS, PATHS, PATH_LIST, PATH_MAX, UNITY_TIME, pathCap } from '../sim/dev';
 import { NO_WORK } from '../sim/steward';
 import { CAMPAIGN, POINT_INCOME, POINT_NAMES } from '../sim/missions';
-import { CRUSADE_COST, RUMOUR_COST } from '../sim/legends';
+import { CRUSADE_COST, OWN_PILG_COST, RUMOUR_COST } from '../sim/legends';
 import { REALM_FROM, kindLabel } from '../sim/regions';
 import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
@@ -522,7 +522,7 @@ import { GameAudio } from './audio';
       ...lg.targets.map(t => [`Przeciw: ${t.name}`, 'Burz jego budowle i rozbijaj wojsko (zamek liczy się potrójnie)', t.team] as [string, string, number]),
       ['Przeciw potworom', 'Ubij potwora (smok, Grambuar, Liściec…) albo osiem bestii', -2],
       ...(lg.najazd ? [['Przeciw Hordzie', 'Rozbij czterdziestu wrogów z Hordy', -3] as [string, string, number]] : []),
-      ...(lg.nawia ? [['Wyprawa na Nawię', `Rozbij piętnaście upiorów albo zburz nekropolię; nagroda: 500 złota i artefakt. Kto wyrusza w tym samym czasie, ma z tobą rozejm${lg.nawiaWith.length ? ` · wyrusza już: ${lg.nawiaWith.join(', ')}` : ''}`, -4] as [string, string, number]] : []),
+      ...(lg.nawia ? [['Wyprawa na Nawię', `Rozbij piętnaście upiorów albo zburz nekropolię; nagroda: 500 złota i artefakt. Kto wyrusza w tym samym czasie, ma z tobą rozejm (po 45 s)${lg.nawiaWith.length ? ` · wyrusza już: ${lg.nawiaWith.join(', ')}` : ''}`, -4] as [string, string, number]] : []),
     ];
     $('crusadeList').replaceChildren(...opts.map(([name, info, target]) => {
       const b = el('button', { type: 'button' }, el('b', { textContent: name }), el('small', { textContent: info }));
@@ -532,6 +532,19 @@ import { GameAudio } from './audio';
     modal($('crusadeBox'), true);
   }
   $('crusadeClose').addEventListener('click', () => modal($('crusadeBox'), false));
+  // ---------- pielgrzymka: wybór celu ----------
+  function openPilgrimage() {
+    const pg = game.dev.lg?.pilg;
+    if (!pg) return;
+    $('pilgList').replaceChildren(...pg.dests.map(d => {
+      const b = el('button', { type: 'button' }, el('b', { textContent: d.name }),
+        el('small', { textContent: `${d.d} pól drogi · ${d.kind === 's' ? 'moc patrona 4 min wcześniej i czyny Wiary' : 'obu rodom +100 złota i moc 2 min wcześniej; przysięga sojuszu na 30 min'}${d.paid ? ' · łaska już udzielona (raz na 2 godziny)' : ''}` }));
+      b.addEventListener('click', () => { send({ t: 'pilgrim', kind: d.kind, dest: d.id }); audio.play('order', 0.6); modal($('pilgBox'), false); });
+      return b;
+    }));
+    modal($('pilgBox'), true);
+  }
+  $('pilgClose').addEventListener('click', () => modal($('pilgBox'), false));
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !netTab) newGame(); });
   $('menuBtn').addEventListener('click', () => { renderMenu(); modal(menu, !isOpen(menu)); });
@@ -1103,6 +1116,14 @@ import { GameAudio } from './audio';
           cost: CRUSADE_COST, poor: !!lg.canCrusade || !affordable(CRUSADE_COST), active: !!lg.crusade,
           icon: () => svgIcon('krucjata', '#ffd36a'),
           act: () => { if (lg.canCrusade) { flashTip(`Krucjata: ${lg.canCrusade}`); return; } openCrusade(); },
+        };
+        const pg = lg.pilg;
+        if (pg) cells[11] = {
+          label: pg.out ? `Pielgrzymi (${pg.out})` : 'Pielgrzymka',
+          tip: `Pielgrzymka do miejsca mocy (moc patrona 4 minuty wcześniej) albo do świątyni sojusznika (obu rodom +100 złota i moc wcześniej, za to sojusz zaprzysiężony na 30 minut). Musi dojść co najmniej trzech z pięciu: daj eskortę${pg.why ? ` · ${pg.why}` : ''}`,
+          cost: OWN_PILG_COST, poor: !!pg.why || !pg.dests.length || !affordable(OWN_PILG_COST), active: pg.out > 0,
+          icon: () => svgIcon('patron', '#ffffff'),
+          act: () => { if (pg.why) { flashTip(`Pielgrzymka: ${pg.why}`); return; } if (!pg.dests.length) { flashTip('Pielgrzymka: brak dość dalekich miejsc mocy i świątyń sojuszników'); return; } openPilgrimage(); },
         };
       }
   }

@@ -198,6 +198,8 @@ export class Nawia {
     let target = -1, home: [number, number] | null = null, bd = Infinity;
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
+      // nakarmieni przodkowie (obrzęd Dziadów): pochód omija ten ród do końca roku
+      if (g.director?.spared(t, g.time)) continue;
       const h = g.homeOf(t);
       if (!h || !g.reachableFrom([cx, cy + 3], h)) continue;
       const d = Math.hypot(h[0] - cx, h[1] - cy);

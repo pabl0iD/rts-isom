@@ -65,7 +65,7 @@ interface Member {
   day: string; windows: number;
 }
 /** Rozkazy tylko dla starszego rodu: skarbiec, dyplomacja, wiara, dynastia, zarządca i decyzje (inaczej jeden członek mógłby zaszkodzić całemu rodowi). */
-const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'dropitem', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
+const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'dropitem', 'pilgrim', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
 /** Rozkazy, które liczą się jako aktywność (chwała): realne działanie wojskiem, chłopami albo budynkami. */
 const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'capture', 'gather', 'build', 'wall', 'help', 'train', 'research', 'rally', 'patrol', 'guard', 'garrison', 'ungarrison', 'sortie', 'board', 'unload', 'seatrade', 'cast', 'expedition', 'retreat', 'stance']);
 /** Najwięcej okresów chwały (po 5 min) na dobę: 3 godziny gry. */

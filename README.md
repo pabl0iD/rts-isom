@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.46)
+# Korona: izometryczny RTS (wersja 0.47)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,30 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.47: **pielgrzymki i obrzędy kołowrotu roku.**
+
+**Pielgrzymki graczy.** Ze świątyni wyrusza czterech pielgrzymów i mnich (150 złota, 150 żywności, raz na 30 minut), co najmniej 80 pól.
+- Do miejsca mocy: moc patrona gotowa 4 minuty wcześniej i czyny Wiary.
+- Do świątyni sojusznika: obu rodom +100 złota i moc 2 minuty wcześniej. W zamian przysięga: zerwanie sojuszu w ciągu 30 minut to krzywoprzysięstwo (−30 u wszystkich ludów i ogłoszenie dla całego świata).
+- Dojść musi co najmniej trzech z pięciu, więc trzeba dać eskortę.
+- Ten sam cel daje łaskę raz na 2 godziny.
+
+**Obrzędy kołowrotu roku.** Na początku każdej pory roku ród ze świątynią dostaje kartę z wyborem jednego z dwóch obrzędów albo żadnego.
+- **Jare Gody / Wielkanoc:**
+  - topienie Marzanny: 150 drewna, +10% zbierania przez wiosnę;
+  - albo gaik: czyny Wiary i przychylność ludów.
+- **Kupała / Noc świętojańska:**
+  - kwiat paproci: 30% artefakt, 30% wilki pod osadą, reszta nic;
+  - albo wianki: 100 żywności, +6% ataku przez lato.
+- **Dziady / Zaduszki:**
+  - nakarmić przodków: 200 żywności, pochody Nawii omijają ród do końca roku;
+  - albo wywołać duchy (tylko Dawni): połowa szans na szał bojowy, połowa na upiory pod osadą. Ochrzczeni zamiast tego mają mszę za poległych.
+- **Szczodre Gody / Boże Narodzenie:**
+  - kolędnicy: przychylność wszystkich ludów;
+  - albo uczta: 300 żywności za punkt ścieżki.
+
+Komputer wybiera pierwszy obrzęd, na który go stać.
 
 W wersji 0.46: **miejsca mocy.**
 - Na mapie są święte gaje (Dawnych) i nowe kapliczki z cudownym obrazem (Chrztu, od mapy 256), z dala od grodów i Nawii.

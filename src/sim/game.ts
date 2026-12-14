@@ -369,6 +369,7 @@ export type Command =
   | { t: 'unresearch'; bld: number }
   /** Dyplomacja: chęć sojuszu z drużyną (sojusz działa, gdy obie strony go chcą). */
   | { t: 'diplo'; to: number; ally: boolean }
+  | { t: 'pilgrim'; kind: 's' | 't'; dest: number }
   /** Trybut: przekazanie surowców innej drużynie. */
   | { t: 'tribute'; to: number; res: Res; amount: number }
   /** Patron (raz na grę, po wyborze wiary) i jego moc (x, y: miejsce dla mocy wskazujących cel). */
@@ -1299,6 +1300,7 @@ export class Game {
       case 'retreat': this.players[team].retreat = !!c.on; break;
       case 'rumour': this.legends?.buy(this, team); break;
       case 'crusade': if (Number.isFinite(c.target)) this.legends?.proclaim(this, team, Math.round(c.target)); break;
+      case 'pilgrim': if ((c.kind === 's' || c.kind === 't') && Number.isFinite(c.dest)) this.legends?.sendPilgrims(this, team, c.kind, Math.round(c.dest)); break;
       case 'learn': {
         const u = this.unitById.get(c.id), ch = u ? HERO_CHOICE[u.type] : undefined;
         if (!u || u.team !== team || !ch || !ch.includes(c.spell) || u.learn || u.lvl < HERO_CHOICE_LEVEL) break;
@@ -1487,7 +1489,7 @@ export class Game {
           this.msg(to, `${this.names[team]} proponuje sojusz (Dyplomacja: odpowiedz „Sojusz”)`, 'info');
           this.msg(team, `Zaproponowano sojusz: ${this.names[to]}`);
         } else if (!before && after) this.msg(-1, `Sojusz: ${this.names[team]} i ${this.names[to]}`, 'info');
-        else if (before && !after) { this.allied[to][team] = false; this.msg(-1, `${this.names[team]} zrywa sojusz z ${this.names[to]}!`, 'alert'); }
+        else if (before && !after) { this.allied[to][team] = false; this.msg(-1, `${this.names[team]} zrywa sojusz z ${this.names[to]}!`, 'alert'); this.legends?.allianceBroken(this, team, to); }
         this.updateVision();
         this.checkVictory();
         break;
