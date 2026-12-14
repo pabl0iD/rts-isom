@@ -15,6 +15,7 @@ import { REALM_FROM, kindLabel } from '../sim/regions';
 import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
 import { ADULT, FAITHS, FAITH_LIST, FaithId, TRAITS } from '../sim/dynasty';
+import { CODEX, CODEX_CATS, CodexCat } from './codex';
 import { PATRONS, PATRON_CD, PatronId, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
@@ -282,7 +283,7 @@ import { GameAudio } from './audio';
     // „Pierwszy raz?”: kliknięcie prowadzi do samouczka, nie do ustawień
     $('menuSummary').dataset.go = firstTime ? 'camp' : 'opts';
     $('menuSummary').title = firstTime ? 'Otwórz samouczek' : 'Zmień ustawienia gry';
-    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz? Stuknij tutaj:</b> cztery krótkie lekcje samouczka.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
+    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz? Stuknij tutaj:</b> krótkie lekcje samouczka.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
   // podstrony menu: ustawienia, mapa, kampania, zapisy
   $('menu').addEventListener('click', e => {
@@ -485,7 +486,7 @@ import { GameAudio } from './audio';
     };
     const nauka = progress('korona-nauka'), kamp = campDone();
     box.replaceChildren(
-      el('h4', { textContent: 'Samouczek: cztery krótkie lekcje' }), ...TUT.map((i, pos) => card(i, pos, nauka, true)),
+      el('h4', { textContent: 'Samouczek: pięć krótkich lekcji' }), ...TUT.map((i, pos) => card(i, pos, nauka, true)),
       el('h4', { textContent: 'Kampania' }), ...MAIN.map((i, pos) => card(i, pos, kamp, false)));
   }
   function startCampaign(i: number) {
@@ -561,9 +562,43 @@ import { GameAudio } from './audio';
   $('rand').addEventListener('click', () => { seedIn.value = randomSeed(); });
   seedIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !netTab) newGame(); });
   $('menuBtn').addEventListener('click', () => { renderMenu(); modal(menu, !isOpen(menu)); });
-  $('helpBtn').addEventListener('click', () => modal(helpBox, true));
+  // ---------- kodeks (pomoc): kategorie, wyszukiwarka, hasła do rozwinięcia ----------
+  let codexCat: CodexCat | '' = 'start';
+  const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+  function renderCodex(open?: string) {
+    const q = fold($<HTMLInputElement>('codexQ').value.trim());
+    $('codexCats').replaceChildren(...[['', 'Wszystko'] as [CodexCat | '', string], ...CODEX_CATS].map(([c, name]) => {
+      const b = el('button', { type: 'button', className: !q && c === codexCat ? 'on' : '', textContent: name });
+      b.addEventListener('click', () => { codexCat = c; $<HTMLInputElement>('codexQ').value = ''; renderCodex(); });
+      return b;
+    }));
+    const list = CODEX.filter(e => q ? fold(e.t + ' ' + e.d).includes(q) : !codexCat || e.c === codexCat);
+    const kids: HTMLElement[] = [];
+    let last = '';
+    for (const e of list) {
+      if ((q || !codexCat) && e.c !== last) { last = e.c; kids.push(el('h3', { textContent: CODEX_CATS.find(c => c[0] === e.c)![1] })); }
+      const p = el('p'); p.innerHTML = e.d.charAt(0).toUpperCase() + e.d.slice(1) + (/[.!?)]$/.test(e.d) ? '' : '.');
+      const d = el('details', {}, el('summary', { textContent: e.t }), p);
+      if (open === e.t || (q && list.length <= 3)) d.open = true;
+      kids.push(d);
+    }
+    $('codexList').replaceChildren(...(kids.length ? kids : [el('div', { className: 'none', textContent: 'Nic nie znaleziono. Spróbuj innego słowa.' })]));
+  }
+  /** Otwórz kodeks (opcjonalnie na haśle). */
+  function openCodex(entry?: string) {
+    const e = entry ? CODEX.find(x => x.t === entry) : undefined;
+    if (e) codexCat = e.c;
+    $<HTMLInputElement>('codexQ').value = '';
+    renderCodex(e?.t);
+    modal(helpBox, true);
+    if (e) setTimeout(() => [...$('codexList').querySelectorAll('summary')].find(s => s.textContent === e.t)?.scrollIntoView({ block: 'center' }), 30);
+  }
+  $('codexQ').addEventListener('input', () => renderCodex());
+  $('helpBtn').addEventListener('click', () => openCodex());
   $('helpClose').addEventListener('click', () => modal(helpBox, false));
-  $('menuHelp').addEventListener('click', () => modal(helpBox, true));
+  $('menuHelp').addEventListener('click', () => openCodex());
+  $('kfirstHelp').addEventListener('click', () => openCodex('Korona: ziemie, stolica i łańcuch'));
+  $('kfirstLesson').addEventListener('click', () => { const i = CAMPAIGN.findIndex(m => m.korona); if (i >= 0) { modal(menu, false); startCampaign(i); } });
   $('endBtn').addEventListener('click', () => { modal(endBox, false); renderMenu(); modal(menu, true); });
   $('endWatch').addEventListener('click', () => modal(endBox, false));
   $('endChron').addEventListener('click', () => { modal(endBox, false); openKronika(); });
@@ -923,11 +958,13 @@ import { GameAudio } from './audio';
       koronaUi();
     } catch { /* serwer bez Korony albo niedostępny: zakładki nie pokazujemy */ }
   }
+  let kfirstSet = false;
   function renderKoronaPane() {
     const acc = loadAccount(koronaWs());
     const nm = $<HTMLInputElement>('kname');
     if (!nm.value) nm.value = acc?.name ?? nameIn.value.trim();
     const mine = acc && koronaInfo && acc.season === koronaInfo.season && acc.name.toLowerCase() === nm.value.trim().toLowerCase() ? acc.house ?? -1 : -1;
+    if (!kfirstSet) { kfirstSet = true; ($('kfirst') as HTMLDetailsElement).open = !acc; }
     renderKorona($('koronaInfo'), koronaInfo, { mine, pick: koronaPick, me: acc?.name, colors: TEAM_COLORS, onPick: t => { koronaPick = koronaPick === t ? -1 : t; renderKoronaPane(); } });
     const btn = $<HTMLButtonElement>('kenter');
     btn.disabled = inKoronaNow() || koronaInfo?.state === 'przerwa';
@@ -1160,9 +1197,12 @@ import { GameAudio } from './audio';
     const ok = $('pickOk');
     ok.textContent = `Wybierz: ${d.name}`;
     ok.onclick = () => { send({ t: 'patron', id }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    pickMore = 'Patron';
     modal($('pickBox'), true);
   }
 
+  /** Hasło kodeksu dla przycisku „Więcej” w karcie wyboru. */
+  let pickMore = '';
   /** Karta wiary przed wyborem (raz na całą grę): pełny opis i przycisk „Wybierz”. */
   function faithCard(f: FaithId) {
     const F = FAITHS[f];
@@ -1171,6 +1211,7 @@ import { GameAudio } from './audio';
     const ok = $('pickOk');
     ok.textContent = `Wybierz: ${F.name}`;
     ok.onclick = () => { send({ t: 'faith', f }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    pickMore = 'Wiara';
     modal($('pickBox'), true);
   }
 
@@ -2349,6 +2390,7 @@ import { GameAudio } from './audio';
     if (k === 'k') { renderArmy(true); modal(armyBox, true); }
     if (k === 'l') openKronika();
     if (k === 'b') usePatron();
+    if (e.key === 'F1' || e.key === '?') { e.preventDefault(); openCodex(); }
     if (k === ',') selectWhere(u => isArmy(u) && standing(u));
     if (k === 'e' && e.shiftKey) renderer.effects = !renderer.effects;
     if (k === '.') nextIdle();
@@ -2974,6 +3016,7 @@ import { GameAudio } from './audio';
   $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
   $('armyClose').addEventListener('click', () => modal(armyBox, false));
   $('pickNo').addEventListener('click', () => modal($('pickBox'), false));
+  $('pickMore').addEventListener('click', () => { modal($('pickBox'), false); openCodex(pickMore); });
   $('reportOk').addEventListener('click', () => modal($('reportBox'), false));
   armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
   $('econClose').addEventListener('click', () => modal(econBox, false));

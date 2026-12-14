@@ -1754,7 +1754,7 @@ for (const pace of ['spokojne', 'brak'] as const) {
 {
   const t0 = Date.now();
   const tut = CAMPAIGN.map((m, i) => (m.tutorial ? i : -1)).filter(i => i >= 0);
-  check(tut.length === 4 && CAMPAIGN.slice(0, 3).every(m => !m.tutorial), 'samouczek: cztery lekcje dopisane po kampanii');
+  check(tut.length === 5 && CAMPAIGN.slice(0, 3).every(m => !m.tutorial), 'samouczek: pięć lekcji dopisanych po kampanii');
   // lekcja 1: dom, farma, drewno, 8 chłopów
   const g = new Game({ seed: CAMPAIGN[tut[0]].seed, size: CAMPAIGN[tut[0]].size, type: CAMPAIGN[tut[0]].type }, { mode: 'podboj', players: 1, bots: 0, beasts: false, nations: false, events: false, campaign: tut[0] });
   check(!g.missions!.s.points.length && !g.seasons && g.contenders().length === 1, 'lekcja: bez złóż, pór roku i rywali');
@@ -2038,6 +2038,18 @@ for (const pace of ['spokojne', 'brak'] as const) {
   check(d2?.title === 'Dziady', `obrzęd jesieni: ${d2?.title}`);
   g.command(0, { t: 'decide', id: d2!.id, option: 0 });
   check(D.spared(0, g.time) && D.spared(0, g.time + 1.5 * SEASON_LEN) && !D.spared(0, g.time + 2.2 * SEASON_LEN), 'przodkowie nakarmieni: Nawia omija ród do końca roku');
+}
+
+// ---------- 0.50: lekcja Korony ----------
+{
+  const ci = CAMPAIGN.findIndex(m => m.korona);
+  const g = new Game({ seed: CAMPAIGN[ci].seed, size: CAMPAIGN[ci].size, type: CAMPAIGN[ci].type }, { mode: 'podboj', players: 1, fog: true, beasts: false, nations: false, events: false, bots: 1, difficulty: 'latwy', campaign: ci });
+  check(!!g.war?.rules && g.players[0].res.stone >= 2500 && g.players[0].techs.includes('epoka1'), 'lekcja Korony: zasady ziem, pełny skarbiec i epoka Grodu');
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let w = null as ReturnType<typeof g.addBuilding> | null;
+  for (let r = 40; r < 64 && !w; r += 2) for (let a = 0; a < 16 && !w; a++) { const x = th.x + Math.round(Math.cos(a * Math.PI / 8) * r), y = th.y + Math.round(Math.sin(a * Math.PI / 8) * r); if (g.canPlace('warownia', x, y, 0)) w = g.addBuilding('warownia', 0, x, y, true); }
+  for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
+  check(!!w && g.war!.chainAnchors(0).length >= 2 && g.missions!.s.goal >= 1, `lekcja Korony: warownia w łańcuchu zalicza pierwszy cel (cel ${g.missions!.s.goal})`);
 }
 
 console.log(failures ? `\n${failures} błędów` : '\nWszystko w porządku');

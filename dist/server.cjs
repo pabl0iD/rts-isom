@@ -12971,6 +12971,25 @@ var CAMPAIGN = [
       { text: "Zbuduj kog\u0119 w przystani", kind: "unit", what: "kog", n: 1 },
       { text: "Przep\u0142y\u0144 z wojskiem i pokonaj Halvarda", kind: "win" }
     ]
+  },
+  {
+    title: "Korona",
+    tutorial: true,
+    korona: true,
+    intro: "Pi\u0105ta lekcja: Korona, czyli jak zdobywa si\u0119 ziemie w trwa\u0142ym \u015Bwiecie. Ziemie licz\u0105 si\u0119 od stolicy (tw\xF3j gr\xF3d startowy): na minimapie z\u0142ota korona to stolica, a z\u0142ote linie to \u0142a\u0144cuch. Warownia zajmuje ziemi\u0119 tylko wtedy, gdy stoi najwy\u017Cej 72 pola od stolicy albo od innej warowni w \u0142a\u0144cuchu; podgl\u0105d budowy ostrze\u017Ce, gdy b\u0119dzie za daleko. Zwyk\u0142e budowle licz\u0105 si\u0119 tylko blisko warowni i grod\xF3w. Ziemia zmienia pana po chwili przewagi (w lekcji minuta, w Koronie 10 minut). Na potrzeby lekcji skarbiec jest pe\u0142ny, a epoka Grodu (warownie) jest ju\u017C osi\u0105gni\u0119ta.",
+    outro: "Masz \u0142a\u0144cuch i ziemie: tak samo zdobywa si\u0119 je w Koronie. Pami\u0119taj: gdy stolica padnie, po 10 minutach staje si\u0119 ni\u0105 najstarszy Zamek, a pod twoj\u0105 nieobecno\u015B\u0107 r\xF3d prowadzi namiestnik.",
+    seed: "nauka-korona",
+    size: 512,
+    type: "kontynent",
+    bots: 1,
+    difficulty: "latwy",
+    rivals: ["R\xF3d Wi\u015Blan"],
+    peace: 1800,
+    goals: [
+      { text: "Postaw warowni\u0119 w \u0142a\u0144cuchu: najwy\u017Cej 72 pola od stolicy (z\u0142ota korona na minimapie)", kind: "chain", n: 1 },
+      { text: "Przed\u0142u\u017C \u0142a\u0144cuch: druga warownia najwy\u017Cej 72 pola od pierwszej", kind: "chain", n: 2 },
+      { text: "Zajmij 3 ziemie (licznik w panelu misji; ziemia przechodzi po minucie przewagi)", kind: "lands", n: 3 }
+    ]
   }
 ];
 var HOLD_TIME = 180;
@@ -13192,6 +13211,10 @@ var Missions = class {
         return !g.units.some((u) => u.type === goal.what && u.hp > 0);
       case "unit":
         return g.units.filter((u) => u.team === me && u.type === goal.what && u.hp > 0).length >= (goal.n ?? 1);
+      case "chain":
+        return (g.war?.chainAnchors(me).length ?? 0) - 1 >= (goal.n ?? 1);
+      case "lands":
+        return (g.war?.view(g, me).own.find(([t]) => t === me)?.[1] ?? 0) >= (goal.n ?? 1);
     }
   }
 };
@@ -16824,6 +16847,14 @@ var Game = class _Game {
     if (opts.mode !== "bitwa") this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
     if (opts.war && opts.mode === "podboj" && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
+    if (camp >= 0 && CAMPAIGN[camp]?.korona && GreatWar.possible(params.size)) {
+      this.war = new GreatWar();
+      this.war.rules = { solo: true, share: 0.45, reach: 24, decay: 0.25, claim: 60 };
+      const P0 = this.players[0];
+      for (const r of RES_LIST) P0.res[r] += 2500;
+      if (!P0.techs.includes("epoka1")) P0.techs.push("epoka1");
+      this.applyMods(0);
+    }
     this.seasons = opts.seasons !== false && opts.mode !== "bitwa" && opts.campaign === void 0;
     if (withEvents) {
       this.director = new Director(raidTeam, seed, n);

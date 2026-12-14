@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.49)
+# Korona: izometryczny RTS (wersja 0.50)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,23 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.50: **kodeks i lekcja Korony.**
+
+**Kodeks w grze.** Pomoc to teraz kodeks, a teksty są w jednym miejscu (`src/client/codex.ts`):
+- 7 kategorii: Pierwsze kroki, Sterowanie, Gospodarka i rozwój, Wojsko i walka, Wiara i mity, Świat, Korona i sieć;
+- wyszukiwarka, która ignoruje polskie znaki;
+- hasła rozwijane jedno pod drugim, czytelne na telefonie;
+- długie hasło o Koronie podzielone na sześć: co to jest, pierwsze kroki, ziemie i łańcuch, rody, gdy cię nie ma, chwała;
+- otwiera się klawiszem F1 albo „?”;
+- karty wyboru wiary i patrona mają przycisk „Więcej w pomocy”.
+
+**Pierwsze kroki w Koronie.** Na ekranie wejścia do Korony jest rozwijana ramka w pięciu krokach: ród, stolica i łańcuch, nowa ziemia, warunek korony, namiestnik. Nowi gracze widzą ją od razu rozwiniętą. Są w niej przyciski „Lekcja Korony (zalecana)” i „Więcej w pomocy”.
+
+**Lekcja 5: Korona.** Mapa 512 z zasadami ziem jak w Koronie (przejmowanie ziemi po minucie), pełny skarbiec i epoka Grodu od razu. Cele:
+- warownia w łańcuchu;
+- druga warownia przedłużająca łańcuch;
+- 3 ziemie.
 
 W wersji 0.49: **nowi gracze (po siódmej rundzie testów).**
 

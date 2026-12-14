@@ -636,6 +636,16 @@ export class Game {
     if (opts.mode !== 'bitwa') this.legends = new Legends(seed, n);
     if (hasNawia) this.nawia = new Nawia(seed, deadTeam);
     if (opts.war && opts.mode === 'podboj' && !opts.campaign && GreatWar.possible(params.size)) this.war = new GreatWar();
+    // lekcja Korony: ziemie, stolica i łańcuch jak w trwałym świecie (przejmowanie ziemi po minucie)
+    if (camp >= 0 && CAMPAIGN[camp]?.korona && GreatWar.possible(params.size)) {
+      this.war = new GreatWar();
+      this.war.rules = { solo: true, share: 0.45, reach: 24, decay: 0.25, claim: 60 };
+      // nauka ziem, nie gospodarki: pełny skarbiec i epoka Grodu od razu (warownie)
+      const P0 = this.players[0];
+      for (const r of RES_LIST) P0.res[r] += 2500;
+      if (!P0.techs.includes('epoka1')) P0.techs.push('epoka1');
+      this.applyMods(0);
+    }
     this.seasons = opts.seasons !== false && opts.mode !== 'bitwa' && opts.campaign === undefined;
     if (withEvents) { this.director = new Director(raidTeam, seed, n); this.names[raidTeam] = this.director.raidersName; }
     // na start sojusznikami są drużyny z tej samej grupy (gracze w Najeździe)

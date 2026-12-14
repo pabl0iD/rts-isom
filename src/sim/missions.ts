@@ -32,7 +32,7 @@ const POINT_CAPTURE = 20, POINT_R = 3.5;
 
 // ---------- kampania ----------
 
-export type GoalKind = 'build' | 'army' | 'res' | 'hold' | 'find' | 'kill' | 'win' | 'unit';
+export type GoalKind = 'build' | 'army' | 'res' | 'hold' | 'find' | 'kill' | 'win' | 'unit' | 'chain' | 'lands';
 export interface Goal { text: string; kind: GoalKind; what?: string; n?: number; }
 export interface Mission {
   title: string; intro: string; outro: string;
@@ -45,6 +45,8 @@ export interface Mission {
   tutorial?: boolean;
   /** Pokój na starcie (s) zamiast zwykłego z tempa gry (lekcja walki: krótki, żeby dało się walczyć od razu po zebraniu drużyny). */
   peace?: number;
+  /** Lekcja Korony: ziemie, stolica i łańcuch jak w trwałym świecie (szybsze przejmowanie ziemi). */
+  korona?: boolean;
 }
 export const CAMPAIGN: Mission[] = [
   {
@@ -125,6 +127,17 @@ export const CAMPAIGN: Mission[] = [
       { text: 'Postaw przystań na brzegu (co najmniej trzy kafelki wody)', kind: 'build', what: 'przystan', n: 1 },
       { text: 'Zbuduj kogę w przystani', kind: 'unit', what: 'kog', n: 1 },
       { text: 'Przepłyń z wojskiem i pokonaj Halvarda', kind: 'win' },
+    ],
+  },
+  {
+    title: 'Korona', tutorial: true, korona: true,
+    intro: 'Piąta lekcja: Korona, czyli jak zdobywa się ziemie w trwałym świecie. Ziemie liczą się od stolicy (twój gród startowy): na minimapie złota korona to stolica, a złote linie to łańcuch. Warownia zajmuje ziemię tylko wtedy, gdy stoi najwyżej 72 pola od stolicy albo od innej warowni w łańcuchu; podgląd budowy ostrzeże, gdy będzie za daleko. Zwykłe budowle liczą się tylko blisko warowni i grodów. Ziemia zmienia pana po chwili przewagi (w lekcji minuta, w Koronie 10 minut). Na potrzeby lekcji skarbiec jest pełny, a epoka Grodu (warownie) jest już osiągnięta.',
+    outro: 'Masz łańcuch i ziemie: tak samo zdobywa się je w Koronie. Pamiętaj: gdy stolica padnie, po 10 minutach staje się nią najstarszy Zamek, a pod twoją nieobecność ród prowadzi namiestnik.',
+    seed: 'nauka-korona', size: 512, type: 'kontynent', bots: 1, difficulty: 'latwy', rivals: ['Ród Wiślan'], peace: 1800,
+    goals: [
+      { text: 'Postaw warownię w łańcuchu: najwyżej 72 pola od stolicy (złota korona na minimapie)', kind: 'chain', n: 1 },
+      { text: 'Przedłuż łańcuch: druga warownia najwyżej 72 pola od pierwszej', kind: 'chain', n: 2 },
+      { text: 'Zajmij 3 ziemie (licznik w panelu misji; ziemia przechodzi po minucie przewagi)', kind: 'lands', n: 3 },
     ],
   },
 ];
@@ -320,6 +333,8 @@ export class Missions {
       }
       case 'kill': return !g.units.some(u => u.type === goal.what && u.hp > 0);
       case 'unit': return g.units.filter(u => u.team === me && u.type === goal.what && u.hp > 0).length >= (goal.n ?? 1);
+      case 'chain': return (g.war?.chainAnchors(me).length ?? 0) - 1 >= (goal.n ?? 1);
+      case 'lands': return (g.war?.view(g, me).own.find(([t]) => t === me)?.[1] ?? 0) >= (goal.n ?? 1);
     }
   }
 }
