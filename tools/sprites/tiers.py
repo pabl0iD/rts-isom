@@ -4,9 +4,10 @@ import json, copy, sys
 MP = 'assets/models/manifest.kaykit.json'
 TYPES = ['peasant', 'swordsman', 'spearman', 'archer', 'crossbowman', 'horseman']
 FACS = ['azja', 'arabia', 'natura', 'krasnoludy', 'wikingowie']
-HAT_UP = {None: 'kapalin', 'kaptur': 'kapalin', 'kasa': 'kabuto', 'lisc': 'wilk', 'turban': 'turban', 'kapalin': 'kapalin', 'rogaty': 'rogaty', 'kabuto': 'kabuto', 'szyszak': 'szyszak', 'wilk': 'wilk'}
+HAT_UP = {None: 'kapalin', 'kaptur': 'kaptur', 'kasa': 'kabuto', 'lisc': 'wilk', 'turban': 'turban', 'kapalin': 'kapalin', 'rogaty': 'rogaty', 'kabuto': 'kabuto', 'szyszak': 'szyszak', 'wilk': 'wilk'}
 MAIL = '#7f8790'
-TUNIC = {'Barbarian.glb': ('Barbarian_Body', '#2f5f9a'), 'Rogue.glb': ('Rogue_Body', '#2f5f9a'), 'Rogue_Hooded.glb': ('Rogue_Body', '#2f5f9a')}
+TUNIC = {'Barbarian.glb': ('Barbarian_Body', '#8a5a2a'), 'Rogue.glb': ('Rogue_Body', '#8a5a2a'), 'Rogue_Hooded.glb': ('Rogue_Body', '#8a5a2a')}
+GAMBESON = '#b8a98a'
 
 def upgrade(src, typ):
     u = copy.deepcopy(src)
@@ -15,6 +16,8 @@ def upgrade(src, typ):
     if typ == 'peasant':
         part, col = TUNIC.get(u['file'], (None, None))
         if part: u.setdefault('tint', {})[part] = col
+        # słomkowy kapelusz (kasa) dla chłopów bez nakrycia głowy: inna sylwetka, nie tylko kolor
+        if not u.get('hat'): u['hat'] = {'kind': 'kasa'}
         return u
     hat = u.get('hat')
     knight_helm = u['file'] == 'Knight.glb' and 'Knight_Helmet' not in hide
@@ -24,10 +27,13 @@ def upgrade(src, typ):
         if hat and hat.get('color') and kind == hat['kind']: nh['color'] = hat['color']
         u['hat'] = nh
     # liberia: od Księstwa tunika (albo zbroja) w barwach drużyny: stała armia, widać ją z daleka
+    # (po rundzie 10) pełna liberia tylko dla miecznika i jazdy; włócznik i łucznik w jasnej przeszywanicy (barwa: hełm i płaszcz)
     body = {'Knight.glb': 'Knight_Body', 'Barbarian.glb': 'Barbarian_Body', 'Rogue.glb': 'Rogue_Body', 'Rogue_Hooded.glb': 'Rogue_Body'}.get(u['file'])
-    if body:
+    if body and typ in ('swordsman', 'horseman'):
         if u.get('tint'): u['tint'].pop(body, None)
         if body not in team: team.append(body)
+    elif body:
+        u.setdefault('tint', {})[body] = GAMBESON
     if u['file'] == 'Knight.glb' and 'Round_Shield' not in hide:
         hide.append('Round_Shield')
         if 'Rectangle_Shield' in hide: hide.remove('Rectangle_Shield')

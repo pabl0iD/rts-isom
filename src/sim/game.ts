@@ -8,7 +8,7 @@ import {
   FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
-  bldMaxHp, canCapture, modAtk, modArmor, modHp, tradeQuote, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
+  bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
   flammable,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
@@ -1571,7 +1571,7 @@ export class Game {
         } else {
           if (P.res[c.res] < TRADE_LOT) { this.msg(team, `Za mało ${RES_GENITIVE[c.res]} na sprzedaż (potrzeba ${TRADE_LOT})`, 'warn'); break; }
           P.res[c.res] -= TRADE_LOT; P.res.gold += this.quote(team, price).sell;
-          this.market[c.res] = Math.max(25, price * 0.94);
+          this.market[c.res] = Math.max(25, price / 1.06);
         }
         this.deed(team, 'handel', 1);
         break;
@@ -1623,7 +1623,7 @@ export class Game {
       case 'volley': {
         const P = this.players[team];
         if (!P.mods.volley || this.time < (P.volleyAt ?? 0)) break;
-        const archers = own(c.ids).filter(u => UNITS[u.type].ranged && !UNITS[u.type].gatherer && !UNITS[u.type].siegeOnly);
+        const archers = own(c.ids).filter(u => volleyable(u.type));
         if (!archers.length) break;
         for (const u of archers) { u.bAtk = Math.max(u.bAtk, VOLLEY_TIME); u.cd = 0; }
         P.volleyAt = this.time + VOLLEY_CD;
@@ -3203,7 +3203,7 @@ export class Game {
     if (ff === 'czworobok' && td.mounted) mul *= 1.5;
     if (tf === 'luzem') mul *= splash ? 0.5 : ranged ? 0.8 : 1;
     let d = dmg * mul;
-    if (tf === 'linia' && side === 0 && ranged) d -= tm?.shieldwall && !td.mounted ? 3 : 2;
+    if (tf === 'linia' && side === 0 && ranged) d -= 2;
     if (tf === 'klin' && !(td.mounted && tm?.wedge)) d += 1;
     if (tf === 'kolumna') d += 2;
     return Math.max(1, Math.round(d));
@@ -3538,7 +3538,10 @@ export class Game {
 
   armorOf(u: Unit): number {
     const d = UNITS[u.type];
-    return modArmor(u.type, this.players[u.team].faction, this.players[u.team].mods) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
+    const md = this.players[u.team].mods;
+    // mur tarcz (doktryna piesza): +1 pancerza piechocie wręcz w szyku zwartym albo czworoboku, póki trzyma szereg
+    const wall = md.shieldwall && u.fok && (u.form === 'linia' || u.form === 'czworobok') && !d.mounted && !d.ranged && soldierLike(u.type) ? 1 : 0;
+    return wall + modArmor(u.type, this.players[u.team].faction, md) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, 'swarog') ? 2 : 0);
   }
 
   rangeOf(u: Unit): number {
@@ -3551,7 +3554,7 @@ export class Game {
     let s = d.speed * m.speed * (d.mounted ? m.cavSpeed : 1) * this.wfx.speed;
     if (u.bSlow > 0) s *= 0.6;
     if (u.bHaste > 0) s *= 2.2;
-    const wall = m.shieldwall && !d.mounted;
+    const wall = m.shieldwall && !d.mounted && !d.ranged && soldierLike(u.type);
     if (u.fok) s *= u.form === 'linia' ? (wall ? 1 : 0.9) : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? (wall ? 0.8 : 0.6) : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;

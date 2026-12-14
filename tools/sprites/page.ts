@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
-import { CASTLE_TINT, Fac, castleFit, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
+import { CASTLE_TINT, Fac, castleFit, makeDeposit, makeLeafTree, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
 /**
@@ -42,7 +42,7 @@ export interface UnitSpec {
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
 export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
-export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
+export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce' | 'leaf' | 'deposit'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
   walls?: boolean;
@@ -63,7 +63,7 @@ const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
 };
 const DEFAULT_TEAM: TeamSpec = { hue: [345, 15], sat: 0.45 };
 /** Barwa drużyny z niebieskich dachów KayKit (domy). */
-const BLUE_TEAM: TeamSpec = { hue: [200, 240], sat: 0.45 };
+const BLUE_TEAM: TeamSpec = { hue: [185, 245], sat: 0.45 };
 const VPX = PX * Math.cos(Math.PI / 6); // pionowe piksele na jednostkę wysokości
 
 const loader = new GLTFLoader();
@@ -1405,7 +1405,7 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       place(root, { yaw: spec.yaw, footprint: n * (kit ? castleFit(tier) : houseFit(tier)), cx: kit ? n / 2 - 0.12 : n / 2 - (tier ? 0.08 : 0), cz: kit ? n / 2 - 0.12 : n / 2 - (tier ? 0.08 : 0) });
       // dom: wersja z niebieskim dachem (czerwona ma też ceglane ściany), maska na błękit
       const blue = !kit && file.includes('_blue');
-      if (kit && spec.fac && CASTLE_TINT[spec.fac] !== 0xffffff) root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(CASTLE_TINT[spec.fac!]); m.material = mat; } });
+      if (kit && spec.fac && spec.fac !== 'europa') root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(...CASTLE_TINT[spec.fac!]); m.material = mat; } });
       const g = new THREE.Group(); g.add(root); g.add(kit ? decorateCastle(spec.fac ?? 'europa', tier) : decorateHouse(tier, blue ? 0x1f5cff : 0xff1a1a));
       const s = scene(4); s.add(g);
       const bb = new THREE.Box3().setFromObject(g);
@@ -1521,6 +1521,20 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
         const sp = shoot(s, w, h, ax, ay);
         list.push({ w, h, ax, ay, c: color.add(sp.img) });
       }
+    }
+    // 0.58: drzewa liściaste (2 dęby, 2 brzozy) i złoża w 2 odmianach × 3 stopniach wyczerpania (kolejność: odmiana*3 + stopień)
+    if (spec.proc === 'leaf') for (let v = 0; v < 4; v++) {
+      const root = makeLeafTree(v + 1, v >= 2);
+      place(root, { height: spec.height ?? height, maxRadius: (Math.min(ax, w - ax) / PX) * 0.95 });
+      const s = scene(3); s.add(root); const sp = shoot(s, w, h, ax, ay); list.push({ w, h, ax, ay, c: color.add(sp.img) });
+    }
+    if (spec.proc === 'deposit') for (let v = 0; v < 2; v++) for (let st = 0; st < 3; st++) {
+      const root = makeDeposit(name as 'stone' | 'gold' | 'iron', v, st);
+      const full = makeDeposit(name as 'stone' | 'gold' | 'iron', v, 0);
+      // skala z pełnego złoża (mniejsze stopnie zostają mniejsze), środek na kafelku
+      const k = (Math.min(ax, w - ax) / PX) * 0.95 * 2 / Math.max(0.01, new THREE.Box3().setFromObject(full).getSize(new THREE.Vector3()).x);
+      root.scale.setScalar(Math.min(k, 1.6)); root.position.set(0, 0, 0);
+      const s = scene(3); s.add(root); const sp = shoot(s, w, h, ax, ay); list.push({ w, h, ax, ay, c: color.add(sp.img) });
     }
     for (const file of spec.files) {
       if (!files[file]) { log.push(`pomijam ${name}: brak ${file}`); continue; }

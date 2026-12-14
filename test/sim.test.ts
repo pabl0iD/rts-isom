@@ -219,6 +219,7 @@ for (const players of [1, 3]) {
   check(!tpl!.research, 'doktryny bada tylko zamek');
   done(th);
   const sw = g.createUnit('swordsman', 0, th.x - 2, th.y - 3), ar = g.createUnit('archer', 0, th.x - 3, th.y - 2);
+  sw.form = 'linia'; sw.fok = true; ar.form = 'linia'; ar.fok = true; // mur tarcz działa w szyku
   check(g.armorOf(sw) === UNITS.swordsman.armor + P.mods.armor + 1 && g.armorOf(ar) === UNITS.archer.armor + P.mods.armor, `doktryna piesza: miecznik ${g.armorOf(sw)}, łucznik ${g.armorOf(ar)}`);
   g.command(0, { t: 'research', bld: th.id, tech: 'd_strzelcy' });
   check(!th.research, 'doktryna Księstwa wybrana na całą grę');
@@ -253,9 +254,18 @@ for (const players of [1, 3]) {
   let worst = -1e9;
   for (const fair of [false, true]) for (const tr of [0, 0.05, 0.1, 0.17, 0.3]) for (let p = 25; p <= 500; p += 3) {
     const q = tradeQuote(p, fair, tr);
-    worst = Math.max(worst, tradeQuote(Math.min(500, p * 1.06), fair, tr).sell - q.buy, q.sell - tradeQuote(Math.max(25, p * 0.94), fair, tr).buy);
+    worst = Math.max(worst, tradeQuote(Math.min(500, p * 1.06), fair, tr).sell - q.buy, q.sell - tradeQuote(Math.max(25, p / 1.06), fair, tr).buy);
   }
   check(worst < 0, `kupno i sprzedaż w kółko zawsze traci (najlepszy cykl: ${worst} złota)`);
+  // seria: sprzedaj N partii, potem odkup N (ceny ruszają się jak na targu), dla różnych cen startowych i premii
+  let best = -1e9;
+  for (const fair of [false, true]) for (const tr of [0, 0.1]) for (let p0 = 40; p0 <= 480; p0 += 40) for (const n of [5, 20, 40]) {
+    let p = p0, gold = 0;
+    for (let i = 0; i < n; i++) { gold += tradeQuote(p, fair, tr).sell; p = Math.max(25, p / 1.06); }
+    for (let i = 0; i < n; i++) { gold -= tradeQuote(p, fair, tr).buy; p = Math.min(500, p * 1.06); }
+    best = Math.max(best, gold);
+  }
+  check(best < 0, `seria sprzedaży i odkupów też traci (najlepsza: ${best} złota)`);
 }
 
 // ---------- badania frakcji (0.53) ----------

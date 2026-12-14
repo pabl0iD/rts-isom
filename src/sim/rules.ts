@@ -337,7 +337,7 @@ export const TECHS: Record<TechId, TechDef> = {
   skryptorium: { epoch: 2, faith: 'chrzest', name: 'Skryptorium', info: 'badania o 20% szybsze', cost: { wood: 150, gold: 200 }, time: 55, apply: m => { m.research *= 1.2; } },
   // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
   d_rycerska: { epoch: 2, group: 'dok2', short: 'Rycerska', name: 'Doktryna rycerska', info: 'jazda: +1 ataku i +10% zdrowia; jazda w klinie uderza z +35% zamiast +20% i nie dostaje dodatkowych obrażeń', cost: { food: 250, gold: 200 }, time: 60, apply: m => { m.cavAtk += 1; m.cavHp *= 1.1; m.wedge = 1; } },
-  d_piechota: { epoch: 2, group: 'dok2', short: 'Piesza', name: 'Doktryna piesza', info: 'piechota walcząca wręcz: +1 pancerza; mur tarcz: szyk zwarty bez spowolnienia i strzały od przodu o 3 słabsze, czworobok o 20% wolniejszy zamiast 40%', cost: { food: 250, iron: 150 }, time: 60, apply: m => { m.infArmor += 1; m.shieldwall = 1; } },
+  d_piechota: { epoch: 2, group: 'dok2', short: 'Piesza', name: 'Doktryna piesza', info: 'mur tarcz: piechota walcząca wręcz w szyku zwartym albo czworoboku ma +1 pancerza, szyk zwarty nie zwalnia marszu, a czworobok zwalnia o 20% zamiast 40%', cost: { food: 250, iron: 150 }, time: 60, apply: m => { m.shieldwall = 1; } },
   d_strzelcy: { epoch: 2, group: 'dok2', short: 'Strzelecka', name: 'Doktryna strzelecka', info: 'strzelcy: +1 ataku i +0,5 zasięgu; rozkaz „Salwa”: zaznaczeni strzelcy strzelają od razu i przez 6 s mają +30% ataku (co 45 s)', cost: { wood: 250, gold: 150 }, time: 60, apply: m => { m.rangedAtk += 1; m.range += 0.5; m.volley = 1; } },
   d_gospodarna: { epoch: 3, group: 'dok3', short: 'Gospodarna', name: 'Korona gospodarna', info: 'zbieranie o 15% szybsze i +15 ludności', cost: { food: 300, gold: 300 }, time: 70, apply: m => { m.gather *= 1.15; m.pop += 15; } },
   d_obronna: { epoch: 3, group: 'dok3', short: 'Obronna', name: 'Korona obronna', info: 'mury, bramy, baszty, warownie i fortece o 25% wytrzymalsze, a baszty, warownie i fortece strzelają mocniej (+3 ataku)', cost: { stone: 300, gold: 300 }, time: 70, apply: m => { m.wallHp *= 1.25; m.fortHp *= 1.25; m.fortAtk += 3; } },
@@ -466,7 +466,8 @@ export const TRADE_CAP = 0.1;
 export function tradeQuote(p: number, fair: boolean, tr: number): { buy: number; sell: number } {
   const t = Math.min(TRADE_CAP, tr), fb = (fair ? 0.85 : 1) * (1 - t), fs = (fair ? 1.15 : 1) * (1 + t);
   const buy = (q: number) => Math.ceil(buyPrice(q) * fb);
-  return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1, buy(p * 0.94) - 1)) };
+  // sprzedaż obniża cenę dokładnie odwrotnie niż kupno (÷1,06), więc dowolna seria sprzedaży i odkupów nie daje zysku
+  return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1)) };
 }
 /** Zdrowie jednostki z premii drużyny (bez stopnia i bohatera). */
 export function modHp(type: UnitType, faction: FactionId | undefined, m: Mods): number {
@@ -482,6 +483,8 @@ export function modHp(type: UnitType, faction: FactionId | undefined, m: Mods): 
 }
 /** Salwa (doktryna strzelecka): czas działania i odnowienie. */
 export const VOLLEY_TIME = 6, VOLLEY_CD = 45;
+/** Kogo obejmuje salwa: strzelcy (łucznicy, kusznicy, konni łucznicy), bez machin, okrętów, czarowników i bohaterów. */
+export const volleyable = (type: UnitType) => { const d = UNITS[type]; return !!d.ranged && soldierLike(type) && !d.ship && !d.splash && !d.caster; };
 /** Atak jednostki z premii drużyny (bez stopnia, bohatera i chwilowych efektów): jedno źródło dla symulacji i podglądu w sieci. */
 export function modAtk(type: UnitType, faction: FactionId | undefined, m: Mods): number {
   const d = UNITS[type];

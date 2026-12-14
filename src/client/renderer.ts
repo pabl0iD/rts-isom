@@ -5,7 +5,7 @@ import { Building, Corpse, EFFECT, Effect, Loot, Projectile, Relic, Unit } from 
 import type { Weather } from '../sim/weather';
 import { MAX_LEVEL } from '../sim/mapgen';
 import { hash2 } from '../sim/rng';
-import { BUILDINGS, BuildingKind, RES_LIST, UNITS } from '../sim/rules';
+import { BUILDINGS, BuildingKind, OBJECT_RES, RES_LIST, UNITS } from '../sim/rules';
 import { O, T, isTree } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
@@ -44,6 +44,8 @@ export interface RenderState {
   readonly factions: string[];
   /** Epoka każdej drużyny: zamki i domy zmieniają wygląd (0.54). */
   readonly eras?: number[];
+  /** Ile surowca zostało w obiekcie (złoża maleją przy wydobyciu); brak: zawsze pełne (gra sieciowa). */
+  resLeft?(x: number, y: number): number;
   /** Miejsca na mapie i mój skarb (z widoku rozwoju). */
   readonly dev?: { pl: PlacesView | null; mi?: MissionsView | null };
   building(id: number): Building | undefined;
@@ -244,7 +246,13 @@ export class Renderer {
     const list = this.objs[o];
     if (!list) return;
     const look = w.look(x, y);
-    const sp = list[(look & 3) % list.length];
+    let sp = list[(look & 3) % list.length];
+    // złoża w 2 odmianach × 3 stopniach: im mniej surowca, tym mniejsza bryła
+    if (list.length === 6 && (o === O.STONE || o === O.GOLD || o === O.IRON)) {
+      const full = OBJECT_RES[o]?.amount ?? 1, left = this.game.resLeft ? this.game.resLeft(x, y) : full;
+      const stage = left > full * 0.66 ? 0 : left > full * 0.33 ? 1 : 2;
+      sp = list[(look & 1) * 3 + stage];
+    }
     const rocky = o === O.STONE || o === O.GOLD;
     const jx = rocky ? 0 : ((x * 7 + y * 13) % 7) - 3;
     const jy = rocky ? 0 : ((x * 11 + y * 5) % 5) - 2;

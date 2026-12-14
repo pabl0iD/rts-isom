@@ -95,6 +95,7 @@ export class LocalSession implements Session {
   get names() { return this.game.names; }
   get factions() { return this.game.players.map(p => p.faction); }
   get eras() { return this.game.players.map(p => epochOf(p)); }
+  resLeft(x: number, y: number) { return this.game.resourceLeft(x, y); }
   get units() { return this.game.units; }
   get buildings() { return this.game.buildings; }
   get projectiles() { return this.game.projectiles; }

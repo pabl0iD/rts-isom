@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.57)
+# Korona: izometryczny RTS (wersja 0.58)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,39 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.58: **poprawki po dziesiątej rundzie testów (rozgrywka, grafika i dźwięk, interfejs) i nowy wygląd.**
+
+**Interfejs:**
+- okna mają podwójną mosiężną ramkę z ozdobnymi narożnikami i rozdzielnikiem pod tytułem;
+- przyciski główne wyglądają jak tłoczony mosiądz, a pozostałe są fazowane;
+- menu to ekran tytułowy z koroną (bez prześwitującego paska gry), a ekran ładowania ma koronę i pasek w mosiężnej oprawie;
+- surowce mają własne ikony: kłos, kłoda, kamień, moneta, sztaba (wcześniej kolorowe kwadraciki, a żywność i złoto były prawie tego samego koloru);
+- karty wyboru mają listwę i poświatę, listwy paska słoje drewna, a pasek zdrowia segmenty;
+- na telefonie: komórki rozkazów 50×44 px, przyciski co najmniej 44 px, górny pasek w dwóch wierszach (wskaźniki świata przewijane w poziomie);
+- czcionki (Cinzel, Alegreya Sans, licencja OFL) są wbudowane w grę: wygląda tak samo bez internetu.
+
+**Surowce na mapie:**
+- dęby i brzozy zamiast drugiej choinki, więc las jest mieszany;
+- złoto ma błyszczące żyły i bryłki, żelazo rdzawe żyły, a kamień to jasnoszare głazy;
+- złoża maleją przy wydobyciu (trzy stopnie).
+
+**Rozgrywka:**
+- przycisk „Salwa” był zasłaniany przez „Atak” i „Stój”; teraz trafia na pierwsze wolne pole, a komputer też go używa;
+- salwa obejmuje tylko łuczników, kuszników i konnych łuczników;
+- „Napraw” w zamku i w forcie trafia na pierwsze naprawdę wolne pole;
+- doktryna piesza była oczywistym wyborem: +1 pancerza daje teraz tylko w szyku zwartym albo czworoboku (mur tarcz), a mur tarcz obejmuje tylko piechotę walczącą wręcz;
+- targ: sprzedaż obniża cenę dokładnie odwrotnie niż kupno, więc żadna seria sprzedaży i odkupów nie daje zysku;
+- w Koronie doktrynę rodu przerywa tylko starszy.
+
+**Grafika i dźwięk:**
+- maska domów obejmuje cały dach (wcześniej pasy zostawały niebieskie u każdej drużyny);
+- chłopi od Księstwa w ochrowych strojach i słomkowych kapeluszach (wcześniej tunika w kolorze drużyny 0);
+- pełna liberia tylko dla mieczników i jazdy; włócznicy i łucznicy w jasnej przeszywanicy z hełmem i płaszczem w barwach drużyny;
+- gród jest mniejszy od zamku, a zamek od siedziby; odcień kamienia frakcji rozjaśnia zamiast brudzić;
+- dodatki frakcji nie kolidują: minaret i drzewo zastępują wieżyczkę w swoim narożu, skała krasnoludów nie przebija muru, tarcze wikingów wiszą na częstokole, a turkus Arabii nie myli się z barwą drużyny;
+- „Oblężenie” brzmi mocniej na telefonie: rogi oktawę wyżej i jaśniejsze, krótsze kotły z trzaskiem skóry. Włącza się tylko przy wrogim wojsku albo machinach pod budynkami (wilk czy pożar to jeszcze nie szturm) i gaśnie po około 20 s;
+- przejście do „Grozy” idzie przez krótkie przyciszenie, bitwa kasuje zapowiedź zagrożenia, a „Osada” jest głośniejsza.
 
 W wersji 0.57: **wojsko według epok.** Od Księstwa żołnierze noszą barwy drużyny (stała armia w liberii): tunika albo zbroja w kolorze gracza, a do tego mocniejsze hełmy z czubem drużyny (kasa → kabuto, liść → wilczy łeb) i duża tarcza zamiast okrągłej. Chłopi chodzą w farbowanych strojach. Dotyczy chłopów, mieczników, włóczników, łuczników, kuszników i jazdy we wszystkich sześciu frakcjach (36 wariantów). Warianty frakcji ładują się tylko wtedy, gdy frakcja jest w grze, a w grze sieciowej epokę każdej drużyny przysyła serwer. Arkusze barw sprite'ów zapisują się w WebP z jakością 85 zamiast 92 (różnicy w grze nie widać), więc gra po dodaniu wariantów urosła tylko o około 11%.
 

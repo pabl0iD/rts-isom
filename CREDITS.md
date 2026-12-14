@@ -12,3 +12,5 @@
 CC0 nie wymaga wzmianki, ale chętnie dziękujemy: www.kaylousberg.com.
 
 Gdy dojdą modele wygenerowane przez AI (zob. `docs/modele-ai.md`), wpisz je tutaj razem z wymaganą wzmianką.
+
+- Czcionki Cinzel (Natanael Gama) i Alegreya Sans (Juan Pablo del Peral, Huerta Tipográfica): SIL Open Font License 1.1, pliki z @fontsource (assets/fonts, licencje obok).

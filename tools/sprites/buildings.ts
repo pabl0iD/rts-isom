@@ -59,7 +59,7 @@ interface Pal { wall: number; wallD: number; roof: number; roof2: number; wood: 
 const PAL: Record<Fac, Pal> = {
   europa: { wall: 0xa8a294, wallD: 0x868073, roof: 0xff1a1a, roof2: 0xd01515, wood: 0x6e4a2c, trim: 0xc9a24a, ground: 0x8a7a5c },
   azja: { wall: 0xe0d6c0, wallD: 0x8f8a80, roof: 0x3b4350, roof2: 0x2c323c, wood: 0x6a3a30, trim: 0xd8b14a, ground: 0x8d8670 },
-  arabia: { wall: 0xdcc396, wallD: 0xbfa475, roof: 0xf0e8d6, roof2: 0x1f9e94, wood: 0x7a5232, trim: 0xd8b14a, ground: 0xc8ae7c },
+  arabia: { wall: 0xdcc396, wallD: 0xbfa475, roof: 0xf0e8d6, roof2: 0x2aa88a, wood: 0x7a5232, trim: 0xd8b14a, ground: 0xc8ae7c },
   natura: { wall: 0x6b4a2e, wallD: 0x4e3622, roof: 0x3f7a35, roof2: 0x5c9a3e, wood: 0x6b4a2e, trim: 0xd8c86a, ground: 0x6a7a44 },
   krasnoludy: { wall: 0x948e84, wallD: 0x6f6a62, roof: 0x5a5652, roof2: 0x4a4744, wood: 0x5a3b22, trim: 0xc9a24a, ground: 0x6e6a60 },
   wikingowie: { wall: 0x7a5232, wallD: 0x4e3420, roof: 0x5a4a3a, roof2: 0x4a3c2e, wood: 0x7a5232, trim: 0xb8b0a0, ground: 0x7a6e50 },
@@ -422,28 +422,29 @@ function factionProps(g: THREE.Group, fac: Fac, tier: number) {
     for (const z of [0.55, 2.45]) { g.add(box(0.1, 0.22, 0.1, flat(0x8f8a80), 2.65, 0.11, z)); g.add(box(0.14, 0.06, 0.14, flat(0xd8cfa8), 2.65, 0.25, z)); g.add(cone(0.12, 0.08, flat(P.roof), 2.65, 0.32, z, 4)); }
   } else if (fac === 'arabia') {
     // minaret na prawym narożu i palma na lewym
-    const mx = 2.55, mz = 0.45;
+    const mx = 2.88, mz = 0.12; // minaret zastępuje wieżyczkę w tym narożu
     g.add(cyl(0.09, 0.11, 1.9, flat(P.wall), mx, 0.95, mz)); g.add(cyl(0.14, 0.14, 0.06, flat(P.wallD), mx, 1.45, mz));
     g.add(dome(0.11, flat(P.roof2, 0.6), mx, 1.9, mz, 1.4)); g.add(cone(0.02, 0.14, flat(P.trim, 0.3, 0.7), mx, 2.1, mz, 6));
     g.add(cyl(0.03, 0.04, 0.8, flat(0x7a5a3a), 0.45, 0.4, 2.55, 6));
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const l = box(0.34, 0.02, 0.07, flat(0x4a8a3a), 0.45 + Math.cos(a) * 0.15, 0.82, 2.55 + Math.sin(a) * 0.15); l.rotation.y = -a; l.rotation.z = -0.35; g.add(l); }
   } else if (fac === 'natura') {
     // pradawne drzewo na lewym narożu (korona nad murem) i żywopłot
-    g.add(cyl(0.12, 0.18, 1.3, flat(P.wall), 0.5, 0.65, 2.5, 8));
-    for (let i = 0; i < 4; i++) { const a = i * 1.6; const rt = box(0.06, 0.1, 0.3, flat(P.wallD), 0.5 + Math.cos(a) * 0.15, 0.05, 2.5 + Math.sin(a) * 0.15); rt.rotation.y = -a; g.add(rt); }
-    g.add(blob(0.95, 0.7, 0.95, flat(P.roof, 0.95), 0.5, 1.5, 2.45)); g.add(blob(0.6, 0.45, 0.6, flat(P.roof2, 0.95), 0.7, 1.8, 2.3));
+    g.add(cyl(0.11, 0.17, 1.3, flat(P.wall), 0.25, 0.65, 2.75, 8));
+    for (let i = 0; i < 4; i++) { const a = i * 1.6; const rt = box(0.06, 0.1, 0.28, flat(P.wallD), 0.25 + Math.cos(a) * 0.14, 0.05, 2.75 + Math.sin(a) * 0.14); rt.rotation.y = -a; g.add(rt); }
+    g.add(blob(0.75, 0.6, 0.75, flat(P.roof, 0.95), 0.25, 1.5, 2.75)); g.add(blob(0.48, 0.38, 0.48, flat(P.roof2, 0.95), 0.4, 1.75, 2.62));
     for (const [x, z] of [[2.6, 0.45], [2.6, 2.6]]) g.add(blob(0.36, 0.3, 0.36, flat(P.roof2, 0.95), x, 0.15, z));
   } else if (fac === 'krasnoludy') {
     // skała z wykutym wejściem do kopalni na prawym narożu i kosze ognia przy bramie
     const rock = flat(0x8a857c), rockD = flat(0x6a665e);
-    g.add(blob(0.8, 0.9, 0.7, rock, 2.5, 0.35, 0.5)); g.add(blob(0.5, 0.7, 0.55, rockD, 2.3, 0.55, 0.35));
-    g.add(box(0.03, 0.3, 0.22, flat(0x2a2622), 2.86, 0.15, 0.55)); g.add(box(0.04, 0.04, 0.3, flat(P.trim, 0.3, 0.7), 2.87, 0.32, 0.55));
+    g.add(blob(0.48, 0.54, 0.42, rock, 2.3, 0.22, 0.6)); g.add(blob(0.3, 0.42, 0.33, rockD, 2.18, 0.34, 0.5));
+    // wejście do kopalni na podłożu przed skałą (nie w płaszczyźnie muru)
+    g.add(box(0.26, 0.24, 0.03, flat(0x2a2622), 2.0, 0.12, 0.33)); g.add(box(0.32, 0.04, 0.05, flat(P.trim, 0.3, 0.7), 2.0, 0.26, 0.34));
     for (const [x, z] of [[2.65, 1.1], [2.65, 1.9]]) { g.add(cyl(0.09, 0.07, 0.3, rockD, x, 0.15, z, 8)); g.add(cone(0.08, 0.2, glow(0xffa030, 0xff6a00), x, 0.38, z, 6)); }
   } else if (fac === 'wikingowie') {
     // smocze słupy przy bramie i tarcze na stojaku
     for (const z of [1.1, 1.9]) { g.add(cyl(0.04, 0.05, 0.7, flat(0x4e3420), 2.75, 0.35, z, 6)); g.add(blob(0.12, 0.08, 0.07, flat(0x4e3420), 2.8, 0.74, z)); g.add(cone(0.025, 0.08, flat(0x4e3420), 2.86, 0.8, z, 4)); }
-    for (let i = 0; i < 3; i++) { const sh = cyl(0.11, 0.11, 0.03, i === 1 ? flat(0xd8cfb8) : RED(), 0.55 + i * 0.3, 0.2, 2.78, 10); sh.rotation.x = Math.PI / 2; g.add(sh); }
-  } else if (tier < 2) {
+    for (let i = 0; i < 3; i++) { const sh = cyl(0.11, 0.11, 0.03, i === 1 ? flat(0xd8cfb8) : RED(), 0.55 + i * 0.3, tier > 0 ? 0.24 : 0.2, tier > 0 ? 2.92 : 2.78, 10); sh.rotation.x = Math.PI / 2; g.add(sh); }
+  } else {
     // Europejczycy: studnia przed zamkiem
     g.add(cyl(0.13, 0.14, 0.16, flat(0x8d877c), 2.6, 0.08, 2.55, 10)); g.add(box(0.03, 0.3, 0.03, flat(0x5a3b22), 2.5, 0.23, 2.55), box(0.03, 0.3, 0.03, flat(0x5a3b22), 2.7, 0.23, 2.55)); g.add(cone(0.16, 0.12, flat(0x6e4a2c), 2.6, 0.44, 2.55, 4));
   }
@@ -453,7 +454,7 @@ function factionProps(g: THREE.Group, fac: Fac, tier: number) {
  * Zamek z modelu KayKit (castle) upiększany z epokami. Zwraca dodatki; model ustawia page.ts
  * (skala castleFit(tier), środek castleCenter).
  */
-export const castleFit = (tier: number) => tier === 0 ? 0.7 : tier === 1 ? 0.66 : 0.66;
+export const castleFit = (tier: number) => tier === 0 ? 0.58 : tier === 1 ? 0.67 : 0.76;
 export const castleCenter: [number, number] = [1.5, 1.5];
 export function decorateCastle(fac: Fac, tier: number): THREE.Group {
   const g = new THREE.Group();
@@ -464,7 +465,8 @@ export function decorateCastle(fac: Fac, tier: number): THREE.Group {
   const lo = 0.12, hi = 2.88, h = tier === 1 ? 0.3 : 0.38;
   lowWall(g, fac, lo, hi, h);
   const corners: [number, number][] = [[lo, lo], [hi, lo], [lo, hi], [hi, hi]];
-  for (const [x, z] of corners) turret(g, fac, x, z, h + 0.3 + (tier === 2 ? 0.15 : 0), tier === 2);
+  // naroże zajęte przez znak frakcji (minaret Arabii, drzewo Natury) nie dostaje wieżyczki
+  for (const [x, z] of corners) { if ((fac === 'arabia' && x === hi && z === lo) || (fac === 'natura' && x === lo && z === hi)) continue; turret(g, fac, x, z, h + 0.3 + (tier === 2 ? 0.15 : 0), tier === 2); }
   banner(g, hi + 0.02, h, 1.5 - 0.42, 0.6); banner(g, 1.5 - 0.42, h, hi + 0.02, 0.6);
   if (tier === 2) {
     // korona nad bramą, wielkie chorągwie i pochodnie
@@ -502,4 +504,61 @@ export function decorateHouse(tier: number, team = 0xff1a1a): THREE.Group {
 }
 
 /** Odcień kamienia zamku KayKit według frakcji (mnożony z teksturą; czerwone dachy zostają czerwone dla maski). */
-export const CASTLE_TINT: Record<Fac, number> = { europa: 0xffffff, azja: 0xfff2e2, arabia: 0xffe2b0, natura: 0xc8e2b4, krasnoludy: 0xe0d4c0, wikingowie: 0xe8cca4 };
+/** (po rundzie 10) składowe powyżej 1 rozjaśniają teksturę zamiast ją brudzić. */
+export const CASTLE_TINT: Record<Fac, [number, number, number]> = { europa: [1, 1, 1], azja: [1.12, 1.06, 1.0], arabia: [1.25, 1.1, 0.85], natura: [1.0, 1.08, 0.95], krasnoludy: [1.05, 0.98, 0.9], wikingowie: [1.1, 1.0, 0.85] };
+
+// ---------- 0.58: surowce na mapie ----------
+
+/** Drzewo liściaste: dąb (szeroka, ciemna korona) albo brzoza (biały pień w czarne kreski, jasna, smukła korona). */
+export function makeLeafTree(seed: number, birch: boolean): THREE.Group {
+  const g = new THREE.Group();
+  let s = seed * 9301 + 49297;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  if (birch) {
+    const bark = flat(0xe8e4d8), mark = flat(0x2a2622);
+    g.add(cyl(0.045, 0.065, 1.2, bark, 0, 0.6, 0, 7));
+    for (let i = 0; i < 5; i++) { const m = box(0.03, 0.025, 0.012, mark, 0.03, 0.2 + i * 0.2, 0.05); m.rotation.y = rnd() * 3; g.add(m); }
+    const leaf = [flat(0x8fbf4a, 0.95), flat(0x76a83c, 0.95), flat(0xa6cc5a, 0.95)];
+    for (let i = 0; i < 5; i++) g.add(blob(0.42 - i * 0.03, 0.5, 0.42 - i * 0.03, leaf[i % 3], (rnd() - 0.5) * 0.25, 1.0 + i * 0.18, (rnd() - 0.5) * 0.25));
+  } else {
+    const bark = flat(0x5a3e28);
+    g.add(cyl(0.08, 0.13, 0.8, bark, 0, 0.4, 0, 7));
+    for (const a of [0.6, 2.4, 4.2]) { const br = cyl(0.03, 0.05, 0.4, bark, Math.cos(a) * 0.12, 0.75, Math.sin(a) * 0.12, 5); br.rotation.z = Math.cos(a) * 0.7; br.rotation.x = -Math.sin(a) * 0.7; g.add(br); }
+    const leaf = [flat(0x3f7a32, 0.95), flat(0x2f6428, 0.95), flat(0x4f8a3a, 0.95)];
+    g.add(blob(0.95, 0.7, 0.95, leaf[0], 0, 1.15, 0));
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + rnd(); g.add(blob(0.5, 0.42, 0.5, leaf[(i + 1) % 3], Math.cos(a) * 0.32, 1.05 + rnd() * 0.25, Math.sin(a) * 0.32)); }
+    g.add(blob(0.55, 0.4, 0.55, leaf[2], 0.05, 1.45, 0.05));
+  }
+  return g;
+}
+
+/**
+ * Złoże: kamień (jasnoszare głazy), złoto (żyły i bryłki, które błyszczą), żelazo (ciemna skała z rdzawymi żyłami).
+ * stage 0..2: pełne, nadgryzione, prawie wyczerpane (mniej i mniejszych brył).
+ */
+export function makeDeposit(kind: 'stone' | 'gold' | 'iron', variant: number, stage: number): THREE.Group {
+  const g = new THREE.Group();
+  let s = (variant + 1) * 7919 + (kind === 'gold' ? 13 : kind === 'iron' ? 29 : 3);
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const rock = kind === 'stone' ? [0xb4b2aa, 0x9a978e, 0xc8c6be] : kind === 'gold' ? [0x9a8a70, 0x85775f, 0xab9a7c] : [0x5e5c62, 0x4c4a50, 0x6a676e];
+  const count = [6, 4, 2][stage], scale = [1, 0.8, 0.6][stage];
+  const pieces: [number, number, number, number][] = [];
+  for (let i = 0; i < 6; i++) { const a = i * 1.9 + rnd(), r = i === 0 ? 0 : 0.18 + rnd() * 0.16; pieces.push([Math.cos(a) * r, Math.sin(a) * r, (i === 0 ? 0.36 : 0.2 + rnd() * 0.1), rnd() * 3]); }
+  for (let i = 0; i < count; i++) {
+    const [x, z, r, rot] = pieces[i], rr = r * scale;
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), flat(rock[i % 3], 0.9));
+    m.position.set(x * scale, rr * 0.6, z * scale); m.scale.y = 0.75; m.rotation.set(rot, rot * 0.7, 0); g.add(m);
+    if (kind !== 'stone') {
+      // żyły i bryłki kruszcu na wierzchu bryły
+      const ore = kind === 'gold' ? glow(0xffd23a, 0x6a4a00) : flat(0xc4582a, 0.6, 0.3);
+      for (let k = 0; k < (i === 0 ? 4 : 2); k++) {
+        const a = rnd() * Math.PI * 2, h = 0.45 + rnd() * 0.45;
+        const n = new THREE.Mesh(new THREE.DodecahedronGeometry(rr * (kind === 'gold' ? 0.24 : 0.2), 0), ore);
+        n.position.set(x * scale + Math.cos(a) * rr * 0.8, rr * (0.6 + h * 0.5), z * scale + Math.sin(a) * rr * 0.8); g.add(n);
+      }
+      const vein = box(rr * 1.4, rr * 0.08, rr * 0.12, ore, x * scale, rr * 0.95, z * scale + rr * 0.55); vein.rotation.y = rot; vein.rotation.z = 0.3; g.add(vein);
+    }
+  }
+  if (kind === 'gold' && stage < 2) for (let i = 0; i < 3; i++) g.add(blob(0.05, 0.05, 0.05, glow(0xffe880, 0xa07a00), (rnd() - 0.5) * 0.6, 0.03, (rnd() - 0.5) * 0.6));
+  return g;
+}

@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, repairCostOf, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RES_LIST, Res, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, volleyable, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
 import { PATRONS, PatronId, patronsOf } from './patrons';
@@ -783,6 +783,11 @@ export class SkirmishAI {
       }
     }
     if (!army.length) { this.s.target = -1; return; }
+    // salwa (doktryna strzelecka): gdy co najmniej trzech strzelców już walczy
+    if (P.mods.volley && t >= (P.volleyAt ?? 0)) {
+      const engaged = army.filter(u => volleyable(u.type) && u.order.k === 'attack');
+      if (engaged.length >= 3) g.command(me, { t: 'volley', ids: engaged.map(u => u.id) });
+    }
 
     // obrona: wróg przy naszych budynkach albo przy królu
     const threat = this.threat(g, blds);

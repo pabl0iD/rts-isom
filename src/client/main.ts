@@ -21,7 +21,7 @@ import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } f
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
   BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TECH_LIST, TechId, TRADE_LOT, TRADE_RES,
-  UNITS, UnitType, VOLLEY_CD, VOLLEY_TIME, canTrain, costText, daylight, modArmor, modAtk, modHp, repairCostOf, tradeQuote,
+  UNITS, UnitType, VOLLEY_CD, VOLLEY_TIME, volleyable, canTrain, costText, daylight, modArmor, modAtk, modHp, repairCostOf, tradeQuote,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
@@ -1238,7 +1238,8 @@ import { GameAudio } from './audio';
     const have = new Map<UnitType, number>();
     for (const u of game.units) if (u.team === game.me && u.hp > 0 && !UNITS[u.type].gatherer && !UNITS[u.type].animal) have.set(u.type, (have.get(u.type) ?? 0) + 1);
     const trainable = new Set<UnitType>();
-    for (const k of Object.keys(BUILDINGS) as BuildingKind[]) for (const x of BUILDINGS[k].trains ?? []) if (canTrain(x, f) && !UNITS[x].gatherer && !UNITS[x].animal && !UNITS[x].civil) trainable.add(x);
+    const fa = game.dev.dyn?.faith;
+    for (const k of Object.keys(BUILDINGS) as BuildingKind[]) for (const x of BUILDINGS[k].trains ?? []) if (canTrain(x, f) && !UNITS[x].gatherer && !UNITS[x].animal && !UNITS[x].civil && (x !== 'woj' || fa === 'dawni')) trainable.add(x);
     const types = [...new Set<UnitType>([...[...have.keys()].sort((a, b) => have.get(b)! - have.get(a)!), ...trainable])];
     const lines: string[] = [];
     for (const ty of types) {
@@ -1429,10 +1430,13 @@ import { GameAudio } from './audio';
           };
         });
       }
+      if (b.queue.length) cells[11] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
+      else if (b.research) cells[11] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
       if (b.done && b.hp < b.maxHp && b.team === game.me) {
         const rc = repairCostOf(b.kind);
-        // naprawa na wolnym polu: 11, a gdy zajęte, 10 (wcześniej zawsze 10 i zasłaniała doktrynę i krucjatę)
-        cells[cells[11] ? 10 : 11] = {
+        // naprawa na pierwszym naprawdę wolnym polu, liczonym na końcu; gdy siatka pełna, zastępuje „Przerwij” (badanie przerywa też jego pole)
+        const free = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].find(i => !cells[i]) ?? (b.research && !b.queue.length ? 11 : 10);
+        cells[free] = {
           label: 'Napraw', tip: `Wysyła do naprawy trzech najbliższych chłopów (oderwanych od pracy). Każde 10% życia kosztuje ${costText(rc)}. Możesz też zaznaczyć chłopów i kliknąć budynek prawym przyciskiem.`,
           cost: rc, poor: !affordable(rc), icon: () => svgIcon('naprawa'),
           act: () => {
@@ -1443,8 +1447,6 @@ import { GameAudio } from './audio';
           },
         };
       }
-      if (b.queue.length) cells[11] = { label: 'Anuluj', tip: 'Anuluj ostatnią jednostkę w kolejce (Backspace)', icon: () => svgIcon('cancel'), act: () => send({ t: 'cancel', bld: b.id }) };
-      else if (b.research) cells[11] = { label: 'Przerwij', tip: 'Przerwij badanie (zwrot kosztów)', icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
       return cells;
     }
     const us = selUnits();
@@ -1536,15 +1538,6 @@ import { GameAudio } from './audio';
           }
         },
       };
-      // salwa (doktryna strzelecka): zaznaczeni strzelcy strzelają od razu z premią
-      const archers = soldiers.filter(u => UNITS[u.type].ranged && !UNITS[u.type].siegeOnly);
-      if (archers.length && game.dev.mo?.volley) {
-        const left = game.dev.vo ?? 0, at = [10, 11, 3].find(i => !cells[i]);
-        if (at !== undefined) cells[at] = {
-          label: left > 0 ? `Salwa ${left}s` : 'Salwa', tip: `Salwa (doktryna strzelecka): ${archers.length} strzelców strzela od razu i przez ${VOLLEY_TIME} s ma +30% ataku; odnowienie ${VOLLEY_CD} s${left > 0 ? ` · gotowa za ${left} s` : ''}`,
-          poor: left > 0, icon: () => svgIcon('salwa'), act: () => { if (left <= 0) { send({ t: 'volley', ids: archers.map(u => u.id) }); audio.play('order', 0.6); } },
-        };
-      }
       if (!h && !us.some(u => u.type === 'peasant')) {
         cells[0] = { label: 'Patrol', tip: 'Patrol: wskaż punkt; oddział chodzi tam i z powrotem i bije wrogów po drodze', active: mode.k === 'patrol', icon: () => svgIcon('patrol'), act: () => { mode = { k: 'patrol' }; cmdSig = ''; } };
         cells[1] = { label: 'Straż', tip: 'Straż: wskaż swoją jednostkę albo budynek; oddział trzyma się przy nim i broni go', active: mode.k === 'guard', icon: () => svgIcon('army'), act: () => { mode = { k: 'guard' }; cmdSig = ''; } };
@@ -1561,6 +1554,15 @@ import { GameAudio } from './audio';
       cells[3] = { label: `Wysadź (${n})`, tip: `Wysadź wojsko z pokładu na najbliższy brzeg (do 3 kafelków). Wsiadanie: zaznacz oddział i kliknij PPM na kogę. Rejs z wysadzeniem: zaznacz kogę z wojskiem i kliknij PPM na ląd`, icon: () => svgIcon('flaga'), act: () => send({ t: 'unload', ids: ships.map(u => u.id), x: -1, y: -1 }) };
     }
     cells[11] = { label: 'Stój', tip: 'Przerwij rozkaz', icon: () => svgIcon('stop'), act: () => send({ t: 'stop', ids: us.map(u => u.id) }) };
+    // salwa (doktryna strzelecka): na pierwszym wolnym polu, liczonym na końcu (wcześniej nadpisywały ją Atak i Stój)
+    const archers = us.filter(u => u.team === game.me && volleyable(u.type));
+    if (archers.length && game.dev.mo?.volley) {
+      const left = game.dev.vo ?? 0, at = [3, 7, 6, 5, 4, 2, 1, 0, 9, 8].find(i => !cells[i]);
+      if (at !== undefined) cells[at] = {
+        label: left > 0 ? `Salwa ${left}s` : 'Salwa', tip: `Salwa (doktryna strzelecka): ${archers.length} strzelców strzela od razu i przez ${VOLLEY_TIME} s ma +30% ataku; odnowienie ${VOLLEY_CD} s${left > 0 ? ` · gotowa za ${left} s` : ''}`,
+        poor: left > 0, icon: () => svgIcon('salwa'), act: () => { if (left <= 0) { send({ t: 'volley', ids: archers.map(u => u.id) }); audio.play('order', 0.6); } },
+      };
+    }
     return cells;
   }
 

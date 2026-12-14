@@ -438,7 +438,8 @@ export class KoronaServer {
       case 'cmd': {
         if (!g || !m.c || typeof m.c !== 'object' || (m.c as Command).t === 'evening') break;
         // doktryna to wybór na całą grę rodu: tylko starszy (0.55)
-        { const c = m.c as Command; if (c.t === 'research' && TECHS[c.tech]?.group && this.elder(s.team) !== s.account) { this.chat(conn, 'Doktrynę rodu wybiera starszy rodu.'); break; } }
+        { const c = m.c as Command; const rb = c.t === 'unresearch' ? this.game?.building(c.bld) : undefined;
+          if (((c.t === 'research' && TECHS[c.tech]?.group) || (rb?.research && TECHS[rb.research]?.group)) && this.elder(s.team) !== s.account) { this.chat(conn, 'Doktrynę rodu wybiera i przerywa starszy rodu.'); break; } }
         if (ELDER_ONLY.has((m.c as Command).t) && this.elder(s.team) !== s.account) {
           const e = this.members.get(this.elder(s.team));
           this.chat(conn, `Skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu${e ? `: ${e.name}` : ''}. Starszym jest najdawniejszy członek rodu, który jest w grze.`);

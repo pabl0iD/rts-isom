@@ -9511,8 +9511,7 @@ var TECHS = {
     m.cavHp *= 1.1;
     m.wedge = 1;
   } },
-  d_piechota: { epoch: 2, group: "dok2", short: "Piesza", name: "Doktryna piesza", info: "piechota walcz\u0105ca wr\u0119cz: +1 pancerza; mur tarcz: szyk zwarty bez spowolnienia i strza\u0142y od przodu o 3 s\u0142absze, czworobok o 20% wolniejszy zamiast 40%", cost: { food: 250, iron: 150 }, time: 60, apply: (m) => {
-    m.infArmor += 1;
+  d_piechota: { epoch: 2, group: "dok2", short: "Piesza", name: "Doktryna piesza", info: "mur tarcz: piechota walcz\u0105ca wr\u0119cz w szyku zwartym albo czworoboku ma +1 pancerza, szyk zwarty nie zwalnia marszu, a czworobok zwalnia o 20% zamiast 40%", cost: { food: 250, iron: 150 }, time: 60, apply: (m) => {
     m.shieldwall = 1;
   } },
   d_strzelcy: { epoch: 2, group: "dok2", short: "Strzelecka", name: "Doktryna strzelecka", info: "strzelcy: +1 ataku i +0,5 zasi\u0119gu; rozkaz \u201ESalwa\u201D: zaznaczeni strzelcy strzelaj\u0105 od razu i przez 6 s maj\u0105 +30% ataku (co 45 s)", cost: { wood: 250, gold: 150 }, time: 60, apply: (m) => {
@@ -9671,7 +9670,7 @@ var TRADE_CAP = 0.1;
 function tradeQuote(p, fair, tr) {
   const t = Math.min(TRADE_CAP, tr), fb = (fair ? 0.85 : 1) * (1 - t), fs = (fair ? 1.15 : 1) * (1 + t);
   const buy = (q) => Math.ceil(buyPrice(q) * fb);
-  return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1, buy(p * 0.94) - 1)) };
+  return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1)) };
 }
 function modHp(type, faction2, m) {
   const d = UNITS[type];
@@ -9686,6 +9685,10 @@ function modHp(type, faction2, m) {
 }
 var VOLLEY_TIME = 6;
 var VOLLEY_CD = 45;
+var volleyable = (type) => {
+  const d = UNITS[type];
+  return !!d.ranged && soldierLike(type) && !d.ship && !d.splash && !d.caster;
+};
 function modAtk(type, faction2, m) {
   const d = UNITS[type];
   let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
@@ -14566,6 +14569,10 @@ var SkirmishAI = class {
       this.s.target = -1;
       return;
     }
+    if (P.mods.volley && t >= (P.volleyAt ?? 0)) {
+      const engaged = army2.filter((u) => volleyable(u.type) && u.order.k === "attack");
+      if (engaged.length >= 3) g.command(me, { t: "volley", ids: engaged.map((u) => u.id) });
+    }
     const threat = this.threat(g, blds);
     if (threat) {
       const idleDefenders = army2.filter((u) => u.order.k !== "attack");
@@ -18177,7 +18184,7 @@ var Game = class _Game {
           }
           P.res[c.res] -= TRADE_LOT;
           P.res.gold += this.quote(team, price).sell;
-          this.market[c.res] = Math.max(25, price * 0.94);
+          this.market[c.res] = Math.max(25, price / 1.06);
         }
         this.deed(team, "handel", 1);
         break;
@@ -18251,7 +18258,7 @@ var Game = class _Game {
       case "volley": {
         const P = this.players[team];
         if (!P.mods.volley || this.time < (P.volleyAt ?? 0)) break;
-        const archers = own(c.ids).filter((u) => UNITS[u.type].ranged && !UNITS[u.type].gatherer && !UNITS[u.type].siegeOnly);
+        const archers = own(c.ids).filter((u) => volleyable(u.type));
         if (!archers.length) break;
         for (const u of archers) {
           u.bAtk = Math.max(u.bAtk, VOLLEY_TIME);
@@ -20221,7 +20228,7 @@ var Game = class _Game {
     if (ff === "czworobok" && td.mounted) mul *= 1.5;
     if (tf === "luzem") mul *= splash ? 0.5 : ranged ? 0.8 : 1;
     let d = dmg * mul;
-    if (tf === "linia" && side === 0 && ranged) d -= tm?.shieldwall && !td.mounted ? 3 : 2;
+    if (tf === "linia" && side === 0 && ranged) d -= 2;
     if (tf === "klin" && !(td.mounted && tm?.wedge)) d += 1;
     if (tf === "kolumna") d += 2;
     return Math.max(1, Math.round(d));
@@ -20647,7 +20654,9 @@ var Game = class _Game {
   }
   armorOf(u) {
     const d = UNITS[u.type];
-    return modArmor(u.type, this.players[u.team].faction, this.players[u.team].mods) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, "swarog") ? 2 : 0);
+    const md = this.players[u.team].mods;
+    const wall = md.shieldwall && u.fok && (u.form === "linia" || u.form === "czworobok") && !d.mounted && !d.ranged && soldierLike(u.type) ? 1 : 0;
+    return wall + modArmor(u.type, this.players[u.team].faction, md) + RANKS[u.rank].armor + (u.lvl ? u.items.reduce((s, i) => s + (ITEMS[i].armor ?? 0), 0) : 0) + ((u.bArm ?? 0) > 0 ? 3 : 0) + (!d.gatherer && !d.animal && this.blessed(u.team, "swarog") ? 2 : 0);
   }
   rangeOf(u) {
     const d = UNITS[u.type];
@@ -20658,7 +20667,7 @@ var Game = class _Game {
     let s = d.speed * m.speed * (d.mounted ? m.cavSpeed : 1) * this.wfx.speed;
     if (u.bSlow > 0) s *= 0.6;
     if (u.bHaste > 0) s *= 2.2;
-    const wall = m.shieldwall && !d.mounted;
+    const wall = m.shieldwall && !d.mounted && !d.ranged && soldierLike(u.type);
     if (u.fok) s *= u.form === "linia" ? wall ? 1 : 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? wall ? 0.8 : 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;
@@ -22722,8 +22731,9 @@ var KoronaServer = class {
         if (!g || !m.c || typeof m.c !== "object" || m.c.t === "evening") break;
         {
           const c2 = m.c;
-          if (c2.t === "research" && TECHS[c2.tech]?.group && this.elder(s.team) !== s.account) {
-            this.chat(conn, "Doktryn\u0119 rodu wybiera starszy rodu.");
+          const rb = c2.t === "unresearch" ? this.game?.building(c2.bld) : void 0;
+          if ((c2.t === "research" && TECHS[c2.tech]?.group || rb?.research && TECHS[rb.research]?.group) && this.elder(s.team) !== s.account) {
+            this.chat(conn, "Doktryn\u0119 rodu wybiera i przerywa starszy rodu.");
             break;
           }
         }

@@ -29,6 +29,19 @@ async function inline(result) {
     tpl = tpl.replace('<script>/*BUNDLE*/', () => tag + '\n' + extra + '<script>/*BUNDLE*/');
     console.log(`arkusze sprite'ów: ${json.sheets.length} + nacje ${Object.keys(json.groups ?? {}).length} (${((tag.length + extra.length) / 1024 / 1024).toFixed(1)} MB)`);
   }
+  // czcionki wbudowane (Cinzel, Alegreya Sans; OFL): gra wygląda tak samo bez internetu (wcześniej z Google Fonts)
+  if (existsSync('assets/fonts')) {
+    const LAT = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+    const EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
+    let css = '';
+    for (const f of (await readdir('assets/fonts')).filter(f => f.endsWith('.woff2'))) {
+      const m = /^(cinzel|alegreya-sans)-(latin-ext|latin)-(\d+)-(normal|italic)\.woff2$/.exec(f);
+      if (!m) continue;
+      const fam = m[1] === 'cinzel' ? 'Cinzel' : 'Alegreya Sans';
+      css += `@font-face{font-family:'${fam}';font-style:${m[4]};font-weight:${m[3]};font-display:swap;src:url(data:font/woff2;base64,${(await readFile('assets/fonts/' + f)).toString('base64')}) format('woff2');unicode-range:${m[2] === 'latin' ? LAT : EXT}}\n`;
+    }
+    tpl = tpl.replace(/<link rel="preconnect"[^>]*fonts\.googleapis[^>]*>\s*/g, '').replace(/<link rel="preconnect"[^>]*fonts\.gstatic[^>]*>\s*/g, '').replace(/<link href="https:\/\/fonts\.googleapis[^>]*>/, () => `<style>${css}</style>`);
+  }
   // wątek generujący teren wielkich map: osobny pakiet, w stronie jako tekst (uruchamiany z Bloba)
   const gw = await esbuild.build({ entryPoints: ['src/client/genworker.ts'], bundle: true, format: 'iife', target: 'es2020', minify: true, write: false });
   const gwText = gw.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
