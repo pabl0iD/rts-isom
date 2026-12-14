@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.55)
+# Korona: izometryczny RTS (wersja 0.56)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,26 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.56: **doktryny z mechaniką, podgląd „przed i po” i budynki na modelach KayKit.**
+
+**Doktryny z mechaniką** (oprócz premii z liczbami):
+- rycerska: jazda w klinie uderza z +35% zamiast +20% i nie dostaje dodatkowych obrażeń;
+- piesza: mur tarcz, czyli szyk zwarty bez spowolnienia, strzały od przodu słabsze o 3, a czworobok zwalnia marsz tylko o 20%;
+- strzelecka: rozkaz „Salwa” w panelu oddziału. Zaznaczeni strzelcy strzelają od razu i przez 6 s mają +30% ataku; odnowienie 45 s.
+
+**Podgląd „przed i po”.** Podpowiedź badania i karta doktryny pokazują, jak zmienią się twoje jednostki, np. „Miecznik: atak 9→10; Rycerz: zdrowie 220→242”. Najpierw te, które masz w wojsku, potem te, które możesz szkolić; działa też w grze sieciowej.
+
+**Muzyka wydarzeń:**
+- nowy motyw „Oblężenie”, najmocniejszy w grze: szybkie kotły co ósemkę, rogi wojenne (nowy instrument) i ostra skala harmoniczna. Włącza się, gdy wróg niszczy budynki twojej osady (szturm, machiny, pożar po ataku) i trzyma, póki szturm trwa;
+- zapowiedzi zagrożenia („pochód umarłych”, „idzie na twoją osadę”, najazd ludów, bunt, smok leci na osadę) od razu włączają motyw „Groza”, zanim dojdzie do walki;
+- przy wielkiej bitwie albo ciężkim szturmie do motywu dochodzą rogi na początku taktu i druga warstwa kotłów.
+
+**Budynki na modelach KayKit.** Zamek i dom to oryginalne, szczegółowe modele KayKit we wszystkich epokach, upiększane w kolejnych fazach:
+- zamek: w Osadzie i Grodzie sam zamek, od Księstwa mur z wieżyczkami i chorągwie, w Królestwie i Koronie złote zwieńczenia, wielkie chorągwie, korona nad bramą i pochodnie;
+- frakcję widać po odcieniu kamienia i dodatkach: brama torii z latarniami, minaret z palmą, pradawne drzewo z żywopłotem, skała z wejściem do kopalni, częstokół ze smoczymi słupami, studnia u Europejczyków;
+- dach ma barwę drużyny (z maski), więc każdy z 8 kolorów ma własny zamek i dom, a nie tylko 4 warianty;
+- dom: od Grodu płotek i drewutnia, od Królestwa ogródek z kwiatami, latarnia, ławka i chorągiewka.
 
 W wersji 0.55: **poprawki po dziewiątej rundzie testów (krytyk: balans, siatka rozkazów, grafika).**
 

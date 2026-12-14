@@ -291,6 +291,8 @@ export interface Mods {
   uniqHp: number; uniqAtk: number; uniqArmor: number; uniqSpeed: number; foodGather: number; mineGather: number; forestHeal: number; shipHp: number; shipSpeed: number; build: number;
   /** 0.55: atak baszt, warowni i fortec; woje leczą się także w walce. */
   fortAtk: number; wojRegen: number; woodGather: number;
+  /** 0.56: mechaniki doktryn: klin jazdy, mur tarcz piechoty, rozkaz salwy strzelców (0/1). */
+  wedge: number; shieldwall: number; volley: number;
   /** Tempo badań (ścieżka Wiedzy), dodatkowa ludność (Ziemia), mniejszy narzut na targu (Handel). */
   research: number; pop: number; trade: number;
   /** Dochód z artefaktów: surowiec na sekundę. */
@@ -298,7 +300,7 @@ export interface Mods {
 }
 export const BASE_MODS: Mods = {
   meleeAtk: 0, rangedAtk: 0, range: 0, armor: 0, swordHp: 1, swordAtk: 0, cavHp: 1, cavSpeed: 1, speed: 1,
-  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, cavAtk: 0, cavArmor: 0, infArmor: 0, milHp: 1, wojHp: 1, wojAtk: 0, templeHeal: 1, uniqHp: 1, uniqAtk: 0, uniqArmor: 0, uniqSpeed: 1, foodGather: 1, mineGather: 1, forestHeal: 0, shipHp: 1, shipSpeed: 1, build: 1, fortAtk: 0, wojRegen: 0, woodGather: 1, research: 1, pop: 0, trade: 0, income: {},
+  gather: 1, carry: 0, wallHp: 1, heal: 0, animalGrow: 1, animalYield: 1, work: 1, atkMul: 1, atkAdd: 0, meleeAdd: 0, fortHp: 1, shod: 0, cavAtk: 0, cavArmor: 0, infArmor: 0, milHp: 1, wojHp: 1, wojAtk: 0, templeHeal: 1, uniqHp: 1, uniqAtk: 0, uniqArmor: 0, uniqSpeed: 1, foodGather: 1, mineGather: 1, forestHeal: 0, shipHp: 1, shipSpeed: 1, build: 1, fortAtk: 0, wojRegen: 0, woodGather: 1, wedge: 0, shieldwall: 0, volley: 0, research: 1, pop: 0, trade: 0, income: {},
 };
 
 /** Technologia. `epoch`: od której epoki można badać; `era`: badanie przenosi do tej epoki. */
@@ -334,9 +336,9 @@ export const TECHS: Record<TechId, TechDef> = {
   relikwie: { epoch: 2, faith: 'chrzest', name: 'Relikwie', info: 'relikwie niesione przed wojskiem: żołnierze i okręty wojenne mają o 10% więcej zdrowia', cost: { gold: 300, stone: 150 }, time: 60, apply: m => { m.milHp *= 1.1; } },
   skryptorium: { epoch: 2, faith: 'chrzest', name: 'Skryptorium', info: 'badania o 20% szybsze', cost: { wood: 150, gold: 200 }, time: 55, apply: m => { m.research *= 1.2; } },
   // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
-  d_rycerska: { epoch: 2, group: 'dok2', short: 'Rycerska', name: 'Doktryna rycerska', info: 'jazda: +1 ataku i +10% zdrowia', cost: { food: 250, gold: 200 }, time: 60, apply: m => { m.cavAtk += 1; m.cavHp *= 1.1; } },
-  d_piechota: { epoch: 2, group: 'dok2', short: 'Piesza', name: 'Doktryna piesza', info: 'piechota walcząca wręcz: +1 pancerza', cost: { food: 250, iron: 150 }, time: 60, apply: m => { m.infArmor += 1; } },
-  d_strzelcy: { epoch: 2, group: 'dok2', short: 'Strzelecka', name: 'Doktryna strzelecka', info: 'strzelcy: +1 ataku i +0,5 zasięgu', cost: { wood: 250, gold: 150 }, time: 60, apply: m => { m.rangedAtk += 1; m.range += 0.5; } },
+  d_rycerska: { epoch: 2, group: 'dok2', short: 'Rycerska', name: 'Doktryna rycerska', info: 'jazda: +1 ataku i +10% zdrowia; jazda w klinie uderza z +35% zamiast +20% i nie dostaje dodatkowych obrażeń', cost: { food: 250, gold: 200 }, time: 60, apply: m => { m.cavAtk += 1; m.cavHp *= 1.1; m.wedge = 1; } },
+  d_piechota: { epoch: 2, group: 'dok2', short: 'Piesza', name: 'Doktryna piesza', info: 'piechota walcząca wręcz: +1 pancerza; mur tarcz: szyk zwarty bez spowolnienia i strzały od przodu o 3 słabsze, czworobok o 20% wolniejszy zamiast 40%', cost: { food: 250, iron: 150 }, time: 60, apply: m => { m.infArmor += 1; m.shieldwall = 1; } },
+  d_strzelcy: { epoch: 2, group: 'dok2', short: 'Strzelecka', name: 'Doktryna strzelecka', info: 'strzelcy: +1 ataku i +0,5 zasięgu; rozkaz „Salwa”: zaznaczeni strzelcy strzelają od razu i przez 6 s mają +30% ataku (co 45 s)', cost: { wood: 250, gold: 150 }, time: 60, apply: m => { m.rangedAtk += 1; m.range += 0.5; m.volley = 1; } },
   d_gospodarna: { epoch: 3, group: 'dok3', short: 'Gospodarna', name: 'Korona gospodarna', info: 'zbieranie o 15% szybsze i +15 ludności', cost: { food: 300, gold: 300 }, time: 70, apply: m => { m.gather *= 1.15; m.pop += 15; } },
   d_obronna: { epoch: 3, group: 'dok3', short: 'Obronna', name: 'Korona obronna', info: 'mury, bramy, baszty, warownie i fortece o 25% wytrzymalsze, a baszty, warownie i fortece strzelają mocniej (+3 ataku)', cost: { stone: 300, gold: 300 }, time: 70, apply: m => { m.wallHp *= 1.25; m.fortHp *= 1.25; m.fortAtk += 3; } },
   d_wojenna: { epoch: 3, group: 'dok3', short: 'Wojenna', name: 'Korona wojenna', info: 'całe wojsko: +1 ataku', cost: { iron: 300, gold: 300 }, time: 70, apply: m => { m.atkAdd += 1; } },
@@ -466,6 +468,20 @@ export function tradeQuote(p: number, fair: boolean, tr: number): { buy: number;
   const buy = (q: number) => Math.ceil(buyPrice(q) * fb);
   return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1, buy(p * 0.94) - 1)) };
 }
+/** Zdrowie jednostki z premii drużyny (bez stopnia i bohatera). */
+export function modHp(type: UnitType, faction: FactionId | undefined, m: Mods): number {
+  const d = UNITS[type];
+  let hp = d.hp;
+  if (type === 'swordsman') hp *= m.swordHp;
+  if (d.mounted) hp *= m.cavHp;
+  if (type === 'woj') hp *= m.wojHp;
+  if (faction && type === FACTION_UNIQUE[faction]) hp *= m.uniqHp;
+  if (d.ship) hp *= m.shipHp;
+  if (soldierLike(type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
+  return hp;
+}
+/** Salwa (doktryna strzelecka): czas działania i odnowienie. */
+export const VOLLEY_TIME = 6, VOLLEY_CD = 45;
 /** Atak jednostki z premii drużyny (bez stopnia, bohatera i chwilowych efektów): jedno źródło dla symulacji i podglądu w sieci. */
 export function modAtk(type: UnitType, faction: FactionId | undefined, m: Mods): number {
   const d = UNITS[type];

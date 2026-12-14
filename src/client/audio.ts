@@ -26,6 +26,8 @@ export class GameAudio {
   private fxSeen = new Set<string>();
   private plucks = new Map<number, AudioBuffer>();
   private lastHp = new Map<number, number>();
+  /** Zdrowie moich budynków (oblężenie: ubytek z rąk wroga). */
+  private bldHp = new Map<number, number>();
   private seenShots = new Map<string, number>();
   private corpseN = 0;
   private bldSeen = new Map<number, { x: number; y: number }>();
@@ -77,7 +79,7 @@ export class GameAudio {
   reset() {
     this.lastHp.clear(); this.seenShots.clear(); this.bldSeen.clear(); this.workT.clear();
     this.corpseN = 0; this.msgN = -1; this.ended = false; this.hornT = -99;
-    this.heat = 0; this.festT = -99; this.want = 'osada';
+    this.heat = 0; this.festT = -99; this.want = 'osada'; this.siege = 0; this.threatT = -99; this.bldHp.clear();
   }
 
   // ---------- klocki syntezy ----------
@@ -256,7 +258,16 @@ export class GameAudio {
     this.weatherFilter!.frequency.value = w.kind === 'deszcz' ? 1800 : 500;
     this.weatherGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.8);
     const ids = new Set<number>();
-    for (const b of s.buildings) { ids.add(b.id); if (!this.bldSeen.has(b.id)) this.bldSeen.set(b.id, { x: b.x + b.size / 2, y: b.y + b.size / 2 }); }
+    for (const b of s.buildings) {
+      ids.add(b.id); if (!this.bldSeen.has(b.id)) this.bldSeen.set(b.id, { x: b.x + b.size / 2, y: b.y + b.size / 2 });
+      // oblężenie: moje gotowe budynki tracą zdrowie (pożar też się liczy, bo zwykle idzie za szturmem)
+      if (b.team === s.me && b.done) {
+        const prev = this.bldHp.get(b.id);
+        if (prev !== undefined && b.hp < prev - 0.5) this.siege = Math.min(30, this.siege + Math.min(4, (prev - b.hp) / Math.max(1, b.maxHp) * 40 + 0.4));
+        this.bldHp.set(b.id, b.hp);
+      }
+    }
+    if (this.bldHp.size > s.buildings.length + 50) for (const id of [...this.bldHp.keys()]) if (!ids.has(id)) this.bldHp.delete(id);
     for (const [id, p] of this.bldSeen) if (!ids.has(id)) { this.bldSeen.delete(id); fire('collapse', p.x, p.y, 0, 0.8); }
     const msgs = s.messages;
     if (this.msgN < 0) this.msgN = msgs.length;
@@ -339,6 +350,18 @@ export class GameAudio {
     o.start(t); vib.start(t); breath.start(t, Math.random()); o.stop(t + len + 0.05); vib.stop(t + len + 0.05); breath.stop(t + len + 0.05);
   }
 
+  /** Róg wojenny: dwie rozstrojone piły przez filtr, który otwiera się z atakiem (dźwięk dęty, mosiężny). */
+  horn(note: number, t: number, len: number, vol: number) {
+    const ctx = this.ctx!, f = midi(note);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2;
+    lp.frequency.setValueAtTime(f * 1.2, t); lp.frequency.linearRampToValueAtTime(f * 5, t + 0.12); lp.frequency.linearRampToValueAtTime(f * 2.5, t + len);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.1); g.gain.setValueAtTime(vol * 0.8, t + len * 0.75); g.gain.linearRampToValueAtTime(0.0001, t + len);
+    const p = ctx.createStereoPanner(); p.pan.value = -0.15;
+    for (const d of [-6, 6]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); o.start(t); o.stop(t + len + 0.05); }
+    lp.connect(g); g.connect(p); p.connect(this.musicBus);
+  }
+
   /** Dzwonek (prosta synteza FM): zimny, szklisty dźwięk północy. */
   private bell(note: number, t: number, vol: number) {
     const ctx = this.ctx!, f = midi(note);
@@ -380,23 +403,34 @@ export class GameAudio {
   private moodBars = 0;
   /** Napięcie walki: rośnie przy widocznych trafieniach, opada z czasem. */
   private heat = 0;
+  /** Oblężenie: rośnie, gdy wróg niszczy moje budynki; opada wolniej niż napięcie walki. */
+  private siege = 0;
+  /** Ostatnia zapowiedź zagrożenia (pochód umarłych, najazd, bunt, potwór idzie na osadę). */
+  private threatT = -99;
+  /** Wielka bitwa: dodatkowa warstwa bębnów i rogów w motywie bitwy. */
+  get intense(): boolean { return this.heat > 12 || this.siege > 14; }
   private festT = -99;
 
   /** Wybór motywu z sytuacji w grze (wołany z observe). */
   private pickMood(s: Session, L: Listener, dt: number) {
     this.heat = Math.max(0, this.heat - dt * 0.6);
+    this.siege = Math.max(0, this.siege - dt * 0.35);
     const now = s.time;
     if (s.outcome === 'win') { this.want = 'swieto'; return; }
     const msgs = s.messages.slice(-4);
     if (msgs.some(m => /turniej|nowa epoka|zwycięstwo|wesele|święto/i.test(m.text) && now - m.t < 2)) this.festT = now;
+    if (msgs.some(m => m.kind === 'alert' && /na twoją osadę|nadciąga|pochód umarłych|bunt|leci na|pod stolicą|oblęż/i.test(m.text) && now - m.t < 2)) this.threatT = now;
     const [tx, ty] = toTile(L.x, L.y);
     const R = Math.max(12, 18 / Math.max(0.3, L.zoom));
     const vis = s.vision;
     const boss = s.units.some(u => (u.type === 'eenhedver' || u.type === 'grambuar' || u.type === 'smok' || u.type === 'lisciec') && u.hp > 0
       && Math.hypot(u.x - tx, u.y - ty) < R * 1.4 && (!vis || vis.visible(Math.floor(u.x), Math.floor(u.y))));
-    if (boss) this.want = 'grozba';
+    // oblężenie osady jest ważniejsze niż potwór w kadrze: to najmocniejszy motyw
+    if (this.siege > 6 || (this.mood === 'oblezenie' && this.siege > 2)) this.want = 'oblezenie';
+    else if (boss) this.want = 'grozba';
     else if (this.heat > 6) this.want = 'bitwa';
     else if (this.mood === 'bitwa' && this.heat > 1.5) this.want = 'bitwa';
+    else if (now - this.threatT < 45) this.want = 'grozba';
     else if (now - this.festT < 40) this.want = 'swieto';
     else {
       const tt = s.world.inBounds(Math.floor(tx), Math.floor(ty)) ? s.world.terrain(Math.floor(tx), Math.floor(ty)) : -1;
@@ -418,7 +452,7 @@ export class GameAudio {
         // zmiana motywu na początku taktu; walka i groza wchodzą od razu, reszta po co najmniej dwóch taktach
         if (st === 0) {
           this.moodBars++;
-          const urgent = this.want === 'bitwa' || this.want === 'grozba';
+          const urgent = this.want === 'bitwa' || this.want === 'grozba' || this.want === 'oblezenie';
           if (this.want !== this.mood && (urgent || this.moodBars >= 2)) { this.mood = this.want; this.moodBars = 0; this.bar = 0; melody = 7; }
         }
         const th = THEMES[this.mood];
@@ -442,10 +476,16 @@ export class GameAudio {
             melody = Math.max(4, Math.min(14, melody));
             const n = scale(melody, 1), off = Math.random() < 0.3 ? beat / 2 : 0;
             if (th.lead === 'flute') this.flute(n, t + off, beat * th.every * 0.9, 0.075);
+            else if (th.lead === 'horn') this.horn(n - 12, t, beat * th.every * 0.95, 0.09);
             else if (th.lead === 'bell') this.bell(n, t + off, 0.12);
             else this.playPluck(n, t + off, 0.14);
           }
           th.drums(this, st, t);
+          // wielka bitwa albo szturm: rogi na początku taktu i dodatkowe kotły
+          if (this.intense && (this.mood === 'bitwa' || this.mood === 'oblezenie')) {
+            if (st === 0 && this.bar % 2 === 0) this.horn(scale(this.chord, -1), t, beat * 3.5, 0.08);
+            if (st === 1 || st === 5) this.hit('low', t, 0.3);
+          }
         }
         this.nextNote += beat;
         this.step16 = (st + 1) % 8;
@@ -463,13 +503,13 @@ export class GameAudio {
   }
 }
 
-type Mood = 'osada' | 'noc' | 'bitwa' | 'grozba' | 'polnoc' | 'swieto';
+type Mood = 'osada' | 'noc' | 'bitwa' | 'grozba' | 'polnoc' | 'swieto' | 'oblezenie';
 interface Theme {
   name: string; bpm: number; root: number; scale: number[]; prog: number[];
   /** Burdon w basie i plama smyczków (głośność; 0 = brak). */
   drone: boolean; pad: number;
   /** Instrument melodii, wzór arpeggia (stopnie od akordu; null = pauza), gęstość ozdobników, co ile ósemek nuta melodii. */
-  lead: 'pluck' | 'flute' | 'bell'; arp: (number | null)[]; busy: number; every: number; pluck: number;
+  lead: 'pluck' | 'flute' | 'bell' | 'horn'; arp: (number | null)[]; busy: number; every: number; pluck: number;
   drums: (a: GameAudio, st: number, t: number) => void;
 }
 const AEOLIAN = [0, 2, 3, 5, 7, 8, 10], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10], MIXOLYDIAN = [0, 2, 4, 5, 7, 9, 10], HARMONIC = [0, 1, 4, 5, 7, 8, 10];
@@ -497,6 +537,12 @@ const THEMES: Record<Mood, Theme> = {
     name: 'Groza', bpm: 64, root: 40, scale: HARMONIC, prog: [0, 0, 1, 1, 0, 0, 5, 4], drone: true, pad: 0.03,
     lead: 'pluck', arp: [0, null, null, 1, null, null, 0, null], busy: 0.1, every: 4, pluck: 0.16,
     drums: (a, st, t) => { if (st === 0 || st === 4) a.hit('low', t, 0.5); if (st === 6 && Math.random() < 0.5) a.hit('tom', t, 0.18); },
+  },
+  // oblężenie: wróg szturmuje osadę: szybkie kotły co ósemkę, rogi i ostra skala harmoniczna (najmocniejszy motyw)
+  oblezenie: {
+    name: 'Oblężenie', bpm: 128, root: 43, scale: HARMONIC, prog: [0, 0, 1, 1, 5, 5, 4, 4], drone: true, pad: 0.035,
+    lead: 'horn', arp: [0, 0, 7, 0, 1, 0, 4, 0], busy: 0.7, every: 4, pluck: 0.22,
+    drums: (a, st, t) => { a.hit('low', t, st % 4 === 0 ? 0.55 : 0.32); if (st === 2 || st === 6) a.hit('tom', t, 0.3); if (st === 0) a.hit('kick', t, 0.45); a.hit('shake', t, 0.05); },
   },
   // mroźna północ: dzwonki i smyczki, bez bębnów
   polnoc: {

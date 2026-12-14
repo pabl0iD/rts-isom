@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
-import { Fac, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
+import { CASTLE_TINT, Fac, castleFit, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeKoszary, makeStajnia, makeTemple } from './buildings';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
 /**
@@ -41,7 +41,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -62,6 +62,8 @@ const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
   oak: [68, 86, 34, 76, 1.7], pine: [52, 92, 26, 82, 1.95], bush: [34, 26, 17, 20, 0.4], stone: [60, 44, 30, 32, 0.5], gold: [60, 44, 30, 32, 0.5], iron: [60, 44, 30, 32, 0.5], spruce: [54, 98, 27, 88, 2.05],
 };
 const DEFAULT_TEAM: TeamSpec = { hue: [345, 15], sat: 0.45 };
+/** Barwa drużyny z niebieskich dachów KayKit (domy). */
+const BLUE_TEAM: TeamSpec = { hue: [200, 240], sat: 0.45 };
 const VPX = PX * Math.cos(Math.PI / 6); // pionowe piksele na jednostkę wysokości
 
 const loader = new GLTFLoader();
@@ -1394,6 +1396,26 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
 
   for (const [kind, spec] of Object.entries(manifest.buildings ?? {})) {
     // 0.54: zamki, domy i świątynie frakcji według epok, własne koszary i stajnia (warianty: „rodzaj@wariant”)
+    // 0.56: model KayKit (wersja z czerwonym dachem → barwa drużyny z maski) z dodatkami epoki i frakcji
+    if (spec.proc === 'castlekit' || spec.proc === 'housekit') {
+      const n = BUILDING_SIZE[kind.split('@')[0]] ?? 3, tier = spec.tier ?? 0, file = spec.file ?? (spec.proc === 'castlekit' ? 'building_castle_red.glb' : 'building_home_A_red.glb');
+      if (!files[file]) { log.push(`pomijam budynek ${kind}: brak ${file}`); continue; }
+      const root = (await load(files, file)).scene;
+      const kit = spec.proc === 'castlekit';
+      place(root, { yaw: spec.yaw, footprint: n * (kit ? castleFit(tier) : houseFit(tier)), cx: kit ? n / 2 - 0.12 : n / 2 - (tier ? 0.08 : 0), cz: kit ? n / 2 - 0.12 : n / 2 - (tier ? 0.08 : 0) });
+      // dom: wersja z niebieskim dachem (czerwona ma też ceglane ściany), maska na błękit
+      const blue = !kit && file.includes('_blue');
+      if (kit && spec.fac && CASTLE_TINT[spec.fac] !== 0xffffff) root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.color = new THREE.Color(CASTLE_TINT[spec.fac!]); m.material = mat; } });
+      const g = new THREE.Group(); g.add(root); g.add(kit ? decorateCastle(spec.fac ?? 'europa', tier) : decorateHouse(tier, blue ? 0x1f5cff : 0xff1a1a));
+      const s = scene(4); s.add(g);
+      const bb = new THREE.Box3().setFromObject(g);
+      const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      const tm = teamMask(sp, blue ? BLUE_TEAM : DEFAULT_TEAM).mask;
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: tm ? mask.add(tm) : null };
+      log.push(`budynek ${kind}: model ${file} z dodatkami (${spec.fac ?? ''} ${tier})`);
+      continue;
+    }
     if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia') {
       const n = BUILDING_SIZE[kind.split('@')[0]] ?? 3;
       const g = spec.proc === 'castle' ? makeCastle(spec.fac ?? 'europa', spec.tier ?? 1) : spec.proc === 'house' ? makeHouse(spec.tier ?? 0)

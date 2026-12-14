@@ -8,7 +8,7 @@ import {
   FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
-  bldMaxHp, canCapture, modAtk, modArmor, soldierLike, tradeQuote, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
+  bldMaxHp, canCapture, modAtk, modArmor, modHp, tradeQuote, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
   flammable,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
@@ -245,6 +245,8 @@ export interface Player {
   retreat?: boolean;
   /** Patron (raz na grę, po wyborze wiary), kiedy jego moc będzie gotowa i trwające błogosławieństwo [patron, do kiedy]. */
   patron?: PatronId; patronAt?: number; bless?: [PatronId, number];
+  /** Salwa gotowa od (czas gry; doktryna strzelecka). */
+  volleyAt?: number;
   /** Zapowiedziany grom Peruna: miejsce i chwila uderzenia (cień chmury sekundę wcześniej). */
   strike?: [number, number, number];
   /** Zebrane surowce od początku (do tempa w panelu gospodarki; nie zapisywane). */
@@ -403,6 +405,8 @@ export type Command =
   | { t: 'heir'; id: number }
   /** Postawa: 0 agresywna, 1 obronna, 2 stój w miejscu. */
   | { t: 'stance'; ids: number[]; s: number }
+  /** Salwa (doktryna strzelecka): zaznaczeni strzelcy strzelają od razu z premią. */
+  | { t: 'volley'; ids: number[] }
   /** Patrol między obecnym miejscem a (x, y). */
   | { t: 'patrol'; ids: number[]; x: number; y: number }
   /** Straż przy jednostce albo budynku. */
@@ -1614,6 +1618,16 @@ export class Game {
         if (!d || d.heir === c.id || !d.kids.some(k => k.id === c.id)) break;
         d.heir = c.id; d.heirSince = this.time;
         if (!this.players[team].bot) this.msg(team, `Dziedzic: ${d.kids.find(k => k.id === c.id)!.name}. Przygotowanie do rządów potrwa 3 minuty.`);
+        break;
+      }
+      case 'volley': {
+        const P = this.players[team];
+        if (!P.mods.volley || this.time < (P.volleyAt ?? 0)) break;
+        const archers = own(c.ids).filter(u => UNITS[u.type].ranged && !UNITS[u.type].gatherer && !UNITS[u.type].siegeOnly);
+        if (!archers.length) break;
+        for (const u of archers) { u.bAtk = Math.max(u.bAtk, VOLLEY_TIME); u.cd = 0; }
+        P.volleyAt = this.time + VOLLEY_CD;
+        this.fx(EFFECT.okrzyk, archers[0].x, archers[0].y, 0);
         break;
       }
       case 'stance': {
@@ -3182,14 +3196,15 @@ export class Game {
       mul *= ranged ? 1 + (k - 1) / 2 : k;
       if (this.time - (t.fl ?? -9) > 1.2) { t.fl = this.time; this.fx(EFFECT.flanka, t.x, t.y, side); }
     }
-    if (ff === 'klin' && !ranged) mul *= 1.2;
+    const fm = this.players[from.team]?.mods, tm = this.players[t.team]?.mods;
+    if (ff === 'klin' && !ranged) mul *= fd.mounted && fm?.wedge ? 1.35 : 1.2;
     if (tf === 'linia' && side === 0 && !ranged) mul *= 0.8;
     if (ff === 'luzem' && !ranged) mul *= 0.9;
     if (ff === 'czworobok' && td.mounted) mul *= 1.5;
     if (tf === 'luzem') mul *= splash ? 0.5 : ranged ? 0.8 : 1;
     let d = dmg * mul;
-    if (tf === 'linia' && side === 0 && ranged) d -= 2;
-    if (tf === 'klin') d += 1;
+    if (tf === 'linia' && side === 0 && ranged) d -= tm?.shieldwall && !td.mounted ? 3 : 2;
+    if (tf === 'klin' && !(td.mounted && tm?.wedge)) d += 1;
     if (tf === 'kolumna') d += 2;
     return Math.max(1, Math.round(d));
   }
@@ -3502,14 +3517,7 @@ export class Game {
   }
 
   maxHpOf(u: Unit): number {
-    const d = UNITS[u.type], m = this.players[u.team].mods;
-    let hp = d.hp * RANKS[u.rank].mul;
-    if (u.type === 'swordsman') hp *= m.swordHp;
-    if (d.mounted) hp *= m.cavHp;
-    if (u.type === 'woj') hp *= m.wojHp;
-    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) hp *= m.uniqHp;
-    if (d.ship) hp *= m.shipHp;
-    if (soldierLike(u.type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
+    let hp = modHp(u.type, this.players[u.team].faction, this.players[u.team].mods) * RANKS[u.rank].mul;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
@@ -3543,7 +3551,8 @@ export class Game {
     let s = d.speed * m.speed * (d.mounted ? m.cavSpeed : 1) * this.wfx.speed;
     if (u.bSlow > 0) s *= 0.6;
     if (u.bHaste > 0) s *= 2.2;
-    if (u.fok) s *= u.form === 'linia' ? 0.9 : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? 0.6 : 1;
+    const wall = m.shieldwall && !d.mounted;
+    if (u.fok) s *= u.form === 'linia' ? (wall ? 1 : 0.9) : u.form === 'kolumna' ? 1.15 : u.form === 'czworobok' ? (wall ? 0.8 : 0.6) : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;
     if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) s *= m.uniqSpeed;
@@ -4227,7 +4236,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, press: this.press.length ? this.press.map(p => p ? [...p] as [number, number] : null) : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
@@ -4297,7 +4306,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; } });
+    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; } });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
     this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.press = (d.press ?? []).map(p => p ?? [0, 0]); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
@@ -4364,7 +4373,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
+  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */

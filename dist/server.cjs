@@ -9412,6 +9412,9 @@ var BASE_MODS = {
   fortAtk: 0,
   wojRegen: 0,
   woodGather: 1,
+  wedge: 0,
+  shieldwall: 0,
+  volley: 0,
   research: 1,
   pop: 0,
   trade: 0,
@@ -9503,16 +9506,19 @@ var TECHS = {
     m.research *= 1.2;
   } },
   // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
-  d_rycerska: { epoch: 2, group: "dok2", short: "Rycerska", name: "Doktryna rycerska", info: "jazda: +1 ataku i +10% zdrowia", cost: { food: 250, gold: 200 }, time: 60, apply: (m) => {
+  d_rycerska: { epoch: 2, group: "dok2", short: "Rycerska", name: "Doktryna rycerska", info: "jazda: +1 ataku i +10% zdrowia; jazda w klinie uderza z +35% zamiast +20% i nie dostaje dodatkowych obra\u017Ce\u0144", cost: { food: 250, gold: 200 }, time: 60, apply: (m) => {
     m.cavAtk += 1;
     m.cavHp *= 1.1;
+    m.wedge = 1;
   } },
-  d_piechota: { epoch: 2, group: "dok2", short: "Piesza", name: "Doktryna piesza", info: "piechota walcz\u0105ca wr\u0119cz: +1 pancerza", cost: { food: 250, iron: 150 }, time: 60, apply: (m) => {
+  d_piechota: { epoch: 2, group: "dok2", short: "Piesza", name: "Doktryna piesza", info: "piechota walcz\u0105ca wr\u0119cz: +1 pancerza; mur tarcz: szyk zwarty bez spowolnienia i strza\u0142y od przodu o 3 s\u0142absze, czworobok o 20% wolniejszy zamiast 40%", cost: { food: 250, iron: 150 }, time: 60, apply: (m) => {
     m.infArmor += 1;
+    m.shieldwall = 1;
   } },
-  d_strzelcy: { epoch: 2, group: "dok2", short: "Strzelecka", name: "Doktryna strzelecka", info: "strzelcy: +1 ataku i +0,5 zasi\u0119gu", cost: { wood: 250, gold: 150 }, time: 60, apply: (m) => {
+  d_strzelcy: { epoch: 2, group: "dok2", short: "Strzelecka", name: "Doktryna strzelecka", info: "strzelcy: +1 ataku i +0,5 zasi\u0119gu; rozkaz \u201ESalwa\u201D: zaznaczeni strzelcy strzelaj\u0105 od razu i przez 6 s maj\u0105 +30% ataku (co 45 s)", cost: { wood: 250, gold: 150 }, time: 60, apply: (m) => {
     m.rangedAtk += 1;
     m.range += 0.5;
+    m.volley = 1;
   } },
   d_gospodarna: { epoch: 3, group: "dok3", short: "Gospodarna", name: "Korona gospodarna", info: "zbieranie o 15% szybsze i +15 ludno\u015Bci", cost: { food: 300, gold: 300 }, time: 70, apply: (m) => {
     m.gather *= 1.15;
@@ -9667,6 +9673,19 @@ function tradeQuote(p, fair, tr) {
   const buy = (q) => Math.ceil(buyPrice(q) * fb);
   return { buy: buy(p), sell: Math.max(1, Math.min(Math.floor(sellPrice(p) * fs), buy(p / 1.06) - 1, buy(p * 0.94) - 1)) };
 }
+function modHp(type, faction2, m) {
+  const d = UNITS[type];
+  let hp = d.hp;
+  if (type === "swordsman") hp *= m.swordHp;
+  if (d.mounted) hp *= m.cavHp;
+  if (type === "woj") hp *= m.wojHp;
+  if (faction2 && type === FACTION_UNIQUE[faction2]) hp *= m.uniqHp;
+  if (d.ship) hp *= m.shipHp;
+  if (soldierLike(type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
+  return hp;
+}
+var VOLLEY_TIME = 6;
+var VOLLEY_CD = 45;
 function modAtk(type, faction2, m) {
   const d = UNITS[type];
   let a = d.atk + (d.ranged ? m.rangedAtk : m.meleeAtk);
@@ -13867,6 +13886,7 @@ function devView(g, team) {
     lv: [...d.lv],
     pts: d.pts,
     mo: P.mods,
+    vo: Math.max(0, Math.ceil((P.volleyAt ?? 0) - g.time)),
     prog: PATH_LIST.map((p, i) => d.deeds[i] % PATHS[p].per / PATHS[p].per),
     needs: era2 < 4 ? eraNeeds(g, team, era2 + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
@@ -18228,6 +18248,19 @@ var Game = class _Game {
         if (!this.players[team].bot) this.msg(team, `Dziedzic: ${d.kids.find((k) => k.id === c.id).name}. Przygotowanie do rz\u0105d\xF3w potrwa 3 minuty.`);
         break;
       }
+      case "volley": {
+        const P = this.players[team];
+        if (!P.mods.volley || this.time < (P.volleyAt ?? 0)) break;
+        const archers = own(c.ids).filter((u) => UNITS[u.type].ranged && !UNITS[u.type].gatherer && !UNITS[u.type].siegeOnly);
+        if (!archers.length) break;
+        for (const u of archers) {
+          u.bAtk = Math.max(u.bAtk, VOLLEY_TIME);
+          u.cd = 0;
+        }
+        P.volleyAt = this.time + VOLLEY_CD;
+        this.fx(EFFECT.okrzyk, archers[0].x, archers[0].y, 0);
+        break;
+      }
       case "stance": {
         const s = c.s === 1 || c.s === 2 ? c.s : 0;
         for (const u of own(c.ids)) {
@@ -20181,14 +20214,15 @@ var Game = class _Game {
         this.fx(EFFECT.flanka, t.x, t.y, side);
       }
     }
-    if (ff === "klin" && !ranged) mul *= 1.2;
+    const fm = this.players[from.team]?.mods, tm = this.players[t.team]?.mods;
+    if (ff === "klin" && !ranged) mul *= fd.mounted && fm?.wedge ? 1.35 : 1.2;
     if (tf === "linia" && side === 0 && !ranged) mul *= 0.8;
     if (ff === "luzem" && !ranged) mul *= 0.9;
     if (ff === "czworobok" && td.mounted) mul *= 1.5;
     if (tf === "luzem") mul *= splash ? 0.5 : ranged ? 0.8 : 1;
     let d = dmg * mul;
-    if (tf === "linia" && side === 0 && ranged) d -= 2;
-    if (tf === "klin") d += 1;
+    if (tf === "linia" && side === 0 && ranged) d -= tm?.shieldwall && !td.mounted ? 3 : 2;
+    if (tf === "klin" && !(td.mounted && tm?.wedge)) d += 1;
     if (tf === "kolumna") d += 2;
     return Math.max(1, Math.round(d));
   }
@@ -20595,14 +20629,7 @@ var Game = class _Game {
     }
   }
   maxHpOf(u) {
-    const d = UNITS[u.type], m = this.players[u.team].mods;
-    let hp = d.hp * RANKS[u.rank].mul;
-    if (u.type === "swordsman") hp *= m.swordHp;
-    if (d.mounted) hp *= m.cavHp;
-    if (u.type === "woj") hp *= m.wojHp;
-    if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) hp *= m.uniqHp;
-    if (d.ship) hp *= m.shipHp;
-    if (soldierLike(u.type) && (!d.ship || d.atk > 0)) hp *= m.milHp;
+    let hp = modHp(u.type, this.players[u.team].faction, this.players[u.team].mods) * RANKS[u.rank].mul;
     if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
@@ -20631,7 +20658,8 @@ var Game = class _Game {
     let s = d.speed * m.speed * (d.mounted ? m.cavSpeed : 1) * this.wfx.speed;
     if (u.bSlow > 0) s *= 0.6;
     if (u.bHaste > 0) s *= 2.2;
-    if (u.fok) s *= u.form === "linia" ? 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? 0.6 : 1;
+    const wall = m.shieldwall && !d.mounted;
+    if (u.fok) s *= u.form === "linia" ? wall ? 1 : 0.9 : u.form === "kolumna" ? 1.15 : u.form === "czworobok" ? wall ? 0.8 : 0.6 : 1;
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;
     if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) s *= m.uniqSpeed;
@@ -21398,7 +21426,7 @@ var Game = class _Game {
       steps: this.steps,
       nextId: this.nextId,
       rng: this.rng.state,
-      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0, patron: p.patron, patronAt: p.patronAt, bless: p.bless ? [...p.bless] : void 0, strike: p.strike ? [...p.strike] : void 0 })),
+      players: this.players.map((p) => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] : void 0, strike: p.strike ? [...p.strike] : void 0 })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
@@ -21498,6 +21526,7 @@ var Game = class _Game {
       if (p.dyn) this.players[t].dyn = p.dyn;
       if (p.steward) this.players[t].steward = p.steward;
       if (p.retreat) this.players[t].retreat = true;
+      if (p.volleyAt) this.players[t].volleyAt = p.volleyAt;
       if (p.patron) {
         this.players[t].patron = p.patron;
         this.players[t].patronAt = p.patronAt;
@@ -22268,7 +22297,7 @@ var DEFAULT_KORONA = {
   }
 };
 var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "dropitem", "pilgrim", "faith", "marry", "heir", "path", "buymap", "crusade", "tournament", "steward", "assign", "choose", "decide", "patron", "pray"]);
-var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance"]);
+var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance", "volley"]);
 var WINDOWS_PER_DAY = 36;
 var MEMBER_TTL = 48 * 36e5;
 var memberTtl = (m) => m.active < 900 ? 2 * 36e5 : m.active < 3600 ? 24 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;

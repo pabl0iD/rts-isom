@@ -2404,89 +2404,106 @@
       "proc": "warsztat"
     },
     "townhall@europa0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "europa",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@europa1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "europa",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@azja0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "azja",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@azja1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "azja",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@azja2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "azja",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "townhall@arabia0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "arabia",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@arabia1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "arabia",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@arabia2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "arabia",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "townhall@natura0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "natura",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@natura1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "natura",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@natura2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "natura",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "townhall@krasnoludy0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "krasnoludy",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@krasnoludy1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "krasnoludy",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@krasnoludy2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "krasnoludy",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "townhall@wikingowie0": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "wikingowie",
-      "tier": 0
+      "tier": 0,
+      "file": "building_castle_red.glb"
     },
     "townhall@wikingowie1": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "wikingowie",
-      "tier": 1
+      "tier": 1,
+      "file": "building_castle_red.glb"
     },
     "townhall@wikingowie2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "wikingowie",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "swiatynia@azja": {
       "proc": "temple",
@@ -2509,21 +2526,25 @@
       "fac": "wikingowie"
     },
     "house@0": {
-      "proc": "house",
-      "tier": 0
+      "proc": "housekit",
+      "tier": 0,
+      "file": "building_home_A_blue.glb"
     },
     "house@2": {
-      "proc": "house",
-      "tier": 2
+      "proc": "housekit",
+      "tier": 2,
+      "file": "building_home_A_blue.glb"
     },
     "townhall@europa2": {
-      "proc": "castle",
+      "proc": "castlekit",
       "fac": "europa",
-      "tier": 2
+      "tier": 2,
+      "file": "building_castle_red.glb"
     },
     "house@1": {
-      "proc": "house",
-      "tier": 1
+      "proc": "housekit",
+      "tier": 1,
+      "file": "building_home_A_blue.glb"
     }
   },
   "objects": {

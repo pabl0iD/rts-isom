@@ -21,7 +21,7 @@ import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } f
 import {
   ARTIFACTS, BUILDINGS, BUILD_MENU, BuildingKind, Cost, DAY_LENGTH, FACTIONS, FACTION_LIST, FactionId, HERO_MAX_LEVEL, HERO_SLOTS, HERO_XP, ITEMS, MARKET_ITEMS, TOWER_ITEMS, RUNES, RUNE_LIST, RUNE_RADIUS, TOWER_SPELLS, HERO_CHOICE, HERO_CHOICE_LEVEL,
   BASE_PRICE, OBJECT_RES, RANKS, RES_GENITIVE, RES_LIST, RES_NAMES, Res, SPELLS, SpellId, TECHS, TECH_LIST, TechId, TRADE_LOT, TRADE_RES,
-  UNITS, UnitType, canTrain, costText, daylight, modArmor, modAtk, repairCostOf, tradeQuote,
+  UNITS, UnitType, VOLLEY_CD, VOLLEY_TIME, canTrain, costText, daylight, modArmor, modAtk, modHp, repairCostOf, tradeQuote,
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
@@ -1225,6 +1225,37 @@ import { GameAudio } from './audio';
     modal($('pickBox'), true);
   }
 
+  /**
+   * Podgląd „przed i po” (0.56): jak badanie zmieni atak, pancerz, zdrowie i zasięg twoich jednostek
+   * (najpierw tych, które masz w wojsku, potem tych, które możesz szkolić); najwyżej 3 linie.
+   */
+  function techPreview(t: TechId, lead: string): string {
+    const mo = game.dev.mo;
+    if (!mo || game.player.techs.includes(t)) return '';
+    const after: typeof mo = { ...mo, income: { ...mo.income } };
+    TECHS[t].apply(after);
+    const f = game.player.faction;
+    const have = new Map<UnitType, number>();
+    for (const u of game.units) if (u.team === game.me && u.hp > 0 && !UNITS[u.type].gatherer && !UNITS[u.type].animal) have.set(u.type, (have.get(u.type) ?? 0) + 1);
+    const trainable = new Set<UnitType>();
+    for (const k of Object.keys(BUILDINGS) as BuildingKind[]) for (const x of BUILDINGS[k].trains ?? []) if (canTrain(x, f) && !UNITS[x].gatherer && !UNITS[x].animal && !UNITS[x].civil) trainable.add(x);
+    const types = [...new Set<UnitType>([...[...have.keys()].sort((a, b) => have.get(b)! - have.get(a)!), ...trainable])];
+    const lines: string[] = [];
+    for (const ty of types) {
+      const d = UNITS[ty], parts: string[] = [];
+      const a0 = Math.round(modAtk(ty, f, mo)), a1 = Math.round(modAtk(ty, f, after));
+      const r0 = modArmor(ty, f, mo), r1 = modArmor(ty, f, after);
+      const h0 = Math.round(modHp(ty, f, mo)), h1 = Math.round(modHp(ty, f, after));
+      if (a1 !== a0) parts.push(`atak ${a0}→${a1}`);
+      if (r1 !== r0) parts.push(`pancerz ${r0}→${r1}`);
+      if (h1 !== h0) parts.push(`zdrowie ${h0}→${h1}`);
+      if (d.ranged && after.range !== mo.range) parts.push(`zasięg ${d.range + mo.range}→${d.range + after.range}`);
+      if (parts.length) lines.push(`${d.name}: ${parts.join(', ')}`);
+      if (lines.length >= 3) break;
+    }
+    return lines.length ? lead + lines.join('; ') : '';
+  }
+
   /** Doktryna: karta z trzema drogami, wybór raz na całą grę (pozostałe dwie przepadają). */
   function doctrineCard(bld: number, opts: TechId[], ep: number) {
     const early = ep > game.dev.era;
@@ -1236,7 +1267,8 @@ import { GameAudio } from './audio';
     const list = el('div', { className: 'dopts' });
     for (const t of opts) {
       const T = TECHS[t];
-      const o = el('button', { type: 'button', className: 'dopt' }, el('b', { textContent: T.name }), el('small', { textContent: `${T.info} · ${costText(T.cost)} · ${T.time} s` }));
+      const pv = techPreview(t, '');
+      const o = el('button', { type: 'button', className: 'dopt' }, el('b', { textContent: T.name }), el('small', { textContent: `${T.info} · ${costText(T.cost)} · ${T.time} s` }), ...(pv ? [el('small', { className: 'pv', textContent: pv })] : []));
       o.addEventListener('click', () => {
         pick = t; list.querySelectorAll('.dopt').forEach(x => x.classList.toggle('on', x === o));
         ok.disabled = early || !affordable(T.cost); ok.textContent = `Badaj: ${T.short ?? T.name}`;
@@ -1356,7 +1388,7 @@ import { GameAudio } from './audio';
         const locked = (!!tech.req && !game.player.techs.includes(tech.req)) || early || needs.some(n => !n.ok);
         const busy = game.buildings.some(o => o.team === game.me && o.research === t);
         cells[at] = {
-          label: tech.short ?? tech.name, tip: `${tech.short ? `${tech.name}: ` : ''}${tech.info}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
+          label: tech.short ?? tech.name, tip: `${tech.short ? `${tech.name}: ` : ''}${tech.info}${techPreview(t, ' · ')}${tech.req && !game.player.techs.includes(tech.req) ? ` · najpierw: ${TECHS[tech.req].name}` : ''}${early ? ` · wymaga epoki: ${EPOCHS[tech.epoch!].name}` : ''}${needs.length ? ` · wymagania: ${needs.map(n => `${n.ok ? '✓' : '✗'} ${n.text}`).join('; ')}` : ''}${busy ? ' · trwa badanie' : ''}`,
           cost: tech.cost, poor: locked || !affordable(tech.cost), active: b.research === t,
           icon: () => svgIcon(TECH_ICON[t] ?? 'tech'), act: () => { if (b.research === t) send({ t: 'unresearch', bld: b.id }); else { send({ t: 'research', bld: b.id, tech: t }); audio.play('order', 0.6); } },
         };
@@ -1504,6 +1536,15 @@ import { GameAudio } from './audio';
           }
         },
       };
+      // salwa (doktryna strzelecka): zaznaczeni strzelcy strzelają od razu z premią
+      const archers = soldiers.filter(u => UNITS[u.type].ranged && !UNITS[u.type].siegeOnly);
+      if (archers.length && game.dev.mo?.volley) {
+        const left = game.dev.vo ?? 0, at = [10, 11, 3].find(i => !cells[i]);
+        if (at !== undefined) cells[at] = {
+          label: left > 0 ? `Salwa ${left}s` : 'Salwa', tip: `Salwa (doktryna strzelecka): ${archers.length} strzelców strzela od razu i przez ${VOLLEY_TIME} s ma +30% ataku; odnowienie ${VOLLEY_CD} s${left > 0 ? ` · gotowa za ${left} s` : ''}`,
+          poor: left > 0, icon: () => svgIcon('salwa'), act: () => { if (left <= 0) { send({ t: 'volley', ids: archers.map(u => u.id) }); audio.play('order', 0.6); } },
+        };
+      }
       if (!h && !us.some(u => u.type === 'peasant')) {
         cells[0] = { label: 'Patrol', tip: 'Patrol: wskaż punkt; oddział chodzi tam i z powrotem i bije wrogów po drodze', active: mode.k === 'patrol', icon: () => svgIcon('patrol'), act: () => { mode = { k: 'patrol' }; cmdSig = ''; } };
         cells[1] = { label: 'Straż', tip: 'Straż: wskaż swoją jednostkę albo budynek; oddział trzyma się przy nim i broni go', active: mode.k === 'guard', icon: () => svgIcon('army'), act: () => { mode = { k: 'guard' }; cmdSig = ''; } };

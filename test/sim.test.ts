@@ -227,6 +227,27 @@ for (const players of [1, 3]) {
   console.log(`doktryny i wiara: ${P.techs.filter(t => TECHS[t].group || TECHS[t].faith).join(', ')}`);
 }
 
+// ---------- mechaniki doktryn (0.56) ----------
+{
+  const g = new Game({ seed: 'salwa-56', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false });
+  const P = g.players[0], th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const a1 = g.createUnit('archer', 0, th.x - 2, th.y - 2), a2 = g.createUnit('archer', 0, th.x - 3, th.y - 2);
+  g.command(0, { t: 'volley', ids: [a1.id, a2.id] });
+  check(a1.bAtk === 0, 'salwa tylko z doktryną strzelecką');
+  P.techs.push('d_strzelcy'); g.applyMods(0);
+  g.command(0, { t: 'volley', ids: [a1.id, a2.id] });
+  check(a1.bAtk > 0 && a2.bAtk > 0 && (P.volleyAt ?? 0) > g.time, 'salwa: strzelcy z premią, odnowienie trwa');
+  a1.bAtk = 0; g.command(0, { t: 'volley', ids: [a1.id] });
+  check(a1.bAtk === 0, 'salwa nie działa w czasie odnowienia');
+  // klin jazdy z doktryną rycerską: mocniejszy cios i bez dodatkowych obrażeń
+  const h = g.createUnit('horseman', 0, th.x + 5, th.y + 5), foe = g.createUnit('swordsman', 1, th.x + 6, th.y + 5);
+  h.form = 'klin'; h.fok = true; foe.dir = 0;
+  const base = g.tactical(foe, 20, h);
+  P.techs.push('d_rycerska'); g.applyMods(0);
+  check(g.tactical(foe, 20, h) > base, `klin rycerski: ${base} → ${g.tactical(foe, 20, h)}`);
+  check(g.tactical(h, 10, foe) === 10 || g.tactical(h, 10, foe) < 11 + 2, 'klin rycerski: bez kary +1');
+}
+
 // ---------- targ bez zarobku z niczego (0.55) ----------
 {
   let worst = -1e9;

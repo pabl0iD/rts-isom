@@ -368,3 +368,138 @@ export function makeStajnia(horse?: () => THREE.Object3D): THREE.Group {
   banner(g, 0.2, 0.78, 1.3, 0.6, 0.3);
   return g;
 }
+
+// ---------- 0.56: modele KayKit jako podstawa, upiększane w kolejnych epokach ----------
+// Zamek i dom KayKit w wersji z czerwonymi dachami: maska zamienia czerwień na barwę drużyny.
+// Gród (Osada, Gród): sam model; zamek (Księstwo): niski mur z wieżyczkami i chorągwie;
+// siedziba (Królestwo, Korona): wieżyczki ze złotem, wielkie chorągwie, korona nad bramą, pochodnie.
+// Frakcję widać po dodatkach wokół zamku we wszystkich epokach.
+
+const GROUND: Record<Fac, number> = { europa: 0x8a7a5c, azja: 0x8d8670, arabia: 0xc8ae7c, natura: 0x5e7a3e, krasnoludy: 0x77736a, wikingowie: 0x7a6e50 };
+
+/** Pochodnia albo kosz z ogniem. */
+function torch(g: THREE.Group, x: number, z: number, h = 0.45) {
+  g.add(cyl(0.02, 0.025, h, flat(0x3a2a1a), x, h / 2, z, 6));
+  g.add(cyl(0.05, 0.035, 0.06, flat(0x4a4744, 0.5, 0.6), x, h + 0.03, z, 8));
+  g.add(cone(0.045, 0.12, glow(0xffb040, 0xff6a00), x, h + 0.11, z, 6));
+}
+
+/** Wieżyczka murów w stylu frakcji (niska, na naroże). */
+function turret(g: THREE.Group, fac: Fac, x: number, z: number, h: number, gold: boolean) {
+  const P = PAL[fac];
+  const stone = flat(fac === 'arabia' ? P.wall : fac === 'natura' || fac === 'wikingowie' ? 0x8d877c : fac === 'azja' ? P.wallD : 0xa8a294);
+  if (fac === 'wikingowie' || fac === 'natura') { g.add(box(0.26, h, 0.26, flat(0x5a3b22), x, h / 2, z)); g.add(cone(0.24, 0.3, fac === 'natura' ? flat(P.roof2, 0.95) : flat(0x4a3c2e), x, h + 0.15, z, 4)); }
+  else if (fac === 'azja') { g.add(box(0.24, h, 0.24, stone, x, h / 2, z)); g.add(cone(0.24, 0.16, flat(P.roof), x, h + 0.08, z, 4)); g.add(box(0.34, 0.025, 0.34, flat(P.roof2), x, h + 0.01, z)); }
+  else if (fac === 'arabia') { g.add(cyl(0.1, 0.11, h, stone, x, h / 2, z)); g.add(dome(0.1, flat(P.roof2, 0.6), x, h, z, 1.3)); }
+  else { g.add(cyl(0.12, 0.13, h, stone, x, h / 2, z)); g.add(cone(0.15, 0.3, RED(), x, h + 0.15, z)); }
+  if (gold) g.add(blob(0.06, 0.06, 0.06, flat(0xd8b14a, 0.3, 0.7), x, h + (fac === 'europa' || fac === 'wikingowie' || fac === 'natura' ? 0.32 : 0.2), z));
+}
+
+/** Niski mur obwodu (z przerwą na bramę od strony widza). */
+function lowWall(g: THREE.Group, fac: Fac, lo: number, hi: number, h: number) {
+  const P = PAL[fac];
+  const mat = fac === 'wikingowie' || fac === 'natura' ? flat(0x5a3b22) : flat(fac === 'arabia' ? P.wall : fac === 'azja' ? P.wall : 0xa8a294);
+  if (fac === 'wikingowie' || fac === 'natura') {
+    palisade(g, lo, lo, hi, lo, h, mat); palisade(g, lo, lo, lo, hi, h, mat);
+    palisade(g, hi, lo, hi, hi, h, mat, [0.38, 0.62]); palisade(g, lo, hi, hi, hi, h, mat, [0.38, 0.62]);
+    return;
+  }
+  const t = 0.1, c = (lo + hi) / 2, L = hi - lo;
+  g.add(box(L, h, t, mat, c, h / 2, lo)); g.add(box(t, h, L, mat, lo, h / 2, c));
+  for (const s of [-1, 1]) { g.add(box(t, h, L * 0.36, mat, hi, h / 2, c + s * L * 0.32)); g.add(box(L * 0.36, h, t, mat, c + s * L * 0.32, h / 2, hi)); }
+  if (fac === 'azja') for (const [x0, z0, x1, z1] of [[lo, lo, hi, lo], [lo, lo, lo, hi]]) g.add(box(Math.abs(x1 - x0) + 0.16 || 0.16, 0.03, Math.abs(z1 - z0) + 0.16 || 0.16, flat(P.roof), (x0 + x1) / 2, h + 0.015, (z0 + z1) / 2));
+  else { crenels(g, lo, lo, hi, lo, h, mat, 0.16, 0.07); crenels(g, lo, lo, lo, hi, h, mat, 0.16, 0.07); for (const s of [-1, 1]) { crenels(g, hi, c + s * 0.18 * L, hi, c + s * 0.5 * L, h, mat, 0.16, 0.07); crenels(g, c + s * 0.18 * L, hi, c + s * 0.5 * L, hi, h, mat, 0.16, 0.07); } }
+}
+
+/** Dodatki frakcji wokół zamku (we wszystkich epokach). */
+function factionProps(g: THREE.Group, fac: Fac, tier: number) {
+  const P = PAL[fac];
+  if (fac === 'azja') {
+    // brama torii przed zamkiem i dwie kamienne latarnie
+    const tor = flat(0x6a3a30);
+    for (const s of [-1, 1]) g.add(cyl(0.035, 0.035, 0.6, tor, 2.72, 0.3, 1.5 + s * 0.28, 8));
+    g.add(box(0.07, 0.06, 0.8, flat(P.roof2), 2.72, 0.63, 1.5)); g.add(box(0.05, 0.04, 0.64, tor, 2.72, 0.52, 1.5));
+    for (const z of [0.55, 2.45]) { g.add(box(0.1, 0.22, 0.1, flat(0x8f8a80), 2.65, 0.11, z)); g.add(box(0.14, 0.06, 0.14, flat(0xd8cfa8), 2.65, 0.25, z)); g.add(cone(0.12, 0.08, flat(P.roof), 2.65, 0.32, z, 4)); }
+  } else if (fac === 'arabia') {
+    // minaret na prawym narożu i palma na lewym
+    const mx = 2.55, mz = 0.45;
+    g.add(cyl(0.09, 0.11, 1.9, flat(P.wall), mx, 0.95, mz)); g.add(cyl(0.14, 0.14, 0.06, flat(P.wallD), mx, 1.45, mz));
+    g.add(dome(0.11, flat(P.roof2, 0.6), mx, 1.9, mz, 1.4)); g.add(cone(0.02, 0.14, flat(P.trim, 0.3, 0.7), mx, 2.1, mz, 6));
+    g.add(cyl(0.03, 0.04, 0.8, flat(0x7a5a3a), 0.45, 0.4, 2.55, 6));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const l = box(0.34, 0.02, 0.07, flat(0x4a8a3a), 0.45 + Math.cos(a) * 0.15, 0.82, 2.55 + Math.sin(a) * 0.15); l.rotation.y = -a; l.rotation.z = -0.35; g.add(l); }
+  } else if (fac === 'natura') {
+    // pradawne drzewo na lewym narożu (korona nad murem) i żywopłot
+    g.add(cyl(0.12, 0.18, 1.3, flat(P.wall), 0.5, 0.65, 2.5, 8));
+    for (let i = 0; i < 4; i++) { const a = i * 1.6; const rt = box(0.06, 0.1, 0.3, flat(P.wallD), 0.5 + Math.cos(a) * 0.15, 0.05, 2.5 + Math.sin(a) * 0.15); rt.rotation.y = -a; g.add(rt); }
+    g.add(blob(0.95, 0.7, 0.95, flat(P.roof, 0.95), 0.5, 1.5, 2.45)); g.add(blob(0.6, 0.45, 0.6, flat(P.roof2, 0.95), 0.7, 1.8, 2.3));
+    for (const [x, z] of [[2.6, 0.45], [2.6, 2.6]]) g.add(blob(0.36, 0.3, 0.36, flat(P.roof2, 0.95), x, 0.15, z));
+  } else if (fac === 'krasnoludy') {
+    // skała z wykutym wejściem do kopalni na prawym narożu i kosze ognia przy bramie
+    const rock = flat(0x8a857c), rockD = flat(0x6a665e);
+    g.add(blob(0.8, 0.9, 0.7, rock, 2.5, 0.35, 0.5)); g.add(blob(0.5, 0.7, 0.55, rockD, 2.3, 0.55, 0.35));
+    g.add(box(0.03, 0.3, 0.22, flat(0x2a2622), 2.86, 0.15, 0.55)); g.add(box(0.04, 0.04, 0.3, flat(P.trim, 0.3, 0.7), 2.87, 0.32, 0.55));
+    for (const [x, z] of [[2.65, 1.1], [2.65, 1.9]]) { g.add(cyl(0.09, 0.07, 0.3, rockD, x, 0.15, z, 8)); g.add(cone(0.08, 0.2, glow(0xffa030, 0xff6a00), x, 0.38, z, 6)); }
+  } else if (fac === 'wikingowie') {
+    // smocze słupy przy bramie i tarcze na stojaku
+    for (const z of [1.1, 1.9]) { g.add(cyl(0.04, 0.05, 0.7, flat(0x4e3420), 2.75, 0.35, z, 6)); g.add(blob(0.12, 0.08, 0.07, flat(0x4e3420), 2.8, 0.74, z)); g.add(cone(0.025, 0.08, flat(0x4e3420), 2.86, 0.8, z, 4)); }
+    for (let i = 0; i < 3; i++) { const sh = cyl(0.11, 0.11, 0.03, i === 1 ? flat(0xd8cfb8) : RED(), 0.55 + i * 0.3, 0.2, 2.78, 10); sh.rotation.x = Math.PI / 2; g.add(sh); }
+  } else if (tier < 2) {
+    // Europejczycy: studnia przed zamkiem
+    g.add(cyl(0.13, 0.14, 0.16, flat(0x8d877c), 2.6, 0.08, 2.55, 10)); g.add(box(0.03, 0.3, 0.03, flat(0x5a3b22), 2.5, 0.23, 2.55), box(0.03, 0.3, 0.03, flat(0x5a3b22), 2.7, 0.23, 2.55)); g.add(cone(0.16, 0.12, flat(0x6e4a2c), 2.6, 0.44, 2.55, 4));
+  }
+}
+
+/**
+ * Zamek z modelu KayKit (castle) upiększany z epokami. Zwraca dodatki; model ustawia page.ts
+ * (skala castleFit(tier), środek castleCenter).
+ */
+export const castleFit = (tier: number) => tier === 0 ? 0.7 : tier === 1 ? 0.66 : 0.66;
+export const castleCenter: [number, number] = [1.5, 1.5];
+export function decorateCastle(fac: Fac, tier: number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(2.92, 0.04, 2.92, flat(GROUND[fac], 1), 1.5, 0.02, 1.5));
+  factionProps(g, fac, tier);
+  if (tier === 0) { banner(g, 2.55, 0.02, 1.0, 0.6); return g; }
+  // mur obwodu z wieżyczkami na narożach
+  const lo = 0.12, hi = 2.88, h = tier === 1 ? 0.3 : 0.38;
+  lowWall(g, fac, lo, hi, h);
+  const corners: [number, number][] = [[lo, lo], [hi, lo], [lo, hi], [hi, hi]];
+  for (const [x, z] of corners) turret(g, fac, x, z, h + 0.3 + (tier === 2 ? 0.15 : 0), tier === 2);
+  banner(g, hi + 0.02, h, 1.5 - 0.42, 0.6); banner(g, 1.5 - 0.42, h, hi + 0.02, 0.6);
+  if (tier === 2) {
+    // korona nad bramą, wielkie chorągwie i pochodnie
+    const gold = flat(0xd8b14a, 0.3, 0.7);
+    for (const s of [-1, 1]) { g.add(box(0.05, 0.6, 0.05, flat(0x8d877c), hi + 0.02, 0.3, 1.5 + s * 0.26)); }
+    g.add(box(0.08, 0.06, 0.6, flat(0x8d877c), hi + 0.02, 0.62, 1.5));
+    const cr = new THREE.Group(); cr.position.set(hi + 0.04, 0.72, 1.5);
+    cr.add(cyl(0.11, 0.1, 0.07, gold, 0, 0, 0, 10)); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; cr.add(cone(0.024, 0.08, gold, Math.cos(a) * 0.09, 0.07, Math.sin(a) * 0.09, 4)); }
+    g.add(cr);
+    banner(g, lo + 0.05, h + 0.45, hi - 0.05, 0.8, 0.36); banner(g, hi - 0.05, h + 0.45, lo + 0.05, 0.8, 0.36);
+    for (const [x, z] of [[hi + 0.1, 1.1], [hi + 0.1, 1.9], [1.1, hi + 0.1], [1.9, hi + 0.1]]) torch(g, x, z, 0.4);
+  }
+  return g;
+}
+
+/** Dom z modelu KayKit upiększany z epokami: tier 0 sam dom, 1 płot i drewutnia, 2 ogródek, latarnia, ławka i kwiaty. */
+export const houseFit = (tier: number) => tier === 0 ? 0.72 : 0.7;
+export function decorateHouse(tier: number, team = 0xff1a1a): THREE.Group {
+  const g = new THREE.Group();
+  if (tier === 0) return g;
+  const wood = flat(0x8a5f36), woodD = flat(0x5a3b22);
+  // płotek z przodu i z boku
+  for (let i = 0; i < 6; i++) { g.add(box(0.04, 0.2, 0.04, woodD, 0.25 + i * 0.3, 0.1, 1.92)); g.add(box(0.04, 0.2, 0.04, woodD, 1.92, 0.1, 0.25 + i * 0.3)); }
+  g.add(box(1.6, 0.03, 0.03, wood, 1.0, 0.15, 1.92)); g.add(box(0.03, 0.03, 1.6, wood, 1.92, 0.15, 1.0));
+  for (let i = 0; i < 3; i++) g.add(box(0.08, 0.08, 0.36, flat(0x9a7048), 0.18, 0.05 + i * 0.08, 0.5 + (i % 2) * 0.02));
+  if (tier >= 2) {
+    // ogródek z kwiatami, latarnia i ławka; chorągiewka drużyny
+    for (let i = 0; i < 5; i++) g.add(blob(0.1, 0.08, 0.1, flat([0xd84a6a, 0xf2c94a, 0xe8e4d8, 0x9a5ad8, 0xd84a6a][i], 0.9), 1.55 + (i % 3) * 0.12, 0.06, 1.55 + Math.floor(i / 3) * 0.14));
+    g.add(box(0.3, 0.04, 0.1, wood, 1.7, 0.14, 0.45)); for (const s of [-1, 1]) g.add(box(0.03, 0.12, 0.08, woodD, 1.7 + s * 0.13, 0.06, 0.45));
+    g.add(cyl(0.015, 0.015, 0.5, flat(0x2a2a2a, 0.5, 0.6), 1.85, 0.25, 1.85, 6)); g.add(box(0.07, 0.08, 0.07, glow(0xffd070, 0xb07010), 1.85, 0.52, 1.85));
+    g.add(cyl(0.014, 0.014, 0.55, flat(0x4a3420), 0.15, 0.3, 1.85, 6));
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.12), flat(team, 0.9)); (f.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; f.position.set(0.23, 0.5, 1.93); f.rotation.y = Math.PI / 4; g.add(f);
+  }
+  return g;
+}
+
+/** Odcień kamienia zamku KayKit według frakcji (mnożony z teksturą; czerwone dachy zostają czerwone dla maski). */
+export const CASTLE_TINT: Record<Fac, number> = { europa: 0xffffff, azja: 0xfff2e2, arabia: 0xffe2b0, natura: 0xc8e2b4, krasnoludy: 0xe0d4c0, wikingowie: 0xe8cca4 };
