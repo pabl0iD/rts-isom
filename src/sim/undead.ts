@@ -206,6 +206,8 @@ export class Nawia {
     if (target < 0 || !home || count >= CAP) return;
     // nakarmieni przodkowie (obrzęd Dziadów): pochód na ten ród zawraca, zamiast iść na sąsiada
     if (g.director?.spared(target, g.time)) {
+      // pochód i tak się liczy (kolejne są silniejsze), więc ochrona nie zamraża Nawii dla całej okolicy
+      this.s.raids++;
       g.msg(target, 'Pochód umarłych wyszedł z Nawii, ale nakarmieni przodkowie zawrócili go na granicy.', 'info', [cx, cy]);
       return;
     }

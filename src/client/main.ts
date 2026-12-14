@@ -14,7 +14,7 @@ import { CRUSADE_COST, OWN_PILG_COST, RUMOUR_COST } from '../sim/legends';
 import { REALM_FROM, kindLabel } from '../sim/regions';
 import { chronExport, chronSorted, chronText } from '../sim/chronicle';
 import { COUNTERS } from '../sim/counters';
-import { ADULT, FAITHS, FAITH_LIST, TRAITS } from '../sim/dynasty';
+import { ADULT, FAITHS, FAITH_LIST, FaithId, TRAITS } from '../sim/dynasty';
 import { PATRONS, PATRON_CD, PatronId, patronsOf } from '../sim/patrons';
 import { DESTS, MAP_COST, SITE_INFO, SITE_NAMES, TOURNEY_COST, TOURNEY_EVERY } from '../sim/places';
 import {
@@ -272,13 +272,17 @@ import { GameAudio } from './audio';
     $('gen').textContent = `Graj: ${MODE_NAMES[localMode].toLowerCase()}`;
     $('factionInfo').textContent = FACTIONS[faction].bonus;
     $('modeInfo').textContent = MODE_INFO[cur];
-    $('campNav').classList.toggle('hidden', netTab);
+    // samouczek widoczny na każdej karcie (gra z serwera otwiera się na karcie sieciowej, a nowy gracz go nie widział)
+    $('campNav').classList.remove('hidden');
     // podsumowanie ustawień na stronie głównej (szczegóły na podstronach)
     const type = MAP_TYPES.find(t => t.type === typeIn.value)?.label ?? typeIn.value;
     const on = [opts.fog && 'mgła', match && opts.regicide && 'królobójstwo', opts.beasts && 'bestie', opts.nations !== false && 'ludy', opts.events !== false && 'wydarzenia', opts.missions !== false && 'misje', cur === 'podboj' && opts.nawia !== false && 'Nawia', cur === 'podboj' && opts.war && 'Wielka Wojna', cur !== 'bitwa' && opts.seasons !== false && 'pory roku'].filter(Boolean).join(', ');
     const foes = cur === 'najazd' ? `fal: <b>${opts.waves}</b>` : netTab ? '' : `przeciwników: <b>${Math.min(botMax, Math.max(1, opts.bots))}</b> (${DIFFICULTY_NAMES[opts.difficulty].toLowerCase()})`;
     const firstTime = progress('korona-nauka') === 0 && campDone() === 0;
-    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz?</b> Zacznij od samouczka: cztery krótkie lekcje w „Samouczek i kampania”.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
+    // „Pierwszy raz?”: kliknięcie prowadzi do samouczka, nie do ustawień
+    $('menuSummary').dataset.go = firstTime ? 'camp' : 'opts';
+    $('menuSummary').title = firstTime ? 'Otwórz samouczek' : 'Zmień ustawienia gry';
+    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz? Stuknij tutaj:</b> cztery krótkie lekcje samouczka.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
   // podstrony menu: ustawienia, mapa, kampania, zapisy
   $('menu').addEventListener('click', e => {
@@ -1159,6 +1163,17 @@ import { GameAudio } from './audio';
     modal($('pickBox'), true);
   }
 
+  /** Karta wiary przed wyborem (raz na całą grę): pełny opis i przycisk „Wybierz”. */
+  function faithCard(f: FaithId) {
+    const F = FAITHS[f];
+    $('pickTitle').textContent = `Wiara: ${F.name}`;
+    $('pickText').textContent = `${F.info} Wiarę wybiera się raz na całą grę: od niej zależą patroni, jednostka świątyni i przychylność ludów.`;
+    const ok = $('pickOk');
+    ok.textContent = `Wybierz: ${F.name}`;
+    ok.onclick = () => { send({ t: 'faith', f }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    modal($('pickBox'), true);
+  }
+
   /** Świątynia po wyborze wiary: wybór patrona (raz na grę), potem przycisk jego mocy. */
   function patronCells(cells: (Btn | null)[]) {
     const dyn = game.dev.dyn, faith = dyn?.faith;
@@ -1224,7 +1239,7 @@ import { GameAudio } from './audio';
       const faith = game.dev.dyn?.faith ?? null;
       if (b.kind === 'swiatynia' && b.team === game.me && b.done && !faith && game.dev.dyn) {
         FAITH_LIST.forEach((f, i) => {
-          cells[i] = { label: FAITHS[f].name, tip: `Wybór wiary (raz na całą grę): ${FAITHS[f].info}`, icon: () => svgIcon(f === 'dawni' ? 'wilki' : 'leczenie', '#ffd36a'), act: () => { send({ t: 'faith', f }); audio.play('order', 0.6); } };
+          cells[i] = { label: FAITHS[f].name, tip: `Wybór wiary (raz na całą grę): ${FAITHS[f].info}`, icon: () => svgIcon(f === 'dawni' ? 'wilki' : 'leczenie', '#ffd36a'), act: () => faithCard(f) };
         });
         crusadeCell(b, cells);
         return cells;
@@ -1419,16 +1434,23 @@ import { GameAudio } from './audio';
       const e = el('button', { type: 'button', className: `${b.poor ? 'poor' : ''} ${b.active ? 'active' : ''}`, title: '' },
         b.icon(), el('kbd', { textContent: (GRID_KEYS[i] ?? '').toUpperCase() }), el('span', { className: 'lb', textContent: b.label }));
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
-      e.addEventListener('click', () => { b.act(); updateGrid(); });
+      const showTip = () => {
+        tip.replaceChildren(el('b', { textContent: b.label }), ...(b.cost && Object.keys(b.cost).length ? [el('small', { textContent: costText(b.cost) })] : []), ...(b.tip ? [el('small', { textContent: b.tip })] : []));
+        const r = e.getBoundingClientRect();
+        tip.style.display = 'block';
+        tip.style.left = `${Math.max(8, Math.min(innerWidth - 270, r.left - 100))}px`;
+        tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 8)}px`;
+      };
+      // dotyk: przytrzymanie palca pokazuje opis (bez wykonania), zwykłe stuknięcie działa jak klik
+      let held = false, timer = 0;
+      e.addEventListener('click', () => { if (held) { held = false; return; } b.act(); updateGrid(); });
       if (!coarse) {
-        e.addEventListener('pointerenter', () => {
-          tip.replaceChildren(el('b', { textContent: b.label }), ...(b.cost && Object.keys(b.cost).length ? [el('small', { textContent: costText(b.cost) })] : []), ...(b.tip ? [el('small', { textContent: b.tip })] : []));
-          const r = e.getBoundingClientRect();
-          tip.style.display = 'block';
-          tip.style.left = `${Math.max(8, Math.min(innerWidth - 270, r.left - 100))}px`;
-          tip.style.top = `${r.top - tip.offsetHeight - 8}px`;
-        });
+        e.addEventListener('pointerenter', showTip);
         e.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+      } else {
+        e.addEventListener('pointerdown', () => { held = false; clearTimeout(timer); timer = window.setTimeout(() => { held = true; showTip(); window.setTimeout(() => { tip.style.display = 'none'; }, 4000); }, 450); });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(ev, () => clearTimeout(timer));
+        e.addEventListener('contextmenu', ev => ev.preventDefault());
       }
       return e;
     }));
@@ -1681,7 +1703,7 @@ import { GameAudio } from './audio';
       } else {
         const f = game.player.faction;
         kids.push(el('h2', {}, `${FACTIONS[f].name}`));
-        kids.push(el('div', { className: 'meta', textContent: `${MODE_NAMES[game.mode]} · ${FACTIONS[f].bonus}` }));
+        kids.push(el('div', { className: 'meta', textContent: `${inKoronaNow() ? 'Korona' : MODE_NAMES[game.mode]} · ${FACTIONS[f].bonus}` }));
         kids.push(el('div', { className: 'hint', textContent: matchMedia('(pointer:coarse)').matches
           ? 'Stuknij swoją jednostkę lub budynek, potem stuknij cel. Przytrzymaj i przeciągnij, by objąć grupę.'
           : 'Kliknij jednostkę lub budynek albo przeciągnij, by objąć grupę. PPM wydaje rozkaz.' }));

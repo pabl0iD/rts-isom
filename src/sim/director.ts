@@ -15,6 +15,8 @@ export const EVENT_NAMES: Record<EventKind, string> = { kometa: 'Kometa', zacmie
  * (albo żaden). Nazwy zależą od wiary: Dawni świętują Jare Gody, Kupałę, Dziady i Szczodre Gody, ochrzczeni
  * Wielkanoc, Noc świętojańską, Zaduszki i Boże Narodzenie.
  */
+/** Obrzęd wybierany przez namiestnika: gaik, wianki, nakarmienie przodków, kolędnicy (bez ryzyka). */
+const KEEPER_RITE: Record<SeasonKind, number> = { wiosna: 1, lato: 1, jesien: 0, zima: 0 };
 const FERN = 'w nocnym lesie: 30% szczęście (artefakt, raz na grę; potem 300 złota), 30% wilki pod osadą, 40% nic';
 const RITES: Record<SeasonKind, { dawni: string; chrzest: string; opts: { dawni: [string, string]; chrzest: [string, string]; cost?: Cost }[] }> = {
   wiosna: { dawni: 'Jare Gody', chrzest: 'Wielkanoc', opts: [
@@ -182,10 +184,12 @@ export class Director {
     for (const d of this.s.decisions.slice()) {
       // komputerowy rywal decyduje od razu: pierwsza opcja, na którą go stać
       if (g.players[d.team]?.ai) { const i = d.options.findIndex(o => !o.cost || g.canAfford(d.team, o.cost)); this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i); }
-      // namiestnik (gracz nieobecny w Koronie): obrzęd najtańszy, pielgrzymów sojusznika przyjmuje
+      // namiestnik (gracz nieobecny w Koronie): obrzęd bezpieczny i tani, pielgrzymów sojusznika odprawia
+      // (nie składa przysięgi za nieobecnego ani nie szuka kwiatu paproci pod jego osadą)
       else if (g.keepers.get(d.team)?.keeper && (d.kind === 'obrzed' || d.kind === 'pielgrzymi')) {
-        const i = d.kind === 'pielgrzymi' ? 0 : d.options.findIndex(o => !o.cost);
-        this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
+        let i = d.kind === 'pielgrzymi' ? 1 : d.sk ? KEEPER_RITE[d.sk] : d.options.length - 1;
+        if (d.options[i]?.cost && !g.canAfford(d.team, d.options[i].cost!)) i = d.options.length - 1;
+        this.decide(g, d.team, d.id, i);
       }
       else if (t > d.until) this.decide(g, d.team, d.id, d.options.length - 1);
     }

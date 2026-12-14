@@ -195,7 +195,9 @@ export class Legends {
       if (d >= min) out.push({ kind: 't', id: b.id, name: `Świątynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`), owner: b.team, faith: g.players[b.team]?.faith ?? undefined });
     }
     // szlak: wrogie osady w pobliżu prostej drogi (ostrzeżenie w oknie wyboru)
-    const foes = g.buildings.filter(b => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team]);
+    // tylko osady, które ród już odkrył (okno pielgrzymki nie może być darmowym zwiadem)
+    const vis = g.fog ? g.visionFor(team) : null;
+    const foes = g.buildings.filter(b => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team] && (!vis || vis.isExplored(b.x, b.y)));
     for (const d of out) {
       const risk = new Set<number>(), n = Math.max(1, Math.ceil(d.d / 10));
       for (let i = 1; i < n; i++) {
@@ -232,6 +234,8 @@ export class Legends {
   hostPilgrims(g: Game, from: number, host: number, accept: boolean) {
     const sooner = (t: number, s: number) => { const P = g.players[t]; if (P?.patronAt !== undefined) P.patronAt = Math.max(g.time, P.patronAt - s); };
     if (!g.players[from] || !g.players[host] || g.defeated[from]) return;
+    // sojusz zerwany, zanim gospodarz zdecydował: bez daru i bez przysięgi
+    if (!g.friends(from, host)) { g.story(host, `Pielgrzymi rodu ${g.names[from]} odchodzą: wasz sojusz już nie istnieje.`, -1); return; }
     if (!accept) {
       sooner(from, 60);
       g.story(from, `${g.names[host]} odprawia twoich pielgrzymów: bez daru i bez przysięgi (moc patrona minutę wcześniej).`, -1);

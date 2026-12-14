@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.48)
+# Korona: izometryczny RTS (wersja 0.49)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,30 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.49: **nowi gracze (po siódmej rundzie testów).**
+
+**Menu i pomoc:**
+- przycisk „Samouczek i kampania” jest widoczny na każdej karcie menu, także gdy grę podaje serwer;
+- ramka „Pierwszy raz?” prowadzi wprost do samouczka;
+- pomoc nazywa się teraz „Pomoc”, nie „Sterowanie”, a jej przycisk jest na pasku także na laptopie 1366.
+
+**Wiara:** wybór wiary pokazuje kartę z opisem i przyciskiem „Wybierz”, bo wybiera się ją raz na całą grę.
+
+**Dotyk:** przytrzymanie palca na przycisku pokazuje jego opis bez wykonania.
+
+**Drobne:**
+- lekcja 3 podaje właściwy klawisz ataku (C);
+- w Koronie dolny panel pisze „Korona”, nie „Podbój”;
+- opis miejsca mocy w okienku odpowiada regułom.
+
+**Poprawki 0.48:**
+- miejsca mocy zajmuje się tylko z co najmniej jednym wojownikiem;
+- alarm wraca przy każdym nowym podejściu wroga;
+- ostrzeżenie o szlaku dotyczy tylko odkrytych osad;
+- namiestnik odprawia pielgrzymów (nie przysięga za nieobecnego) i wybiera bezpieczne obrzędy;
+- pielgrzymi ze zerwanego sojuszu odchodzą bez daru;
+- zawrócony pochód Nawii i tak się liczy.
 
 W wersji 0.48: **poprawki po szóstej rundzie testów i decyzjach z kwestionariusza.**
 

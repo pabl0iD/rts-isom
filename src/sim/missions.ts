@@ -106,7 +106,7 @@ export const CAMPAIGN: Mission[] = [
   },
   {
     title: 'Walka', tutorial: true,
-    intro: 'Trzecia lekcja: walka. Za lasem siedzi rozbójnik Wilczur; przez pierwsze dwie minuty obowiązuje rozejm, więc zbierz drużynę. Potem zaznacz wojsko i wskaż wroga (PPM albo stuknięcie), żeby go zaatakować; przycisk „Atak” (klawisz A) i wskazanie miejsca to marsz z walką po drodze. Szyk zwarty chroni od przodu, cios z boku i z tyłu boli bardziej, a wojsko bez ducha ucieka: chorąży podtrzymuje morale.',
+    intro: 'Trzecia lekcja: walka. Za lasem siedzi rozbójnik Wilczur; przez pierwsze dwie minuty obowiązuje rozejm, więc zbierz drużynę. Potem zaznacz wojsko i wskaż wroga (PPM albo stuknięcie), żeby go zaatakować; przycisk „Atak” (klawisz C) i wskazanie miejsca to marsz z walką po drodze. Szyk zwarty chroni od przodu, cios z boku i z tyłu boli bardziej, a wojsko bez ducha ucieka: chorąży podtrzymuje morale.',
     peace: 120,
     outro: 'Wilczur pokonany. Zostało ostatnie: morze.',
     seed: 'nauka-walka', size: 128, type: 'kontynent', bots: 1, difficulty: 'latwy', rivals: ['Rozbójnik Wilczur'],

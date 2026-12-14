@@ -15,8 +15,8 @@ export const SHRINE_FAITH: Partial<Record<SiteKind, 'dawni' | 'chrzest'>> = { ga
 export const SITE_INFO: Record<SiteKind, string> = {
   ruiny: 'Pradawne ruiny strzeżone przez kościanych wojowników. Kto je oczyści, znajdzie złoto, przedmioty, a czasem mapę skarbów.',
   jaskinia: 'Jaskinia potworów: w głębi czeka silny strażnik. Za nim skarb, przedmioty i szansa na artefakt.',
-  gaj: 'Święty gaj Dawnych bogów. Miejsce mocy: kto utrzyma przy nim wojsko półtorej minuty (bez wrogów w pobliżu), zajmuje je. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
-  kapliczka: 'Kapliczka z cudownym obrazem. Miejsce mocy: kto utrzyma przy niej wojsko półtorej minuty (bez wrogów w pobliżu), zajmuje je. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
+  gaj: 'Święty gaj Dawnych bogów. Miejsce mocy: zajmuje je ten, kto utrzyma przy nim przez półtorej minuty co najmniej dwie jednostki o łącznej wadze 3, w tym wojownika (kapłan, mnich i wój ważą 2), bez wrogów i bestii w pobliżu. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
+  kapliczka: 'Kapliczka z cudownym obrazem. Miejsce mocy: zajmuje je ten, kto utrzyma przy niej przez półtorej minuty co najmniej dwie jednostki o łącznej wadze 3, w tym wojownika (kapłan, mnich i wój ważą 2), bez wrogów i bestii w pobliżu. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
 };
 
 export interface Site {
@@ -166,7 +166,8 @@ export class Places {
       // co najmniej dwie jednostki i waga 3 (duchowny i wój liczą się podwójnie): jeden wój już nie wystarcza
       const ours = here.filter(u => g.friends(u.team, one));
       const w = ours.reduce((a, u) => a + (u.type === 'kaplan' || u.type === 'mnich' || u.type === 'woj' ? 2 : 1), 0);
-      if (w >= 3 && ours.length >= 2) {
+      // w tym co najmniej jeden wojownik (dwóch mnichów bez broni już nie zajmie miejsca)
+      if (w >= 3 && ours.length >= 2 && ours.some(u => canCapture(u.type))) {
         if (site.capTeam !== one) {
           site.capTeam = one; site.cap = 0;
           // alarm dla właściciela od razu, jak przy budynkach
@@ -182,7 +183,11 @@ export class Places {
           g.deed(one, 'wiara', 4);
         }
       }
-    } else if (!sides.length) site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
+    } else if (!sides.length) {
+      site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
+      // odstąpili całkiem: następne podejście znowu alarmuje właściciela
+      if (site.cap === 0) site.capTeam = -1;
+    }
     // (czyny Wiary z miejsc liczy cdMul-podobny przegląd w update: najwyżej trzy miejsca, co 2 minuty)
     for (const u of near) {
       if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;

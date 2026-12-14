@@ -1956,6 +1956,10 @@ for (const pace of ['spokojne', 'brak'] as const) {
   for (let i = 0; i < 30 * 100; i++) g.step(1 / 30);
   check((other.owner ?? -1) < 0 && (other.cap ?? 0) === 0, 'samotny wój nie zajmuje miejsca mocy');
   woj.hp = 0;
+  const monks = [g.createUnit('mnich', 1, other.x + 0.5, other.y + 1.5), g.createUnit('mnich', 1, other.x + 1.5, other.y + 0.5)];
+  for (let i = 0; i < 30 * 100; i++) g.step(1 / 30);
+  check((other.owner ?? -1) < 0, 'dwóch mnichów bez wojownika nie zajmuje miejsca mocy');
+  for (const m of monks) m.hp = 0;
   const raiders = [g.createUnit('swordsman', 1, site.x - 1.5, site.y - 1.5), g.createUnit('woj', 1, site.x + 1.5, site.y - 1.5)];
   for (const u of a) u.hp = 0;
   for (let i = 0; i < 30 * 3; i++) g.step(1 / 30);

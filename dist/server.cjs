@@ -12516,7 +12516,8 @@ var Legends = class _Legends {
       const d = Math.hypot(b.x - tp.x, b.y - tp.y);
       if (d >= min) out.push({ kind: "t", id: b.id, name: `\u015Awi\u0105tynia: ${g.names[b.team]}`, x: b.x, y: b.y, d: Math.round(d), paid: paid(`t${b.team}`), owner: b.team, faith: g.players[b.team]?.faith ?? void 0 });
     }
-    const foes = g.buildings.filter((b) => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team]);
+    const vis = g.fog ? g.visionFor(team) : null;
+    const foes = g.buildings.filter((b) => b.hp > 0 && b.team !== team && g.contender(b.team) && !g.friends(b.team, team) && !g.defeated[b.team] && (!vis || vis.isExplored(b.x, b.y)));
     for (const d of out) {
       const risk = /* @__PURE__ */ new Set(), n = Math.max(1, Math.ceil(d.d / 10));
       for (let i = 1; i < n; i++) {
@@ -12557,6 +12558,10 @@ var Legends = class _Legends {
       if (P?.patronAt !== void 0) P.patronAt = Math.max(g.time, P.patronAt - s);
     };
     if (!g.players[from] || !g.players[host] || g.defeated[from]) return;
+    if (!g.friends(from, host)) {
+      g.story(host, `Pielgrzymi rodu ${g.names[from]} odchodz\u0105: wasz sojusz ju\u017C nie istnieje.`, -1);
+      return;
+    }
     if (!accept) {
       sooner(from, 60);
       g.story(from, `${g.names[host]} odprawia twoich pielgrzym\xF3w: bez daru i bez przysi\u0119gi (moc patrona minut\u0119 wcze\u015Bniej).`, -1);
@@ -12935,7 +12940,7 @@ var CAMPAIGN = [
   {
     title: "Walka",
     tutorial: true,
-    intro: "Trzecia lekcja: walka. Za lasem siedzi rozb\xF3jnik Wilczur; przez pierwsze dwie minuty obowi\u0105zuje rozejm, wi\u0119c zbierz dru\u017Cyn\u0119. Potem zaznacz wojsko i wska\u017C wroga (PPM albo stukni\u0119cie), \u017Ceby go zaatakowa\u0107; przycisk \u201EAtak\u201D (klawisz A) i wskazanie miejsca to marsz z walk\u0105 po drodze. Szyk zwarty chroni od przodu, cios z boku i z ty\u0142u boli bardziej, a wojsko bez ducha ucieka: chor\u0105\u017Cy podtrzymuje morale.",
+    intro: "Trzecia lekcja: walka. Za lasem siedzi rozb\xF3jnik Wilczur; przez pierwsze dwie minuty obowi\u0105zuje rozejm, wi\u0119c zbierz dru\u017Cyn\u0119. Potem zaznacz wojsko i wska\u017C wroga (PPM albo stukni\u0119cie), \u017Ceby go zaatakowa\u0107; przycisk \u201EAtak\u201D (klawisz C) i wskazanie miejsca to marsz z walk\u0105 po drodze. Szyk zwarty chroni od przodu, cios z boku i z ty\u0142u boli bardziej, a wojsko bez ducha ucieka: chor\u0105\u017Cy podtrzymuje morale.",
     peace: 120,
     outro: "Wilczur pokonany. Zosta\u0142o ostatnie: morze.",
     seed: "nauka-walka",
@@ -13366,7 +13371,7 @@ var Places = class {
     if (one >= 0 && !blocked2 && (site.owner < 0 || !g.friends(one, site.owner))) {
       const ours = here.filter((u) => g.friends(u.team, one));
       const w = ours.reduce((a, u) => a + (u.type === "kaplan" || u.type === "mnich" || u.type === "woj" ? 2 : 1), 0);
-      if (w >= 3 && ours.length >= 2) {
+      if (w >= 3 && ours.length >= 2 && ours.some((u) => canCapture(u.type))) {
         if (site.capTeam !== one) {
           site.capTeam = one;
           site.cap = 0;
@@ -13384,7 +13389,10 @@ var Places = class {
           g.deed(one, "wiara", 4);
         }
       }
-    } else if (!sides.length) site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
+    } else if (!sides.length) {
+      site.cap = Math.max(0, site.cap - 0.5 / SHRINE_CLAIM);
+      if (site.cap === 0) site.capTeam = -1;
+    }
     for (const u of near) {
       if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;
       const P = g.players[u.team];
@@ -14638,6 +14646,7 @@ var SkirmishAI = class {
 };
 
 // src/sim/director.ts
+var KEEPER_RITE = { wiosna: 1, lato: 1, jesien: 0, zima: 0 };
 var FERN = "w nocnym lesie: 30% szcz\u0119\u015Bcie (artefakt, raz na gr\u0119; potem 300 z\u0142ota), 30% wilki pod osad\u0105, 40% nic";
 var RITES = {
   wiosna: { dawni: "Jare Gody", chrzest: "Wielkanoc", opts: [
@@ -14839,8 +14848,9 @@ var Director = class {
         const i = d.options.findIndex((o) => !o.cost || g.canAfford(d.team, o.cost));
         this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
       } else if (g.keepers.get(d.team)?.keeper && (d.kind === "obrzed" || d.kind === "pielgrzymi")) {
-        const i = d.kind === "pielgrzymi" ? 0 : d.options.findIndex((o) => !o.cost);
-        this.decide(g, d.team, d.id, i < 0 ? d.options.length - 1 : i);
+        let i = d.kind === "pielgrzymi" ? 1 : d.sk ? KEEPER_RITE[d.sk] : d.options.length - 1;
+        if (d.options[i]?.cost && !g.canAfford(d.team, d.options[i].cost)) i = d.options.length - 1;
+        this.decide(g, d.team, d.id, i);
       } else if (t > d.until) this.decide(g, d.team, d.id, d.options.length - 1);
     }
     if (g.mode !== "najazd") this.updateRaids(g);
@@ -15668,6 +15678,7 @@ var Nawia = class {
     }
     if (target < 0 || !home || count >= CAP) return;
     if (g.director?.spared(target, g.time)) {
+      this.s.raids++;
       g.msg(target, "Poch\xF3d umar\u0142ych wyszed\u0142 z Nawii, ale nakarmieni przodkowie zawr\xF3cili go na granicy.", "info", [cx, cy]);
       return;
     }
