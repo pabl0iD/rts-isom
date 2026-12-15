@@ -43,7 +43,8 @@ export type Order =
   | { k: 'move'; x: number; y: number }
   | { k: 'amove'; x: number; y: number }
   | { k: 'attack'; unit?: number; bld?: number; auto: boolean; resume?: Order; cap?: boolean }
-  | { k: 'gather'; x: number; y: number; res: Res; farm?: number; animal?: number; phase: 'go' | 'work' | 'return' }
+  /** fail: kolejne próby bez drogi (0.64); skip: złoża, do których chłop nie doszedł (klucze y·size+x; szuka innych). */
+  | { k: 'gather'; x: number; y: number; res: Res; farm?: number; animal?: number; phase: 'go' | 'work' | 'return'; fail?: number; skip?: number[] }
   /** Budowa; rep: naprawa gotowego budynku. */
   | { k: 'build'; bld: number; rep?: boolean }
   /** Bohater idzie w zasięg czaru i go rzuca. */
@@ -627,6 +628,13 @@ export class Game {
   rnd = () => this.rng.next();
   steps = 0;
   private pathBudget = PATH_BUDGET;
+  /** Ostatnie wyszukiwanie ścieżki przycięte do reszty budżetu kroku (pusta ścieżka nie znaczy wtedy „nie ma drogi”). */
+  private pathCut = false;
+  /**
+   * 0.64: złoża, do których chłopi drużyny nie znaleźli drogi (klucz y·size+x → do kiedy, czas gry); komputer i namiestnik
+   * ich nie wybierają (wcześniej chłopi co 0,3 s szukali drogi do złota za cudzym murem: 60% czasu symulacji).
+   */
+  unreach = new Map<number, Map<number, number>>();
   private ugrid = new Map<number, Unit[]>();
   private bgrid = new Map<number, Building[]>();
   private gridCols: number;
@@ -2440,7 +2448,11 @@ export class Game {
       if (budget > 4000 && C?.reach(sx, sy, tx, ty) === false) budget = 4000;
     }
     // do punktu trasy wystarczy mniejszy budżet: leży ok. 90 kafelków dalej, a płaty gwarantują przejście
-    u.path = findPath(this.world, sx, sy, gx, gy, gx === tx && gy === ty ? budget : Math.min(budget, 12000), this.passOf(u));
+    let nodes = gx === tx && gy === ty ? budget : Math.min(budget, 12000);
+    // 0.64: jedno wyszukiwanie nie przekracza reszty budżetu kroku o 30 tys. węzłów (najmniej 2000)
+    this.pathCut = false;
+    if (!force && nodes > Math.max(2000, this.pathBudget)) { nodes = Math.max(2000, this.pathBudget); this.pathCut = true; }
+    u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
@@ -2937,19 +2949,70 @@ export class Game {
     return bb ? { bld: bb.id } : null;
   }
 
-  private findResource(res: Res, x: number, y: number, r: number, fish = false): [number, number] | null {
+  private findResource(res: Res, x: number, y: number, r: number, fish = false, skip?: number[], team = -1): [number, number] | null {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best: [number, number] | null = null, bd = Infinity;
       for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== rr) continue;
         const ob = w.obj(x + dx, y + dy), def = OBJECT_RES[ob];
-        if (def && def.res === res && (ob === O.FISH) === fish) { const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [x + dx, y + dy]; } }
+        if (def && def.res === res && (ob === O.FISH) === fish) {
+          const d = dx * dx + dy * dy;
+          if (d < bd && !(skip && nearSkip(skip, x + dx, y + dy, w.size)) && !(team >= 0 && this.oreBlocked(team, x + dx, y + dy))) { bd = d; best = [x + dx, y + dy]; }
+        }
       }
       if (best) return best;
     }
     return null;
   }
+
+  /** 0.64: czy chłopi drużyny nie doszli niedawno do złoża w pobliżu (x, y) (do 2 kafelków: żyła złota leży w jednym miejscu). */
+  oreBlocked(team: number, x: number, y: number): boolean {
+    const m = this.unreach.get(team);
+    if (!m || !m.size) return false;
+    for (const [k, until] of m) {
+      if (until <= this.time) { m.delete(k); continue; }
+      const kx = k % this.world.size, ky = Math.floor(k / this.world.size);
+      if (Math.abs(kx - x) <= 2 && Math.abs(ky - y) <= 2) return true;
+    }
+    return false;
+  }
+  /** 0.64: złoże nieosiągalne dla drużyny przez `sec` sekund (komputer i namiestnik wybiorą inne). */
+  markUnreach(team: number, x: number, y: number, sec = 600) {
+    let m = this.unreach.get(team);
+    if (!m) this.unreach.set(team, m = new Map());
+    m.set(y * this.world.size + x, this.time + sec);
+    if (m.size > 64) m.delete(m.keys().next().value!);
+  }
+  /** 0.64: komputer wybiera złoże: nie to, do którego chłopi nie doszli, ani na innym lądzie (zgrubna siatka; bez A*). */
+  oreReach(team: number, fx: number, fy: number, x: number, y: number): boolean {
+    if (this.oreBlocked(team, x, y)) return false;
+    if (this.coarse?.reach(Math.floor(fx), Math.floor(fy), x, y) === false) { this.markUnreach(team, x, y); return false; }
+    return true;
+  }
+
+  /**
+   * 0.64: chłop nie ma drogi do złoża (pusta ścieżka, wyszukiwanie nie przycięte budżetem kroku). Po pierwszej próbie
+   * czeka 2 s, po drugiej złoże trafia do pominiętych (rozkaz i pamięć drużyny) i chłop szuka innego w pobliżu; bez innego
+   * staje (z ładunkiem: najpierw go oddaje), a człowiek dostaje jedną wiadomość. Wcześniej ponawiał A* co 0,3 s bez końca.
+   */
+  private gatherNoPath(u: Unit, o: Extract<Order, { k: 'gather' }>) {
+    o.fail = (o.fail ?? 0) + 1;
+    if (o.fail < 2) { u.think = 2; return; }
+    o.fail = undefined;
+    const skip = o.skip ??= [];
+    skip.push(o.y * this.world.size + o.x);
+    this.markUnreach(u.team, o.x, o.y);
+    const n = skip.length < 4 ? this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, skip, u.team) : null;
+    u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false;
+    if (n) { o.x = n[0]; o.y = n[1]; u.think = 0; return; }
+    if (!this.players[u.team].ai && this.time - (this.noPathMsg[u.team] ?? -1e9) > 30) {
+      this.noPathMsg[u.team] = this.time;
+      this.msg(u.team, `${UNITS[u.type].ship ? 'Łodzie' : 'Chłopi'} nie dojdą do ${o.res === 'wood' ? 'drzew' : o.res === 'food' ? 'pożywienia' : 'złoża ' + RES_GENITIVE[o.res]}: droga zamknięta. Wskaż inne miejsce.`, 'warn', [o.x, o.y]);
+    }
+    if (u.carryN > 0) o.phase = 'return'; else this.setOrder(u, IDLE);
+  }
+  private noPathMsg: number[] = [];
 
   private nearestDropoff(u: Unit): Building | null {
     let best: Building | null = null, bd = Infinity;
@@ -3642,7 +3705,12 @@ export class Game {
       }
       if (u.pathIndex >= u.path.length && !u.pathWait) {
         if (distRect(u.x, u.y, d.x, d.y, d.x + d.size, d.y + d.size) < 2.5) this.approach(u, d.x, d.y, d.x + d.size, d.y + d.size, dt);
-        else if (u.think <= 0) { u.think = 0.4; u.goal = -1; this.pathNear(u, d.x, d.y, d.x + d.size, d.y + d.size); }
+        else if (u.think <= 0) {
+          u.think = 0.4; u.goal = -1; this.pathNear(u, d.x, d.y, d.x + d.size, d.y + d.size);
+          // 0.64: bez drogi do magazynu: kolejne próby coraz rzadziej (2 s, potem 6 s), zamiast co 0,4 s
+          if (!u.pathWait && !u.path.length && !this.pathCut) { o.fail = (o.fail ?? 0) + 1; u.think = o.fail < 2 ? 2 : 6; }
+          else if (u.path.length) o.fail = undefined;
+        }
       }
       this.follow(u, dt);
       return;
@@ -3653,7 +3721,7 @@ export class Game {
     const exists = o.farm !== undefined ? !!farm && farm.done && farm.hp > 0 : !!def && def.res === o.res;
     if (!exists) {
       if (o.farm === undefined) {
-        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher);
+        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, o.skip);
         if (n) { o.x = n[0]; o.y = n[1]; o.phase = 'go'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; return; }
       }
       if (u.carryN > 0) { o.phase = 'return'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; }
@@ -3693,6 +3761,8 @@ export class Game {
         else if (u.think <= 0) {
           u.think = 0.3; u.goal = -1;
           if (blocks) this.pathNear(u, o.x, o.y, o.x + 1, o.y + 1); else this.pathTo(u, o.x, o.y);
+          if (!u.pathWait && !u.path.length && !this.pathCut) { this.gatherNoPath(u, o); if (u.order !== o || o.phase !== 'go') return; }
+          else if (u.path.length) o.fail = undefined;
         }
       }
       this.follow(u, dt);
@@ -4568,6 +4638,7 @@ export class Game {
       players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined, trophies: p.trophies?.length ? [...p.trophies] : undefined, saltDole: p.saltDole || undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
+      unreach: this.unreach.size ? [...this.unreach].flatMap(([t, m]) => [...m].map(([k, until]) => [t, k, until] as [number, number, number])) : undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, press: this.press.length ? this.press.map(p => p ? [...p] as [number, number] : null) : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
       spawns: this.spawns, enemySpawn: this.enemySpawn, horde: { ...this.horde, spawns: this.horde.spawns }, ai: { ...this.ai },
       kings: [...this.kings], relics: this.relics.map(r => ({ ...r })),
@@ -4646,6 +4717,7 @@ export class Game {
     });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
+    for (const [t, k, until] of d.unreach ?? []) { let m = this.unreach.get(t); if (!m) this.unreach.set(t, m = new Map()); m.set(k, until); }
     this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.press = (d.press ?? []).map(p => p ?? [0, 0]); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
     this.spawns = d.spawns; this.enemySpawn = d.enemySpawn;
     Object.assign(this.horde, d.horde); Object.assign(this.ai, d.ai);
@@ -4678,9 +4750,15 @@ export class Game {
 
 /** Licznik wywołań A* (diagnostyka wydajności). */
 export const pathCounter = { n: 0 };
+/** Pominięte złoże w pobliżu (do 2 kafelków od klucza z listy). */
+function nearSkip(skip: number[], x: number, y: number, size: number): boolean {
+  for (const k of skip) { const kx = k % size, ky = Math.floor(k / size); if (Math.abs(kx - x) <= 2 && Math.abs(ky - y) <= 2) return true; }
+  return false;
+}
 
 export const SAVE_VERSION = 2;
-export const REPLAY_VERSION = 3;
+/** 0.64: 4 (chłopi bez drogi do złoża szukają innego: stare powtórki rozjechałyby się). */
+export const REPLAY_VERSION = 4;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
@@ -4720,6 +4798,8 @@ export interface SaveData {
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */
   hurtAt?: (number | null)[]; press?: ([number, number] | null)[]; shieldUntil?: (number | null)[];
+  /** 0.64: złoża, do których chłopi drużyny nie doszli: [drużyna, klucz, do kiedy]. */
+  unreach?: [number, number, number][];
   spawns: [number, number][]; enemySpawn: [number, number] | null;
   horde: { wave: number; total: number; next: number; team: number; spawns: [number, number][]; warned?: boolean };
   ai: { next: number; wave: number };

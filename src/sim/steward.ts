@@ -60,14 +60,15 @@ function workFor(g: Game, team: number, u: Unit, res: Res, busyFarms: Map<number
     .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
   const from: [number, number][] = drop ? [[drop.x + 1, drop.y + 1], [Math.floor(u.x), Math.floor(u.y)]] : [[Math.floor(u.x), Math.floor(u.y)]];
   for (const [cx, cy] of from) {
-    const p = nearestRes(g, team, res, cx, cy, 40);
+    const p = nearestRes(g, team, res, cx, cy, 40, u);
     if (p) return { x: p[0], y: p[1] };
   }
   return null;
 }
 
-function nearestRes(g: Game, team: number, res: Res, x0: number, y0: number, R: number): [number, number] | null {
+function nearestRes(g: Game, team: number, res: Res, x0: number, y0: number, R: number, u: Unit): [number, number] | null {
   const w = g.world, v = g.visions[team];
+  let miss = 0;
   for (let r = 1; r <= R; r++) {
     let best: [number, number] | null = null, bd = Infinity;
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -77,9 +78,14 @@ function nearestRes(g: Game, team: number, res: Res, x0: number, y0: number, R: 
       const ob = w.obj(x, y), o = OBJECT_RES[ob];
       if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0 || (v && !v.isExplored(x, y))) continue;
       const d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; best = [x, y]; }
+      // 0.64: nie do złoża, do którego chłopi nie doszli (za cudzym murem, na innym lądzie)
+      if (d < bd && !g.oreBlocked(team, x, y)) { bd = d; best = [x, y]; }
     }
-    if (best) return best;
+    if (best) {
+      if (g.oreReach(team, u.x, u.y, best[0], best[1])) return best;
+      if (++miss > 6) return null;
+      r--;
+    }
   }
   return null;
 }

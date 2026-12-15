@@ -872,6 +872,7 @@ export class SkirmishAI {
       if ((s.kind === 'ruiny' || s.kind === 'jaskinia') && s.looted < 0 && s.guards.some(id => (g.unit(id)?.hp ?? 0) > 0)) lairs.push([s.x, s.y, 9]);
       else if (s.kind === 'zupa' && s.rich && g.beastTeam >= 0 && (s.owner ?? -1) < 0 && g.unitsNear(s.x + 0.5, s.y + 0.5, 6).some(u => u.team === g.beastTeam && u.hp > 0 && Math.hypot(u.x - s.x, u.y - s.y) < 6)) lairs.push([s.x, s.y, 6]);
     }
+    let miss = 0;
     for (let r = 1; r <= R; r++) {
       let best: [number, number] | null = null, bd = Infinity;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -885,9 +886,14 @@ export class SkirmishAI {
         // 0.63 (§12.5): nie przy legowiskach (ruiny i jaskinie ze strażą) ani przy bogatej żupie z wilkami
         if (lairs.some(([lx, ly, lr]) => (x - lx) ** 2 + (y - ly) ** 2 <= lr * lr)) continue;
         const d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = [x, y]; }
+        // 0.64: nie do złoża, do którego chłopi nie doszli (za cudzym murem, na innym lądzie)
+        if (d < bd && !g.oreBlocked(this.team, x, y)) { bd = d; best = [x, y]; }
       }
-      if (best) return best;
+      if (best) {
+        if (g.oreReach(this.team, x0, y0, best[0], best[1])) return best;
+        if (++miss > 6) return null;
+        r--;  // złoże na innym lądzie (zapamiętane): ten sam pierścień jeszcze raz, bez niego
+      }
     }
     return null;
   }
