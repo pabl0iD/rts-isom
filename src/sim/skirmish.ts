@@ -3,7 +3,7 @@
 // decyzji, liczbę chłopów, wielkość i porę ataków. Stan jest zwykłym obiektem, więc trafia do zapisu gry.
 import type { Building, Game, Unit } from './game';
 import {
-  BUILDINGS, BuildingKind, Cost, FACTION_UNIQUE, OBJECT_RES, RARE_LIST, RES_LIST, Res, TechCost, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, volleyable, repairCostOf, sellPrice,
+  BUILDINGS, BuildingKind, Cost, FACTION_LIST, FACTION_UNIQUE, OBJECT_RES, RARE_LIST, RES_LIST, Res, TechCost, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, volleyable, repairCostOf, sellPrice,
 } from './rules';
 import { tradePorts } from './trade';
 import { PATRONS, PatronId, patronsOf } from './patrons';
@@ -62,8 +62,9 @@ TECH_ORDER.splice(TECH_ORDER.indexOf('g_zloto') + 1, 0, 'kronika', 'pismo');
 TECH_ORDER.push('piki', 'strzemiona', 'wedzarnie', 'stocznia', 'blanki', 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy', 'geometria', 'pawezy', 'dlugi_luk', 'zaciag', 'pospolite',
   'musztra2', 'groty', 'kropierze', 'mury2', 'balistyka', 'gosciniec', 'kasztele', 'prawo', 'f_astrolabium', 'uniwersytet', 'metalurgia', 'mechanika', 'tartak', 'szyb', 'kusze_korba',
   'stal_tyglowa', 'zbroja_got', 'gwardia_krol', 'husaria');
-/** 0.62: wybory albo–albo komputera (deterministyczne). */
-const CHOICE: Partial<Record<string, TechId>> = { w_lud: 'zaciag', w_luk: 'pawezy' }; // 0.63: w_skarb → mennica, w_twierdza → bastei
+/** 0.62: wybory albo–albo komputera: deterministycznie ze składu armii, a przy remisie z drużyny i frakcji (runda 12: wcześniej
+ *  zawsze Zaciąg i Pawęże). 0.63: w_skarb → mennica, w_twierdza → bastei. */
+const CHOICE: Partial<Record<string, TechId>> = {};
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -947,6 +948,17 @@ export class SkirmishAI {
     const ch = CHOICE[group];
     if (ch) return ch;
     const army = g.units.filter(u => u.team === this.team && u.hp > 0 && soldierLike(u.type));
+    // wybory albo–albo: skład armii, a przy remisie parzystość drużyny i frakcji (różne komputery wybierają różnie)
+    const odd = (this.team + FACTION_LIST.indexOf(g.players[this.team].faction)) % 2 === 1;
+    if (group === 'w_luk') {
+      const arch = army.filter(u => u.type === 'archer').length, xbow = army.filter(u => u.type === 'crossbowman').length;
+      return arch >= xbow + 3 ? 'dlugi_luk' : xbow >= arch + 3 ? 'pawezy' : odd ? 'dlugi_luk' : 'pawezy';
+    }
+    if (group === 'w_lud') {
+      // namiestnik i komputer z małą armią: chłopi bronią się sami; duża armia: tańszy pobór
+      if (this.keeper || army.length < 6) return 'pospolite';
+      return army.length >= 25 ? 'zaciag' : odd ? 'pospolite' : 'zaciag';
+    }
     if (group === 'dok2') {
       const cav = army.filter(u => UNITS[u.type].mounted).length, rng = army.filter(u => UNITS[u.type].ranged && !UNITS[u.type].mounted).length, inf = army.length - cav - rng;
       return cav >= Math.max(inf, rng) && cav > 0 ? 'd_rycerska' : rng > inf ? 'd_strzelcy' : 'd_piechota';

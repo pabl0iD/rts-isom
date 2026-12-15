@@ -462,6 +462,32 @@ block('T23 unscribe: wypuszcza po jednym skrybie', () => {
   check(!lb.crew?.length, 'po wczytaniu: unscribe działa');
 });
 
+block('T24 Długi łuk: +1 ataku łucznikom (i zasięg), kusznicy bez zmian', () => {
+  const g = fresh(), P = g.players[0];
+  const a0 = modAtk('archer', P.faction, P.mods), x0 = modAtk('crossbowman', P.faction, P.mods);
+  P.techs.push('dlugi_luk'); g.applyMods(0);
+  check(modAtk('archer', P.faction, P.mods) === a0 + 1, `łucznik: ${a0} → ${modAtk('archer', P.faction, P.mods)}`);
+  check(modAtk('crossbowman', P.faction, P.mods) === x0, 'kusznik bez zmian');
+  check((P.mods.uRange.archer ?? 0) === 1, `zasięg łucznika +${P.mods.uRange.archer}`);
+  // komputer: wybory albo–albo zależne od drużyny, frakcji i armii (wcześniej zawsze Zaciąg i Pawęże)
+  const h = new Game({ seed: 'drzewo-1', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, beasts: false, events: false, nations: false });
+  const pick = (team: number, grp: string) => (new SkirmishAI(team, 'sredni', 1) as unknown as { doctrine(g: Game, x: string): TechId }).doctrine(h, grp);
+  h.players[0].faction = 'europa'; h.players[1].faction = 'europa';
+  const luk = new Set([pick(0, 'w_luk'), pick(1, 'w_luk')]);
+  check(luk.has('pawezy') && luk.has('dlugi_luk'), `w_luk różnie dla drużyn: ${[...luk]}`);
+  for (const u of h.units.filter(u => u.team === 0 && u.type !== 'peasant')) u.hp = 0;
+  h.step(1 / 30);
+  const th = h.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  h.spawnUnits(0, th.x + 1, th.y + 5, [['archer', 6]]);
+  check(pick(0, 'w_luk') === 'dlugi_luk', `łucznicy w armii: ${pick(0, 'w_luk')}`);
+  h.spawnUnits(0, th.x + 1, th.y + 6, [['crossbowman', 12]]);
+  check(pick(0, 'w_luk') === 'pawezy', `kusznicy w armii: ${pick(0, 'w_luk')}`);
+  h.spawnUnits(0, th.x + 1, th.y + 7, [['swordsman', 10]]);
+  check(pick(0, 'w_lud') === 'zaciag', `duża armia: ${pick(0, 'w_lud')}`);
+  const k = new SkirmishAI(0, 'sredni', 1); k.keeper = true;
+  check((k as unknown as { doctrine(g: Game, x: string): TechId }).doctrine(h, 'w_lud') === 'pospolite', 'namiestnik: Pospolite ruszenie');
+});
+
 void BUILDINGS;
 console.log(failures ? `\nBŁĘDÓW: ${failures}` : '\nWszystkie testy drzewa przeszły.');
 process.exit(failures ? 1 : 0);
