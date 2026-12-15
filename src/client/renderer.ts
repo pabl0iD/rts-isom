@@ -1391,7 +1391,7 @@ export class Renderer {
    * Wygląd budynku (0.54): zamek według frakcji i epoki (gród, zamek, siedziba), dom według epoki,
    * świątynia według frakcji; brak wariantu w paczce sprite'ów: wygląd podstawowy.
    */
-  bldSprite(b: { kind: BuildingKind; team: number }): Sprite {
+  bldSprite(b: { kind: BuildingKind; team: number; lv?: number }): Sprite {
     const ci = this.game.color(b.team);
     let key: string | null = null;
     if (b.kind === 'townhall' || b.kind === 'house' || b.kind === 'swiatynia') {
@@ -1399,7 +1399,7 @@ export class Renderer {
       if (b.kind === 'townhall' && f) { const tier = era <= 1 ? 0 : era === 2 ? 1 : 2; key = `townhall@${f}${tier}`; }
       else if (b.kind === 'house') key = era === 0 ? 'house@0' : era >= 3 ? 'house@2' : 'house@1';
       else if (f) key = `swiatynia@${f}`;
-    } else if (b.kind === 'biblioteka' && this.game.hasTech?.(b.team, 'uniwersytet')) key = 'biblioteka@uni';
+    } else if (b.kind === 'biblioteka' && ((b.lv ?? 0) >= 1 || this.game.hasTech?.(b.team, 'uniwersytet'))) key = 'biblioteka@uni';
     const set = (key && this.bldSprites[key as BuildingKind]) || this.bldSprites[b.kind];
     return set[ci] ?? set[0];
   }
