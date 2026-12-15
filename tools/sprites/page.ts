@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ART, PX, scene, shoot, yawForDir } from '../prerender/models';
 import type { Sprite } from '../../src/client/sprites';
-import { CASTLE_TINT, Fac, castleFit, makeDeposit, makeLeafTree, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeAkademia, makeKoszary, makeStajnia, makeTemple } from './buildings';
+import { CASTLE_TINT, Fac, castleFit, makeDeposit, makeLeafTree, decorateCastle, decorateHouse, houseFit, makeCastle, makeHouse, makeAkademia, makeBiblioteka, makeKoszary, makeZupa, makeStajnia, makeTemple } from './buildings';
 
 export interface TeamSpec { hue: [number, number]; sat?: number; }
 /**
@@ -43,7 +43,7 @@ export interface UnitSpec {
   proc?: ProcKind;
 }
 /** Budynek: jeden plik z maską koloru albo `teamFiles`, gotowe warianty w kolejności drużyn gry. */
-export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit' | 'akademia'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
+export interface BuildingSpec { file?: string; teamFiles?: string[]; fit?: number; yaw?: number; team?: TeamSpec | null; flag?: boolean; /** Budynek z kodu: zagroda, dwór, gontyna, obóz szejka (z rekwizytami z plików). */ proc?: 'pen' | 'dwor' | 'gontyna' | 'oboz' | 'chata' | 'namiot' | 'wieza' | 'warsztat' | 'castle' | 'house' | 'temple' | 'koszary' | 'stajnia' | 'castlekit' | 'housekit' | 'akademia' | 'biblioteka' | 'uniwersytet' | 'zupa'; props?: string[]; /** 0.54: frakcja i stopień (epoka) budynku z kodu */ fac?: Fac; tier?: number; }
 export interface ObjectSpec { files: string[]; /** Obiekt z kodu (ośnieżony świerk). */ proc?: 'spruce' | 'leaf' | 'deposit'; height?: number; yaw?: number; /** Przebarwienie materiałów (np. żyła złota, ruda żelaza). */ tint?: string; /** Grudki kruszcu na skale. */ nuggets?: string; }
 export interface Manifest {
   /** Mury narysowane kodem (słup, ramiona, bramy). */
@@ -57,7 +57,7 @@ export interface Manifest {
 export interface PackResult { sheets: { name: string; url: string }[]; json: unknown; log: string[]; }
 
 const UNIT_FRAMES = 8;
-const BUILDING_SIZE: Record<string, number> = { akademia: 3, warsztat: 3, townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
+const BUILDING_SIZE: Record<string, number> = { akademia: 3, biblioteka: 3, zupa: 2, warsztat: 3, townhall: 3, barracks: 3, stable: 3, farm: 3, house: 2, storehouse: 2, forge: 2, pen: 3, market: 3, dwor: 3, gontyna: 2, chata: 2, namiot: 2, namiot_szejka: 3, studnia: 2, klasztor: 3, wieza: 2 };
 const OBJECT_ID: Record<string, number> = { oak: 1, pine: 2, bush: 3, stone: 4, gold: 5, iron: 6, spruce: 7 };
 /** Rozmiar sprite'a i kotwica (px przy zoomie 1) oraz docelowa wysokość obiektu (w szerokościach kafelka). */
 const OBJECT_BOX: Record<string, [number, number, number, number, number]> = {
@@ -312,7 +312,7 @@ function riderClip(sit: THREE.AnimationClip, upper: THREE.AnimationClip | undefi
 
 // ---------- zwierzęta i bestie ----------
 
-type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'mudsnake' | 'boat' | 'cog' | 'galley' | 'warship' | 'longship';
+type ProcKind = 'cow' | 'pig' | 'sheep' | 'wolf' | 'bear' | 'golem' | 'treant' | 'wagon' | 'dragon' | 'snowwolf' | 'reindeer' | 'mudgolem' | 'lisciec' | 'blackdragon' | 'ram' | 'catapult' | 'trebuchet' | 'mudsnake' | 'boat' | 'cog' | 'galley' | 'warship' | 'longship';
 interface Creature { root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; biped: boolean; teamNames: string[];
   /** Machina: koła kręcą się w marszu, a akcję rysuje własna funkcja. */ wheels?: boolean; act?: (a: number | null) => void;
   /** Wąż: cała poza (pełzanie i ukąszenie) z własnej funkcji. */ slither?: (t: number | null, a: number | null) => void; }
@@ -500,6 +500,75 @@ function makeCatapult(): Creature {
   arm.rotation.x = 0.45;
   return { root, body, head: arm, legs, arms: [], biped: false, teamNames: ['Pennant'], wheels: true,
     act: a => { arm.rotation.x = a === null ? 0.45 : a < 0.35 ? 0.45 + 0.3 * (a / 0.35) : 0.75 - 2.1 * Math.min(1, (a - 0.35) / 0.25); } };
+}
+
+/**
+ * Trebusz (0.63): machina z przeciwwagą, większa od katapulty. Płozy z kołami, dwie ramy w kształcie litery A
+ * z osią na szczycie, długie ramię (długi koniec z procą do tyłu, krótki ze skrzynią przeciwwagi do przodu),
+ * koryto pod ramą, w którym leży proca z kamieniem, i chorągiewka drużyny. Model patrzy w +Z (kierunek strzału).
+ * Klatki akcji: naciąg, ramię w połowie obrotu (proca wlecze się za końcem), ramię za pionem z procą przerzuconą
+ * przed ramę (kamień już wyrzucony). Przeciwwaga zawsze wisi pionowo.
+ */
+function makeTrebuchet(): Creature {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const wood = flat(0x7a5230), woodD = flat(0x4e3420), iron = flat(0x45464c, 0.45, 0.6), rope = flat(0xcdb27a, 1), stoneM = flat(0x8a857c);
+  // płozy i poprzeczki
+  for (const x of [-0.3, 0.3]) body.add(box(0.12, 0.1, 1.5, woodD, x, 0.3, 0));
+  for (const z of [-0.65, 0, 0.65]) body.add(box(0.72, 0.08, 0.1, woodD, 0, 0.3, z));
+  // dwie ramy A: stopy na płozach (z = ±0.42), szczyt w osi (y = 1.35); zastrzał w połowie wysokości
+  const AY = 1.35, FY = 0.35, FZ = 0.42, tilt = Math.atan2(FZ, AY - FY), len = Math.hypot(FZ, AY - FY) + 0.06;
+  for (const x of [-0.26, 0.26]) {
+    for (const sd of [-1, 1]) {
+      const b = box(0.08, len, 0.08, wood, x, (AY + FY) / 2, sd * FZ / 2); b.rotation.x = -sd * tilt; body.add(b);
+    }
+    const yb = 0.72, zb = FZ * (AY - yb) / (AY - FY) + 0.05;
+    body.add(box(0.06, 0.06, 2 * zb, wood, x, yb, 0));
+    // ukośne podpory od tyłu płozy do ramy (sztywność, czytelna sylwetka)
+    const by0 = 0.35, bz0 = -0.72, by1 = 0.9, bz1 = -FZ * (AY - 0.9) / (AY - FY);
+    const sp = box(0.06, Math.hypot(by1 - by0, bz1 - bz0), 0.06, woodD, x, (by0 + by1) / 2, (bz0 + bz1) / 2); sp.rotation.x = Math.atan2(bz1 - bz0, by1 - by0); body.add(sp);
+  }
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.66, 8), iron); axle.rotation.z = Math.PI / 2; axle.position.set(0, AY, 0); body.add(axle);
+  for (const x of [-0.33, 0.33]) body.add(box(0.03, 0.1, 0.1, iron, x, AY, 0));
+  // koryto między płozami za osią: tu leży proca
+  body.add(box(0.16, 0.05, 0.9, woodD, 0, 0.36, -0.8));
+  for (const x of [-0.09, 0.09]) body.add(box(0.02, 0.06, 0.9, woodD, x, 0.39, -0.8));
+  // ramię: oś obrotu na osi, długi koniec do tyłu (z = −1.35), krótki do przodu (z = +0.45)
+  const arm = new THREE.Group(); arm.position.set(0, AY, 0); body.add(arm);
+  arm.add(box(0.09, 0.09, 1.8, wood, 0, 0, -0.45));
+  for (const z of [-1.0, -0.4, 0.3]) arm.add(box(0.1, 0.1, 0.04, iron, 0, 0, z));
+  // przeciwwaga: skrzynia z kamieniami na zawiasie krótkiego końca, wisi pionowo
+  const cw = new THREE.Group(); cw.position.set(0, 0, 0.45); arm.add(cw);
+  cw.add(box(0.04, 0.12, 0.04, iron, -0.13, -0.05, 0), box(0.04, 0.12, 0.04, iron, 0.13, -0.05, 0), box(0.3, 0.03, 0.03, iron, 0, -0.01, 0));
+  cw.add(box(0.36, 0.3, 0.3, flat(0x6b6258), 0, -0.26, 0));
+  cw.add(box(0.4, 0.04, 0.04, iron, 0, -0.17, 0.14), box(0.4, 0.04, 0.04, iron, 0, -0.17, -0.14));
+  cw.add(box(0.4, 0.04, 0.32, iron, 0, -0.38, 0));
+  for (const [x, z] of [[-0.09, -0.06], [0.08, 0.05], [0.0, -0.02]]) cw.add(blob(0.12, 0.09, 0.12, stoneM, x, -0.1, z, 1));
+  // proca: dwie liny i sakwa z kamieniem na długim końcu; liny biegną wzdłuż −z w układzie procy
+  const sling = new THREE.Group(); sling.position.set(0, 0, -1.35); arm.add(sling);
+  for (const x of [-0.035, 0.035]) { const r = box(0.018, 0.018, 0.55, rope, x, 0, -0.275); sling.add(r); }
+  const pouch = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), flat(0x6a4a2a, 1)); pouch.scale.y = 0.6; pouch.position.set(0, -0.01, -0.56); sling.add(pouch);
+  const shot = blob(0.1, 0.09, 0.1, stoneM, 0, 0.03, -0.56, 1); sling.add(shot);
+  // chorągiewka drużyny na przednim rogu
+  body.add(box(0.025, 0.55, 0.025, flat(0x4a3420), 0.34, 0.6, 0.72), box(0.02, 0.14, 0.24, flat(0xff1a1a, 0.95), 0.34, 0.8, 0.82, 'Pennant'));
+  // koła z piastami (kręcą się w marszu)
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[-0.4, -0.55], [0.4, -0.55], [-0.4, 0.55], [0.4, 0.55]]) {
+    const p = new THREE.Group(); p.position.set(x, 0.2, z); body.add(p);
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12), woodD); w.rotation.z = Math.PI / 2; p.add(w);
+    p.add(box(0.08, 0.34, 0.05, wood, 0, 0, 0), box(0.08, 0.05, 0.34, wood, 0, 0, 0));
+    legs.push(p);
+  }
+  // kąty (obrót wokół x): ujemny = długi koniec nisko z tyłu (naciąg), dodatni = w górze. Proca: kąt w świecie
+  // (ramię + proca) π = liny leżą poziomo w korycie ku przodowi; 2,65 = przerzucona nad przód ramy.
+  const pose = (a: number | null) => {
+    const r = a === null || a < 0.2 ? -0.75 : a < 0.5 ? 0.6 : 1.75;
+    arm.rotation.x = r; cw.rotation.x = -r;
+    const world = a === null ? Math.PI - 0.02 : a < 0.2 ? Math.PI - 0.3 : a < 0.5 ? -0.85 : 2.65;
+    sling.rotation.x = world - r;
+    shot.visible = a === null || a < 0.5;
+  };
+  pose(null);
+  return { root, body, head: arm, legs, arms: [], biped: false, teamNames: ['Pennant'], wheels: true, act: pose };
 }
 
 /** Czworonóg zwrócony w stronę +Z: tułów, głowa na przodzie i cztery nogi z osiami w biodrach. */
@@ -754,6 +823,7 @@ function makeCreature(kind: ProcKind): Creature {
     case 'wagon': return makeWagon();
     case 'ram': return makeRam();
     case 'catapult': return makeCatapult();
+    case 'trebuchet': return makeTrebuchet();
     case 'mudsnake': return makeMudSnake();
     case 'boat': case 'cog': case 'galley': case 'warship': case 'longship': return makeShip(kind);
     case 'snowwolf': {
@@ -1431,9 +1501,10 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       log.push(`budynek ${kind}: model ${file} z dodatkami (${spec.fac ?? ''} ${tier})`);
       continue;
     }
-    if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia' || spec.proc === 'akademia') {
+    if (spec.proc === 'castle' || spec.proc === 'house' || spec.proc === 'temple' || spec.proc === 'koszary' || spec.proc === 'stajnia' || spec.proc === 'akademia'
+      || spec.proc === 'biblioteka' || spec.proc === 'uniwersytet') {
       const n = BUILDING_SIZE[kind.split('@')[0]] ?? 3;
-      const g = spec.proc === 'castle' ? makeCastle(spec.fac ?? 'europa', spec.tier ?? 1) : spec.proc === 'house' ? makeHouse(spec.tier ?? 0)
+      const g = spec.proc === 'biblioteka' || spec.proc === 'uniwersytet' ? makeBiblioteka(spec.proc === 'uniwersytet') : spec.proc === 'castle' ? makeCastle(spec.fac ?? 'europa', spec.tier ?? 1) : spec.proc === 'house' ? makeHouse(spec.tier ?? 0)
         : spec.proc === 'temple' ? makeTemple(spec.fac ?? 'azja') : spec.proc === 'koszary' ? makeKoszary() : spec.proc === 'akademia' ? makeAkademia() : makeStajnia(() => makeHorse(false).root);
       const s = scene(4); s.add(g);
       const bb = new THREE.Box3().setFromObject(g);
@@ -1442,6 +1513,18 @@ async function build(manifest: Manifest, files: Record<string, string>): Promise
       const tm = teamMask(sp, DEFAULT_TEAM).mask;
       buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: tm ? mask.add(tm) : null };
       log.push(`budynek ${kind}: z kodu (${spec.proc}${spec.fac ? ' ' + spec.fac : ''}${spec.tier !== undefined ? ' ' + spec.tier : ''})`);
+      continue;
+    }
+    // 0.63: żupa solna (miejsce na mapie): bez maski drużyny, właściciela pokazuje chorągiewka renderera
+    if (spec.proc === 'zupa') {
+      const n = BUILDING_SIZE[kind.split('@')[0]] ?? 2;
+      const g = makeZupa((spec.tier ?? 0) >= 1);
+      const s = scene(4); s.add(g);
+      const bb = new THREE.Box3().setFromObject(g);
+      const W = n * 64 + 24, top = Math.ceil(bb.max.y * VPX) + 44;
+      const sp = shoot(s, W, top + n * 32 + 8, W / 2, top);
+      buildings[kind] = { w: sp.w, h: sp.h, ax: sp.ax, ay: sp.ay, c: color.add(sp.img), m: null };
+      log.push(`budynek ${kind}: z kodu (zupa${spec.tier ? ' bogata' : ''})`);
       continue;
     }
     if (spec.proc === 'dwor' || spec.proc === 'gontyna' || spec.proc === 'oboz' || spec.proc === 'chata' || spec.proc === 'namiot' || spec.proc === 'wieza' || spec.proc === 'warsztat') {
