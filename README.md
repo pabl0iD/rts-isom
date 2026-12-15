@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.62)
+# Korona: izometryczny RTS (wersja 0.63)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,37 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.63: **przebudowa drzewa badań (część 2): sól i żupy, trofea, trebusz i reszta drzewa.**
+- **Sól**, drugi rzadki surowiec (nie ma jej na targu):
+  - **żupy solne**: każdy gracz ma bliską żupę między grodem a środkiem mapy (1 sól na minutę), dalej leżą bogate żupy (2 na minutę);
+  - żupę zajmuje oddział (dwie jednostki o wadze 3, w tym wojownik): niczyją w 1,5 min, cudzą w 2,5 min;
+  - inne źródła: kogi do faktorii kupców, sojusz z kupcami, jaskinie, wyprawy; Szlak solny (Targ) daje +25%.
+- **Nowe koszty epok:** Królestwo 40 ksiąg i 5 soli; Korona 32 księgi, 55 soli i 2 z 5 kluczy Uniwersytetu
+  (Metalurgia, Mechanika, Destylacja, Astronomia, Statut koronny).
+- **Trofea** (Mapy stepowe, Kamień Olbrzymów, Smocza łuska, Kostur Welesa) odblokowują 4 badania zwieńczające Korony.
+  Każde zdobędziesz na trzy sposoby: wyprawą bohatera (nowy cel: Wrota Nawii), na mapie (ruiny, jaskinia, krypta, ludy)
+  albo **Wyprawą uczonych** z Uniwersytetu (500 złota, 8 ksiąg, 8 soli, 10 min).
+- **52 nowe badania** (razem 157; gracz z jedną frakcją i wiarą widzi 129), m.in. Sejm walny, Insygnia, Młyn wodny,
+  Mennica albo Kantor, Bastei albo Kasztelanie, Katedra, Grom, Ogień grecki, Kompas, Kartografia, Drukarnia.
+- **Trebusz** (Warsztat, Królestwo, badanie Przeciwwaga): strzela z 13 kafelków, tylko w mury i budynki; własny model.
+- **Modele:** Biblioteka, Uniwersytet (wieża z kopułą, 2× wytrzymałości), żupa i bogata żupa.
+- **Tempo** (komputer kontra komputer, mapa 256):
+
+  | Pomiar | Wynik |
+  |---|---|
+  | średni, pokój 50 min | Królestwo 29–35 min (mediana 33,4), własna żupa w 8.–9. min |
+  | średni, Wyspy | Królestwo ok. 33–34 min |
+  | trudny, pokój 90 min | Korona 61–74 min (średnio 65,4); czekanie na księgi przed Koroną średnio 5,7 min (0.62: 9) |
+  | trudny, tempo mapy 1024 | Korona ok. 100–120 min |
+  | namiestnik w trybie Korona | Korona po ok. 4 h czasu świata |
+- **Komputer:** zajmuje i odbija żupy, sięga po bogate, bada najpierw listę Królestwa, zdobywa trofea, buduje trebusze.
+- **Interfejs:**
+  - żeton „księgi · sól” na pasku (bryła soli), okienko z żupami i przyciskiem „Pokaż”;
+  - trzecia zakładka okna Rozwój, **„Wiedza”**: księgi, sól i żupy, trofea z drogami, Wyprawa uczonych, źródła z mapy;
+  - filtry kategorii drzewa (Gospodarka, Wojsko, Umocnienia, Wiara i magia, Nauka, Zwieńczenia), pamiętane;
+  - Targ „Badania ▸”, Wieża „Runy ▸” z kartą run, do trzech stron badań w budynku;
+  - żupy na minimapie (białe romby), wiersze soli, kluczy i trofeów w wymaganiach (stuknięcie prowadzi do celu).
 
 W wersji 0.62: **przebudowa drzewa badań (część 1): Biblioteka, Księgi i trudniejsze późne epoki.**
 - **Biblioteka** (od Grodu, jedna na gracza; 1500 zdrowia, mało palna, odbudowa za pół ceny):
@@ -44,7 +75,6 @@ W wersji 0.62: **przebudowa drzewa badań (część 1): Biblioteka, Księgi i tr
   - drzewo ma filtr „Dostępne teraz + następna epoka” i strzałki wymagań krzyżowych;
   - kolejne stopnie badań mają cyfry rzymskie;
   - na telefonie Rozwój jest zaraz po Menu.
-- **W 0.63:** Sól i żupy solne (część kosztu Korony przejdzie na sól), trebusz z własnym modelem, reszta drzewa (ok. 50 badań), modele Biblioteki i Uniwersytetu.
 
 W wersji 0.61: **drzewa, Poczet bohaterów i imienni weterani.**
 - **Graficzne drzewo badań** w oknie Rozwój (H):

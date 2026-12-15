@@ -85,7 +85,7 @@ export const CAMPAIGN: Mission[] = [
   {
     title: 'Osada', tutorial: true,
     intro: 'Pierwsza lekcja: osada. Chłopi zbierają surowce i stawiają budynki. Zaznacz chłopa (kliknij albo stuknij go; kilku obrysujesz myszą albo przytrzymaniem palca), wybierz budynek na dolnym pasku i wskaż miejsce na mapie. Rozkaz pracy: prawy przycisk myszy na drzewo, krzak albo skałę (na telefonie: stuknij je przy zaznaczonych chłopach). Nikt cię tu nie napadnie.',
-    outro: 'Osada stoi na mocnych nogach: masz dom, farmę, drewno i nowych chłopów. Czas pomyśleć o obronie. Gdy w zamku zbadasz epokę Gród, postaw Bibliotekę: pisze księgi potrzebne do kolejnych epok, a chłopi w środku (skrybowie) piszą szybciej.',
+    outro: 'Osada stoi na mocnych nogach: masz dom, farmę, drewno i nowych chłopów. Czas pomyśleć o obronie. Gdy w zamku zbadasz epokę Gród, postaw Bibliotekę: pisze księgi potrzebne do kolejnych epok, a chłopi w środku (skrybowie) piszą szybciej. Do Królestwa potrzebujesz też soli: zajmij żupę solną (biała hałda między twoim grodem a środkiem mapy).',
     seed: 'nauka-osada', size: 128, type: 'kontynent', bots: 0, difficulty: 'latwy', rivals: [],
     goals: [
       { text: 'Zbuduj dom: zaznacz chłopa, przycisk „Dom”, kliknij wolne miejsce', kind: 'build', what: 'house', n: 1 },
