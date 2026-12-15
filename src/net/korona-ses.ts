@@ -298,7 +298,7 @@ export class KoronaSes {
     if (!m) return { text };
     const away = g.time - m.seen;
     const missed = this.evenings.filter(e => e.to > m.seen && !e.who.includes(m.name));
-    const head = missed.length ? `Nie było cię przez ${evenings(missed.length)} (${hm(away)} gry). Rodem kierował namiestnik.` : undefined;
+    const head = missed.length ? `Nie było cię przez ${evenings(missed.length)}${away >= 60 ? ` (${hm(away)} gry)` : ''}. Rodem kierował namiestnik.` : undefined;
     // opuszczony cały wieczór liczy się jak dłuższa nieobecność, nawet gdy świat stał (czas gry krótki)
     const report = absenceReport(g, t, missed.length ? Math.max(away, 600) : away, head);
     if (report && missed.length) {
@@ -370,7 +370,7 @@ export class KoronaSes {
         elder: lord?.name ?? '', open: !lord, shield: g.shieldOf(t) > 0 ? Math.round(g.shieldOf(t) - g.time) : -1, siege: g.underAttack(t),
       };
     });
-    const lead = (rep: number[]) => { let best = -1, n = -1; for (let i = 0; i + 4 < rep.length; i += 5) if (rep[i] < this.houses && rep[i + 1] > n) { n = rep[i + 1]; best = rep[i]; } return { lead: best >= 0 ? HOUSES[best] : '', leadLands: Math.max(0, n) }; };
+    const lead = (rep: number[]) => { let best = -1, n = -1; for (let i = 0; i + 4 < rep.length; i += 5) if (rep[i] < this.houses && rep[i + 1] > n) { n = rep[i + 1]; best = rep[i]; } return { lead: best >= 0 && n > 0 ? HOUSES[best] : '', leadLands: Math.max(0, n) }; };
     return {
       on: true, state: 'trwa', season: 1, started: this.season.started, ends: 0, now: wallNow, next: 0,
       size: g.world.size, time: Math.round(g.time), houses,

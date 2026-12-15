@@ -95,7 +95,7 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
       const b = h('button', { type: 'button', className: 'house' + (x.team === o.mine ? ' mine' : x.team === o.pick ? ' on' : '') + (x.alive ? '' : ' down'), disabled: !o.onPick || o.mine >= 0 || full });
       const sw = h('i', { className: 'sw' }); sw.style.background = o.colors[x.color] ?? '#888';
       const state = !x.alive ? `pokonany${x.revive >= 0 ? `, odrodzi się za ${dur(x.revive)}` : ''}`
-        : i.ses ? `${x.open ? 'komputer (wolny w poczekalni następnego wieczoru)' : x.online ? `${x.elder} w grze` : `${x.elder} nieobecny: namiestnik`}${x.shield > 0 ? ` · rozejm ${dur(x.shield)}` : ''}${x.siege ? ' · oblegany' : ''}${x.ward ? ' · tarcza' : ''}`
+        : i.ses ? `${x.open ? 'komputer · wolny' : x.online ? `${x.elder} w grze` : `${x.elder} nieobecny: namiestnik`}${x.shield > 0 ? ` · rozejm ${dur(x.shield)}` : ''}${x.siege ? ' · oblegany' : ''}${x.ward ? ' · tarcza' : ''}`
         : `${x.open ? 'wolny: obejmie go każdy' : `${LORD[x.lord]}${x.elder ? ` (starszy: ${x.elder})` : ''} · z zaproszeniem`}${x.shield > 0 ? ` · rozejm ${dur(x.shield)}` : ''}${x.siege ? ' · oblegany' : ''}${x.ward ? ' · tarcza' : ''}`;
       b.append(sw, h('b', { textContent: x.name }), h('span', { className: 'n', textContent: lands(x.lands) }),
         h('small', { textContent: i.ses ? `${FACTIONS[x.faction]?.name ?? x.faction} · ${state}` : `${FACTIONS[x.faction]?.name ?? x.faction} · członków ${x.members}${x.online ? ` (w grze ${x.online})` : ''}${full ? ' · pełny' : ''} · ${state}` }));

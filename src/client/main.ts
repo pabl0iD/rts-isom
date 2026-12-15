@@ -689,7 +689,9 @@ import { GameAudio } from './audio';
     const kids: Node[] = [];
     if (l.load) {
       const seats = l.load.names.map(n => `${n}${l.players.some(p => p.name === n) ? ' ✓' : ''}`).join(', ');
-      kids.push(el('p', { className: 'sub', style: 'grid-column:1/-1;margin:0', textContent: `Kontynuacja zapisu: ${MODE_NAMES[l.load.mode]}, ${Math.floor(l.load.time / 60)} min gry. Miejsca: ${seats}. Gracze wracają na miejsca po imieniu; puste miejsce prowadzi namiestnik, póki właściciel nie dołączy.` }));
+      kids.push(el('p', { className: 'sub', style: 'grid-column:1/-1;margin:0', textContent: l.load.kor
+        ? `Kontynuacja Korony w sesjach: wieczór ${l.load.kor.evening}, ${Math.floor(l.load.time / 60)} min gry. Członkowie rodów: ${seats}. Nieobecnych prowadzi namiestnik, póki nie dołączą.`
+        : `Kontynuacja zapisu: ${MODE_NAMES[l.load.mode]}, ${Math.floor(l.load.time / 60)} min gry. Miejsca: ${seats}. Gracze wracają na miejsca po imieniu; puste miejsce prowadzi namiestnik, póki właściciel nie dołączy.` }));
       if (isHost) {
         const b = el('button', { type: 'button', textContent: 'Nowa gra zamiast zapisu' });
         b.addEventListener('click', () => net.send({ t: 'unload' }));
@@ -766,6 +768,7 @@ import { GameAudio } from './audio';
     $('lobbyPlayers').replaceChildren(...l.players.map((p, i) => {
       const dot = el('i'); dot.style.background = TEAM_COLORS[i];
       const house = l.kor?.rows.find(r => r.lord === p.name || r.pick === p.name);
+      if (house && l.load) dot.style.background = TEAM_COLORS[house.team];
       const name = el('span', { textContent: p.name + (i === l.host ? ' (gospodarz)' : '') + (i === l.you ? ' – Ty' : '') + (p.connected ? '' : ' · rozłączony') + (house ? ` · ${house.name}` : l.kor && l.load ? ' · wybierz ród' : '') });
       if (i === l.you && !l.load) {
         const s = el('select', { title: 'Twoja frakcja' });

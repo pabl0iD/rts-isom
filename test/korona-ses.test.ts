@@ -48,7 +48,7 @@ type Mem = { name: string; team: number; glory: number; active: number; windows:
 const members = (k: KoronaSes) => (k as unknown as { members: Mem[] }).members;
 const mem = (k: KoronaSes, name: string) => members(k).find(m => m.name === name)!;
 const soldier = (g: Game, t: number) => g.units.find(u => u.team === t && !UNITS[u.type].gatherer && !UNITS[u.type].animal && !UNITS[u.type].civil)
-  ?? (() => { const th = g.buildings.find(x => x.team === t && x.kind === 'townhall') ?? g.buildings.find(x => x.team === t)!; return g.spawnUnits(t, th.x + th.size + 1, th.y + 1, [['swordsman', 1]])[0]; })();
+  ?? (() => { const th = g.buildings.find(x => x.team === t && x.kind === 'townhall') ?? g.buildings.find(x => x.team === t); return th ? g.spawnUnits(t, th.x + th.size + 1, th.y + 1, [['swordsman', 1]])[0] : undefined!; })();
 /**
  * Gra w pokoju przez `sec` sekund, a rody ludzi (bez nikogo przy sterach) „bronią się”: co 20 s znikają obcy spoza rodów
  * w pobliżu ich grodu (bestie, ludy, Nawia) i gród wraca do pełnej wytrzymałości (w prawdziwej sesji gracz broni się sam).
@@ -68,6 +68,12 @@ function play(r: RoomServer, code: string, sec: number, guard = [0, 1]) {
 }
 const sha = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 
+// W światach testów 1–12 ludzie nie grają: zjednoczenie ludów przez ród komputera (zwycięstwo jak na serwerze) kończyłoby
+// grę w połowie scenariusza. Wyłączone do p. 13 (świat 2 h sprawdza je razem z resztą zasad).
+const P = Game.prototype as unknown as { updateUnity(): void };
+const unityOrig = P.updateUnity;
+P.updateUnity = function () { /* wyłączone w testach 1–12 */ };
+
 // ---------- 1. nowy sezon ----------
 console.log('1. Nowy sezon');
 const rs = server();
@@ -80,12 +86,15 @@ rs.handle(a, { t: 'start' });
 const room = rs.rooms.get(code)!;
 let g = room.game!;
 const K = () => room.kor!;
-// rody Ali i Bolka nie mają w teście nikogo przy sterach: długi rozejm, żeby komputerowi sąsiedzi ich nie zmietli
+// rody Ali i Bolka nie mają w teście nikogo przy sterach: długi rozejm, żeby komputerowi sąsiedzi ich nie zmietli;
+// korona w tym świecie niemożliwa (ród komputera bez ludzkich rywali potrafi zebrać 45% ziem w godzinę), koronę sprawdza p. 9
 g.shield(0, 6 * 3600); g.shield(1, 6 * 3600);
+const holdReal = g.war!.hold;
+K().rules.hold = 1e7; g.war!.hold = 1e7;
 check(g.names.slice(0, 6).join() === HOUSES.slice(0, 6).join() && room.players.length === 6 && room.players.slice(2).every(p => (p as { cpu?: boolean }).cpu), `gra z 6 rodami (${g.names.slice(0, 6).join(', ')}), 6 miejsc w pokoju`);
 check([2, 3, 4, 5].every(t => g.keepers.get(t)?.keeper === false && g.keepers.get(t)?.grow === true) && !g.keepers.has(0) && !g.keepers.has(1), 'rody komputera: pełny komputer z grow; rody ludzi bez namiestnika');
 const wr = g.war!.rules!;
-check(wr.solo && wr.share === 0.45 && wr.reach === 24 && wr.decay === 0.25 && wr.claim === 300 && g.war!.hold === 3600, `korona: ${JSON.stringify(wr)}, hold ${g.war!.hold}`);
+check(wr.solo && wr.share === 0.45 && wr.reach === 24 && wr.decay === 0.25 && wr.claim === 300 && holdReal === 3600, `korona: ${JSON.stringify(wr)}, hold ${holdReal}`);
 check(JSON.stringify(g.techPace) === JSON.stringify(SESJE_TECH_PACE) && !g.recordReplay, `tempo ${JSON.stringify(g.techPace)}, bez powtórki`);
 check(last(a, 'start')?.opts.kses?.houses === 6 && last(a, 'start')?.team === 0 && last(b, 'start')?.team === 1, 'start: opts.kses, drużyna = ród');
 check(last(a, 'kwelcome')?.ses === true && !!last(a, 'kinfo')?.info.ses, 'powitanie i stan Korony (ses) od startu');
@@ -201,7 +210,7 @@ check(!!kwa?.report && kwa.report[0].includes('1 wieczór') && kwa.report.some(l
 console.log('6. Wieczór niedomknięty');
 rs2.advance(code2, 125);
 const autoS = B.saves.filter(x => x.auto).at(-1)?.d;
-check(!!autoS && autoS.korona!.open === true, `autozapis z otwartym wieczorem (pauza ${room2.paused}, koniec ${g2.over}, czas ${Math.round(g2.time)}, autozapis o ${Math.round(room2.saveAt ?? -1)})`);
+check(!!autoS && autoS.korona!.open === true, `autozapis z otwartym wieczorem (pauza ${room2.paused}, koniec ${g2.over}${g2.over ? ` (${g2.winnerName}, pokonani ${g2.defeated.slice(0, 6).map(Number).join('')})` : ''}, czas ${Math.round(g2.time)}, autozapis o ${Math.round(room2.saveAt ?? -1)})`);
 const auto = autoS ?? K2.saveGame(g2, clock);
 for (const [ago, closes] of [[3 * 3600e3, true], [10 * 60e3, false]] as const) {
   const d = JSON.parse(JSON.stringify(auto)) as SaveData;
@@ -298,6 +307,7 @@ console.log('12. Zgodność zapisów');
 }
 
 // ---------- 13–14. świat żyje 2 h, rozmiar zapisu ----------
+P.updateUnity = unityOrig;
 console.log('13–14. Świat 512/6 przez 2 h gry (sami komputerowi władcy, z odrodzeniami)');
 {
   const { game: gl, ses: kl2 } = KoronaSes.newSeason({ seed: 'sesja-2h', size: 512, type: 'kontynent' }, [], 6, clock);
