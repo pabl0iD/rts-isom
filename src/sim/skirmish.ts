@@ -70,10 +70,11 @@ TECH_ORDER.push('pasterze', 'kupcy', 'zwiad', 'choragiew', 'solenie', 'szlak_sol
   'runy2', 'sztab', 'poczet', 'kasztelanie', 'weterani', 'sejm', 'insygnia', 'prawo_gornicze', 'swietowit', 'kanonizacja', 'anatomia', 'filozofia', 'drukarnia',
   'cz_grom', 'zbroje_smocze', 'mury_olbrz', 'kartografia2', 'pieczec');
 /**
- * 0.63: trudny w Królestwie najpierw bada te 15 badań (63 księgi i 4 sole), a dopiero potem zbiera na Koronę: rezerwa
+ * 0.63: trudny w Królestwie (po Uniwersytecie) najpierw bada te 16 badań (66 ksiąg i 4 sole; Prawo spisane otwiera Statut),
+ * a dopiero potem zbiera na Koronę: rezerwa
  * ksiąg i soli na epokę ich nie dotyczy, póki któreś jest dostępne (czekanie na księgi zamienia się w badanie).
  */
-export const KINGDOM_FIRST: TechId[] = ['metalurgia', 'mechanika', 'destylacja', 'astronomia', 'statut', 'mury2', 'balistyka', 'tartak', 'szyb', 'kusze_korba', 'przeciwwaga', 'ksiegi_zaklec', 'ogien_grecki', 'bastei', 'trojpolowka'];
+export const KINGDOM_FIRST: TechId[] = ['metalurgia', 'mechanika', 'destylacja', 'astronomia', 'prawo', 'statut', 'mury2', 'balistyka', 'tartak', 'szyb', 'kusze_korba', 'przeciwwaga', 'ksiegi_zaklec', 'ogien_grecki', 'bastei', 'trojpolowka'];
 /** 0.63: trofea do zdobycia wyprawą (kolejność) i Wyprawą uczonych (kolejność). */
 const TROPHY_EXPEDITION: TrophyId[] = ['mapy', 'kamien', 'kostur', 'luska'];
 const TROPHY_SCHOLARS: TrophyId[] = ['luska', 'kamien', 'kostur', 'mapy'];
@@ -208,7 +209,8 @@ export class SkirmishAI {
    */
   private salt(g: Game, home: [number, number], army: Unit[]) {
     const PL = g.places, me = this.team, P = g.players[me];
-    if (!PL || g.time < 360 || epochOf(P) < 1 || g.time < (this.s.zuAt ?? 0)) return;
+    // (namiestnik także w Osadzie: w Podboju bez `grow` nie bada epok, a żupa jest bez walki)
+    if (!PL || g.time < 360 || (epochOf(P) < 1 && !this.keeper) || g.time < (this.s.zuAt ?? 0)) return;
     const era = epochOf(P), next = era + 1;
     const need = next <= this.maxEra && (!this.keeper || this.grow || next <= 1) ? TECHS[ERA_TECHS[era]]?.cost.sol ?? 0 : 0;
     const poor = need > P.rare.sol && PL.saltRate(g, me) === 0;
@@ -697,7 +699,8 @@ export class SkirmishAI {
         return !P.techs.includes(x) && !blds.some(b => b.research === x) && (!d.req || P.techs.includes(d.req)) && (d.epoch ?? 0) <= era && (!d.faction || d.faction === P.faction)
           && (!d.faith || d.faith === P.faith) && (!d.group || !TECH_LIST.some(y => TECHS[y].group === d.group && (P.techs.includes(y) || blds.some(b => b.research === y)))) && techNeeds(g, me, x).every(n => n.ok);
       };
-      const kf = era === 3 && this.maxEra >= 4 && !this.keeper && KINGDOM_FIRST.some(avail) ? KINGDOM_FIRST : [];
+      // (dopiero po Uniwersytecie: wcześniej księgi idą na niego, 25 ksiąg)
+      const kf = era === 3 && this.maxEra >= 4 && !this.keeper && P.techs.includes('uniwersytet') && KINGDOM_FIRST.some(avail) ? KINGDOM_FIRST : [];
       order = [...must, ...kf.filter(x => !must.includes(x)), ...order.filter(x => !must.includes(x) && !kf.includes(x))];
       const keepBooks = (growing && next <= this.maxEra ? TECHS[ERA_TECHS[era]].cost.ksiegi ?? 0 : 0)
         + (must.includes('uniwersytet') && !P.techs.includes('uniwersytet') ? TECHS.uniwersytet.cost.ksiegi ?? 0 : 0);

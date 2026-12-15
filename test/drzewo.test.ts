@@ -1013,6 +1013,25 @@ block('T36 zapis 0.63 i migracja', () => {
   check(Math.abs(qp.x - rpu.x) < 1e-9 && Math.abs(qp.y - rpu.y) < 1e-9 && q.players[0].rare.sol === r.players[0].rare.sol, `powtórka zgodna (${qp.x.toFixed(2)}/${rpu.x.toFixed(2)})`);
 });
 
+block('T37 komputer zajmuje bliską żupę', () => {
+  const g = new Game({ seed: 't37', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'sredni', beasts: false, events: false });
+  const ai0 = new SkirmishAI(0, 'sredni', g.world.gen.seedNum >>> 0);
+  g.players[0].bot = 'sredni'; ai0.delay(g.peaceUntil); g.bots.unshift(ai0);
+  steps(g, 16 * 60);
+  for (const t of [0, 1]) { const z = nearOf(g, t); check(z?.owner === t, `drużyna ${t}: bliska żupa ${z?.owner} (sól ${g.players[t].rare.sol.toFixed(1)})`); }
+});
+
+block('T38 namiestnik i żupa', () => {
+  const g = match('t38', 256, 2);
+  g.setKeeper(0, true, false);
+  steps(g, 10 * 60);
+  const z = nearOf(g, 0);
+  check(z.owner === 0, `namiestnik zajął niczyją bliską żupę (${z.owner})`);
+  z.owner = 1; z.cap = 0; z.capTeam = -1;
+  steps(g, 10 * 60);
+  check(z.owner === 1, `cudzej nie odbija przez 10 min (${z.owner}, ${z.capTeam})`);
+});
+
 void BUILDINGS;
 console.log(failures ? `\nBŁĘDÓW: ${failures}` : '\nWszystkie testy drzewa przeszły.');
 process.exit(failures ? 1 : 0);
