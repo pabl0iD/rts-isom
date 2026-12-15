@@ -2994,6 +2994,9 @@ export class Game {
             this.story(b.team, `Nastaje nowa epoka: ${EPOCHS[era].name}! Odblokowano: ${EPOCHS[era].info}. Masz ${p.dev.pts} punkty ścieżek do rozdania (okno „Rozwój”).`, -1);
             this.chronicle.posting = false;
             for (const t of this.contenders()) if (t !== b.team && !this.players[t].bot) this.msg(t, `${this.names[b.team]} wchodzi w epokę: ${EPOCHS[era].name}`, 'info');
+            // 0.62 (runda 12): podpowiedź o Bibliotece (żadna lekcja jej nie uczy), gdy gracz jej jeszcze nie ma
+            if (era === 1 && !p.ai && !this.buildings.some(o => o.team === b.team && o.kind === 'biblioteka'))
+              this.msg(b.team, 'Postaw Bibliotekę (menu chłopa): pisze księgi, bez których nie wejdziesz do Księstwa. Dwóch chłopów od razu zostanie w niej skrybami', 'info');
           }
         } else {
           this.msg(b.team, `Zbadano: ${TECHS[id].name}`);
