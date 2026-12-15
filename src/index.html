@@ -427,7 +427,7 @@ body:has(#menu:not(.hidden)) :is(.topbar,.bar,.grp,.quest,.msgs,.chatlog){opacit
 .tip .rk,.tcost .rk{white-space:nowrap}
 .tip svg.bk,.tcost svg.bk{width:14px;height:14px;vertical-align:-2px;margin-right:2px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dopt.x{opacity:.5}.dopt.x b{text-decoration:line-through}
-@media (pointer:coarse){.tip.act{max-width:min(320px,94vw);font-size:14px}.tip button.tree{min-height:44px;padding:4px 16px}.tip .lack button.ml{min-height:32px;font-size:13.5px}}
+@media (pointer:coarse){.tip.act{max-width:min(320px,94vw);font-size:14px}.tip button.tree{min-height:44px;padding:4px 16px}.tip .lack button.ml{min-height:40px;font-size:13.5px}}
 @media (pointer:coarse){.cmds button .lb.w2,.cmds button .lb.w3{font-size:9px;letter-spacing:-.4px}}
 .grp button{background:linear-gradient(180deg,rgba(48,34,18,.94),rgba(24,16,8,.94));border-color:#8a6630;box-shadow:inset 0 1px 0 rgba(255,226,160,.16),inset 0 -2px 0 rgba(0,0,0,.45),0 1px 2px rgba(0,0,0,.6)}
 @media (max-width:560px){
@@ -580,6 +580,21 @@ button.primary{background:linear-gradient(180deg,#c8963c 0%,#9a6a26 45%,#6e4716 
 .txarr .xl{fill:none;stroke:#9cc4ff;stroke-width:2.5;stroke-dasharray:7 5;filter:drop-shadow(0 1px 1px #000)}.txarr .xl.on{stroke:#9be28a}
 .txarr .xh{fill:#9cc4ff}.txarr .xh.on{fill:#9be28a}
 .tleg .lg.xn{color:#9cc4ff}.tleg .lg.xn::before{display:none}
+.tlegd{display:contents}.tlegd>summary{display:none}
+/* runda 12, telefon: bez lepkiej kolumny nazw (nazwa budynku nad wierszem, przyklejona do lewej), legenda zwinięta, niższy panel szczegółów */
+@media (max-width:560px){
+  .tscroll{--lbl:0px}
+  .trow2{flex-direction:column}.trow2 .tlane{flex:none}
+  .trow2 .tlbl{flex:none;width:auto;align-self:flex-start;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:5px 8px 0;background:none;box-shadow:none;border-right:0;max-width:calc(100vw - 60px)}
+  .trow2 .tlbl b{font-size:12.5px}
+  .thead .tlbl{display:none}
+  .ttree2 .tbar{gap:6px;margin-bottom:4px}
+  .ttree2 .tbar .tfilt{flex:1 1 0;min-width:0;font-size:12.5px;line-height:1.15;padding:3px 6px;white-space:normal}
+  .tlegd{display:block;flex:1 1 100%}
+  .tlegd>summary{display:list-item;cursor:pointer;font-size:12px;color:var(--muted);padding:2px 0;min-height:24px}
+  .tlegd[open]>summary{margin-bottom:2px}
+  .modal .tdet{max-height:38vh;overflow:auto}
+}
 .modal .xchip{position:absolute;z-index:3;min-height:26px;padding:1px 9px;font-size:12.5px;line-height:1.2;white-space:nowrap;border:1px dashed #9cc4ff!important;border-radius:13px;color:#cfe2ff;background:rgba(22,30,44,.94)!important;box-shadow:0 2px 6px rgba(0,0,0,.6)!important;cursor:pointer}
 .modal .xchip.on{border-color:#9be28a!important;color:#d6f5cc;background:rgba(20,36,18,.94)!important}
 @media (pointer:coarse){.modal .xchip{min-height:34px;font-size:13.5px;padding:2px 12px;border-radius:17px}}
@@ -637,7 +652,7 @@ button.primary{background:linear-gradient(180deg,#c8963c 0%,#9a6a26 45%,#6e4716 
   .tdet .tst{font-size:11px;padding:1px 6px;white-space:nowrap}
 }
 @media (pointer:coarse){
-  .tdet{max-height:48vh;overflow:auto;margin-left:-4px;margin-right:-4px}
+  .tdet{max-height:min(48vh,420px);overflow:auto;margin-left:-4px;margin-right:-4px}
   .tacts button,.modal .tfilt,.devtabs button,.pcard>button,.modal .tdet .tx{min-height:44px;min-width:44px}
 }
 </style>

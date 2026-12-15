@@ -1711,8 +1711,8 @@ import { GameAudio } from './audio';
         cells[11] = { label: `Załoga (${n})`, tip: `Załoga: ${n} / ${def.crew}. Żołnierze w środku dokładają strzały (strzelec: 1, wojownik: pół) i leczą rany. Wejście: zaznacz wojsko i kliknij PPM na umocnienie. Kliknij tu, by wypuścić załogę`, poor: !n, icon: () => svgIcon('army'), act: () => { if (n) send({ t: 'ungarrison', bld: b.id }); } };
       }
       // 0.62 (§11.1): badania w STAŁEJ kolejności (jak w liście budynku), zbadane zostają na swoim polu jako „✓”,
-      // pary albo–albo jako jeden kafelek „Wybór”, a gdy się nie mieszczą: strony (1: Gród–Księstwo ze szkoleniem, 2: Królestwo–Korona).
-      // Badania z epok o 2 i więcej wyżej są ukryte (puste pole, żeby nic się nie przesuwało, gdy się pojawią).
+      // pary albo–albo jako jeden kafelek „Wybór”, a gdy się nie mieszczą: strony (1: szkolenie i wcześniejsze epoki, 2: nadmiar).
+      // Badania z epok o 2 i więcej wyżej są ukryte i nie zajmują pól (runda 12: kolejność według epoki, więc odsłonięte dochodzą na koniec).
       const P0 = game.player, era = game.dev.era;
       if (b.kind === 'biblioteka') libraryCells(b, cells);
       if (b.kind === 'townhall') { cells[4] = eraTile(b); cells[5] = doctrineTile(b); }
@@ -1724,33 +1724,37 @@ import { GameAudio } from './audio';
         if (g) { if (groups.has(g)) continue; groups.add(g); }
         tiles.push({ t, grp: g, ep: Math.min(...(g ? TECH_LIST.filter(x => TECHS[x].group === g) : [t]).map(x => TECHS[x].epoch ?? 0)) });
       }
-      const tileBtn = (x: typeof tiles[number]): Btn | null => x.ep >= era + 2 ? null : x.grp ? choiceTile(b, x.grp) : techTile(b, x.t);
+      const tileBtn = (x: typeof tiles[number]): Btn | null => x.grp ? choiceTile(b, x.grp) : techTile(b, x.t);
       if (b.kind === 'swiatynia') {
         // patroni zajmują 4–7, moc patrona 8, krucjata 10, pielgrzymka 11: badania wiary na 2, 3 i 9
-        [2, 3, 9].forEach((at, i) => { if (tiles[i] && !cells[at]) cells[at] = tileBtn(tiles[i]); });
+        const sh = tiles.filter(x => x.ep < era + 2);
+        [2, 3, 9].forEach((at, i) => { if (sh[i] && !cells[at]) cells[at] = tileBtn(sh[i]); });
       } else if (tiles.length) {
-        const start = b.kind === 'townhall' ? 6 : b.kind === 'biblioteka' ? 2 : trains.length ? Math.max(4, trains.length) : 0;
+        // runda 12: kolejność według epoki (w epoce: jak w liście budynku), badania z epok o 2 i więcej wyżej ukryte i NIE zajmują pól:
+        // nowo odsłonięte badania zawsze dochodzą na koniec, więc nic się nie przesuwa, a strona 1 jest pełna (bez dziur);
+        // strona 2 to tylko nadmiar. Szkolenie: badania od drugiego rzędu, chyba że od pierwszego wolnego pola wszystkie zmieszczą się na jednej stronie.
+        const all = tiles.map((x, i) => ({ x, i })).sort((p, q) => p.x.ep - q.x.ep || p.i - q.i).map(o => o.x);
+        const shown = all.filter(x => x.ep < era + 2);
         const last = def.crew ? 9 : 10, free = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter(i => !cells[i]);
+        let start = b.kind === 'townhall' ? 6 : b.kind === 'biblioteka' ? 2 : trains.length ? Math.max(4, trains.length) : 0;
+        if (trains.length && trains.length < start && b.kind !== 'townhall' && all.length > free(start, last).length && all.length <= free(trains.length, last).length) start = trains.length;
         const one = free(start, last);
-        if (tiles.length <= one.length) tiles.forEach((x, i) => { cells[one[i]] = tileBtn(x); });
+        if (shown.length <= one.length) shown.forEach((x, i) => { cells[one[i]] = tileBtn(x); });
         else {
-          // dwie strony: pole 10 to „▸ Dalej” / „◂ Wróć”, pole 11 zostaje dla „Przerwij”
-          const s1 = free(start, 9), early = tiles.filter(x => x.ep <= 2), p1 = early.slice(0, s1.length);
-          const p2 = [...early.slice(s1.length), ...tiles.filter(x => x.ep > 2)];
-          const showP2 = p2.some(x => x.ep < era + 2);
-          let page = showP2 ? techPage[b.kind] ?? 0 : 0;
+          // dwie strony: pole 10 to „Dalej 1/2” / „Wróć”, pole 11 zostaje dla „Przerwij”
+          const s1 = free(start, 9), p1 = shown.slice(0, s1.length), p2 = shown.slice(s1.length);
+          let page = techPage[b.kind] ?? 0;
           if (page > 1) page = 0;
           const busyOn = (list: typeof tiles) => list.some(x => (x.grp ? TECH_LIST.filter(y => TECHS[y].group === x.grp) : [x.t]).includes(b.research as TechId));
           if (page === 0) p1.forEach((x, i) => { cells[s1[i]] = tileBtn(x); });
           else {
-            // strona 2 bez szkolenia: badania od pierwszego wolnego pola (pola stałe zostają)
-            trains.forEach((_, i) => { cells[i] = null; });
-            const s2 = free(0, 9);
-            p2.forEach((x, i) => { if (s2[i] !== undefined) cells[s2[i]] = tileBtn(x); });
+            // strona 2: same badania z nadmiaru od pola 0 (bez szkolenia i bez pól stałych: epoka i doktryna są na stronie 1)
+            for (let i = 0; i < 10; i++) cells[i] = null;
+            p2.forEach((x, i) => { if (i < 10) cells[i] = tileBtn(x); });
           }
-          if (showP2) cells[10] = {
-            label: page ? '◂ Wróć' : '▸ Dalej',
-            tip: page ? 'Strona 1/2: szkolenie i badania Grodu i Księstwa' : `Strona 2/2: badania Królestwa i Korony (${p2.filter(x => x.ep < era + 2).map(x => x.grp ? GROUP_INFO[x.grp]?.label ?? 'Wybór' : TECHS[x.t].short ?? TECHS[x.t].name).join(', ')})`,
+          cells[10] = {
+            label: page ? 'Wróć' : 'Dalej 1/2',
+            tip: page ? 'Strona 1/2: szkolenie i pierwsze badania' : `Strona 2/2: ${p2.map(x => x.grp ? `Wybór: ${GROUP_INFO[x.grp]?.label ?? '…'}` : TECHS[x.t].short ?? TECHS[x.t].name).join(', ')}`,
             active: busyOn(page ? p1 : p2),
             icon: () => svgIcon(page ? 'back' : 'more'),
             act: () => { techPage[b.kind] = page ? 0 : 1; cmdSig = ''; },
@@ -2018,9 +2022,14 @@ import { GameAudio } from './audio';
     tip.replaceChildren(...kids);
     tip.classList.toggle('act', !!tt || !!b.tech || !!tip.querySelector('.lack button'));
     tip.style.display = 'block';
+    // runda 12: na dotyku opis stoi NAD całą siatką (nie zasłania sąsiednich przycisków), a gdy jest za wysoki, przewija się w sobie
+    const cb = cmdBox.getBoundingClientRect(), inGrid = r.top >= cb.top - 2 && r.bottom <= cb.bottom + 2;
+    const above = matchMedia('(pointer:coarse)').matches && inGrid ? cb.top : r.top;
+    tip.style.maxHeight = inGrid ? `${Math.max(120, above - 16)}px` : '';
+    tip.style.overflowY = inGrid ? 'auto' : '';
     const w = tip.offsetWidth;
     tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
-    tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 8)}px`;
+    tip.style.top = `${Math.max(8, above - tip.offsetHeight - 8)}px`;
     tipPinned = pin;
   }
 
@@ -3581,7 +3590,7 @@ import { GameAudio } from './audio';
     const fr = sc.closest<HTMLElement>('.frame');
     if (!fr) return null;
     const fq = fr.getBoundingClientRect(), sr = sc.getBoundingClientRect(), det = sc.parentElement?.querySelector<HTMLElement>('.tdet');
-    const lbl = sc.querySelector<HTMLElement>('.trow2 .tlbl')?.offsetWidth ?? 0;
+    const lbl = parseFloat(getComputedStyle(sc).getPropertyValue('--lbl')) || 0;
     const cs = getComputedStyle(fr), ft = fq.top + fr.clientTop, fb = fq.top + fr.clientTop + fr.clientHeight - parseFloat(cs.paddingBottom), dq = det?.getBoundingClientRect();
     // do przewijania: obszar okna nad panelem przyklejonym do dołu (po przewinięciu drzewo może wypełnić całe okno);
     // do chipów: to, co widać teraz (drzewo bywa krótsze od okna, panel jeszcze nieprzyklejony stoi niżej)
@@ -3715,8 +3724,11 @@ import { GameAudio } from './audio';
     // 0.62: domyślnie „Dostępne teraz + następna epoka” (niezbadane do epoki o jeden wyżej; zbadane jako „✓ n” przy budynku)
     const near = el('button', { type: 'button', className: `tfilt${treeNear ? ' on' : ''}`, textContent: `${treeNear ? '☑' : '☐'} Dostępne teraz + następna epoka`, title: treeNear ? 'Pokaż całe drzewo' : 'Pokaż tylko niezbadane badania do następnej epoki' });
     near.addEventListener('click', () => { treeNear = !treeNear; treeScroll = -1; renderDev(true); });
-    wrap.append(el('div', { className: 'tbar' }, near, filt, el('span', { className: 'tleg' }, ...['done', 'open', 'busy', 'lock', 'nob', 'lost'].map(k => el('span', { className: `lg ${k}`, textContent: ST_WORD[k] })),
-      el('span', { className: 'lg xn', textContent: '↗ wymaga spoza budynku' }))));
+    // runda 12: legenda zwijana (na telefonie domyślnie zwinięta: filtry i legenda zajmowały ~170 px nad drzewem)
+    const leg = el('details', { className: 'tlegd' }, el('summary', { textContent: 'Legenda' }), el('span', { className: 'tleg' }, ...['done', 'open', 'busy', 'lock', 'nob', 'lost'].map(k => el('span', { className: `lg ${k}`, textContent: ST_WORD[k] })),
+      el('span', { className: 'lg xn', textContent: '↗ wymaga spoza budynku' })));
+    if (!matchMedia('(max-width:560px)').matches) leg.open = true;
+    wrap.append(el('div', { className: 'tbar' }, near, filt, leg));
     // widoczne węzły: przy filtrze niezbadane do epoki era+1, a zawsze zaznaczony węzeł z jego wymaganiami krzyżowymi
     const keep = new Set<TechId>(treeSel ? [treeSel, ...crossPairs(treeSel).flat()] : []);
     const P = game.player, show = (t: TechId) => !treeNear || keep.has(t) || (!P.techs.includes(t) && (TECHS[t].epoch ?? 0) <= era + 1 && techState(t).st !== 'lost');
