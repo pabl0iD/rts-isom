@@ -9,23 +9,20 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { Command, Game, SaveData, WARD_MUL, loadGame } from '../src/sim/game';
 import { ClientMsg, ClientView, DEFAULT_OPTIONS, KoronaHouse, KoronaInfo, KoronaMe, MatchOptions, ServerMsg, encodeSnapshot } from '../src/net/protocol';
 import type { Conn } from '../src/net/rooms';
-import { FACTION_LIST, FactionId } from '../src/sim/rules';
-import { chronText } from '../src/sim/chronicle';
-import { TECHS, UNITS } from '../src/sim/rules';
 import { MapType } from '../src/sim/mapgen';
 import { KoronaStore, SeasonRow, SeasonSummary } from './store';
-/** 0.62: tempo rozwoju w trybie Korona (§8.4 projektu): czas badań epok ×3, zwykłych od Księstwa ×1,5, księgi z Biblioteki ×0,25. */
-/** 0.63: księgi i sól ×0,22 (namiestnik dochodzi do Korony w ok. 4–5 h czasu świata). */
-export const KORONA_TECH_PACE = { era: 3, time: 1.5, rare: 0.22 };
+import {
+  ELDER_ONLY, GLORY_EVERY, GLORY_WINDOWS, HOUSES, KORONA_TECH_PACE, MIN_ACTIVE, NEW_LORD_SHIELD, PLACE_BONUS, SIEGE_LORD_SHIELD, WorldRules,
+  absenceReport, applyKoronaRules, battleWins, controlHouse, doctrineCmd, grantNewLord, houseFactions, isActiveCmd, koronaGameOptions,
+  koronaMatchOptions, landsOf, pickFreeHouse, seasonOrder, worldNews,
+} from '../src/sim/korona-rules';
+// (test i narzędzia importują HOUSES i tempo stąd)
+export { HOUSES, KORONA_TECH_PACE };
 
-export const HOUSES = ['Ród Orła', 'Ród Wilka', 'Ród Niedźwiedzia', 'Ród Jelenia', 'Ród Sokoła', 'Ród Tura', 'Ród Smoka', 'Ród Dzika'];
 const TICK = 1 / 30;
 const SNAPSHOT_EVERY = 2;
-/** Co ile sekund gry: zapis świata do bazy, chwała, stan Korony u graczy. */
-const SAVE_EVERY = 120, GLORY_EVERY = 300, INFO_EVERY = 10;
-/** Nagroda na koniec sezonu za miejsce rodu (dla członków, którzy grali co najmniej pół godziny). */
-const PLACE_BONUS = [300, 150, 75];
-const MIN_ACTIVE = 1800;
+/** Co ile sekund gry: zapis świata do bazy, stan Korony u graczy (chwała: GLORY_EVERY z korona-rules). */
+const SAVE_EVERY = 120, INFO_EVERY = 10;
 
 export interface KoronaConfig {
   /** Rozmiar mapy (domyślnie 1024) i rodzaj lądu. */
@@ -67,12 +64,8 @@ interface Member {
   /** Okresy chwały zaliczone dziś (limit dzienny: chwała nie rośnie od siedzenia całą dobę). */
   day: string; windows: number;
 }
-/** Rozkazy tylko dla starszego rodu: skarbiec, dyplomacja, wiara, dynastia, zarządca i decyzje (inaczej jeden członek mógłby zaszkodzić całemu rodowi). */
-const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'dropitem', 'pilgrim', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
-/** Rozkazy, które liczą się jako aktywność (chwała): realne działanie wojskiem, chłopami albo budynkami. */
-const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'capture', 'gather', 'build', 'wall', 'help', 'train', 'research', 'rally', 'patrol', 'guard', 'garrison', 'ungarrison', 'scribe', 'unscribe', 'sortie', 'board', 'unload', 'seatrade', 'cast', 'expedition', 'scholars', 'retreat', 'stance', 'volley']);
 /** Najwięcej okresów chwały (po 5 min) na dobę: 3 godziny gry. */
-const WINDOWS_PER_DAY = 36;
+const WINDOWS_PER_DAY = GLORY_WINDOWS;
 /** Miejsce w rodzie wygasa po tylu ms nieobecności. */
 const MEMBER_TTL = 48 * 3600e3;
 /**
@@ -101,13 +94,9 @@ export function ipKey(ip: string): string {
 const CODE_FAILS_PER_HOUR = 30;
 /** Danina na godzinę, gdy rodem rządzi starszy, który nie jest założycielem. */
 const TRIBUTE_CAP = 200;
-/** Nowy władca rodu: rozejm ze wszystkimi (s) i zapas na start, gdy ród jest w ruinie. */
-const NEW_LORD_SHIELD = 600, SIEGE_LORD_SHIELD = 180;
 /** Zakładanie kont: najwyżej tyle z jednego adresu na godzinę; wejść z jednego łącza na minutę. */
 /** Nowe konta na godzinę: z adresu IPv4 (wspólny adres sieci komórkowej: kilku znajomych) i z podsieci IPv6 /56. */
 const ACCOUNTS_PER_HOUR = 5, ACCOUNTS_PER_HOUR_V6 = 6, ENTERS_PER_MIN = 6;
-/** Chwała za wygraną bitwę (wpis kroniki: mniejsze straty niż przeciwnik), mnożona przez wagę bitwy. */
-const BATTLE_GLORY = 4;
 interface Sess { conn: Conn; account: number; name: string; team: number; view: ClientView; heard: number; lastChat: number; }
 
 const hashKey = (key: string) => createHash('sha256').update('korona:' + key).digest('hex');
@@ -184,10 +173,11 @@ export class KoronaServer {
   }
 
   private worldOpts(): MatchOptions {
-    return { ...DEFAULT_OPTIONS, korona: true, regicide: false, fog: true, beasts: true, nations: true, events: true, missions: true, nawia: true, war: true, seasons: true, pace: 'spokojne', bots: 0, difficulty: 'sredni' };
+    return koronaMatchOptions(DEFAULT_OPTIONS);
   }
-  private factions(seasonNo: number): FactionId[] {
-    return HOUSES.map((_, i) => FACTION_LIST[(i + seasonNo) % FACTION_LIST.length]);
+  /** Zasady wojny o koronę z konfiguracji serwera. */
+  private rules(): WorldRules {
+    return { hold: this.cfg.holdHours * 3600, share: this.cfg.share, reach: 24, decay: 0.25, claim: 600, pace: KORONA_TECH_PACE };
   }
 
   private async newSeason() {
@@ -205,10 +195,7 @@ export class KoronaServer {
   }
   private createWorld(seed: string, no: number): Game {
     const o = this.worldOpts();
-    return new Game({ seed, size: this.cfg.size, type: this.cfg.type }, {
-      mode: 'podboj', players: HOUSES.length, names: [...HOUSES], factions: this.factions(no),
-      regicide: false, fog: true, techPace: { ...KORONA_TECH_PACE }, waves: o.waves, beasts: true, nations: true, events: true, pace: 'spokojne', missions: true, nawia: true, war: true, seasons: true, bots: 0,
-    });
+    return new Game({ seed, size: this.cfg.size, type: this.cfg.type }, koronaGameOptions(HOUSES, houseFactions(no), KORONA_TECH_PACE, o.waves));
   }
   private async resume(cur: SeasonRow) {
     this.season = cur;
@@ -230,10 +217,8 @@ export class KoronaServer {
   /** Nowa albo wczytana gra: ustawienia Korony, których nie ma w zapisie. */
   private adopt(g: Game) {
     this.game = g;
-    g.recordReplay = false; g.replayCmds = [];
     // 0.62: jedno drzewo wszędzie, ale w trwałym świecie wolniej: epoki ×3, badania od Księstwa ×1,5, księgi i sól ×0,22 (0.63)
-    g.techPace = { ...KORONA_TECH_PACE };
-    if (g.war) { g.war.hold = this.cfg.holdHours * 3600; g.war.rules = { solo: true, share: this.cfg.share, reach: 24, decay: 0.25, claim: 600 }; }
+    applyKoronaRules(g, this.rules());
     this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);
     g.world.dirty = [];
     this.since = g.time;
@@ -271,14 +256,8 @@ export class KoronaServer {
     if (!g || !s || this.ending) return;
     this.ending = true;
     try {
-      const v = g.war?.view(g);
-      const lands = HOUSES.map((_, t) => v?.own.find(([u]) => u === t)?.[1] ?? 0);
-      const winners = g.winners?.filter(t => t < HOUSES.length) ?? [];
       // miejsca: zwycięzcy (korona albo podbój), potem ziemie, potem budowle
-      const score = (t: number) => (winners.includes(t) ? 1e6 : 0) + (g.defeated[t] ? 0 : 1e3) + lands[t] * 10 + g.buildings.filter(b => b.team === t).length / 1000;
-      const order = HOUSES.map((_, t) => t).sort((a, b) => score(b) - score(a));
-      const place = HOUSES.map((_, t) => order.indexOf(t));
-      const why = winners.length ? (g.winnerName ? `${g.winnerName} zdobywa koronę` : 'podbój') : `koniec sezonu: najwięcej ziem (${lands[order[0]]})`;
+      const { lands, order, place, why } = seasonOrder(g, HOUSES.length);
       const all = [...this.members.values()];
       const bonus: { account: number; glory: number; active: number }[] = [];
       const crowns: number[] = [];
@@ -364,45 +343,18 @@ export class KoronaServer {
     if (!g) return;
     const now = Date.now();
     for (const s of [...this.sessions.values()]) if (now - s.heard > this.cfg.silentMs) { this.cfg.log(`Korona: ${s.name} milczy, odłączam`); this.leave(s.conn); }
-    for (let t = 0; t < HOUSES.length; t++) {
-      const members = this.memberCount(t), online = this.onlineCount(t);
-      if (online) this.offSince[t] = g.time;
-      if (g.defeated[t]) {
-        g.wards.delete(t);
-        if (this.reviveAt[t] < 0) this.reviveAt[t] = g.time + this.cfg.reviveMin * 60 * (members ? 1 : 2);
-        else if (g.time >= this.reviveAt[t]) {
-          const ok = g.revive(t);
-          if (ok) g.shield(t, NEW_LORD_SHIELD);
-          this.reviveAt[t] = ok ? -1 : g.time + 60;
-        }
-        continue;
-      }
-      this.reviveAt[t] = -1;
-      if (online) { g.setKeeper(t, false); g.wards.delete(t); continue; }
-      g.setKeeper(t, true, !members);
-      const k = g.keepers.get(t);
-      if (k) k.grow = true;
-      const calm = g.time - (g.hurtAt[t] ?? -1e9) >= this.cfg.calmMin * 60;
-      if (members && g.time - this.offSince[t] >= this.cfg.wardMin * 60 && (calm || g.wards.has(t))) g.wards.add(t); else g.wards.delete(t);
-    }
+    const clk = { offSince: this.offSince, reviveAt: this.reviveAt };
+    for (let t = 0; t < HOUSES.length; t++) controlHouse(g, t, this.memberCount(t), this.onlineCount(t), clk, this.cfg);
   }
 
   /** Chwała: członkowie, którzy w ostatnich 5 minutach wydali rozkaz, dostają 1 + liczbę ziem rodu. */
   private async glory() {
     const g = this.game, s = this.season;
     if (!g || !s) return;
-    const v = g.war?.view(g);
-    const lands = (t: number) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
+    const lands = landsOf(g);
     // wygrane bitwy z kroniki: strona rodu z mniejszymi stratami niż każdy przeciwnik
-    const won = new Array(HOUSES.length).fill(0);
-    for (const e of g.chronicle.entries) {
-      if (e.id <= this.chronSeen) continue;
-      this.chronSeen = Math.max(this.chronSeen, e.id);
-      if (e.k !== 'battle' || !e.tm || !e.n) continue;
-      const side = e.tm.map((t, i) => [t, e.n![i]] as const).filter(([t]) => t >= 0 && t < HOUSES.length);
-      // tylko bitwy z innym rodem (bestie, Nawia i ludy się nie liczą: inaczej chwała z polowań)
-      for (const [t, lost] of side) if (e.tm.some((u, i) => u !== t && u >= 0 && u < HOUSES.length && !g.friends(t, u) && e.n![i] > lost)) won[t] += BATTLE_GLORY * e.w;
-    }
+    const bw = battleWins(g, this.chronSeen, HOUSES.length), won = bw.won;
+    this.chronSeen = bw.seen;
     const list: { account: number; glory: number; active: number }[] = [];
     const now = this.cfg.now(), today = new Date(now).toISOString().slice(0, 10);
     const online = new Set([...this.sessions.values()].map(x => x.account));
@@ -444,8 +396,7 @@ export class KoronaServer {
       case 'cmd': {
         if (!g || !m.c || typeof m.c !== 'object' || (m.c as Command).t === 'evening') break;
         // doktryna to wybór na całą grę rodu: tylko starszy (0.55)
-        { const c = m.c as Command; const rb = c.t === 'unresearch' ? this.game?.building(c.bld) : undefined;
-          if (((c.t === 'research' && TECHS[c.tech]?.group) || (rb?.research && TECHS[rb.research]?.group)) && this.elder(s.team) !== s.account) { this.chat(conn, 'Doktrynę rodu wybiera i przerywa starszy rodu.'); break; } }
+        if (doctrineCmd(g, m.c as Command) && this.elder(s.team) !== s.account) { this.chat(conn, 'Doktrynę rodu wybiera i przerywa starszy rodu.'); break; }
         if (ELDER_ONLY.has((m.c as Command).t) && this.elder(s.team) !== s.account) {
           const e = this.members.get(this.elder(s.team));
           this.chat(conn, `Skarbiec, dyplomację, wiarę i dynastię prowadzi starszy rodu${e ? `: ${e.name}` : ''}. Starszym jest najdawniejszy członek rodu, który jest w grze.`);
@@ -475,13 +426,8 @@ export class KoronaServer {
         }
         try { g.external(s.team, m.c); } catch (e) { this.cfg.log('Korona: zła komenda', e); }
         // aktywność (chwała) tylko z rozkazów, które coś robią: znany rodzaj i, gdy wskazuje jednostki, choć jedna własna
-        const c = m.c as Command & { ids?: unknown; bld?: unknown; id?: unknown };
-        const own = Array.isArray(c.ids) ? c.ids.some(id => typeof id === 'number' && g.ownsUnit(s.team, id))
-          : typeof c.bld === 'number' ? g.building(c.bld)?.team === s.team
-          : typeof c.id === 'number' ? g.ownsUnit(s.team, c.id)
-          : false;  // odwrót rannych niczego nie wskazuje: chwały za samo przełączanie nie ma
         const mem = this.members.get(s.account);
-        if (mem && ACTIVE_CMDS.has(c.t) && own) mem.lastCmd = g.time;
+        if (mem && isActiveCmd(g, s.team, m.c as Command)) mem.lastCmd = g.time;
         break;
       }
       case 'khouse': void this.houseCmd(s, m).catch(e => this.cfg.log('Korona: sprawa rodu nieudana', e)); break;
@@ -565,11 +511,8 @@ export class KoronaServer {
         else {
           // nowy władca rodu po komputerze: rozejm ze wszystkimi i zapas, gdy ród jest w ruinie;
           // ale nie dla rodu właśnie oblężonego (konto-słup nie ratuje komputera przed zdobyciem)
-          const siege = g.underAttack(t);
-          const army = g.units.filter(u => u.team === t).length;
           // oblężony: tylko krótki rozejm (3 minuty na zorientowanie się), bez zapasu
-          g.shield(t, siege ? SIEGE_LORD_SHIELD : NEW_LORD_SHIELD);
-          if (!siege && army < 12) for (const r of ['food', 'wood', 'stone', 'gold'] as const) g.players[t].res[r] += 250;
+          const { siege, army } = grantNewLord(g, t);
           await this.newInvite(t);
           text = `Obejmujesz władzę: ${HOUSES[t]}. Do tej pory rządził nim komputer. ` + (siege
             ? `Ród jest właśnie oblegany: masz tylko ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.`
@@ -632,13 +575,9 @@ export class KoronaServer {
       if (t === undefined) return 'Nie ma rodu z takim kodem zaproszenia.';
       return full(+t) ? `${HOUSES[+t]} jest pełny.` : +t;
     }
-    const v = g.war?.view(g);
-    const lands = (t: number) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
-    const siege = (t: number) => g.underAttack(t);
     const free = HOUSES.map((_, t) => t).filter(t => !this.memberCount(t));
     if (!free.length) return 'Wszystkie rody mają już władców. Poproś starszego któregoś rodu o kod zaproszenia albo poczekaj na następny sezon.';
-    free.sort((a, b) => Number(g.defeated[a]) - Number(g.defeated[b]) || Number(siege(a)) - Number(siege(b)) || lands(a) - lands(b) || a - b);
-    return free[0];
+    return pickFreeHouse(g, free);
   }
 
   private async newInvite(t: number) {
@@ -757,48 +696,14 @@ export class KoronaServer {
     return info;
   }
 
-  /**
-   * Wieści z ostatniej doby: najważniejsze wpisy kroniki świata (wielkie bitwy, upadki grodów, odrodzenia, korona)
-   * jako krótkie zdania z godziną (czas rzeczywisty), najnowsze pierwsze.
-   */
+  /** Wieści z ostatniej doby (korona-rules: worldNews). */
   private news(g: Game): { at: number; text: string }[] {
-    const now = this.cfg.now(), from = g.time - 86400;
-    const big = g.chronicle.entries.filter(e => e.t >= from && e.k !== 'news' && e.k !== 'trade' && e.k !== 'session' && e.k !== 'start'
-      && (e.w >= 2 || e.k === 'defeat' || e.k === 'win') && (!e.tm || e.tm.some(t => t >= 0 && t < HOUSES.length)));
-    return big.slice(-6).reverse().map(e => ({ at: Math.round(now - (g.time - e.t) * 1000), text: chronText(e, g.names) }));
+    return worldNews(g, this.cfg.now(), g.time - 86400, HOUSES.length);
   }
 
-  /**
-   * List od namiestnika: co działo się z rodem przez `away` sekund nieobecności (bitwy, straty, budowy, najazdy, ziemie).
-   * Tylko po dłuższej nieobecności (od 10 minut); liczone z kroniki i stanu świata, bez osobnego zapisu.
-   */
+  /** List od namiestnika (korona-rules: absenceReport). */
   report(g: Game, team: number, away: number): string[] | undefined {
-    if (away < 600) return undefined;
-    const from = g.time - away, mine = (e: { tm?: number[] }) => !!e.tm?.includes(team);
-    const es = g.chronicle.entries.filter(e => e.t >= from && mine(e));
-    const out: string[] = [];
-    const h = Math.floor(away / 3600), mn = Math.round((away % 3600) / 60);
-    out.push(`Nie było cię ${h ? `${h} h ` : ''}${mn} min. Rodem kierował namiestnik.`);
-    const battles = es.filter(e => e.k === 'battle').length;
-    const lost = es.filter(e => e.k === 'fall' && e.tm![0] === team), razed = es.filter(e => e.k === 'fall' && e.tm![0] !== team);
-    const built = es.filter(e => e.k === 'build').length;
-    out.push(battles ? `Bitwy z udziałem rodu: ${battles}.` : 'Żadnej większej bitwy.');
-    if (lost.length) out.push(`Utracone budowle: ${lost.length}${lost.some(e => e.s === 'townhall') ? ' (w tym gród!)' : ''}.`);
-    if (razed.length) out.push(`Zburzone budowle wroga: ${razed.length}.`);
-    if (built) out.push(`Nowe ważne budowle: ${built}.`);
-    const raid = g.raidedBy[team];
-    // imię napastnika tylko, gdy ród go widział (bitwa albo upadek budowli z udziałem obu stron w kronice); inaczej mgła
-    const known = raid && es.some(e => (e.k === 'battle' || e.k === 'fall') && e.tm!.includes(raid[0]));
-    if (raid && raid[1] >= from && raid[0] >= 0) out.push(`Ostatni najazd: ${known ? g.names[raid[0]] ?? '?' : 'nieznany wróg'} (${Math.max(1, Math.round((g.time - raid[1]) / 60))} min temu).`);
-    const wv = g.war?.view(g, team);
-    if (wv) {
-      const own = wv.own.find(([t]) => t === team)?.[1] ?? 0;
-      out.push(`Ziemie rodu: ${own} z ${wv.total} (korona wymaga ${wv.need}).${wv.chain && wv.chain.moveIn >= 0 ? ' Stolica padła!' : ''}`);
-    }
-    const P = g.players[team];
-    out.push(`Skarbiec: ${Math.floor(P.res.food)} żywności, ${Math.floor(P.res.wood)} drewna, ${Math.floor(P.res.stone)} kamienia, ${Math.floor(P.res.gold)} złota. Wojsko: ${g.units.filter(u => u.team === team && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal).length}.`);
-    for (const e of es.filter(e => e.w >= 3 && e.k !== 'session').slice(-2)) out.push(chronText(e, g.names));
-    return out;
+    return absenceReport(g, team, away);
   }
 
   /** Testy i podgląd: członkowie rodów. */
