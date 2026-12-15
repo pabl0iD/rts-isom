@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.61)
+# Korona: izometryczny RTS (wersja 0.62)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,41 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.62: **przebudowa drzewa badań (część 1): Biblioteka, Księgi i trudniejsze późne epoki.**
+- **Biblioteka** (od Grodu, jedna na gracza; 1500 zdrowia, mało palna, odbudowa za pół ceny):
+  - sama pisze księgę co 90 s;
+  - skrybowie przyspieszają to pisanie. Skrybą może być chłop, kapłan albo mnich (kapłan i mnich liczą się za półtora). Są 2 miejsca, a Uniwersytet dodaje 2;
+  - po ukończeniu wchodzi od razu dwóch skrybów;
+  - w Bibliotece są przyciski „Skryba +” i „Wypuść” (po jednym).
+- **Uniwersytet** (badanie w Bibliotece w Królestwie, 25 ksiąg) daje klucze do późnych badań: Metalurgię i Mechanikę.
+- **Księgi**, nowy rzadki surowiec. Żeton jest na pasku obok ludności, a jego okienko pokazuje, skąd brać księgi. Poza Biblioteką dają je ruiny, wyprawy, krypty i nekropolia, klasztor, miejsca mocy i kursy kogi.
+- **Nowe wymagania epok:**
+  - Księstwo: Biblioteka, badania i 5 ksiąg;
+  - Królestwo: 16 badań (w tym 5 z Księstwa) i 40 ksiąg;
+  - Korona: Uniwersytet, ludność 80 i 85 ksiąg.
+
+  Okno Rozwój ma licznik czasu do celu, np. „brakuje 36 ksiąg, ok. 19 min”.
+- **35 nowych badań:**
+  - stopnie kuźni do IV;
+  - wymagania krzyżowe (badanie potrzebuje klucza z Biblioteki albo Uniwersytetu albo liczby budynków);
+  - dwa wybory albo–albo: Zaciąg albo Pospolite ruszenie, Pawęże albo Długi łuk.
+- **Tempo** (pomiar w grach komputer kontra komputer, mapa 256):
+  - średni komputer: Księstwo ok. 12–15 min, Królestwo ok. 30–36 min;
+  - trudny: Korona ok. 59–62 min;
+  - na mapie 1024 rozwój jest wolniejszy (Korona ok. 85 min), a na 2048 jak w trybie Korona;
+  - w trybie Korona ród wchodzi w ostatnią epokę po ok. 4,4 h czasu świata.
+- **Komputer:**
+  - dostał planistę epok: stawia Bibliotekę, obsadza skrybów i odkłada księgi;
+  - namiestnik w Koronie już nie utyka w Królestwie;
+  - wybory albo–albo dobiera do składu armii.
+- **Interfejs:**
+  - przyciski badań w budynkach mają stałą kolejność i strony („Dalej 1/2”);
+  - podpowiedź pokazuje „Czego brakuje” i ma przycisk „Drzewo ↗”;
+  - drzewo ma filtr „Dostępne teraz + następna epoka” i strzałki wymagań krzyżowych;
+  - kolejne stopnie badań mają cyfry rzymskie;
+  - na telefonie Rozwój jest zaraz po Menu.
+- **W 0.63:** Sól i żupy solne (część kosztu Korony przejdzie na sól), trebusz z własnym modelem, reszta drzewa (ok. 50 badań), modele Biblioteki i Uniwersytetu.
 
 W wersji 0.61: **drzewa, Poczet bohaterów i imienni weterani.**
 - **Graficzne drzewo badań** w oknie Rozwój (H):
