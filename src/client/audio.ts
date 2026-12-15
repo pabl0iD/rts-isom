@@ -267,7 +267,7 @@ export class GameAudio {
         if (prev !== undefined && b.hp < prev - 0.5) {
           const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
           const foes = s.units.filter(u => u.hp > 0 && s.enemy(u.team, s.me) && !UNITS[u.type].animal && !UNITS[u.type].beast && Math.abs(u.x - cx) < 10 && Math.abs(u.y - cy) < 10).length;
-          if (foes >= 3 || s.units.some(u => u.hp > 0 && s.enemy(u.team, s.me) && (u.type === 'taran' || u.type === 'katapulta') && Math.hypot(u.x - cx, u.y - cy) < 14))
+          if (foes >= 3 || s.units.some(u => u.hp > 0 && s.enemy(u.team, s.me) && (u.type === 'taran' || u.type === 'katapulta' || u.type === 'trebusz') && Math.hypot(u.x - cx, u.y - cy) < 14))
             this.siege = Math.min(15, this.siege + Math.min(4, (prev - b.hp) / Math.max(1, b.maxHp) * 40));
         }
         this.bldHp.set(b.id, b.hp);

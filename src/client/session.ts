@@ -258,7 +258,7 @@ export class NetSession implements Session {
     this.opts = start.opts;
     this.world = new World(start.params);
     this.spawn = start.spawns[start.team];
-    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: newMods(), bot: null, dev: newDev(), rare: { ksiegi: 0, sol: 0 } };
+    this.player = { res: { food: 0, wood: 0, stone: 0, gold: 0, iron: 0 }, pop: 0, popCap: 0, faction: start.factions[start.team], ally: start.allies[start.team], ai: false, techs: [], relics: [], mods: newMods(), bot: null, dev: newDev(), rare: { ksiegi: 0, sol: 0 }, trophies: [] };
     this.al = start.allies.map(a => start.allies.reduce((m, b, j) => (a === b ? m | (1 << j) : m), 0));
     for (const [x, y, o] of start.objs) this.world.setObj(x, y, o);
     // mgłę liczymy u siebie z własnych i sojuszniczych jednostek; wrogów i tak przysyła tylko to, co serwer uznał za widoczne

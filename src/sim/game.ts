@@ -9,7 +9,7 @@ import {
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, unitCost, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
-  flammable, newMods, LIB_BASE, LIB_SCRIBE, RARE_GENITIVE, RARE_LIST, Rare, TechCost, scribeWeight, booksText,
+  flammable, newMods, LIB_BASE, LIB_SCRIBE, RARE_GENITIVE, RARE_LIST, Rare, TechCost, scribeWeight, booksText, TROPHIES, TrophyId,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
@@ -25,7 +25,7 @@ import { REALM_FROM, kindLabel } from './regions';
 import { Nawia, NawiaState, nightMul } from './undead';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
-import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, techNeeds, unityFor } from './dev';
+import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, techHome, techNeeds, unityFor } from './dev';
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { AVOID, NAVAL, World } from './world';
@@ -270,6 +270,10 @@ export interface Player {
   rare: Record<Rare, number>;
   /** 0.62: ile Bibliotek gracz już ukończył (odbudowa za pół ceny). */
   libs?: number;
+  /** 0.63: trofea (odblokowują badania zwieńczające; nie są zużywane). */
+  trophies?: TrophyId[];
+  /** 0.63: awaryjne dostawy soli (gdy dla gracza nie znalazło się miejsce na bliską żupę). */
+  saltDole?: boolean;
 }
 
 export interface Projectile {
@@ -338,8 +342,11 @@ export interface GameOptions {
   /** 0.62: tempo rozwoju (brak: z rozmiaru mapy, techPaceFor); serwer Korony ustawia własne. */
   techPace?: TechPace;
 }
-/** 0.62: tempo rozwoju: mnożniki czasu badań epok (era) i zwykłych badań od Księstwa (time) oraz mnożnik pisania ksiąg (rare). */
-export interface TechPace { era: number; time: number; rare: number; }
+/**
+ * 0.62: tempo rozwoju: mnożniki czasu badań epok (era) i zwykłych badań od Księstwa (time) oraz mnożnik pisania ksiąg (rare).
+ * 0.63: salt: mnożnik soli z żup i kog (brak: jak rare).
+ */
+export interface TechPace { era: number; time: number; rare: number; salt?: number; }
 /**
  * Domyślne tempo rozwoju z rozmiaru mapy: do 512 bez zmian; ultra 1024 wolniej (Korona ok. 2,5 h),
  * 2048 jak w trybie Korona (ok. 4 h). Deterministyczne (zależy tylko od rozmiaru).
@@ -669,7 +676,7 @@ export class Game {
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
       ally: i === deadTeam ? 600 : i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
-      ai: i >= humans, techs: [], relics: [], mods: newMods(), bot: isBot(i) ? diff : null, dev: newDev(), rare: { ksiegi: 0, sol: 0 },
+      ai: i >= humans, techs: [], relics: [], mods: newMods(), bot: isBot(i) ? diff : null, dev: newDev(), rare: { ksiegi: 0, sol: 0 }, trophies: [],
     }));
     // dynastie władców (osobne losowanie, żeby nie zmieniać reszty świata)
     if (opts.mode !== 'bitwa') {
@@ -1774,6 +1781,18 @@ export class Game {
     if (!P || !this.contender(team)) return;
     if (path === 'wiara' && P.dyn?.ruler.traits.includes('pobozny')) amount *= 1.5;
     if (addDeed(P.dev, path, amount) && !P.bot) this.msg(team, `Czyny: ${PATHS[path].name} daje punkt rozwoju (do rozdania: ${P.dev.pts}). Okno „Rozwój”.`, 'info');
+  }
+  /** 0.63: mnożnik soli z żup i kog (tempo rozwoju; brak `salt`: jak księgi). */
+  saltPace(): number { return this.techPace.salt ?? this.techPace.rare; }
+  /** 0.63: trofeum dla drużyny (raz; false, gdy już je ma albo nie jest rywalem). Nie jest zużywane. */
+  giveTrophy(team: number, id: TrophyId, how: string): boolean {
+    const P = this.players[team];
+    if (!P || !this.contender(team) || (P.trophies ??= []).includes(id)) return false;
+    P.trophies.push(id);
+    const T = TROPHIES[id], tech = TECHS[T.tech], home = techHome(T.tech);
+    this.story(team, `Trofeum: ${T.name} (${how})! Odblokowuje badanie: ${tech.name} (${home ? BUILDINGS[home].name + ', ' : ''}epoka Korona).`, -1, 'story');
+    this.deed(team, 'wojna', 3);
+    return true;
   }
   itemCost(item: ItemId): Cost {
     const c = ITEMS[item].cost ?? {}, k = this.director?.active('jarmark', this.time) ? 0.7 : 1;

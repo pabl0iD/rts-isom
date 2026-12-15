@@ -4,10 +4,14 @@ import { O, TERRAIN, isTree } from './terrain';
 import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture, booksText } from './rules';
 import { Rng } from './rng';
 
-export type SiteKind = 'ruiny' | 'jaskinia' | 'gaj' | 'kapliczka';
-export const SITE_NAMES: Record<SiteKind, string> = { ruiny: 'Ruiny', jaskinia: 'Jaskinia', gaj: 'Święty gaj', kapliczka: 'Kapliczka' };
+export type SiteKind = 'ruiny' | 'jaskinia' | 'gaj' | 'kapliczka' | 'zupa';
+export const SITE_NAMES: Record<SiteKind, string> = { ruiny: 'Ruiny', jaskinia: 'Jaskinia', gaj: 'Święty gaj', kapliczka: 'Kapliczka', zupa: 'Żupa solna' };
 /** Miejsca mocy (od 0.46): gaje i kapliczki do zajęcia. */
 export const isShrine = (k: SiteKind) => k === 'gaj' || k === 'kapliczka';
+/** 0.63: miejsca zajmowane (miejsca mocy i żupy): wspólny mechanizm zajmowania. Wiara, łaska i czyny tylko dla isShrine. */
+export const isHeld = (k: SiteKind) => isShrine(k) || k === 'zupa';
+/** 0.63: sól z żupy na sekundę (przed mods.salt i tempem): bliska 1/60, bogata 1/30. */
+export const SALT_NEAR = 1 / 60, SALT_RICH = 1 / 30;
 /** Zajęcie miejsca mocy: sekundy przewagi (niczyje / cudze), promień, najwyżej tyle miejsc się liczy. */
 export const SHRINE_CLAIM = 90, SHRINE_TAKE = 150, SHRINE_R = 4, SHRINE_MAX = 3;
 /** Wiara miejsca: gaj Dawnych, kapliczka Chrztu. */
@@ -16,6 +20,7 @@ export const SITE_INFO: Record<SiteKind, string> = {
   ruiny: 'Pradawne ruiny strzeżone przez kościanych wojowników. Kto je oczyści, znajdzie złoto, przedmioty, a czasem mapę skarbów.',
   jaskinia: 'Jaskinia potworów: w głębi czeka silny strażnik. Za nim skarb, przedmioty i szansa na artefakt.',
   gaj: 'Święty gaj Dawnych bogów. Miejsce mocy: zajmuje je ten, kto utrzyma przy nim przez półtorej minuty co najmniej dwie jednostki o łącznej wadze 3, w tym wojownika (kapłan, mnich i wój ważą 2), bez wrogów i bestii w pobliżu. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
+  zupa: 'Żupa solna: szyb z kołowrotem i warzelnia. Zajmuje ją ten, kto utrzyma przy niej przez półtorej minuty co najmniej dwie jednostki o łącznej wadze 3, w tym wojownika, bez wrogów i bestii w pobliżu (cudzą: dwie i pół minuty). Właściciel dostaje sól: bliska żupa 1 na minutę, bogata 2. Sól idzie na epoki Królestwo i Korona oraz na późne badania; nie ma jej na targu.',
   kapliczka: 'Kapliczka z cudownym obrazem. Miejsce mocy: zajmuje je ten, kto utrzyma przy niej przez półtorej minuty co najmniej dwie jednostki o łącznej wadze 3, w tym wojownika (kapłan, mnich i wój ważą 2), bez wrogów i bestii w pobliżu. Właściciel leczy tu wojsko, zbiera czyny Wiary, a moc jego patrona odnawia się o 10% szybciej (najwyżej trzy miejsca; obca wiara: połowa). W Koronie liczy się do ziemi jak baszta, w zasięgu łańcucha.',
 };
 
@@ -23,6 +28,8 @@ export interface Site {
   id: number; kind: SiteKind; x: number; y: number; guards: number[]; looted: number; visited: number[];
   /** Miejsce mocy: właściciel (−1: niczyje), kto je przejmuje i postęp (0–1). */
   owner?: number; capTeam?: number; cap?: number;
+  /** 0.63: żupa: drużyna, dla której postawiono bliską żupę; bogata żupa. */
+  home?: number; rich?: boolean;
 }
 /** Skarb z mapy: miejsce i postęp kopania (s). */
 export interface Treasure { team: number; x: number; y: number; dig: number; }
