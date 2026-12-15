@@ -316,8 +316,8 @@ export class Nations {
         else if (N.kind === 'arabowie') give.gold = (give.gold ?? 0) + 50;
         else if (N.kind === 'klasztor') give.food = (give.food ?? 0) + 40;
       }
-      // 0.62: klasztor-sojusznik co 3 minuty przysyła przepisaną księgę
-      const book = N.kind === 'klasztor' && N.rep[team] >= REP_ALLY && Math.floor(g.time / 60) % 3 === 0 ? 1 : 0;
+      // 0.62: klasztor-sojusznik co 3 minuty przysyła przepisaną księgę (w wolniejszym tempie rozwoju rzadziej; Korona: co 12 min)
+      const book = N.kind === 'klasztor' && N.rep[team] >= REP_ALLY && Math.floor(g.time / 60) % (3 * g.rareEvery()) === 0 ? 1 : 0;
       const keys = Object.keys(give) as Res[];
       if (!keys.length && !book) continue;
       for (const r of keys) P.res[r] += give[r]!;

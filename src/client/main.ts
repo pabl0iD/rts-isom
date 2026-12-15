@@ -2204,6 +2204,7 @@ import { GameAudio } from './audio';
       'Ruiny +3, krypty Nawii +3, nekropolia +12, wyprawy +2 albo +5',
       'Klasztor-sojusznik +1 co 3 min; koga do klasztoru +1 za kurs',
       'Miejsca mocy: +1 co 5 min za każde (najwyżej 3)',
+      'W trwałym świecie Korony i na mapach ultra stałe źródła (Biblioteka, klasztor, koga, miejsca mocy) dają księgi rzadziej',
     ].map(t => el('li', { textContent: t }))));
     kids.push(el('p', { className: 'sub', textContent: 'Księgi wydajesz na badania Biblioteki, późne badania i przejścia do epok. Nie ma ich na targu.' }));
     const acts = el('div', { className: 'acts' });

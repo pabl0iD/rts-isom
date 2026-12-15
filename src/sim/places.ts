@@ -96,8 +96,8 @@ export class Places {
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t]) g.deed(t, 'wiara', Math.min(SHRINE_MAX, n));
     }
-    // 0.62: miejsca mocy: co 5 minut księga za każde (najwyżej za trzy)
-    if (g.steps % 9000 === 0) {
+    // 0.62: miejsca mocy: co 5 minut księga za każde (najwyżej za trzy); w wolniejszym tempie rozwoju rzadziej (Korona: co 20 min)
+    if (g.steps % (9000 * g.rareEvery()) === 0) {
       const per = new Map<number, number>();
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t] && g.players[t]) g.players[t].rare.ksiegi += Math.min(SHRINE_MAX, n);

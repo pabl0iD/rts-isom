@@ -2497,7 +2497,7 @@ export class Game {
         if (this.rnd() < RARE_CHANCE) o.item = TRADE_GOODS[who.kind].item;
         const N = this.nations?.of(port.team);
         if (N && (N.rep[u.team] ?? 0) < TRADE_REP_CAP) this.nations!.change(this, N, u.team, 1, 'udany kurs kupiecki', true);
-        o.rk = TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0;
+        o.rk = o.trips % this.rareEvery() === 0 ? TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0 : 0;
         o.leg = 1;
         const d = this.dockFor(home, u);
         if (!d) { stop(`${UNITS[u.type].name}: nie ma drogi powrotnej do przystani`); return; }
@@ -3058,6 +3058,12 @@ export class Game {
   }
   /** Księgi na sekundę dla drużyny (0 bez Biblioteki). */
   bookRate(team: number): number { const b = this.libraryOf(team); return b ? this.bookRateOf(b) : 0; }
+  /**
+   * 0.62 (runda 12): okresowe źródła ksiąg z mapy (miejsca mocy, klasztor, kursy kogi) w tempie rozwoju: co ile okresów
+   * przychodzi księga (rare 0,25 w Koronie: co czwarty; to samo co mnożenie przez techPace.rare, ale w całych księgach).
+   * Jednorazowe łupy (ruiny, wyprawy, krypty, nekropolia) bez zmian.
+   */
+  rareEvery(): number { return Math.max(1, Math.round(1 / this.techPace.rare)); }
   private updateLibrary(b: Building, dt: number) {
     // 0.62 (runda 12): wolne miejsce dla skryby przez 2 minuty: jedna podpowiedź (do zapełnienia Biblioteki)
     const cap = this.crewCap(b);

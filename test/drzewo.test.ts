@@ -322,6 +322,20 @@ block('T16 źródła ksiąg i techPace', () => {
   check(P.techs.includes('epoka1'), `epoka1 trwa 180 s (×3) (k ${k})`);
   steps(h, 360 - 181 + 0.2);
   check(P.rare.ksiegi === 1, `pusta Biblioteka po 360 s przy rare 0,25: ${P.rare.ksiegi}`);
+  // runda 12: okresowe źródła z mapy też w tempie rozwoju (miejsca mocy co 5 min, przy rare 0,25 co 20 min)
+  const m = new Game({ seed: 'ruiny-3', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, events: false }) as G;
+  const sh = m.places?.s.sites.find(s => s.kind === 'gaj' || s.kind === 'kapliczka');
+  check(!!sh, 'jest miejsce mocy');
+  if (sh) {
+    sh.owner = 0;
+    const PM = m.players[0], at5 = (n: number) => { m.steps = n; const k0 = PM.rare.ksiegi; m.places!.update(m); return PM.rare.ksiegi - k0; };
+    check(at5(9000) === 1, 'miejsce mocy: księga co 5 min (rare 1)');
+    m.techPace = { era: 3, time: 1.5, rare: 0.25 };
+    check(m.rareEvery() === 4, `rareEvery ${m.rareEvery()}`);
+    check(at5(9000) === 0 && at5(27000) === 0 && at5(36000) === 1, 'rare 0,25: księga co 20 min');
+    m.techPace = { era: 1.8, time: 1.25, rare: 0.5 };
+    check(at5(9000) === 0 && at5(18000) === 1, 'rare 0,5: co 10 min');
+  }
 });
 
 block('T20 mapy ultra: wolniejsze tempo rozwoju', () => {
