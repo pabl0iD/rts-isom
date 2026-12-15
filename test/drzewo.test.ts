@@ -1,7 +1,7 @@
 // Testy drzewa badań 0.62: wymagania krzyżowe, albo–albo, epoki z księgami, Biblioteka i skrybowie, mapy premii,
 // zapis i migracja, źródła ksiąg i tempo trybu Korona, komputer stawiający Bibliotekę.
 // Uruchom: npm run test:drzewo
-import { Building, Game, Unit, loadGame, techPaceFor } from '../src/sim/game';
+import { Building, Game, Unit, loadGame, replayGame, techPaceFor } from '../src/sim/game';
 import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, OBJECT_RES, TECHS, TechId, TrophyId, UNITS, bldMaxHp, modArmor, modAtk, scribeWeight, unitCost } from '../src/sim/rules';
 import { DESTS } from '../src/sim/places';
 import { findPath } from '../src/sim/pathfinding';
@@ -970,6 +970,47 @@ block('T35 Uniwersytet: model i wytrzymałość', () => {
   for (const b of old.buildings) if (b.kind === 'biblioteka') { delete b.lv; b.maxHp = base; b.hp = base / 2; }
   const g3 = loadGame(old), l3 = g3.buildings.find(b => b.kind === 'biblioteka')!;
   check(l3.lv === 1 && l3.maxHp === 2 * base && l3.hp === base, `migracja: ${l3.hp}/${l3.maxHp}`);
+});
+
+block('T36 zapis 0.63 i migracja', () => {
+  const g = match('t36', 128, 2), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3', 'uniwersytet'); g.applyMods(0);
+  at(g, 'biblioteka');
+  P.rare.sol = 12.5 + 8; P.rare.ksiegi = 8; P.res.gold += 500; P.trophies = ['kamien'];
+  g.command(0, { t: 'scholars', trophy: 'luska' });
+  check(!!g.places!.scholarsOf(0), 'uczeni w drodze');
+  const z1 = nearOf(g, 1); z1.owner = 1;
+  steps(g, 5);
+  const save = JSON.parse(JSON.stringify(g.toSave()));
+  const h = loadGame(save), Q = h.players[0];
+  check(Math.abs(Q.rare.sol - P.rare.sol) < 1e-9 && JSON.stringify(Q.trophies) === JSON.stringify(P.trophies), `sól ${Q.rare.sol}, trofea ${Q.trophies}`);
+  check(nearOf(h, 1).owner === 1 && h.places!.scholarsOf(0)?.trophy === 'luska', 'żupa rodu 1 i uczeni po wczytaniu');
+  check(h.saltAdded === 0 && zupy(h).length === zupy(g).length, `bez ponownego dodawania żup (${h.saltAdded})`);
+  steps(g, 30); steps(h, 30);
+  check(Math.abs(g.players[1].rare.sol - h.players[1].rare.sol) < 1e-9 && g.time === h.time, `dalej tak samo: ${g.players[1].rare.sol} / ${h.players[1].rare.sol}`);
+  // zapis 0.62: bez żup, bez trofeów i soli
+  const old = JSON.parse(JSON.stringify(save));
+  old.places.sites = old.places.sites.filter((s: { kind: string }) => s.kind !== 'zupa');
+  delete old.places.scholars;
+  for (const p of old.players) { delete p.trophies; if (p.rare) p.rare.sol = 0; }
+  const m = loadGame(old);
+  check(zupy(m).filter(s => s.home !== undefined).length === 2 && m.saltAdded >= 2, `migracja: żupy dodane (${m.saltAdded})`);
+  check(JSON.stringify(m.players[0].trophies) === '[]', `stary zapis: trofea ${JSON.stringify(m.players[0].trophies)}`);
+  const m2 = loadGame(JSON.parse(JSON.stringify(old)));
+  check(JSON.stringify(zupy(m).map(s => [s.x, s.y])) === JSON.stringify(zupy(m2).map(s => [s.x, s.y])), 'migracja deterministyczna');
+  // powtórka (wersja 3): ta sama gra z rozkazów
+  const r = match('t36-r', 128, 2);
+  r.external(0, { t: 'scholars', trophy: 'mapy' });
+  const pe = r.units.find(u => u.team === 0 && u.type === 'peasant')!;
+  r.external(0, { t: 'move', ids: [pe.id], x: pe.x + 4, y: pe.y });
+  steps(r, 20);
+  const rp = JSON.parse(JSON.stringify(r.toReplay()));
+  check(rp.v === 3, `REPLAY_VERSION ${rp.v}`);
+  const q = replayGame(rp);
+  let i = 0;
+  while (q.steps < r.steps) { while (i < rp.cmds.length && rp.cmds[i][0] === q.steps) { q.command(rp.cmds[i][1], rp.cmds[i][2]); i++; } q.step(1 / 30); }
+  const qp = q.unit(pe.id)!, rpu = r.unit(pe.id)!;
+  check(Math.abs(qp.x - rpu.x) < 1e-9 && Math.abs(qp.y - rpu.y) < 1e-9 && q.players[0].rare.sol === r.players[0].rare.sol, `powtórka zgodna (${qp.x.toFixed(2)}/${rpu.x.toFixed(2)})`);
 });
 
 void BUILDINGS;

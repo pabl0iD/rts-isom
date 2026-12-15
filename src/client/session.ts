@@ -9,10 +9,10 @@ import { CHRONICLE_MAX, ChronEntry } from '../sim/chronicle';
 import { Season, seasonAt } from '../sim/seasons';
 import type { ReplayData } from '../sim/game';
 import { DirectorView, directorView } from '../sim/director';
-import { BUILDINGS, BuildingKind, FactionId, RES_LIST, Rare, UNITS, newMods } from '../sim/rules';
+import { BUILDINGS, BuildingKind, FactionId, RES_LIST, Rare, TrophyId, UNITS, newMods } from '../sim/rules';
 import { Vision } from '../sim/vision';
 import { World } from '../sim/world';
-import { HeroInfo, MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeEffects, decodeHero, decodeLoot, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeUnit } from '../net/protocol';
+import { HeroInfo, MatchOptions, SNAP_UNIT_FIELDS, Snapshot, StartMsg, decodeBuilding, decodeCorpses, decodeEffects, decodeHero, decodeLoot, decodeProjectiles, decodeRelicKinds, decodeTechs, decodeTrophies, decodeUnit } from '../net/protocol';
 import { ARTIFACT_KEYS, BASE_PRICE, TRADE_RES } from '../sim/rules';
 import { BEAST_COLOR, HORDE_COLOR } from './sprites';
 
@@ -32,6 +32,8 @@ export interface Session {
   readonly player: Player;
   /** 0.62: rzadkie surowce gracza (księgi; sól od 0.63) — to samo co player.rare. */
   readonly rare: Record<Rare, number>;
+  /** 0.63: trofea gracza (odblokowują badania zwieńczające) — to samo co player.trophies. Sól w `rare.sol` bywa ułamkowa: pokazuj Math.floor. */
+  readonly trophies: TrophyId[];
   /** Komunikaty dla tego gracza (najnowsze na końcu). */
   readonly messages: GameMessage[];
   /** Krótka wiadomość dla gracza na ekranie (podpowiedź, ostrzeżenie). */
@@ -107,6 +109,7 @@ export class LocalSession implements Session {
   get time() { return this.game.time; }
   get player() { return this.game.players[this.me]; }
   get rare() { return this.game.players[this.me].rare; }
+  get trophies() { return this.game.players[this.me].trophies ?? []; }
   get messages() { return this.game.messages.filter(m => m.team === this.me || m.team === -1); }
   note(text: string, kind: GameMessage['kind'] = 'warn') { this.game.messages.push({ text, kind, t: this.game.time, team: this.me }); }
   get spawn() { return this.game.spawns[this.me]; }
@@ -213,6 +216,7 @@ export class NetSession implements Session {
   time = 0;
   player: Player;
   get rare() { return this.player.rare; }
+  get trophies() { return this.player.trophies ?? []; }
   messages: GameMessage[] = [];
   note(text: string, kind: GameMessage['kind'] = 'warn') { this.messages.push({ text, kind, t: this.time, team: this.me }); }
   nextWaveIn: number | null = null;
@@ -317,6 +321,7 @@ export class NetSession implements Session {
     [this.player.pop, this.player.popCap] = info.pop;
     if (info.rk) this.player.rare = { ksiegi: info.rk[0], sol: info.rk[1] ?? 0 };
     this.player.libs = info.lb ?? 0;
+    this.player.trophies = decodeTrophies(info.tr ?? 0);
     for (const [text, kind, x, y, n] of info.m) this.messages.push({ text, kind, t: info.time, team: this.me, x: x >= 0 ? x : undefined, y: y >= 0 ? y : undefined, n: n >= 0 ? n : undefined });
     if (info.na) { this.nations = info.na.nations; this.quests = info.na.quests; }
     if (info.kh) this.barrows = info.kh;

@@ -33,13 +33,14 @@ async function enter(k: KoronaServer, c: FakeConn, name: string, key?: string, h
 async function suite(label: string, makeStore: () => KoronaStore) {
   console.log(`Korona (${label}):`);
   let clock = Date.UTC(2026, 11, 19, 18, 0);
-  const cfg = { size: 512, days: 14, holdHours: 12, breakMin: 1, wardMin: 1, reviveMin: 1, maxMembers: 3, silentMs: 1e9, now: () => clock };
+  const logs: string[] = [];
+  const cfg = { size: 512, days: 14, holdHours: 12, breakMin: 1, wardMin: 1, reviveMin: 1, maxMembers: 3, silentMs: 1e9, now: () => clock, log: (...a: unknown[]) => { logs.push(a.join(' ')); } };
   let k = new KoronaServer(makeStore(), cfg);
   let t0 = Date.now();
   await k.start(false);
   const g = () => k.game!;
   check(!!k.game && k.season?.id === 1, `nowy sezon 1 (${Date.now() - t0} ms)`);
-  check(g().techPace.era === 3 && g().techPace.time === 1.5 && g().techPace.rare === 0.25, `Korona: techPace ${JSON.stringify(g().techPace)}`);
+  check(g().techPace.era === 3 && g().techPace.time === 1.5 && g().techPace.rare === 0.22, `Korona: techPace ${JSON.stringify(g().techPace)}`);
   let info = await k.info();
   check(info.houses.length === 8 && info.houses.every(h => h.lord === 'komputer' && h.alive), 'osiem rodów, bez graczy rządzi komputer');
   check(info.total > 0 && info.need > 0 && info.hold === 12 * 3600, `ziemie: ${info.total}, potrzeba ${info.need}, korona po 12 h`);
@@ -232,6 +233,10 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   const reborn = g().buildings.find(bb => bb.team === cteam && bb.kind === 'townhall');
   check(!g().defeated[cteam] && !!reborn && g().units.some(u => u.team === cteam && u.type === 'peasant'), `odrodzenie: nowy gród (${reborn?.x}, ${reborn?.y}) i chłopi`);
 
+  // 0.63 (T40): świat ma żupy (bliska na ród); poniżej udajemy świat 0.62 (bez żup) przed restartem
+  const zupy0 = g().places!.s.sites.filter(s => s.kind === 'zupa').length;
+  check(zupy0 >= HOUSES.length, `żupy w świecie Korony: ${zupy0} (rodów ${HOUSES.length})`);
+  g().places!.s.sites = g().places!.s.sites.filter(s => s.kind !== 'zupa');
   // zapis i wznowienie świata (restart serwera)
   const timeBefore = g().time, unitsBefore = g().units.length, season = k.season!.id, gloryBefore = k.memberList().find(m => m.name === 'Ala')!.glory;
   await k.saveNow();
@@ -240,13 +245,31 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   k = new KoronaServer(makeStore(), cfg);
   t0 = Date.now();
   await k.start(false);
-  check(k.season?.id === season && Math.abs(g().time - timeBefore) < 1 && Math.abs(g().units.length - unitsBefore) <= 2, `wznowienie: ten sam sezon, czas świata ${Math.round(g().time)} s, jednostek ${g().units.length} (${Date.now() - t0} ms)`);
+  // (migracja żup 0.63 stawia po 2 wilki przy każdej bogatej żupie)
+  const wolves = 2 * g().places!.s.sites.filter(s => s.kind === 'zupa' && s.rich).length;
+  check(k.season?.id === season && Math.abs(g().time - timeBefore) < 1 && Math.abs(g().units.length - unitsBefore - wolves) <= 2, `wznowienie: ten sam sezon, czas świata ${Math.round(g().time)} s, jednostek ${g().units.length} (${Date.now() - t0} ms)`);
   check(k.memberList().filter(m => ['Ala', 'Bolek', 'Celina'].includes(m.name)).length === 3 && k.memberList().find(m => m.name === 'Ala')!.glory === gloryBefore, 'członkowie i chwała po restarcie');
   const a3 = conn();
   await enter(k, a3, 'Ala', key);
   check(last(a3, 'kwelcome')?.house === team, 'Ala wraca po restarcie do swojego rodu');
   check(g().war?.hold === 12 * 3600, 'po wczytaniu: korona nadal po 12 h');
-  check(g().techPace.rare === 0.25 && g().techPace.era === 3, `po wczytaniu migawki: techPace ${JSON.stringify(g().techPace)}`);
+  check(g().techPace.rare === 0.22 && g().techPace.era === 3, `po wczytaniu migawki: techPace ${JSON.stringify(g().techPace)}`);
+  {
+    // T40: świat 0.62 (migawka bez żup) dostaje żupy przy wczytaniu, z wpisem w logu; tarcza chroni bliską żupę rodu
+    const zs = g().places!.s.sites.filter(s => s.kind === 'zupa');
+    check(zs.length === zupy0 && logs.some(l => l.includes('dodano żupy solne')), `migracja żup: ${zs.length} (${logs.filter(l => l.includes('żupy')).join('; ')})`);
+    const z = zs.find(s => s.home !== undefined && s.home !== team)!, h = z.home!;
+    const t2 = HOUSES.findIndex((_, i) => i !== h && i !== z.home);
+    z.owner = h; z.cap = 0; z.capTeam = -1;
+    const ward = g().wards.has(h);
+    g().wards.add(h);
+    const foes = g().spawnUnits(t2, z.x + 1, z.y + 1, [['swordsman', 3]]);
+    for (let i = 0; i < 30 * 160; i++) g().step(1 / 30);
+    check(z.owner === h && (z.cap ?? 0) > 0.1 && (z.cap ?? 0) < 0.3, `tarcza: po 160 s żupa nadal rodu ${h} (postęp ${(z.cap ?? 0).toFixed(2)})`);
+    for (const u of foes) u.hp = 0;
+    if (!ward) g().wards.delete(h);
+    z.cap = 0; z.capTeam = -1;
+  }
   check(last(a3, 'kme')?.me.invite === code, 'kod zaproszenia przetrwał restart');
   // starsza wyrzuca Bolka: miejsce zwolnione, nowy kod
   k.handle(a3, { t: 'khouse', kick: 'Bolek' });

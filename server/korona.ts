@@ -15,7 +15,8 @@ import { TECHS, UNITS } from '../src/sim/rules';
 import { MapType } from '../src/sim/mapgen';
 import { KoronaStore, SeasonRow, SeasonSummary } from './store';
 /** 0.62: tempo rozwoju w trybie Korona (§8.4 projektu): czas badań epok ×3, zwykłych od Księstwa ×1,5, księgi z Biblioteki ×0,25. */
-export const KORONA_TECH_PACE = { era: 3, time: 1.5, rare: 0.25 };
+/** 0.63: księgi i sól ×0,22 (namiestnik dochodzi do Korony w ok. 4–5 h czasu świata). */
+export const KORONA_TECH_PACE = { era: 3, time: 1.5, rare: 0.22 };
 
 export const HOUSES = ['Ród Orła', 'Ród Wilka', 'Ród Niedźwiedzia', 'Ród Jelenia', 'Ród Sokoła', 'Ród Tura', 'Ród Smoka', 'Ród Dzika'];
 const TICK = 1 / 30;
@@ -69,7 +70,7 @@ interface Member {
 /** Rozkazy tylko dla starszego rodu: skarbiec, dyplomacja, wiara, dynastia, zarządca i decyzje (inaczej jeden członek mógłby zaszkodzić całemu rodowi). */
 const ELDER_ONLY = new Set<Command['t']>(['diplo', 'tribute', 'war', 'trade', 'dropitem', 'pilgrim', 'faith', 'marry', 'heir', 'path', 'buymap', 'crusade', 'tournament', 'steward', 'assign', 'choose', 'decide', 'patron', 'pray']);
 /** Rozkazy, które liczą się jako aktywność (chwała): realne działanie wojskiem, chłopami albo budynkami. */
-const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'capture', 'gather', 'build', 'wall', 'help', 'train', 'research', 'rally', 'patrol', 'guard', 'garrison', 'ungarrison', 'scribe', 'unscribe', 'sortie', 'board', 'unload', 'seatrade', 'cast', 'expedition', 'retreat', 'stance', 'volley']);
+const ACTIVE_CMDS = new Set<Command['t']>(['stop', 'move', 'amove', 'attack', 'capture', 'gather', 'build', 'wall', 'help', 'train', 'research', 'rally', 'patrol', 'guard', 'garrison', 'ungarrison', 'scribe', 'unscribe', 'sortie', 'board', 'unload', 'seatrade', 'cast', 'expedition', 'scholars', 'retreat', 'stance', 'volley']);
 /** Najwięcej okresów chwały (po 5 min) na dobę: 3 godziny gry. */
 const WINDOWS_PER_DAY = 36;
 /** Miejsce w rodzie wygasa po tylu ms nieobecności. */
@@ -216,6 +217,7 @@ export class KoronaServer {
     if (snap) {
       g = loadGame(JSON.parse(gunzipSync(snap.data).toString('utf8')) as SaveData);
       this.cfg.log(`Korona: sezon ${cur.id} wczytany (czas świata ${Math.round(g.time / 60)} min)`);
+      if (g.saltAdded) this.cfg.log(`Korona: dodano żupy solne (${g.saltAdded})`);
     } else {
       g = this.createWorld(cur.seed, cur.id);
       this.cfg.log(`Korona: sezon ${cur.id} bez migawki, świat od nowa`);
@@ -229,7 +231,7 @@ export class KoronaServer {
   private adopt(g: Game) {
     this.game = g;
     g.recordReplay = false; g.replayCmds = [];
-    // 0.62: jedno drzewo wszędzie, ale w trwałym świecie wolniej: epoki ×3, badania od Księstwa ×1,5, księgi ×0,25
+    // 0.62: jedno drzewo wszędzie, ale w trwałym świecie wolniej: epoki ×3, badania od Księstwa ×1,5, księgi i sól ×0,22 (0.63)
     g.techPace = { ...KORONA_TECH_PACE };
     if (g.war) { g.war.hold = this.cfg.holdHours * 3600; g.war.rules = { solo: true, share: this.cfg.share, reach: 24, decay: 0.25, claim: 600 }; }
     this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);

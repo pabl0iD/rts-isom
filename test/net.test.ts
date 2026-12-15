@@ -2,7 +2,8 @@
 // i Podbój z mgłą wojny. Sprawdza migawki binarne (różnicowe, filtrowane mgłą). Uruchom: npm run test:net
 import { spawn } from 'node:child_process';
 import { WebSocket } from 'ws';
-import { SNAP_UNIT_FIELDS, ServerMsg, chunks, decodeSnapshot } from '../src/net/protocol';
+import { ClientView, SNAP_UNIT_FIELDS, ServerMsg, chunks, decodeBuilding, decodeSnapshot, decodeTrophies, encodeSnapshot } from '../src/net/protocol';
+import { Game } from '../src/sim/game';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else console.log('  ok:', msg); };
@@ -236,6 +237,31 @@ console.log('zapis i kontynuacja:');
   check(last(a, 'presence')!.players.every(p => p.on), 'po powrocie obaj znów w grze');
   for (const c of [a, b, b2]) c.ws.close();
   srv2.kill();
+}
+
+// 0.63 (T39): migawka niesie sól (całe worki), trofea (maska), żupy w widoku miejsc i poziom Biblioteki (Uniwersytet)
+{
+  console.log('migawka: sól i trofea');
+  const g = new Game({ seed: 'siec-63', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false });
+  const P = g.players[0];
+  P.rare.sol = 12.7; P.trophies = ['mapy', 'luska'];
+  P.techs.push('epoka1', 'uniwersytet');
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const lib = g.addBuilding('biblioteka', 0, th.x + 5, th.y, true);
+  const zs = g.places!.s.sites.filter(s => s.kind === 'zupa');
+  const near = zs.find(s => s.home === 0)!; near.owner = 0;
+  const rich = zs.find(s => s.rich)!;
+  g.visionFor(0)!.exploreAll();
+  const snap = decodeSnapshot(encodeSnapshot(g, 0, -1, [], new ClientView()));
+  check(snap.info.rk?.[1] === 12, `rk[1] = ${snap.info.rk?.[1]} (sól ułamkowa w dół)`);
+  check(snap.info.tr === 0b101 && decodeTrophies(snap.info.tr!).join(',') === 'mapy,luska', `trofea: ${snap.info.tr} → ${decodeTrophies(snap.info.tr ?? 0)}`);
+  const sites = snap.info.dv?.pl?.sites ?? [];
+  const sn = sites.find(s => s.id === near.id), sr = sites.find(s => s.id === rich.id);
+  check(!!sn && sn.home === 0 && sn.owner === 0 && !sn.rich, `bliska żupa w widoku: ${JSON.stringify(sn)}`);
+  check(!!sr && sr.rich === true && sr.home === undefined, `bogata żupa w widoku: ${JSON.stringify(sr)}`);
+  check((snap.info.dv?.pl?.sr ?? 0) === 1, `soli na minutę: ${snap.info.dv?.pl?.sr}`);
+  const bl = snap.info.b.find(b => b[0] === lib.id);
+  check(!!bl && decodeBuilding(bl).lv === 1, `Biblioteka jako Uniwersytet: lv ${bl ? decodeBuilding(bl).lv : '-'}`);
 }
 
 srv.kill();

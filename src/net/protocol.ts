@@ -10,7 +10,7 @@ import { DevView, devView, epochOf } from '../sim/dev';
 import { EconView, econView } from '../sim/steward';
 import { MapParams } from '../sim/mapgen';
 import { ChronEntry } from '../sim/chronicle';
-import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
+import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, BUILDING_LIST, FACTION_LIST, FactionId, ITEM_LIST, ItemId, RES_LIST, TECH_LIST, TRADE_RES, TechId, TROPHY_LIST, TrophyId, UNITS, UNIT_TYPE_LIST } from '../sim/rules';
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
@@ -146,6 +146,8 @@ export interface SnapshotInfo {
   res: number[];
   /** 0.62: rzadkie surowce [księgi, sól] i liczba ukończonych Bibliotek (odbudowa za pół ceny). */
   rk?: number[];
+  /** 0.63: trofea gracza (maska bitowa w kolejności TROPHY_LIST). */
+  tr?: number;
   lb?: number;
   pop: [number, number];
   m: [string, GameMessage['kind'], number, number, number][];
@@ -251,7 +253,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
     x.id, BUILDING_LIST.indexOf(x.kind), x.team, x.x, x.y, Math.ceil(x.hp), x.maxHp, Math.round(x.progress * 1000), x.done ? 1 : 0,
     x.team === team ? x.queue.map(q => UNIT_TYPE_LIST.indexOf(q)) : [], r100(x.qt), x.rally && x.team === team ? x.rally[0] : -1, x.rally && x.team === team ? x.rally[1] : -1, x.stalled ? 1 : 0,
     x.team === team && x.research ? TECH_LIST.indexOf(x.research) : -1, r100(x.rt),
-    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1, x.crew?.length ?? 0, x.fire ? Math.max(1, Math.round(x.fire * 100)) : 0,
+    x.cap ? Math.round(x.cap * 100) : 0, x.capTeam ?? -1, x.fac ? FACTION_LIST.indexOf(x.fac) : -1, x.crew?.length ?? 0, x.fire ? Math.max(1, Math.round(x.fire * 100)) : 0, x.lv ?? 0,
   ]);
   const p: number[] = [];
   for (const q of g.projectiles) {
@@ -266,7 +268,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   const info: SnapshotInfo = {
     time: g.time, b, p, d, o,
     res: RES_LIST.map(r => Math.floor(P.res[r])), pop: [P.pop, P.popCap],
-    rk: [Math.floor(P.rare.ksiegi), Math.floor(P.rare.sol)], lb: P.libs ?? 0,
+    rk: [Math.floor(P.rare.ksiegi), Math.floor(P.rare.sol)], lb: P.libs ?? 0, tr: encodeTrophies(P.trophies),
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map(x => (x ? 1 : 0)), win: g.endless ? null : g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),
@@ -392,6 +394,10 @@ export function decodeUnit(a: number[], i: number, into?: Unit): Unit {
   return u;
 }
 
+/** 0.63: trofea jako maska bitowa (kolejność TROPHY_LIST) i z powrotem. */
+export const encodeTrophies = (t?: readonly TrophyId[]) => (t ?? []).reduce((m, x) => m | (1 << TROPHY_LIST.indexOf(x)), 0);
+export const decodeTrophies = (m: number): TrophyId[] => TROPHY_LIST.filter((_, i) => (m >> i) & 1);
+
 export function decodeBuilding(a: (number | number[])[], into?: Building): Building {
   const n = a as number[];
   const kind = BUILDING_LIST[n[1]];
@@ -404,6 +410,7 @@ export function decodeBuilding(a: (number | number[])[], into?: Building): Build
   b.cap = n[16] ? n[16] / 100 : undefined; b.capTeam = (n[17] ?? -1) >= 0 ? n[17] : undefined; b.fac = (n[18] ?? -1) >= 0 ? FACTION_LIST[n[18]] : undefined;
   (b as { crewN?: number }).crewN = n[19] ?? 0;
   b.fire = n[20] ? n[20] / 100 : undefined;
+  b.lv = n[21] || undefined;
   return b;
 }
 

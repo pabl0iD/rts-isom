@@ -4,7 +4,9 @@
 import type { Building, Game, Unit } from './game';
 import {
   BUILDINGS, BuildingKind, Cost, FACTION_LIST, FACTION_UNIQUE, OBJECT_RES, RARE_LIST, RES_LIST, Res, TechCost, SPELLS, TECHS, TECH_LIST, TRADE_RES, TechId, TradeRes, UNITS, UnitType, buyPrice, canCapture, soldierLike, volleyable, repairCostOf, sellPrice,
+  TROPHIES, TrophyId,
 } from './rules';
+import { DESTS, SCHOLARS_COST, isHeld } from './places';
 import { tradePorts } from './trade';
 import { PATRONS, PatronId, patronsOf } from './patrons';
 import { freeTilesAround } from './pathfinding';
@@ -53,7 +55,7 @@ TECH_ORDER.splice(TECH_ORDER.indexOf('pancerz2'), 0, 'kolczuga');
 /** Przed Księstwem komputer bada z nowych ulepszeń tylko te najtańsze (reszta czeka na epokę 2). */
 const LATE_ECON = new Set<TechId>(['feudalizm', 'sztuka_jazdy', 'musztra', 'architektura', 'g_kamien', 'g_zelazo', 'sieci']);
 /** Namiestnik za nieobecnego gracza bada tylko tanią gospodarkę (nie wydaje skarbca na wojsko i doktryny). */
-const KEEPER_TECHS = new Set<TechId>(['narzedzia', 'taczki', 'pila', 'plodozmian', 'g_zloto', 'kronika', 'pismo']);
+const KEEPER_TECHS = new Set<TechId>(['narzedzia', 'taczki', 'pila', 'plodozmian', 'g_zloto', 'kronika', 'pismo', 'szlak_solny']);
 // 0.53: badania frakcji (każdy komputer bada tylko swoje): gospodarcze wcześnie, jednostki wyjątkowej po Księstwie
 TECH_ORDER.splice(2, 0, 'f_cechy', 'f_tarasy', 'f_karawany', 'f_zywica', 'f_sztolnie', 'f_kadluby');
 TECH_ORDER.splice(TECH_ORDER.indexOf('druzyna'), 0, 'f_kopia', 'f_cienie', 'f_alchemia', 'f_korzenie', 'f_kowadlo', 'f_odyn');
@@ -62,9 +64,22 @@ TECH_ORDER.splice(TECH_ORDER.indexOf('g_zloto') + 1, 0, 'kronika', 'pismo');
 TECH_ORDER.push('piki', 'strzemiona', 'wedzarnie', 'stocznia', 'blanki', 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy', 'geometria', 'pawezy', 'dlugi_luk', 'zaciag', 'pospolite',
   'musztra2', 'groty', 'kropierze', 'mury2', 'balistyka', 'gosciniec', 'kasztele', 'prawo', 'f_astrolabium', 'uniwersytet', 'metalurgia', 'mechanika', 'tartak', 'szyb', 'kusze_korba',
   'stal_tyglowa', 'zbroja_got', 'gwardia_krol', 'husaria');
+// 0.63: reszta drzewa (Szlak solny wysoko: przyspiesza epoki); cztery zwieńczające na końcu (bez trofeum są pomijane)
+TECH_ORDER.push('pasterze', 'kupcy', 'zwiad', 'choragiew', 'solenie', 'szlak_solny', 'mlyn', 'stadnina', 'podatki', 'mennica', 'kantor', 'poselstwa', 'lawety',
+  'taktyka', 'piesni', 'studnia_many', 'cz_tarcza', 'kartografia', 'kompas', 'trojpolowka', 'f_serce', 'f_kuznia', 'f_zakon', 'f_saga', 'f_proch', 'wiece', 'katedra',
+  'runy2', 'sztab', 'poczet', 'kasztelanie', 'weterani', 'sejm', 'insygnia', 'prawo_gornicze', 'swietowit', 'kanonizacja', 'anatomia', 'filozofia', 'drukarnia',
+  'cz_grom', 'zbroje_smocze', 'mury_olbrz', 'kartografia2', 'pieczec');
+/**
+ * 0.63: trudny w Królestwie najpierw bada te 15 badań (63 księgi i 4 sole), a dopiero potem zbiera na Koronę: rezerwa
+ * ksiąg i soli na epokę ich nie dotyczy, póki któreś jest dostępne (czekanie na księgi zamienia się w badanie).
+ */
+export const KINGDOM_FIRST: TechId[] = ['metalurgia', 'mechanika', 'destylacja', 'astronomia', 'statut', 'mury2', 'balistyka', 'tartak', 'szyb', 'kusze_korba', 'przeciwwaga', 'ksiegi_zaklec', 'ogien_grecki', 'bastei', 'trojpolowka'];
+/** 0.63: trofea do zdobycia wyprawą (kolejność) i Wyprawą uczonych (kolejność). */
+const TROPHY_EXPEDITION: TrophyId[] = ['mapy', 'kamien', 'kostur', 'luska'];
+const TROPHY_SCHOLARS: TrophyId[] = ['luska', 'kamien', 'kostur', 'mapy'];
 /** 0.62: wybory albo–albo komputera: deterministycznie ze składu armii, a przy remisie z drużyny i frakcji (runda 12: wcześniej
  *  zawsze Zaciąg i Pawęże). 0.63: w_skarb → mennica, w_twierdza → bastei. */
-const CHOICE: Partial<Record<string, TechId>> = {};
+const CHOICE: Partial<Record<string, TechId>> = { w_skarb: 'mennica', w_twierdza: 'bastei' };
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -102,6 +117,15 @@ export interface BotState {
   mSite?: [number, number, number];
   /** Miejsca mocy (od 0.46): kiedy następny przegląd. */
   shAt?: number;
+  /** 0.63: żupy: kiedy następny przegląd, oddział przy żupie, żupa celu fali (od kiedy) i żupa pominięta. */
+  zuAt?: number;
+  zu?: number[];
+  zuSq?: number;
+  zuId?: number;
+  zuSince?: number;
+  zuSkip?: number;
+  /** 0.63: kiedy komputer wszedł w Koronę (Wyprawa uczonych po 5 min). */
+  crownAt?: number;
 }
 
 /** Komputer w Koronie przestaje rozbudowywać łańcuch po zajęciu tej części ziem. */
@@ -171,6 +195,58 @@ export class SkirmishAI {
     if (!battle) this.patron(g, home, army, blds);
     if (!battle && g.war?.rules) this.marshal(g, home, army, peasants, blds);
     if (!battle && !this.keeper && this.diff !== 'latwy') this.shrines(g, home, army);
+    if (!battle) this.salt(g, home, army);
+  }
+
+  /** Żołnierze, których nie wolno zabierać do fal ani zawracać na zbiórkę (oddział przy żupie). */
+  private held(): Set<number> { return new Set(this.s.zu ?? []); }
+
+  /**
+   * 0.63: żupy solne. Przegląd co 60–90 s (bez soli na następną epokę i bez dochodu: co 30 s), od 6. minuty i Grodu:
+   * oddział 3–4 zajmuje własną bliską żupę, gdy jest niczyja; cudzą odbija połowa armii (nie namiestnik).
+   * Trudny w Królestwie wysyła też oddział na najbliższą niczyją bogatą żupę.
+   */
+  private salt(g: Game, home: [number, number], army: Unit[]) {
+    const PL = g.places, me = this.team, P = g.players[me];
+    if (!PL || g.time < 360 || epochOf(P) < 1 || g.time < (this.s.zuAt ?? 0)) return;
+    const era = epochOf(P), next = era + 1;
+    const need = next <= this.maxEra && (!this.keeper || this.grow || next <= 1) ? TECHS[ERA_TECHS[era]]?.cost.sol ?? 0 : 0;
+    const poor = need > P.rare.sol && PL.saltRate(g, me) === 0;
+    this.s.zuAt = g.time + (poor ? 30 : 60 + this.rng.next() * 30);
+    // oddział przy żupie: zwolniony, gdy żupa już nasza
+    const squad = (this.s.zu ?? []).map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
+    const target = squad.length ? PL.s.sites.find(s => s.id === this.s.zuSq) : undefined;
+    if (!squad.length || !target || target.owner === me) this.s.zu = [];
+    else if (squad.length && target) {
+      const idle = squad.filter(u => u.order.k === 'idle' && Math.hypot(u.x - target.x - 0.5, u.y - target.y - 0.5) > 3);
+      if (idle.length) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: target.x + 1, y: target.y + 1 });
+      return;
+    }
+    if (g.underAttack(me)) return;
+    const busy = new Set([...(this.s.target >= 0 ? this.s.sent ?? [] : []), ...(this.s.raid ?? []), ...(this.s.mis ?? [])]);
+    const free = army.filter(u => !busy.has(u.id) && !u.lvl && (canCapture(u.type) || u.type === 'kaplan' || u.type === 'mnich') && u.order.k !== 'attack');
+    const send = (site: { id: number; x: number; y: number }, n: number) => {
+      const holy = free.filter(u => u.type === 'kaplan' || u.type === 'mnich' || u.type === 'woj');
+      const rest = free.filter(u => !holy.includes(u) && canCapture(u.type)).sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y));
+      const go = [...holy.slice(0, 2), ...rest].slice(0, n);
+      if (go.length < 2 || !go.some(u => canCapture(u.type))) return false;
+      this.s.zu = go.map(u => u.id); this.s.zuSq = site.id;
+      g.command(me, { t: 'amove', ids: this.s.zu, x: site.x + 1, y: site.y + 1 });
+      return true;
+    };
+    const own = PL.s.sites.find(s => s.kind === 'zupa' && s.home === me);
+    if (own && own.owner !== me && g.landReach(home, [own.x, own.y])) {
+      if ((own.owner ?? -1) < 0) { if (army.length >= 3 && send(own, 4)) return; }
+      else if (!this.keeper && !g.friends(own.owner!, me) && army.length >= this.p.wave / 2) {
+        // odbicie własnej żupy: połowa armii
+        if (send(own, Math.max(4, Math.ceil(army.length / 2)))) return;
+      }
+    }
+    if (this.diff === 'trudny' && !this.keeper && era >= 3 && army.length >= 10) {
+      const rich = PL.s.sites.filter(s => s.kind === 'zupa' && s.rich && (s.owner ?? -1) < 0 && g.landReach(home, [s.x, s.y]))
+        .sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+      if (rich) send(rich, 5);
+    }
   }
 
   /** Miejsca mocy: oddział (z kapłanem lub wojem, jeśli są) zajmuje najbliższy gaj albo kapliczkę, które nie są nasze. */
@@ -417,15 +493,31 @@ export class SkirmishAI {
     const hero = army.find(u => u.lvl > 0);
     const free = army.filter(u => !u.lvl && !(this.s.sent ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id) && !UNITS[u.type].civil);
     // wyprawa bohatera z kilkoma żołnierzami, gdy nie ma ataku i osada jest bezpieczna
+    // 0.63: Wyprawa uczonych (trudny, 5 min po wejściu w Koronę): po brakujące trofeum
+    if (era >= 4 && this.s.crownAt === undefined) this.s.crownAt = t;
+    const have = P.trophies ?? [];
+    if (this.diff === 'trudny' && era >= 4 && t - (this.s.crownAt ?? t) >= 300 && !PL.scholarsOf(me) && this.afford(g, SCHOLARS_COST, { gold: 300 })
+      && P.rare.sol >= (SCHOLARS_COST.sol ?? 0) + 10 && P.techs.includes('uniwersytet')) {
+      const tr = TROPHY_SCHOLARS.find(x => !have.includes(x));
+      if (tr) g.command(me, { t: 'scholars', trophy: tr });
+    }
     if (hero && this.s.target < 0 && !PL.awayOf(me) && free.length >= this.p.wave && this.rng.next() < 0.08) {
-      const dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0;
-      g.command(me, { t: 'expedition', id: hero.id, dest, ids: free.slice(0, 3 + dest * 2).map(u => u.id) });
+      let dest = hero.lvl >= 5 && free.length >= 16 ? 2 : hero.lvl >= 3 ? 1 : 0, escort = free.slice(0, 3 + dest * 2);
+      // 0.63: trudny w Królestwie: wyprawa po brakujące trofeum, gdy drużyna (bohater i 11 najsilniejszych) ma zapas siły
+      if (this.diff === 'trudny' && era >= 3) {
+        const pw = (u: Unit) => u.hp * Math.max(1, UNITS[u.type].atk) / 10;
+        const best = free.filter(u => !UNITS[u.type].civil).sort((a, b) => pw(b) - pw(a)).slice(0, 11);
+        const power = pw(hero) + best.reduce((a, u) => a + pw(u), 0);
+        const d = TROPHY_EXPEDITION.filter(x => !have.includes(x)).map(x => TROPHIES[x].dest).find(x => power >= DESTS[x].power * 1.15);
+        if (d !== undefined) { dest = d; escort = best; }
+      }
+      g.command(me, { t: 'expedition', id: hero.id, dest, ids: escort.map(u => u.id) });
       return;
     }
     // oddział na najbliższe niezdobyte ruiny albo jaskinię, gdy wojsko się nudzi
     const raid = (this.s.raid ?? []).map(id => g.unit(id)).filter((u): u is Unit => !!u && u.hp > 0);
     if (raid.length) {
-      const site = PL.s.sites.filter(s => s.kind !== 'gaj' && s.looted < 0).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
+      const site = PL.s.sites.filter(s => !isHeld(s.kind) && s.looted < 0).sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
       if (!site) { this.s.raid = []; return; }
       const idle = raid.filter(u => u.order.k === 'idle');
       if (idle.length) g.command(me, { t: 'amove', ids: idle.map(u => u.id), x: site.x, y: site.y + 1 });
@@ -433,7 +525,7 @@ export class SkirmishAI {
     }
     this.s.raid = [];
     if (this.s.target >= 0 || free.length < this.p.wave + 4) return;
-    const site = PL.s.sites.filter(s => s.kind !== 'gaj' && s.looted < 0 && Math.hypot(s.x - home[0], s.y - home[1]) < g.world.size * 0.45)
+    const site = PL.s.sites.filter(s => !isHeld(s.kind) && s.looted < 0 && Math.hypot(s.x - home[0], s.y - home[1]) < g.world.size * 0.45)
       .sort((a, b) => Math.hypot(a.x - home[0], a.y - home[1]) - Math.hypot(b.x - home[0], b.y - home[1]))[0];
     if (!site) return;
     const n = site.kind === 'jaskinia' ? 10 : 7;
@@ -516,7 +608,10 @@ export class SkirmishAI {
     // 0.62 (runda 12): namiestnik w Koronie trzyma małe wojsko, więc liczy brak ludności od całej ludności, nie od 22 chłopów
     // (wcześniej stał przy 60–69 ludności, a Korona wymaga 80)
     const keeperGap = this.keeper && this.grow && popGap > 0 && P.pop + queuedP < NEEDS[nextEra].pop && peasants.length + queuedP < this.p.workers + 50;
-    if (th?.done && (peasants.length + queuedP < this.p.workers + popGap || keeperGap) && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
+    // 0.63: brak ludności liczony od całej ludności także dla komputera (wcześniej przy 14 żołnierzach w pokoju i 2 skrybach
+    // średni stawał na 45 ludności: chłopów 29 ≥ 22 + (50 − 45))
+    const popShort = popGap > 0 && P.pop + queuedP < NEEDS[nextEra].pop && peasants.length + queuedP < this.p.workers + 15;
+    if (th?.done && (peasants.length + queuedP < this.p.workers + popGap || keeperGap || popShort) && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: 'train', bld: th.id, unit: 'peasant' });
     // bez zamku: odbuduj go, jeśli się da
     // (najpierw na miejscu startu: tylko gród przy nim jest korzeniem ziem Korony)
@@ -538,7 +633,7 @@ export class SkirmishAI {
       const tech = ERA_TECHS[era];
       // księgi zbierają się same (Biblioteka): na surowce epoki odkłada już wtedy, gdy brakuje tylko ksiąg
       const en = eraNeeds(g, me, era + 1);
-      if (en.every(n => n.ok || n.k === 'books')) {
+      if (en.every(n => n.ok || n.k === 'books' || n.k === 'salt')) {
         if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: 'research', bld: th.id, tech });
         // oszczędza na epokę dopiero z gotową armią, żeby nie zostać bez obrony i bez ataków; 0.62: gdy księgi już są,
         // wystarczy pół fali (w wojnie armia ciągle topniała i średni komputer latami czekał w Grodzie)
@@ -596,19 +691,27 @@ export class SkirmishAI {
       // rezerwa ksiąg na epokę (i Uniwersytet), a gdy brakuje już tylko liczby badań — najtańsze dostępne.
       const next = era + 1, growing = !this.keeper || this.grow;
       const must = growing && next <= this.maxEra ? eraMust(next) : [];
-      order = [...must, ...order.filter(x => !must.includes(x))];
+      // 0.63: trudny w Królestwie: najpierw KINGDOM_FIRST (bez rezerwy ksiąg i soli, póki któreś jest dostępne)
+      const avail = (x: TechId) => {
+        const d = TECHS[x];
+        return !P.techs.includes(x) && !blds.some(b => b.research === x) && (!d.req || P.techs.includes(d.req)) && (d.epoch ?? 0) <= era && (!d.faction || d.faction === P.faction)
+          && (!d.faith || d.faith === P.faith) && (!d.group || !TECH_LIST.some(y => TECHS[y].group === d.group && (P.techs.includes(y) || blds.some(b => b.research === y)))) && techNeeds(g, me, x).every(n => n.ok);
+      };
+      const kf = era === 3 && this.maxEra >= 4 && !this.keeper && KINGDOM_FIRST.some(avail) ? KINGDOM_FIRST : [];
+      order = [...must, ...kf.filter(x => !must.includes(x)), ...order.filter(x => !must.includes(x) && !kf.includes(x))];
       const keepBooks = (growing && next <= this.maxEra ? TECHS[ERA_TECHS[era]].cost.ksiegi ?? 0 : 0)
         + (must.includes('uniwersytet') && !P.techs.includes('uniwersytet') ? TECHS.uniwersytet.cost.ksiegi ?? 0 : 0);
+      const keepSalt = growing && next <= this.maxEra ? TECHS[ERA_TECHS[era]].cost.sol ?? 0 : 0;
       let filler = false;
       if (growing && next <= this.maxEra) {
         const miss = eraNeeds(g, me, next).filter(n => !n.ok);
         const counts = miss.filter(n => n.k === 'techs' || n.k === 'from');
         // (ludność i księgi rosną same: planista dokłada chłopów, Biblioteka pisze)
         // namiestnik w Koronie bada tanie badania z epoki także wtedy, gdy czeka jeszcze na Uniwersytet (księgi piszą się długo)
-        if (counts.length && miss.every(n => n.k === 'techs' || n.k === 'from' || n.k === 'books' || n.k === 'pop' || (n.k === 'has' && this.keeper))) {
+        if (counts.length && miss.every(n => n.k === 'techs' || n.k === 'from' || n.k === 'books' || n.k === 'salt' || n.k === 'pop' || (n.k === 'has' && this.keeper))) {
           filler = true;
           const from = counts.some(n => n.k === 'from') ? NEEDS[next].fromEra?.[0] : undefined;
-          const price = (x: TechId) => RES_LIST.reduce((a, r) => a + (TECHS[x].cost[r] ?? 0), 0) + 50 * (TECHS[x].cost.ksiegi ?? 0);
+          const price = (x: TechId) => RES_LIST.reduce((a, r) => a + (TECHS[x].cost[r] ?? 0), 0) + 50 * (TECHS[x].cost.ksiegi ?? 0) + 200 * (TECHS[x].cost.sol ?? 0);
           order = [...must, ...TECH_LIST.filter(x => !TECHS[x].era && !must.includes(x) && (from === undefined || (TECHS[x].epoch ?? 0) === from))
             .sort((a, b) => price(a) - price(b) || TECH_LIST.indexOf(a) - TECH_LIST.indexOf(b))];
         }
@@ -617,8 +720,10 @@ export class SkirmishAI {
         if (P.techs.includes(tech) || blds.some(b => b.research === tech)) continue;
         if (this.keeper && !KEEPER_TECHS.has(tech) && !must.includes(tech) && !filler) continue;
         if (era < 2 && LATE_ECON.has(tech) && !filler) continue;
-        const books = TECHS[tech].cost.ksiegi ?? 0;
-        if (books && !must.includes(tech) && (this.keeper || P.rare.ksiegi - books < keepBooks)) continue;
+        const books = TECHS[tech].cost.ksiegi ?? 0, sol = TECHS[tech].cost.sol ?? 0, free = kf.includes(tech);
+        if (books && !must.includes(tech) && !free && (this.keeper || P.rare.ksiegi - books < keepBooks)) continue;
+        // 0.63: sól: rezerwa na epokę (soli nie da się kupić, więc nigdy nie odkłada na nią surowców)
+        if (sol && (sol > P.rare.sol || (!must.includes(tech) && !free && (this.keeper ? !KEEPER_TECHS.has(tech) : P.rare.sol - sol < keepSalt)))) continue;
         if (tech === 'desant' && !this.s.needSea) continue;
         const def = TECHS[tech];
         if (def.req && !P.techs.includes(def.req)) continue;
@@ -750,6 +855,11 @@ export class SkirmishAI {
   /** Najbliższe złoże surowca (pierścieniami od punktu). */
   private findRes(g: Game, res: Res, cx: number, cy: number, R: number): [number, number] | null {
     const w = g.world, x0 = Math.floor(cx), y0 = Math.floor(cy);
+    const lairs: [number, number, number][] = [];
+    for (const s of g.places?.s.sites ?? []) {
+      if ((s.kind === 'ruiny' || s.kind === 'jaskinia') && s.looted < 0 && s.guards.some(id => (g.unit(id)?.hp ?? 0) > 0)) lairs.push([s.x, s.y, 9]);
+      else if (s.kind === 'zupa' && s.rich && g.beastTeam >= 0 && (s.owner ?? -1) < 0 && g.unitsNear(s.x + 0.5, s.y + 0.5, 6).some(u => u.team === g.beastTeam && u.hp > 0 && Math.hypot(u.x - s.x, u.y - s.y) < 6)) lairs.push([s.x, s.y, 6]);
+    }
     for (let r = 1; r <= R; r++) {
       let best: [number, number] | null = null, bd = Infinity;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -760,6 +870,8 @@ export class SkirmishAI {
         if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
         // nie do Nawii (chłopi ginęli tam od umarłych, a komputer tracił całą gospodarkę)
         if (g.nawia?.alive && w.gen.inNawia(x, y, 6)) continue;
+        // 0.63 (§12.5): nie przy legowiskach (ruiny i jaskinie ze strażą) ani przy bogatej żupie z wilkami
+        if (lairs.some(([lx, ly, lr]) => (x - lx) ** 2 + (y - ly) ** 2 <= lr * lr)) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) { bd = d; best = [x, y]; }
       }
@@ -856,8 +968,10 @@ export class SkirmishAI {
           if (army.filter(u => u.type === 'kaplan').length + b.queue.filter(q => q === 'kaplan').length < 2 && g.epochOk(me, 1) && this.afford(g, UNITS.kaplan.cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: 'kaplan' });
         } else if (b.kind === 'warsztat') {
           // machiny oblężnicze do fal: dwa tarany, a w epoce Królestwa jedna-dwie katapulty
-          const rams = army.filter(u => u.type === 'taran').length, cats = army.filter(u => u.type === 'katapulta').length;
-          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) && g.unitUnlocked(me, 'katapulta') ? 'katapulta' : null;
+          const rams = army.filter(u => u.type === 'taran').length, cats = army.filter(u => u.type === 'katapulta').length, trebs = army.filter(u => u.type === 'trebusz').length;
+          // 0.63: trudny w Koronie dokłada jeden trebusz (cel jak katapulta: budowle)
+          const pick: UnitType | null = rams < 2 ? 'taran' : cats < (this.diff === 'trudny' ? 2 : 1) && g.epochOk(me, UNITS.katapulta.epoch) && g.unitUnlocked(me, 'katapulta') ? 'katapulta'
+            : hard && trebs < 1 && epochOf(P) >= 4 && g.unitUnlocked(me, 'trebusz') ? 'trebusz' : null;
           if (pick && b.queue.length === 0 && this.afford(g, UNITS[pick].cost, reserve) && P.pop < P.popCap) g.command(me, { t: 'train', bld: b.id, unit: pick });
         } else if (b.kind === 'wieza') {
           // kilku czarodziejów do wojska, gdy znają już jakiś czar
@@ -892,7 +1006,8 @@ export class SkirmishAI {
     // atak (namiestnik nie atakuje: tylko zbiera wojsko przy osadzie)
     if (this.keeper) {
       const [rx, ry] = this.rally(g, home);
-      const idleFar = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 9);
+      const hold = this.held();
+      const idleFar = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 9 && !hold.has(u.id));
       if (idleFar.length) g.command(me, { t: 'move', ids: idleFar.map(u => u.id), x: rx, y: ry });
       return;
     }
@@ -931,7 +1046,8 @@ export class SkirmishAI {
       this.s.target = target;
       // na wyprawę idzie fala, reszta zostaje bronić osady (przy ataku ostatecznym idą wszyscy)
       const [hx, hy] = home;
-      const go = allIn ? army : army.slice().sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(-Math.ceil(waveSize * 1.25));
+      const hold = this.held();
+      const go = allIn ? army : army.filter(u => !hold.has(u.id)).sort((a, b) => Math.hypot(a.x - hx, a.y - hy) - Math.hypot(b.x - hx, b.y - hy)).slice(-Math.ceil(waveSize * 1.25));
       const tg = this.targetPoint(g, target, this.centroid(go));
       this.s.sent = go.map(u => u.id);
       if (tg) this.launch(g, go, tg);
@@ -939,7 +1055,8 @@ export class SkirmishAI {
     }
     // zbiórka przed osadą
     const [rx, ry] = this.rally(g, home);
-    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id));
+    const hold = this.held();
+    const strays = army.filter(u => u.order.k === 'idle' && Math.hypot(u.x - rx, u.y - ry) > 7 && !(this.s.raid ?? []).includes(u.id) && !(this.s.mis ?? []).includes(u.id) && !hold.has(u.id));
     if (strays.length) g.command(me, { t: 'move', ids: strays.map(u => u.id), x: rx, y: ry });
   }
 
@@ -1124,6 +1241,20 @@ export class SkirmishAI {
 
   private targetPoint(g: Game, team: number, from: [number, number]): [number, number] | null {
     let best: [number, number] | null = null, bd = Infinity;
+    // 0.63: fala trudnego i średniego najpierw zajmuje żupę rywala (bogatą, potem bliską), jeśli leży bliżej niż jego zamek;
+    // stoi przy niej, aż żupa będzie nasza, a po 240 s bez skutku ją pomija
+    if (!this.keeper && this.diff !== 'latwy' && g.places) {
+      const th = g.buildings.filter(b => b.team === team && b.kind === 'townhall').map(b => Math.hypot(b.x - from[0], b.y - from[1]));
+      const castle = th.length ? Math.min(...th) : Infinity;
+      const zs = g.places.s.sites.filter(s => s.kind === 'zupa' && s.owner === team && s.id !== this.s.zuSkip)
+        .sort((a, b) => Number(!!b.rich) - Number(!!a.rich) || Math.hypot(a.x - from[0], a.y - from[1]) - Math.hypot(b.x - from[0], b.y - from[1]));
+      for (const z of zs) {
+        if (Math.hypot(z.x - from[0], z.y - from[1]) >= castle) continue;
+        if (this.s.zuId !== z.id || this.s.zuSince === undefined) { this.s.zuId = z.id; this.s.zuSince = g.time; }
+        if (g.time - this.s.zuSince > 240) { this.s.zuSkip = z.id; this.s.zuSince = undefined; continue; }
+        return [z.x + 1, z.y + 1];
+      }
+    }
     // Korona: warownie i fortece rywala (ogniwa łańcucha ziem) są ważniejsze niż najbliższa chata
     const korona = !!g.war?.rules;
     for (const b of g.buildings) {
