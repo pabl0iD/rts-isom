@@ -487,6 +487,45 @@ export function buildUnitSprites(): UnitSprites {
 
 // ---------- budynki ----------
 
+/**
+ * 0.62: szyld z otwartą księgą (Biblioteka) namalowany na kopii sprite'a: środek (x, y) w jednostkach logicznych,
+ * `slope`: nachylenie ściany (0,5 lewa, −0,5 prawa), `k`: skala.
+ */
+export function bookPlaque(sp: Sprite, x: number, y: number, slope: number, k: number) {
+  const g = sp.img.getContext('2d')!, a = sp.img.width / sp.w;
+  g.save();
+  g.setTransform(a, a * slope, 0, a, a * x, a * y);
+  g.scale(k, k);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // tabliczka
+  g.fillStyle = '#efe0b4'; g.strokeStyle = '#5a3c1a'; g.lineWidth = 1.4;
+  g.beginPath(); g.rect(-11, -8, 22, 16); g.fill(); g.stroke();
+  // otwarta księga: dwie karty i grzbiet
+  g.fillStyle = '#fffaf0'; g.strokeStyle = '#7a2a1e'; g.lineWidth = 1.1;
+  g.beginPath(); g.moveTo(0, -3.5); g.quadraticCurveTo(-4, -6, -8, -4.5); g.lineTo(-8, 4.5); g.quadraticCurveTo(-4, 3, 0, 5.5); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(0, -3.5); g.quadraticCurveTo(4, -6, 8, -4.5); g.lineTo(8, 4.5); g.quadraticCurveTo(4, 3, 0, 5.5); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(90,60,30,0.6)'; g.lineWidth = 0.6;
+  for (const yy of [-1.5, 0.8, 3]) { g.beginPath(); g.moveTo(-6.5, yy - 0.8); g.lineTo(-1.5, yy); g.moveTo(1.5, yy); g.lineTo(6.5, yy - 0.8); g.stroke(); }
+  g.restore();
+}
+
+/**
+ * 0.62: Biblioteka zastępczo z modelu klasztoru (do 0.63): kopia z księgą na szyldzie wieży i złotą kulą zamiast krzyża.
+ * Współrzędne dla arkusza klasztoru 216×303 (kotwica 108, 199); przy innym rozmiarze tylko szyld nad kotwicą.
+ */
+export function libraryFromMonastery(src: Sprite): Sprite {
+  const c = document.createElement('canvas'); c.width = src.img.width; c.height = src.img.height;
+  const g = c.getContext('2d')!; g.drawImage(src.img, 0, 0);
+  const sp: Sprite = { ...src, img: c }, a = c.width / src.w;
+  if (src.w === 216 && src.h === 303 && src.ax === 108 && src.ay === 199) {
+    g.clearRect(74 * a, 96 * a, 24 * a, 27 * a);
+    const gr = g.createRadialGradient(85 * a, 120 * a, 0.5 * a, 86 * a, 121 * a, 4.5 * a); gr.addColorStop(0, '#fff3b0'); gr.addColorStop(1, '#b8860b');
+    g.fillStyle = gr; g.beginPath(); g.arc(86 * a, 121.5 * a, 4 * a, 0, Math.PI * 2); g.fill();
+    bookPlaque(sp, 104, 196, -0.5, 0.9);
+  } else bookPlaque(sp, src.ax - src.w * 0.12, src.ay - src.h * 0.08, 0.5, 1);
+  return sp;
+}
+
 type Pt = [number, number];
 
 interface HouseStyle {
@@ -834,10 +873,16 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     klasztor: make2(t => house(3, t, {
       wallH: 40, roofH: 34, ...STONE, lines: 'brick', ...RED_ROOF, door: 16, windows: 2, flag: false, overhang: 6,
     })),
-    // 0.62: Biblioteka (zastępczo jak klasztor, z chorągwią drużyny; własny model w 0.63)
-    biblioteka: make2(t => house(3, t, {
-      wallH: 40, roofH: 34, ...STONE, lines: 'brick', ...RED_ROOF, door: 16, windows: 3, flag: true, overhang: 6,
-    })),
+    // 0.62: Biblioteka (zastępczo: jasny gmach pod łupkowym dachem z księgą na szyldzie, z chorągwią drużyny; własny model w 0.63)
+    biblioteka: make2(t => {
+      const sp = house(3, t, {
+        wallH: 40, roofH: 34, wallL: '#ece4cf', wallR: '#c6baa0', lines: 'brick',
+        roofL: '#6d7f98', roofR: '#4a5a72', roofBack: '#3c4a5e', roofLines: 'rgba(20,28,40,0.45)', door: 16, windows: 3, flag: true, overhang: 6,
+      });
+      // szyld na lewej (oświetlonej) ścianie, między narożnikiem a drzwiami: ściana opada w prawo (nachylenie 0,5)
+      bookPlaque(sp, 46, 150, 0.5, 1);
+      return sp;
+    }),
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),

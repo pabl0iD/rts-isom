@@ -9,7 +9,7 @@ import { BUILDINGS, BuildingKind, OBJECT_RES, RES_LIST, UNITS } from '../sim/rul
 import { O, T, isTree } from '../sim/terrain';
 import { CHUNK, World } from '../sim/world';
 import { HH, HW, LH, toScreen, toTile } from './iso';
-import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites } from './sprites';
+import { DecorKind, ObjectSprites, Sprite, TEAM_COLORS, UNIT_FRAMES, UnitSprites, WALLS_FALLBACK, WALL_DIRS, WallSprites, lazyArray, libraryFromMonastery } from './sprites';
 import type { Vision } from '../sim/vision';
 import { ARTIFACTS, ITEMS, daylight } from '../sim/rules';
 import { TerrainGL } from './terrain';
@@ -125,7 +125,7 @@ export class Renderer {
     // świątynia gracza wygląda jak gontyna ludu słowiańskiego
     if (p.buildings.gontyna && !p.buildings.swiatynia) this.bldSprites.swiatynia = p.buildings.gontyna;
     // 0.62: Biblioteka zastępczo wygląda jak klasztor (własny model w 0.63)
-    if (!p.buildings.biblioteka && p.buildings.klasztor) this.bldSprites.biblioteka = p.buildings.klasztor;
+    if (!p.buildings.biblioteka && p.buildings.klasztor) { const k = p.buildings.klasztor; this.bldSprites.biblioteka = lazyArray(k.length, i => libraryFromMonastery(k[i])); }
     this.objs = { ...this.objs, ...p.objects };
     if (p.walls) this.walls = p.walls;
     this.cache.clear(); this.cachePx = 0;
