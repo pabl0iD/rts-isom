@@ -1,7 +1,7 @@
 // Miejsca na mapie (ruiny, jaskinie, święte gaje), mapy skarbów, turniej rycerski i wyprawy bohatera w tle.
 import type { Game, Unit } from './game';
 import { O, TERRAIN, isTree } from './terrain';
-import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture, booksText, TechCost, TROPHIES, TROPHY_LIST, TrophyId } from './rules';
+import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, OBJECT_RES, UNITS, UnitType, canCapture, booksText, TechCost, TROPHIES, TROPHY_LIST, TrophyId } from './rules';
 import { WARD_MUL } from './game';
 import { Rng } from './rng';
 
@@ -120,8 +120,9 @@ export class Places {
     const add = (p: [number, number], extra: Partial<Site>): Site => {
       const site: Site = { id: g.newId(), kind: 'zupa', x: p[0], y: p[1], guards: [], looted: -1, visited: [], owner: -1, capTeam: -1, cap: 0, ...extra };
       this.s.sites.push(site);
-      // tylko sam plac żupy (2×2) bez drzew i kamieni: szersze karczowanie potrafiło połączyć lasem wyspy (Wyspy)
-      g.clearAround(p[0], p[1], extra.rich ? 0 : 1);
+      // plac pod modelem żupy (3×3, bogata także kafelki tuż przed nią) bez drzew i kamieni, ale bez łączenia osobnych
+      // obszarów lądu: zwykłe karczowanie potrafiło połączyć wyspy przez las (Wyspy, test „desant”)
+      clearPlot(g, p, saltPlot(!!extra.rich));
       return site;
     };
     let added = 0;
@@ -139,13 +140,13 @@ export class Places {
       const reach = landAround(g, s, 64);
       const a0 = Math.atan2(C[1] - s[1], C[0] - s[0]);
       let found: [number, number] | null = null;
-      const tryAt = (r: number, a: number, tol: number, own: number, half = 2) => {
+      const tryAt = (r: number, a: number, tol: number, own: number, half = 2, other = 18, gap = 10) => {
         if (found) return;
         const p = g.spotFor(Math.round(s[0] + Math.cos(a) * r), Math.round(s[1] + Math.sin(a) * r), half);
         if (!p) return;
         const d = Math.hypot(p[0] - s[0], p[1] - s[1]);
         if (Math.abs(d - D) > tol * D && tol < 9) return;
-        if (d < own || !free(p, 10) || !g.spawns.every((o, k) => k === t || Math.hypot(o[0] - p[0], o[1] - p[1]) >= 18) || Math.hypot(g.spawns[t][0] - p[0], g.spawns[t][1] - p[1]) < own) return;
+        if (d < own || !free(p, gap) || !g.spawns.every((o, k) => k === t || Math.hypot(o[0] - p[0], o[1] - p[1]) >= other) || Math.hypot(g.spawns[t][0] - p[0], g.spawns[t][1] - p[1]) < own) return;
         if (!reach(p)) return;
         found = p;
       };
@@ -155,8 +156,14 @@ export class Places {
         for (const f of [1, 0.92, 1.08, 0.84, 1.16]) tryAt(D * f, a0, tol, 18, half);
         for (const f of [1, 0.95, 1.05, 0.9, 1.1]) for (let i = 1; i < 32 && !found; i++) tryAt(D * f, a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 16), tol, 18, half);
       }
-      // wyspa albo góry: pierścień wokół grodu bez wymogu odległości D
-      for (const r of [18, 22, 26, 30, 14, 12, 10]) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, r < 18 ? 9 : 18);
+      // wyspa albo góry: pierścień wokół grodu bez wymogu odległości D (najpierw płaskie 5×5, potem 3×3); 0.63.1: co najmniej
+      // 12 kafelków od grodu, zanim spróbujemy bliżej (na mapie 128 żupa lądowała 5–10 kafelków od zamku, bo brakowało płaskich 5×5)
+      for (const [rs, own] of [[[18, 22, 26, 30], 18], [[16, 14, 12], 12]] as [number[], number][]) for (const half of [2, 1])
+        for (const r of rs) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, own, half);
+      for (const r of [16, 14, 12]) for (let i = 0; i < 32 && !found; i++) tryAt(r, a0 + (2 * Math.PI * (i + 0.5)) / 32, 99, 12, 1);
+      // ciasna mapa (128, czterech graczy: grody bywają 12–16 kafelków od siebie): 12 od każdego grodu, ciaśniej przy innych miejscach
+      for (const r of [14, 18, 22, 26, 12]) for (let i = 0; i < 32 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 32, 99, 12, 1, 12, 6);
+      for (const r of [10]) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, 9);
       // mała wyspa: płasko jest tylko przy samym grodzie
       for (const r of [8, 6]) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, 5);
       for (const r of [6, 8, 10, 12, 14, 16, 19, 22, 26, 30]) for (let i = 0; i < 32 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 32, 99, 5, 1);
@@ -533,6 +540,76 @@ export class Places {
  * 0.63: ląd osiągalny pieszo z punktu s w kwadracie ±R (zalewanie po kafelkach, jak etykiety obszarów w Game, ale ściśle:
  * żupa musi mieć osiągalny kafelek w promieniu 2, a nie 4 jak przy etykietach). Zwraca test „czy dojdę do p”.
  */
+/** 0.63: kafelki pod modelem żupy (względem jej kafelka): 3×3, bogata (większy model) także kafelki tuż przed nią. */
+export function saltPlot(rich: boolean): [number, number][] {
+  const out: [number, number][] = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1 || (rich && dx + dy >= 2)) out.push([dx, dy]);
+  // najpierw środek, potem coraz dalej (stała kolejność)
+  return out.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[1] - b[1] || a[0] - b[0]);
+}
+
+/**
+ * 0.63: karczuje plac (drzewa i kamienie, bez złota), ale tylko tam, gdzie nie połączy to dwóch osobnych obszarów lądu:
+ * obszary liczone zalewaniem w promieniu 40 przed karczowaniem; plac (z karczowanymi kafelkami) może przylegać tylko do
+ * jednego większego z nich (małe kieszenie w lesie się nie liczą). Środek placu karczowany zawsze (jak dawniej). Ostrożnie: obszary połączone dopiero dalej niż 40 kafelków
+ * liczą się jako osobne (wtedy drzewo zostaje). Zwraca liczbę kafelków, na których obiekt został.
+ */
+/** Obszar lądu mniejszy niż tyle kafelków (w promieniu 40) to kieszeń w lesie, nie wyspa: można go połączyć karczowaniem. */
+const PLOT_POCKET = 60;
+export function clearPlot(g: Game, p: [number, number], plot: [number, number][]): number {
+  const w = g.world, R = 40, S = 2 * R + 1, x0 = p[0] - R, y0 = p[1] - R;
+  const inBox = (x: number, y: number) => x >= x0 && y >= y0 && x < x0 + S && y < y0 + S && w.inBounds(x, y);
+  const keep = (x: number, y: number) => { const o = w.obj(x, y); return o === O.NONE || OBJECT_RES[o]?.res === 'gold'; };
+  const lab = new Int32Array(S * S).fill(-1), size: number[] = [];
+  let n = 0;
+  const walk = (x: number, y: number) => w.walkCost(x, y) > 0;
+  for (let by = 0; by < S; by++) for (let bx = 0; bx < S; bx++) {
+    const sx = x0 + bx, sy = y0 + by;
+    if (lab[by * S + bx] >= 0 || !inBox(sx, sy) || !walk(sx, sy)) continue;
+    const q = [sx, sy]; lab[by * S + bx] = n;
+    for (let h = 0; h < q.length; h += 2) {
+      const cx = q[h], cy = q[h + 1];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx, ny = cy + dy;
+        if ((!dx && !dy) || !inBox(nx, ny)) continue;
+        const j = (ny - y0) * S + nx - x0;
+        if (lab[j] >= 0 || !w.canStep(cx, cy, nx, ny)) continue;
+        if (dx && dy && (!walk(cx + dx, cy) || !walk(cx, cy + dy))) continue;
+        lab[j] = n; q.push(nx, ny);
+      }
+    }
+    size.push(q.length / 2);
+    n++;
+  }
+  // małe kieszenie (polanki zamknięte lasem) wolno dołączyć; nie wolno łączyć dwóch większych obszarów (wysp, brzegów)
+  const majors = (t: Set<number>) => { let k = 0; for (const l of t) if (size[l] >= PLOT_POCKET) k++; return k; };
+  // obszary, do których przylega kafelek (po karczowaniu): sąsiedzi, na których da się wejść z niego
+  const touch = (x: number, y: number, into: Set<number>) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if ((!dx && !dy) || !inBox(nx, ny)) continue;
+      const l = lab[(ny - y0) * S + nx - x0];
+      if (l < 0 || !w.canStep(x, y, nx, ny)) continue;
+      if (dx && dy && (!walk(x + dx, y) || !walk(x, y + dy))) continue;
+      into.add(l);
+    }
+  };
+  const joined = new Set<number>();
+  let left = 0;
+  for (const [dx, dy] of plot) {
+    const x = p[0] + dx, y = p[1] + dy;
+    if (!w.inBounds(x, y)) continue;
+    if (keep(x, y)) { if (walk(x, y)) touch(x, y, joined); continue; }
+    const o = w.obj(x, y);
+    w.setObj(x, y, O.NONE);
+    if (!walk(x, y)) continue;
+    const t = new Set(joined); touch(x, y, t);
+    if (majors(t) <= 1 || (!dx && !dy)) { for (const l of t) joined.add(l); continue; }
+    w.setObj(x, y, o); left++;
+  }
+  return left;
+}
+
 function landAround(g: Game, s: [number, number], R: number): (p: [number, number]) => boolean {
   const w = g.world, S = 2 * R + 1, x0 = Math.floor(s[0]) - R, y0 = Math.floor(s[1]) - R;
   const seen = new Uint8Array(S * S), q: number[] = [];
@@ -575,7 +652,10 @@ export interface PlacesView {
   /** Turnieje widoczne dla tej drużyny (scenka na mapie). */
   scenes?: { x: number; y: number; team: number; t0: number; until: number }[];
   /** 0.63: wyprawa uczonych tej drużyny (trofeum, sekundy do powrotu). */
-  sch?: { trophy: TrophyId; left: number } | null;
+  sch?: { trophy: TrophyId; left: number; /** 0.63.1: cała droga (s) */ all?: number } | null;
+  /** 0.63.1: tempo rozwoju tej gry (era: mnożnik czasu wyprawy uczonych; salt: mnożnik soli z żup), żeby klient sieciowy
+   *  nie zgadywał go z rozmiaru mapy (serwer Korony i opcja `techPace` mają własne). */
+  tp?: { era: number; salt: number };
   /** 0.63: soli na minutę z żup drużyny (2 miejsca po przecinku). */
   sr?: number;
 }
@@ -606,7 +686,8 @@ export function placesView(g: Game, team: number): PlacesView | null {
     away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null,
     scenes: P.s.tourneys.filter(t => t.x !== undefined && (!vis || t.team === team || vis.isExplored(t.x, t.y!)))
       .map(t => ({ x: t.x!, y: t.y!, team: t.team, t0: Math.round(t.t0! * 10) / 10, until: t.until })),
-    sch: sc ? { trophy: sc.trophy, left: Math.max(0, Math.ceil(sc.until - g.time)) } : null,
+    sch: sc ? { trophy: sc.trophy, left: Math.max(0, Math.ceil(sc.until - g.time)), all: Math.round(SCHOLARS_TIME * g.techPace.era) } : null,
+    tp: { era: g.techPace.era, salt: g.saltPace() },
     sr: Math.round(P.saltRate(g, team) * 100) / 100,
   };
 }

@@ -358,7 +358,7 @@ export class NetSession implements Session {
   unit(id: number) { return this.um.get(id); }
   building(id: number) { return this.bm.get(id); }
   resourceLeft() { return null; }
-  canPlace(kind: BuildingKind, x: number, y: number) { return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, this.me); }
+  canPlace(kind: BuildingKind, x: number, y: number) { return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, this.me, this.dev?.pl?.sites); }
   allyOf(team: number) { return this.allies[team] ?? -1; }
   friendly(a: number, b: number) { return a === b || (!!((this.al[a] >> b) & 1) && !!((this.al[b] >> a) & 1)); }
   wantsAlly(a: number, b: number) { return !!((this.al[a] >> b) & 1); }

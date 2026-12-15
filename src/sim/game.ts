@@ -505,11 +505,17 @@ export function wallLine(x0: number, y0: number, x1: number, y1: number): [numbe
   return out;
 }
 
-/** Czy budynek zmieści się w tym miejscu. Wspólne dla serwera i klienta (podgląd stawiania). */
-export function canPlaceAt(w: World, buildings: Building[], units: Unit[], kind: BuildingKind, x: number, y: number, team = -1): boolean {
+/** 0.63: promień placu miejsca na mapie (żupa, miejsce mocy, ruiny, jaskinia): kwadrat 3×3 wokół jego kafelka jest wolny od budynków. */
+export const SITE_PLOT = 1;
+/**
+ * Czy budynek zmieści się w tym miejscu. Wspólne dla serwera i klienta (podgląd stawiania).
+ * 0.63: `sites`: miejsca na mapie (żupy, miejsca mocy, ruiny, jaskinie); na ich placu (3×3) nie wolno budować.
+ */
+export function canPlaceAt(w: World, buildings: Building[], units: Unit[], kind: BuildingKind, x: number, y: number, team = -1, sites?: readonly { x: number; y: number }[]): boolean {
   const def = BUILDINGS[kind];
   const n = def.size;
   if (!w.inBounds(x, y) || !w.inBounds(x + n - 1, y + n - 1)) return false;
+  if (sites?.some(s => s.x + SITE_PLOT >= x && s.x - SITE_PLOT < x + n && s.y + SITE_PLOT >= y && s.y - SITE_PLOT < y + n)) return false;
   // budować można na płaskim albo lekko nachylonym terenie (mur zniesie więcej)
   if (w.footprint(x, y, n).uneven > (n === 1 ? 1.0 : 0.7)) return false;
   for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) {
@@ -1216,7 +1222,7 @@ export class Game {
   }
 
   canPlace(kind: BuildingKind, x: number, y: number, team = 0): boolean {
-    return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, team);
+    return canPlaceAt(this.world, this.buildings, this.units, kind, x, y, team, this.places?.s.sites);
   }
 
   // ---------- siatka przestrzenna ----------

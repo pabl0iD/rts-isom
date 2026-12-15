@@ -2368,8 +2368,10 @@ import { GameAudio } from './audio';
     box.querySelectorAll('details').forEach((x, i) => { if (open[i]) (x as HTMLDetailsElement).open = true; });
   }
   // ---------- 0.63: sól, żupy, trofea i zakładka „Wiedza” ----------
-  /** Tempo rozwoju tej gry (era: czas wyprawy uczonych; salt: mnożnik soli z żup). W sieci: z rozmiaru mapy albo Korony. */
+  /** Tempo rozwoju tej gry (era: czas wyprawy uczonych; salt: mnożnik soli z żup). W sieci: z widoku miejsc (serwer), a bez niego
+   *  (starszy serwer) z rozmiaru mapy albo Korony. */
   function paceInfo(): { era: number; salt: number } {
+    if (game.dev.pl?.tp) return game.dev.pl.tp;
     const tp = game instanceof LocalSession ? game.game.techPace : game instanceof NetSession && game.opts.korona ? { era: 3, time: 1.5, rare: 0.22 } : techPaceFor(game.world.size);
     return { era: tp.era, salt: tp.salt ?? tp.rare };
   }
@@ -2498,7 +2500,7 @@ import { GameAudio } from './audio';
       const kids: Node[] = [el('p', { className: 'sub', textContent: `Masz ${got} z ${TROPHY_LIST.length}. Trofeum odblokowuje badanie zwieńczające epoki Korona i nie zużywa się. Każde zdobędziesz na trzy sposoby.` })];
       const sch = d.pl?.sch;
       if (sch) {
-        const total = SCHOLARS_TIME * pace.era, bar = el('div', { className: 'dbar' }), fill = el('b'); fill.style.width = `${Math.max(0, Math.min(100, (1 - sch.left / total) * 100))}%`; bar.append(fill);
+        const total = sch.all ?? SCHOLARS_TIME * pace.era, bar = el('div', { className: 'dbar' }), fill = el('b'); fill.style.width = `${Math.max(0, Math.min(100, (1 - sch.left / total) * 100))}%`; bar.append(fill);
         kids.push(el('p', { className: 'goal', textContent: `Uczeni w drodze po: ${TROPHIES[sch.trophy].name} · wrócą za ${Math.floor(sch.left / 60)}:${String(sch.left % 60).padStart(2, '0')}` }), bar);
       }
       const hero = game.units.find(u => u.team === game.me && UNITS[u.type].hero);

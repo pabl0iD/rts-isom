@@ -3,7 +3,8 @@
 // Uruchom: npm run test:drzewo
 import { Building, Game, Unit, loadGame, replayGame, techPaceFor } from '../src/sim/game';
 import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, OBJECT_RES, TECHS, TechId, TrophyId, UNITS, bldMaxHp, modArmor, modAtk, scribeWeight, unitCost } from '../src/sim/rules';
-import { DESTS } from '../src/sim/places';
+import { DESTS, placesView, saltPlot } from '../src/sim/places';
+import { O } from '../src/sim/terrain';
 import { findPath } from '../src/sim/pathfinding';
 import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
 import { SkirmishAI } from '../src/sim/skirmish';
@@ -1030,6 +1031,41 @@ block('T38 namiestnik i żupa', () => {
   z.owner = 1; z.cap = 0; z.capTeam = -1;
   steps(g, 10 * 60);
   check(z.owner === 1, `cudzej nie odbija przez 10 min (${z.owner}, ${z.capTeam})`);
+});
+
+block('T41 żupy 0.63.1: plac bez budynków, karczowanie, odległość na mapie 128, tempo w widoku', () => {
+  const g = match('t24', 128, 2), z = nearOf(g, 0);
+  // na placu żupy (3×3) nie wolno nic postawić; tuż obok tak (o ile teren pozwala)
+  check(!g.canPlace('house', z.x, z.y, 0) && !g.canPlace('wall', z.x + 1, z.y - 1, 0) && !g.canPlace('barracks', z.x - 3, z.y - 3, 0), 'na placu żupy nie da się budować');
+  const ring: [number, number][] = [];
+  for (let d = 2; d <= 6; d++) for (const [x, y] of [[z.x + d, z.y], [z.x - d - 1, z.y], [z.x, z.y + d], [z.x, z.y - d - 1]] as [number, number][]) ring.push([x, y]);
+  check(ring.some(([x, y]) => g.canPlace('house', x, y, 0)), 'obok placu żupy da się budować');
+  // inne miejsca też mają wolny plac
+  for (const s of g.places!.s.sites) check(!g.canPlace('wall', s.x, s.y, 0), `${s.kind}: mur na miejscu zablokowany`);
+  // stary zapis: budynek stoi na żupie, a żupę wciąż da się zająć jednostkami przy nim
+  g.addBuilding('barracks', 0, z.x - 1, z.y - 1, true);
+  const us = g.spawnUnits(0, z.x + 2, z.y, [['swordsman', 3]]);
+  steps(g, 95);
+  check(z.owner === 0, `żupa pod budynkiem zajęta (${z.owner}, ${z.cap?.toFixed(2)}; ${us.map(u => Math.hypot(u.x - z.x - 0.5, u.y - z.y - 0.5).toFixed(1)).join(', ')})`);
+  // plac pod modelem bez drzew (na wszystkich ziarnach testowych tej grupy)
+  let left = 0, all = 0;
+  for (const seed of ['t21-a', 't21-b', 'z-1', 't24']) for (const type of ['kontynent', 'wyspy']) {
+    const h = match(seed, 256, 2, { type });
+    for (const s of zupy(h)) for (const [dx, dy] of saltPlot(!!s.rich)) { all++; if (OBJECT_RES[h.world.obj(s.x + dx, s.y + dy)] && h.world.obj(s.x + dx, s.y + dy) !== O.GOLD) left++; }
+  }
+  check(left <= all * 0.03, `drzewa i kamienie na placach żup: ${left} z ${all}`);
+  // mapa 128 (kontynent, 2–4 graczy): bliska żupa co najmniej 12 kafelków od każdego zamku
+  for (const n of [2, 3, 4]) for (const seed of ['t62-a', 't62-b', 't24', 'z-3', 'drzewo-1']) {
+    const h = new Game({ seed, size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: n - 1, beasts: true, nations: true, events: false });
+    for (const s of zupy(h).filter(s => s.home !== undefined)) {
+      const d = Math.min(...h.buildings.filter(b => b.kind === 'townhall').map(b => Math.hypot(b.x + 1.5 - s.x - 0.5, b.y + 1.5 - s.y - 0.5)));
+      check(d >= 12, `128/${n}/${seed}: żupa ${s.home} ${d.toFixed(1)} od zamku`);
+    }
+  }
+  // tempo w widoku miejsc (klient sieciowy nie zgaduje z rozmiaru mapy)
+  const k = new Game({ seed: 't41', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, techPace: { era: 3, time: 1.5, rare: 0.22 } });
+  const v = placesView(k, 0)!;
+  check(v.tp?.era === 3 && Math.abs((v.tp?.salt ?? 0) - 0.22) < 1e-9, `tempo w widoku: ${JSON.stringify(v.tp)}`);
 });
 
 void BUILDINGS;
