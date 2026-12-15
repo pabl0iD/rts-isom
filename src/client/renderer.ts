@@ -436,10 +436,14 @@ export class Renderer {
   private underSite(x: number, y: number) { return this.siteTiles.size > 0 && this.siteTiles.has(y * this.world.size + x) && isTree(this.world.obj(x, y)); }
   private updateSiteTiles() {
     const zs = (this.game.dev?.pl?.sites ?? []).filter(s => s.kind === 'zupa');
-    const sig = zs.map(s => `${s.x},${s.y}`).join(';');
+    const sig = zs.map(s => `${s.x},${s.y},${s.rich ? 1 : 0}`).join(';');
     if (sig === this.siteSig) return;
     this.siteSig = sig; this.siteTiles.clear();
-    for (const s of zs) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.world.inBounds(s.x + dx, s.y + dy)) this.siteTiles.add((s.y + dy) * this.world.size + s.x + dx);
+    // bogata żupa (większy model z poświatą): także kafelki tuż przed nią (dx + dy ≥ 2), których drzewa zasłaniały hałdy
+    for (const s of zs) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const near = Math.max(Math.abs(dx), Math.abs(dy)) <= 1 || (s.rich && dx + dy >= 2);
+      if (near && this.world.inBounds(s.x + dx, s.y + dy)) this.siteTiles.add((s.y + dy) * this.world.size + s.x + dx);
+    }
     // obrazy chunków z drzewami pod żupą trzeba narysować od nowa
     this.cache.clear(); this.cachePx = 0;
   }
