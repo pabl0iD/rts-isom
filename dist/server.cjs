@@ -10036,7 +10036,7 @@ var TECHS = {
     mulU(m.uSpeed, "katapulta", 1.2);
     mulU(m.uSpeed, "trebusz", 1.2);
   } },
-  przeciwwaga: { epoch: 3, short: "Trebusz", name: "Przeciwwaga", info: "odblokowuje trebusz: z 13 kafelk\xF3w kruszy mury i budynki", cost: { wood: 600, gold: 300, iron: 200, ksiegi: 5 }, time: 80, req: "balistyka", needs: { techs: ["mechanika"] }, apply: () => {
+  przeciwwaga: { epoch: 3, name: "Przeciwwaga", info: "odblokowuje trebusz: z 13 kafelk\xF3w kruszy mury i budynki", cost: { wood: 600, gold: 300, iron: 200, ksiegi: 5 }, time: 80, req: "balistyka", needs: { techs: ["mechanika"] }, apply: () => {
   } },
   ogien_grecki: { epoch: 3, short: "Ogie\u0144 gr.", name: "Ogie\u0144 grecki", info: "pociski katapult, trebuszy i okr\u0119t\xF3w z katapult\u0105 zawsze podpalaj\u0105; machiny +10% ataku", cost: { gold: 500, wood: 300, ksiegi: 4, sol: 4 }, time: 70, needs: { techs: ["destylacja"] }, apply: (m) => {
     m.siegeFire = Math.max(m.siegeFire, 1);
@@ -14243,7 +14243,7 @@ var CAMPAIGN = [
     title: "Osada",
     tutorial: true,
     intro: "Pierwsza lekcja: osada. Ch\u0142opi zbieraj\u0105 surowce i stawiaj\u0105 budynki. Zaznacz ch\u0142opa (kliknij albo stuknij go; kilku obrysujesz mysz\u0105 albo przytrzymaniem palca), wybierz budynek na dolnym pasku i wska\u017C miejsce na mapie. Rozkaz pracy: prawy przycisk myszy na drzewo, krzak albo ska\u0142\u0119 (na telefonie: stuknij je przy zaznaczonych ch\u0142opach). Nikt ci\u0119 tu nie napadnie.",
-    outro: "Osada stoi na mocnych nogach: masz dom, farm\u0119, drewno i nowych ch\u0142op\xF3w. Czas pomy\u015Ble\u0107 o obronie. Gdy w zamku zbadasz epok\u0119 Gr\xF3d, postaw Bibliotek\u0119: pisze ksi\u0119gi potrzebne do kolejnych epok, a ch\u0142opi w \u015Brodku (skrybowie) pisz\u0105 szybciej.",
+    outro: "Osada stoi na mocnych nogach: masz dom, farm\u0119, drewno i nowych ch\u0142op\xF3w. Czas pomy\u015Ble\u0107 o obronie. Gdy w zamku zbadasz epok\u0119 Gr\xF3d, postaw Bibliotek\u0119: pisze ksi\u0119gi potrzebne do kolejnych epok, a ch\u0142opi w \u015Brodku (skrybowie) pisz\u0105 szybciej. Do Kr\xF3lestwa potrzebujesz te\u017C soli: zajmij \u017Cup\u0119 soln\u0105 (bia\u0142a ha\u0142da mi\u0119dzy twoim grodem a \u015Brodkiem mapy).",
     seed: "nauka-osada",
     size: 128,
     type: "kontynent",
