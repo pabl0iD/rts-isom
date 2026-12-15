@@ -766,6 +766,9 @@ export class Game {
       if (!this.fog) v.revealAll();
       // 0.63: Wielka kartografia: cała mapa odkryta
       if ((p.mods.sitesSeen ?? 0) >= 2) v.exploreAll();
+      // 0.63: okolica własnej bliskiej żupy odkryta od początku (żupa widoczna zawsze; bez tego model wisiał w czerni)
+      const z = this.places?.s.sites.find(s => s.kind === 'zupa' && s.home === t);
+      if (z && (!save?.explored?.[t] || this.saltAdded)) v.exploreDisc(z.x, z.y, 4);
       this.visions[t] = v;
     });
     this.rebuildGrid();

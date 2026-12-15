@@ -1664,7 +1664,7 @@ import { GameAudio } from './audio';
     const lib = game.dev.lib, n = crewOf(b), cap = lib?.cap ?? (BUILDINGS.biblioteka.scribes ?? 2) + (game.dev.mo?.scribes ?? 0);
     const two = game.player.techs.includes('skryptorium');
     cells[0] = {
-      label: 'Skryba +', tip: `Najbliższy wolny chłop idzie do Biblioteki pisać księgi (skrybowie ${n}/${cap}). Chłop dokłada 1 księgę na 120 s, kapłan i mnich ${two ? 'dwa razy' : 'półtora raza'} tyle: zaznacz go i kliknij Bibliotekę prawym przyciskiem. Skryba liczy się do ludności i jest bezpieczny w środku. Biblioteka pisze teraz ${lib ? fmtN(lib.rate) : '…'} ksiąg na minutę`,
+      label: 'Skryba +', tip: `Najbliższy wolny chłop idzie do Biblioteki pisać księgi (skrybowie ${n}/${cap}). Chłop dokłada 1 księgę na 120 s, kapłan i mnich ${two ? 'dwa razy' : 'półtora raza'} tyle: zaznacz go i kliknij Bibliotekę prawym przyciskiem. Skryba liczy się do ludności i jest bezpieczny w środku. Biblioteka pisze teraz ${lib ? fmtN(lib.rate) : '…'} księgi na minutę`,
       poor: n >= cap, icon: () => svgIcon('skryba', '#ffd36a'),
       act: () => { if (n >= cap) { flashTip(`Biblioteka jest pełna: ${n}/${cap} skrybów${cap < 4 ? ' (Uniwersytet: 4 miejsca)' : ''}`); return; } send({ t: 'scribe', bld: b.id }); audio.play('order', 0.6); },
     };
@@ -2345,7 +2345,7 @@ import { GameAudio } from './audio';
     if (sig === bookSig) return;
     bookSig = sig;
     const kids: Node[] = [el('h3', {}, svgIcon('ksiega', '#ffd36a'), ` Księgi: ${kb}`)];
-    kids.push(el('p', { className: lib ? '' : 'warn', textContent: lib ? `${uni ? 'Uniwersytet' : 'Biblioteka'} pisze ${fmtN(lib.rate)} ksiąg na minutę · skrybowie ${lib.crew}/${lib.cap}${lib.crew < lib.cap ? ' (wolne miejsce: Skryba +)' : ''}` : d.era >= 1 ? 'Nie masz Biblioteki: bez niej księgi przychodzą tylko z mapy.' : 'Bibliotekę postawisz od epoki Gród.' }));
+    kids.push(el('p', { className: lib ? '' : 'warn', textContent: lib ? `${uni ? 'Uniwersytet' : 'Biblioteka'} pisze ${fmtN(lib.rate)} księgi na minutę · skrybowie ${lib.crew}/${lib.cap}${lib.crew < lib.cap ? ' (wolne miejsce: Skryba +)' : ''}` : d.era >= 1 ? 'Nie masz Biblioteki: bez niej księgi przychodzą tylko z mapy.' : 'Bibliotekę postawisz od epoki Gród.' }));
     if (bn && d.era < 4) kids.push(el('p', { className: bn.ok ? 'ok' : 'goal', textContent: `${EPOCHS[d.era + 1].name}: ${bn.text}` }));
     kids.push(el('details', { className: 'wsrc' }, el('summary', { textContent: 'Skąd wziąć księgi' }), el('ul', {}, ...BOOK_SOURCES(two).map(t => el('li', { textContent: t })))));
     // 0.63: sól
@@ -2480,7 +2480,7 @@ import { GameAudio } from './audio';
         acts.append(add, rel, show);
       } else if (d.era >= 1) { const b = el('button', { type: 'button', textContent: 'Postaw Bibliotekę' }); b.addEventListener('click', () => goBld('biblioteka')); acts.append(b); }
       out.push(sec('wbooks', svgIcon('ksiega', '#ffd36a'), ` Księgi: ${kb}`,
-        el('p', { className: lib ? 'rate' : 'warn', textContent: lib ? `${uni ? 'Uniwersytet' : 'Biblioteka'} pisze ${fmtN(lib.rate)} ksiąg na minutę · skrybowie ${lib.crew}/${lib.cap}` : d.era >= 1 ? 'Nie masz Biblioteki: bez niej księgi przychodzą tylko z mapy.' : 'Bibliotekę postawisz od epoki Gród.' }),
+        el('p', { className: lib ? 'rate' : 'warn', textContent: lib ? `${uni ? 'Uniwersytet' : 'Biblioteka'} pisze ${fmtN(lib.rate)} księgi na minutę · skrybowie ${lib.crew}/${lib.cap}` : d.era >= 1 ? 'Nie masz Biblioteki: bez niej księgi przychodzą tylko z mapy.' : 'Bibliotekę postawisz od epoki Gród.' }),
         ...needP('books'), acts,
         el('details', { className: 'wsrc' }, el('summary', { textContent: 'Skąd wziąć księgi' }), el('ul', {}, ...BOOK_SOURCES(two).map(t => el('li', { textContent: t }))))));
     }
@@ -2708,7 +2708,7 @@ import { GameAudio } from './audio';
     // wartości zmieniające się co chwilę: bez przebudowy panelu
     if (b) {
       if (hpFill) { hpFill.style.width = `${Math.max(0, Math.min(100, b.hp / b.maxHp * 100))}%`; hpFill.style.background = b.hp / b.maxHp > 0.5 ? '' : '#d6402e'; }
-      if (metaLine) metaLine.innerHTML = (b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>${BUILDINGS[b.kind].crew ? ` · załoga <b>${crewOf(b)} / ${BUILDINGS[b.kind].crew}</b>` : ""}${BUILDINGS[b.kind].scribes && b.team === game.me ? ` · skrybowie <b>${crewOf(b)} / ${game.dev.lib?.cap ?? BUILDINGS[b.kind].scribes}</b>${game.dev.lib ? ` · <b>${fmtN(game.dev.lib.rate)}</b> ksiąg/min` : ''}` : ''}` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`)
+      if (metaLine) metaLine.innerHTML = (b.done ? `Wytrzymałość <b>${Math.ceil(b.hp)} / ${b.maxHp}</b> · pancerz <b>${BUILDINGS[b.kind].armor}</b>${BUILDINGS[b.kind].crew ? ` · załoga <b>${crewOf(b)} / ${BUILDINGS[b.kind].crew}</b>` : ""}${BUILDINGS[b.kind].scribes && b.team === game.me ? ` · skrybowie <b>${crewOf(b)} / ${game.dev.lib?.cap ?? BUILDINGS[b.kind].scribes}</b>${game.dev.lib ? ` · <b>${fmtN(game.dev.lib.rate)}</b> księgi/min` : ''}` : ''}` : `W budowie: <b>${Math.floor(b.progress * 100)}%</b>`)
         + (b.cap && b.capTeam !== undefined ? ` · <b style="color:#ff8a6a">przejmuje: ${game.names[b.capTeam] ?? '?'} ${Math.floor(b.cap * 100)}%</b>` : '')
         + (b.fac && b.team === game.me ? ` · zdobyty: szkoli też jednostki (${FACTIONS[b.fac].name})` : '')
         + (b.done && b.team !== game.me && game.enemy(b.team, game.me) && b.hp <= b.maxHp / 3 + 0.5 ? ' · <b>można przejąć</b>' : '');
@@ -4540,7 +4540,7 @@ import { GameAudio } from './audio';
     }
     $('devBody').replaceChildren(...kids);
   }
-  $('devBtn').addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+  $('devBtn').addEventListener('click', () => { hideTip(); renderDev(true); modal(devBox, true); });
   devBox.querySelector('.frame')?.addEventListener('scroll', xChipsSoon, { passive: true });
   $('econBtn').addEventListener('click', () => { renderEcon(true); modal(econBox, true); });
   $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
