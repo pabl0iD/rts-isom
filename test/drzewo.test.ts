@@ -141,12 +141,12 @@ block('T6 Korona wymaga Uniwersytetu i 2 kluczy', () => {
   g.applyMods(0);
   for (let i = 0; i < 6; i++) at(g, 'house');
   addPeasants(g, 80 - P.pop);
-  P.rare.ksiegi = 35; P.rare.sol = 55;
+  P.rare.ksiegi = TECHS.epoka4.cost.ksiegi!; P.rare.sol = TECHS.epoka4.cost.sol!;
   check(!research(g, th, 'epoka4'), 'z jednym kluczem odmowa');
   check(lastMsg(g).includes('kluczy Uniwersytetu') && lastMsg(g).includes('(masz 1)'), `komunikat: ${lastMsg(g)}`);
   P.techs.push('statut'); g.applyMods(0);
-  check(research(g, th, 'epoka4'), `z 2 kluczami, 35 księgami i 55 solami zgoda (${eraNeeds(g, 0, 4).filter(n => !n.ok).map(n => n.text).join('; ')})`);
-  check(P.rare.ksiegi === 0 && P.rare.sol === 0, `pobrano 35 ksiąg i 55 soli: ${JSON.stringify(P.rare)}`);
+  check(research(g, th, 'epoka4'), `z 2 kluczami, księgami i solą zgoda (${eraNeeds(g, 0, 4).filter(n => !n.ok).map(n => n.text).join('; ')})`);
+  check(P.rare.ksiegi === 0 && P.rare.sol === 0, `pobrano księgi i sól Korony: ${JSON.stringify(P.rare)}`);
 });
 
 block('T7 rzadkie w koszcie i zwrot', () => {

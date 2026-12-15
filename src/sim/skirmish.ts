@@ -199,6 +199,19 @@ export class SkirmishAI {
     if (!battle) this.salt(g, home, army);
   }
 
+  /** 0.63: czy trudnemu w Królestwie zostało jakieś dostępne badanie z KINGDOM_FIRST (po Uniwersytecie). */
+  private kingdomFirstLeft(g: Game, era: number, blds: Building[]): boolean {
+    const P = g.players[this.team];
+    if (era !== 3 || this.maxEra < 4 || this.keeper || !P.techs.includes('uniwersytet')) return false;
+    return KINGDOM_FIRST.some(x => this.techAvail(g, x, era, blds));
+  }
+  /** Badanie dostępne teraz (nie zbadane i nie w toku, łańcuch, epoka, frakcja, wiara, grupa albo–albo, wymagania krzyżowe). */
+  private techAvail(g: Game, x: TechId, era: number, blds: Building[]): boolean {
+    const P = g.players[this.team], d = TECHS[x], me = this.team;
+    return !P.techs.includes(x) && !blds.some(b => b.research === x) && (!d.req || P.techs.includes(d.req)) && (d.epoch ?? 0) <= era && (!d.faction || d.faction === P.faction)
+      && (!d.faith || d.faith === P.faith) && (!d.group || !TECH_LIST.some(y => TECHS[y].group === d.group && (P.techs.includes(y) || blds.some(b => b.research === y)))) && techNeeds(g, me, x).every(n => n.ok);
+  }
+
   /** Żołnierze, których nie wolno zabierać do fal ani zawracać na zbiórkę (oddział przy żupie). */
   private held(): Set<number> { return new Set(this.s.zu ?? []); }
 
@@ -635,7 +648,8 @@ export class SkirmishAI {
       const tech = ERA_TECHS[era];
       // księgi zbierają się same (Biblioteka): na surowce epoki odkłada już wtedy, gdy brakuje tylko ksiąg
       const en = eraNeeds(g, me, era + 1);
-      if (en.every(n => n.ok || n.k === 'books' || n.k === 'salt')) {
+      // 0.63: trudny w Królestwie najpierw kończy KINGDOM_FIRST, dopiero potem bada Koronę (model tempa §19.2.7)
+      if (en.every(n => n.ok || n.k === 'books' || n.k === 'salt') && !this.kingdomFirstLeft(g, era, blds)) {
         if (this.afford(g, TECHS[tech].cost, { food: 60 })) g.command(me, { t: 'research', bld: th.id, tech });
         // oszczędza na epokę dopiero z gotową armią, żeby nie zostać bez obrony i bez ataków; 0.62: gdy księgi już są,
         // wystarczy pół fali (w wojnie armia ciągle topniała i średni komputer latami czekał w Grodzie)
@@ -694,13 +708,8 @@ export class SkirmishAI {
       const next = era + 1, growing = !this.keeper || this.grow;
       const must = growing && next <= this.maxEra ? eraMust(next) : [];
       // 0.63: trudny w Królestwie: najpierw KINGDOM_FIRST (bez rezerwy ksiąg i soli, póki któreś jest dostępne)
-      const avail = (x: TechId) => {
-        const d = TECHS[x];
-        return !P.techs.includes(x) && !blds.some(b => b.research === x) && (!d.req || P.techs.includes(d.req)) && (d.epoch ?? 0) <= era && (!d.faction || d.faction === P.faction)
-          && (!d.faith || d.faith === P.faith) && (!d.group || !TECH_LIST.some(y => TECHS[y].group === d.group && (P.techs.includes(y) || blds.some(b => b.research === y)))) && techNeeds(g, me, x).every(n => n.ok);
-      };
       // (dopiero po Uniwersytecie: wcześniej księgi idą na niego, 25 ksiąg)
-      const kf = era === 3 && this.maxEra >= 4 && !this.keeper && P.techs.includes('uniwersytet') && KINGDOM_FIRST.some(avail) ? KINGDOM_FIRST : [];
+      const kf = this.kingdomFirstLeft(g, era, blds) ? KINGDOM_FIRST : [];
       order = [...must, ...kf.filter(x => !must.includes(x)), ...order.filter(x => !must.includes(x) && !kf.includes(x))];
       const keepBooks = (growing && next <= this.maxEra ? TECHS[ERA_TECHS[era]].cost.ksiegi ?? 0 : 0)
         + (must.includes('uniwersytet') && !P.techs.includes('uniwersytet') ? TECHS.uniwersytet.cost.ksiegi ?? 0 : 0);
