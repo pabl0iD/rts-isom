@@ -358,6 +358,38 @@ block('T19 komputer stawia Bibliotekę', () => {
   }
 });
 
+block('T22 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3', 'pismo', 'geometria'); g.applyMods(0);
+  addPeasants(g, 60);
+  const b = at(g, 'biblioteka');
+  for (let i = 0; i < 2; i++) priv(g).enterCrew(g.createUnit('peasant', 0, b.x - 1, b.y), b);
+  check(b.crew?.length === 2, `skrybów: ${b.crew?.length}`);
+  const ids = b.crew!.map(u => u.id);
+  P.rare.ksiegi = 25;
+  check(research(g, b, 'uniwersytet'), `Uniwersytet w toku (${lastMsg(g)})`);
+  check(P.rare.ksiegi === 0, `pobrano 25 ksiąg: ${P.rare.ksiegi}`);
+  const gold0 = P.res.gold, pop0 = P.pop;
+  // otoczenie zabudowane: w promieniu 7 nie ma wolnego pola (wcześniej skrybowie znikali z gry)
+  for (let y = b.y - 8; y < b.y + b.size + 8; y++) for (let x = b.x - 8; x < b.x + b.size + 8; x++)
+    if (x < b.x || y < b.y || x >= b.x + b.size || y >= b.y + b.size) g.world.setBlock(x, y, true);
+  b.hp = 0;
+  steps(g, 1 / 30);
+  check(!g.buildings.includes(b), 'Biblioteka zburzona');
+  check(P.rare.ksiegi === 25, `księgi wróciły: ${P.rare.ksiegi}`);
+  check(P.res.gold === gold0, `surowce badania przepadają jak w innych budynkach (złoto ${gold0} → ${P.res.gold})`);
+  check(ids.every(id => g.units.some(u => u.id === id && u.hp > 0)), `skrybowie na mapie: ${ids.filter(id => g.units.some(u => u.id === id)).length}/2`);
+  check(P.pop === pop0, `ludność bez zmian: ${pop0} → ${P.pop}`);
+  check(g.messages.some(m => m.team === 0 && m.text.includes('zwrot: 25 ksiąg')), 'komunikat o zwrocie');
+  // epoka w zamku przerwana przez zburzenie zamku też oddaje księgi
+  const g2 = fresh(), P2 = g2.players[0];
+  P2.techs.push('epoka1', 'epoka2'); g2.applyMods(0);
+  const th = g2.buildings.find(x => x.team === 0 && x.kind === 'townhall')!;
+  th.research = 'epoka3'; th.rt = 0; P2.rare.ksiegi = 0;
+  th.hp = 0; steps(g2, 1 / 30);
+  check(P2.rare.ksiegi === (TECHS.epoka3.cost.ksiegi ?? 0), `zamek: zwrot ${P2.rare.ksiegi} ksiąg`);
+});
+
 void BUILDINGS;
 console.log(failures ? `\nBŁĘDÓW: ${failures}` : '\nWszystkie testy drzewa przeszły.');
 process.exit(failures ? 1 : 0);

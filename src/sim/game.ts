@@ -9,7 +9,7 @@ import {
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, unitCost, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
-  flammable, newMods, LIB_BASE, LIB_SCRIBE, RARE_GENITIVE, RARE_LIST, Rare, TechCost, scribeWeight,
+  flammable, newMods, LIB_BASE, LIB_SCRIBE, RARE_GENITIVE, RARE_LIST, Rare, TechCost, scribeWeight, booksText,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
@@ -2654,13 +2654,23 @@ export class Game {
   }
 
   /** Załoga wychodzi na wolne kafelki wokół umocnienia (przy zburzeniu i przejęciu też). */
-  releaseCrew(b: Building) {
+  /**
+   * Załoga albo skrybowie wychodzą na wolne pola przy budynku. max: najwyżej tylu (0.62: „Wypuść” po jednym, ostatni,
+   * który wszedł). force (budynek zburzony): szukają dalej, a w ostateczności wychodzą na miejscu budynku — nikt nie znika.
+   */
+  releaseCrew(b: Building, max = Infinity, force = false) {
     const crew = b.crew ?? [];
     if (!crew.length) return;
-    const spots = freeTilesAround(this.world, b.x + Math.floor(b.size / 2), b.y + b.size, crew.length, 6, this.passMask(b.team));
+    const want = Math.min(crew.length, max), mask = this.passMask(b.team);
+    const ox = b.x + Math.floor(b.size / 2), oy = b.y + b.size;
+    let spots = freeTilesAround(this.world, ox, oy, want, 6, mask);
+    if (force && spots.length < want) spots = freeTilesAround(this.world, ox, oy, want, 40, mask);
+    const out = want >= crew.length ? crew.splice(0) : crew.splice(crew.length - want, want).reverse();
     let n = 0;
-    while (crew.length && n < spots.length) {
-      const u = crew.shift()!, [x, y] = spots[n++];
+    for (const u of out) {
+      const at = spots[n++] ?? (force ? [b.x + Math.floor(b.size / 2), b.y + Math.floor(b.size / 2)] : null);
+      if (!at) { crew.push(u); continue; }
+      const [x, y] = at;
       u.x = x + 0.5; u.y = y + 0.5; u.z = this.world.surface(u.x, u.y); u.lastX = u.x; u.lastY = u.y;
       u.order = IDLE; u.path = []; u.pathIndex = 0; u.goal = -1;
       this.units.push(u); this.unitById.set(u.id, u);
@@ -3858,9 +3868,19 @@ export class Game {
     this.capturers.clear();
   }
 
+  /** 0.62 (runda 12): utracony budynek z badaniem w toku: księgi z kosztu badania wracają do skarbca (surowce przepadają jak dotąd). */
+  private refundBooks(b: Building) {
+    const books = b.research ? TECHS[b.research].cost.ksiegi ?? 0 : 0;
+    const P = this.players[b.team];
+    if (!books || !P || this.defeated[b.team]) return;
+    P.rare.ksiegi += books;
+    if (!P.ai) this.msg(b.team, `${BUILDINGS[b.kind].name}: przerwane badanie ${TECHS[b.research!].name} (zwrot: ${booksText(books)})`, 'warn', [b.x, b.y]);
+  }
+
   /** Budynek przechodzi na drużynę zdobywców. */
   captureBuilding(b: Building, team: number) {
     const old = b.team, def = BUILDINGS[b.kind];
+    this.refundBooks(b);
     b.queue = []; b.qt = 0; b.research = null; b.rt = 0; b.rally = null; b.stalled = false;
     b.cap = undefined; b.capTeam = undefined; b.rc = 0;
     const of = b.fac ?? this.players[old]?.faction;
@@ -4129,9 +4149,12 @@ export class Game {
     }
     if (this.buildings.some(b => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
-        if (b.crew?.length) this.releaseCrew(b);
         this.chronicle.buildingDown(this, b, b.by ?? -1);
         this.removeBuilding(b);
+        // 0.62 (runda 12): załoga i skrybowie wychodzą zawsze (wcześniej bez wolnego pola przy budynku znikali z gry)
+        if (b.crew?.length) this.releaseCrew(b, Infinity, true);
+        // badanie w toku przepada razem z budynkiem, ale księgi wracają (są rzadkie: Uniwersytet to 25 ksiąg)
+        this.refundBooks(b);
         this.nations?.buildingDestroyed(this, b);
         this.legends?.buildingDestroyed(this, b);
         this.nawia?.buildingDestroyed(this, b);
