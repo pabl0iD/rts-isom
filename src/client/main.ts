@@ -3487,7 +3487,7 @@ import { GameAudio } from './audio';
   /** Zakładka okna, filtr „tylko moje budynki”, zaznaczone badanie, wybrana epoka i przewinięcie drzewa (−1: do bieżącej epoki). */
   let devTab: 'rozwoj' | 'badania' = 'rozwoj', treeMine = false, treeSel: TechId | null = null, devEra = -1, treeScroll = -1;
   /** 0.62: węzeł do przewinięcia (Drzewo ↗) i filtr „Dostępne teraz + następna epoka” (domyślnie włączony). */
-  let treeFocus: TechId | null = null, treeNear = true, treeColLo = 0;
+  let treeFocus: TechId | null = null, treeNear = true, treeColLo = 0, treeFit = false;
   /** Szerokość kolumny epoki w drzewie badań (px). */
   const TREE_COL = 140;
   const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -3567,22 +3567,70 @@ import { GameAudio } from './audio';
       sc.scrollLeft = treeScroll >= 0 ? treeScroll : Math.max(0, (game.dev.era - treeColLo) * TREE_COL - 40);
       treeScroll = sc.scrollLeft; sc.dataset.at = String(treeScroll);
     }
-    if (sc && sc.clientWidth && !sc.dataset.xd) { sc.dataset.xd = '1'; crossArrows(sc); }
-    // „Drzewo ↗”: przewinięcie do zaznaczonego węzła (w bok i w pionie okna)
-    if (sc && sc.clientWidth && treeFocus) {
-      const n = sc.querySelector<HTMLElement>(`.tnode[data-n="${treeFocus}"]`);
-      treeFocus = null;
-      if (n) {
-        const r = n.getBoundingClientRect(), sr = sc.getBoundingClientRect();
-        sc.scrollLeft += r.left - sr.left - sr.width / 2 + r.width / 2 + 54;
-        treeScroll = sc.scrollLeft; sc.dataset.at = String(treeScroll);
-        // w pionie: węzeł w górnej części okna (dół zasłania panel szczegółów)
-        const fr = sc.closest<HTMLElement>('.frame');
-        if (fr) fr.scrollTop += n.getBoundingClientRect().top - fr.getBoundingClientRect().top - Math.min(160, fr.clientHeight * 0.22);
-        n.focus({ preventScroll: true });
-      }
+    if (sc && sc.clientWidth && !sc.dataset.xd) { sc.dataset.xd = '1'; crossArrows(sc); if (!treeFocus && !treeFit) xChips(sc); }
+    // „Drzewo ↗” i stuknięcie węzła: węzeł z partnerami krzyżowymi przewinięty nad lepki panel szczegółów (w bok i w pionie okna)
+    if (sc && sc.clientWidth && (treeFocus || treeFit)) {
+      const t = treeFocus ?? treeSel;
+      treeFocus = null; treeFit = false;
+      if (t) treeFitTo(sc, t, crossPairs(treeSel).flat().filter(x => x !== t));
+      xChips(sc);
     }
   }
+  /** Widoczny obszar drzewa (współrzędne ekranu): pod górą okna, nad lepkim panelem szczegółów i na prawo od kolumny nazw. */
+  function treeView(sc: HTMLElement, fit = false) {
+    const fr = sc.closest<HTMLElement>('.frame');
+    if (!fr) return null;
+    const fq = fr.getBoundingClientRect(), sr = sc.getBoundingClientRect(), det = sc.parentElement?.querySelector<HTMLElement>('.tdet');
+    const lbl = sc.querySelector<HTMLElement>('.trow2 .tlbl')?.offsetWidth ?? 0;
+    const cs = getComputedStyle(fr), ft = fq.top + fr.clientTop, fb = fq.top + fr.clientTop + fr.clientHeight - parseFloat(cs.paddingBottom), dq = det?.getBoundingClientRect();
+    // do przewijania: obszar okna nad panelem przyklejonym do dołu (po przewinięciu drzewo może wypełnić całe okno);
+    // do chipów: to, co widać teraz (drzewo bywa krótsze od okna, panel jeszcze nieprzyklejony stoi niżej)
+    if (fit) return { fr, top: ft + 6, bottom: fb - (det ? det.offsetHeight + 8 : 0) - 6, left: sr.left + lbl + 4, right: sr.left + sc.clientWidth - 4 };
+    const pt = det && dq ? Math.min(dq.top, fb) : fb;
+    return { fr, top: Math.max(ft, sr.top) + 6, bottom: Math.min(sr.bottom, pt) - 6, left: sr.left + lbl + 4, right: sr.left + sc.clientWidth - 4 };
+  }
+  /** Przewija okno i drzewo tak, by węzeł `t` i (jeśli się mieszczą) partnerzy byli widoczni nad panelem. */
+  function treeFitTo(sc: HTMLElement, t: TechId, partners: TechId[]) {
+    const node = (x: TechId) => sc.querySelector<HTMLElement>(`.tnode[data-n="${x}"]`);
+    const n = node(t), v = treeView(sc, true);
+    if (!n || !v) return;
+    const rs = [n, ...partners.map(node).filter((x): x is HTMLElement => !!x)].map(e => e.getBoundingClientRect()), r0 = rs[0];
+    const fit = (lo: number, hi: number, a: number, b: number, c: number) => b - a <= hi - lo ? (a < lo ? a - lo : b > hi ? b - hi : 0) : c - (lo + hi) / 2;
+    const dy = fit(v.top, v.bottom, Math.min(...rs.map(r => r.top)), Math.max(...rs.map(r => r.bottom)), (r0.top + r0.bottom) / 2);
+    const dx = fit(v.left, v.right, Math.min(...rs.map(r => r.left)), Math.max(...rs.map(r => r.right)), (r0.left + r0.right) / 2);
+    if (dy) v.fr.scrollTop += dy;
+    if (dx) { sc.scrollLeft += dx; treeScroll = sc.scrollLeft; sc.dataset.at = String(treeScroll); }
+    n.focus({ preventScroll: true });
+  }
+  /** Partner krzyżowy poza widokiem (pod panelem, nad oknem albo w bok): klikalny chip „↓ Geometria” na brzegu widoku, po stronie partnera. */
+  function xChips(sc: HTMLElement) {
+    sc.querySelectorAll('.xchip').forEach(c => c.remove());
+    const v = treeView(sc), t = treeSel;
+    if (!v || !t) return;
+    const sr = sc.getBoundingClientRect(), taken: DOMRect[] = [];
+    for (const [a, b] of crossPairs(t)) {
+      const p = a === t ? b : a, pn = sc.querySelector<HTMLElement>(`.tnode[data-n="${p}"]`);
+      if (!pn) continue;
+      const r = pn.getBoundingClientRect();
+      const dir = r.bottom - 10 < v.top ? '↑' : r.top + 10 > v.bottom ? '↓' : r.right - 10 < v.left ? '←' : r.left + 10 > v.right ? '→' : '';
+      if (!dir) continue;
+      const h = techHome(p), on = game.player.techs.includes(a);
+      const c = el('button', { type: 'button', className: `xchip${on ? ' on' : ''}`, textContent: `${dir} ${TECHS[p].short ?? TECHS[p].name}`, title: `${a === t ? 'Wymaga go' : 'Wymagane'}: ${TECHS[p].name}${h ? ` (${BUILDINGS[h].name})` : ''}. Kliknij, by przewinąć` });
+      c.addEventListener('click', ev => { ev.stopPropagation(); treeFitTo(sc, p, []); xChips(sc); });
+      sc.append(c);
+      const w = c.offsetWidth, ch = c.offsetHeight, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      const clampX = (x: number) => Math.max(v.left, Math.min(v.right - w, x)), clampY = (y: number) => Math.max(v.top, Math.min(v.bottom - ch, y));
+      const x = dir === '←' ? v.left : dir === '→' ? v.right - w : clampX(cx - w / 2);
+      let y = dir === '↑' ? v.top : dir === '↓' ? v.bottom - ch : clampY(cy - ch / 2);
+      // kilka chipów w jednym miejscu (Mechanika: Tartak, Szyby, Korba): jeden pod drugim (przy dolnej krawędzi: nad drugim)
+      for (let k = 0; k < 8 && taken.some(q => x < q.right && x + w > q.left && y < q.bottom + 3 && y + ch > q.top - 3); k++) y += dir === '↓' ? -(ch + 4) : ch + 4;
+      taken.push(new DOMRect(x, y, w, ch));
+      c.style.left = `${x - sr.left + sc.scrollLeft}px`; c.style.top = `${y - sr.top}px`;
+    }
+  }
+  /** Chipy nadążają za przewijaniem okna i drzewa (raz na klatkę). */
+  let xChipRaf = 0;
+  const xChipsSoon = () => { if (xChipRaf) return; xChipRaf = requestAnimationFrame(() => { xChipRaf = 0; const sc = document.querySelector<HTMLElement>('#devBody .tscroll'); if (sc && treeSel) xChips(sc); }); };
   /** Pary wymagań krzyżowych zaznaczonego węzła: [skąd, dokąd] (wymaga ← zaznaczony ← jest wymagany przez). */
   function crossPairs(t: TechId | null): [TechId, TechId][] {
     if (!t || !TECHS[t]) return [];
@@ -3678,6 +3726,7 @@ import { GameAudio } from './audio';
     treeColLo = lo;
     const LANE = COL * (hi - lo + 1);
     const sc = el('div', { className: 'tscroll' });
+    sc.addEventListener('scroll', xChipsSoon, { passive: true });
     sc.style.setProperty('--lane', `${LANE}px`);
     const cols = `repeating-linear-gradient(90deg,transparent 0 ${COL - 1}px,rgba(201,160,74,.13) ${COL - 1}px ${COL}px),linear-gradient(90deg,transparent ${(era + 1 - lo) * COL}px,rgba(0,0,0,.28) ${(era + 1 - lo) * COL}px)`;
     sc.append(el('div', { className: 'trow2 thead' }, el('div', { className: 'tlbl', textContent: 'Budynek' }),
@@ -3730,7 +3779,7 @@ import { GameAudio } from './audio';
         if (xn.length) n.append(el('span', { className: `xn${xn.every(x => x.ok) ? ' ok' : ''}`, textContent: '↗' }));
         if (T.cost.ksiegi && st.st !== 'done') { const k = svgIcon('ksiega', '#ffd36a'); n.append(el('span', { className: `bk${(P.rare?.ksiegi ?? 0) < T.cost.ksiegi ? ' miss' : ''}`, title: booksText(T.cost.ksiegi) }, k, String(T.cost.ksiegi))); }
         if (!st.have && st.st !== 'done') n.append(el('span', { className: 'nb', title: 'Nie masz budynku', textContent: '⌂' }));
-        tapEl(n, () => { treeSel = treeSel === t ? null : t; renderDev(true); });
+        tapEl(n, () => { treeSel = treeSel === t ? null : t; treeFit = !!treeSel; renderDev(true); });
         lane.append(n);
       }
       sc.append(el('div', { className: 'trow2' }, lbl, lane));
@@ -3993,6 +4042,7 @@ import { GameAudio } from './audio';
     $('devBody').replaceChildren(...kids);
   }
   $('devBtn').addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+  devBox.querySelector('.frame')?.addEventListener('scroll', xChipsSoon, { passive: true });
   $('econBtn').addEventListener('click', () => { renderEcon(true); modal(econBox, true); });
   $('armyBtn').addEventListener('click', () => { renderArmy(true); modal(armyBox, true); });
   $('armyClose').addEventListener('click', () => modal(armyBox, false));
