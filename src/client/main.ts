@@ -1274,6 +1274,7 @@ import { GameAudio } from './audio';
     baszta: '<path d="M6 21V8h12v13M6 8V4h2.5v2h2V4h3v2h2V4H18v4M10 21v-4a2 2 0 014 0v4"/>',
     widly: '<path d="M12 21V11M7 3v3.5a5 5 0 0010 0V3M12 3v8"/>',
     balista: '<path d="M3 20c3-12 13-14 18-6"/><circle cx="20" cy="14" r="1.6"/><path d="M3 20h6M6 20v-3"/>',
+    ludzie: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2.7-6 6-6s6 2 6 6M16 5a3 3 0 010 6M17.5 14c2 .8 3.5 2.8 3.5 6"/>',
     wybor: '<path d="M12 21v-7L6 7M12 14l6-7M3.5 8L6 7l.4-2.6M20.5 8L18 7l-.4-2.6"/>',
   };
   /** Ikona badania według rodzaju (wcześniej wszystkie miały tę samą kolbę). */
@@ -3476,7 +3477,7 @@ import { GameAudio } from './audio';
   /** Zakładka okna, filtr „tylko moje budynki”, zaznaczone badanie, wybrana epoka i przewinięcie drzewa (−1: do bieżącej epoki). */
   let devTab: 'rozwoj' | 'badania' = 'rozwoj', treeMine = false, treeSel: TechId | null = null, devEra = -1, treeScroll = -1;
   /** 0.62: węzeł do przewinięcia (Drzewo ↗) i filtr „Dostępne teraz + następna epoka” (domyślnie włączony). */
-  let treeFocus: TechId | null = null, treeNear = true;
+  let treeFocus: TechId | null = null, treeNear = true, treeColLo = 0;
   /** Szerokość kolumny epoki w drzewie badań (px). */
   const TREE_COL = 140;
   const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -3484,7 +3485,7 @@ import { GameAudio } from './audio';
   const PATH_ICON: Record<string, string> = { wojna: 'szarza', handel: 'buy', wiara: 'patron', wiedza: 'ksiega', ziemia: 'klos' };
   const nodeIcon = (t: TechId) => DOC_ICON[t] ? svgIcon(DOC_ICON[t]!) : techIcon(t);
   /** Koszt z brakującym surowcem na czerwono. */
-  const costSpans = (c: Cost) => { const s = el('span', { className: 'tcost' }); (Object.keys(c) as Res[]).forEach((r, i) => { if (i) s.append(', '); s.append(el('span', { className: game.player.res[r] < (c[r] ?? 0) ? 'miss' : '', textContent: costText({ [r]: c[r] }) })); }); return s; };
+  const costSpans = (c: TechCost) => costLine(c, 'tcost');
   /** Budynki, w których bada się dane badanie. */
   const techKinds = (t: TechId) => (Object.keys(BUILDINGS) as BuildingKind[]).filter(k => BUILDINGS[k].research?.includes(t));
   /** Klawiatura dla elementów-przycisków (div z role=button). */
@@ -3498,9 +3499,10 @@ import { GameAudio } from './audio';
     const reqOk = !T.req || P.techs.includes(T.req), early = (T.epoch ?? 0) > game.dev.era;
     const lost = !!T.group && !done && P.techs.some(x => x !== t && TECHS[x].group === T.group);
     const grpBusy = !!T.group && !busyB && game.buildings.some(b => b.team === game.me && !!b.research && b.research !== t && TECHS[b.research].group === T.group);
-    const open = !done && !busyB && !early && reqOk && !lost && !grpBusy;
+    const xmiss = needsOf(t).filter(n => !n.ok), dok = (T.group ?? '').startsWith('dok');
+    const open = !done && !busyB && !early && reqOk && !lost && !grpBusy && !xmiss.length;
     const st = done ? 'done' : busyB ? 'busy' : lost ? 'lost' : !open ? 'lock' : have ? 'open' : 'nob';
-    const why = done ? 'Zbadane' : busyB ? 'Trwa badanie' : lost ? 'Wybrano inną doktrynę: ta przepadła' : [early ? `wymaga epoki: ${EPOCHS[T.epoch!].name}` : '', !reqOk ? `najpierw: ${TECHS[T.req!].name}` : '', grpBusy ? 'trwa badanie innej doktryny' : '', !have ? 'nie masz budynku' : ''].filter(Boolean).join(' · ') || 'Dostępne';
+    const why = done ? 'Zbadane' : busyB ? 'Trwa badanie' : lost ? `Wybrano ${dok ? 'inną doktrynę' : 'drugą opcję'}: ta przepadła` : [early ? `wymaga epoki: ${EPOCHS[T.epoch!].name}` : '', !reqOk ? `najpierw: ${TECHS[T.req!].name}` : '', xmiss.length ? `wymaga: ${xmiss.map(n => n.text).join(', ')}` : '', grpBusy ? `trwa badanie ${dok ? 'innej doktryny' : 'drugiej opcji'}` : '', !have ? 'nie masz budynku' : ''].filter(Boolean).join(' · ') || 'Dostępne';
     return { kinds, done, busyB, have, open, lost, st, why };
   }
   const ST_WORD: Record<string, string> = { done: 'zbadane', busy: 'trwa', lost: 'odrzucona', lock: 'zablokowane', open: 'dostępne', nob: 'brak budynku' };
@@ -3508,7 +3510,10 @@ import { GameAudio } from './audio';
   function treeRows() {
     const f = game.player.faction, faith = game.dev.dyn?.faith ?? null;
     const rows = new Map<string, { kinds: BuildingKind[]; list: TechId[]; faithLess: boolean }>();
-    for (const k of Object.keys(BUILDINGS) as BuildingKind[]) {
+    // 0.62: Biblioteka (klucze nauki) zaraz po Zamku
+    const order: BuildingKind[] = (Object.keys(BUILDINGS) as BuildingKind[]).filter(k => k !== 'biblioteka');
+    order.splice(order.indexOf('townhall') + 1, 0, 'biblioteka');
+    for (const k of order) {
       const all = (BUILDINGS[k].research ?? []).filter(t => !TECHS[t].era && (!TECHS[t].faction || TECHS[t].faction === f));
       if (!all.length) continue;
       const key = all.join(','), r = rows.get(key);
@@ -3549,9 +3554,59 @@ import { GameAudio } from './audio';
     // przewinięcie drzewa w bok: zachowane po przebudowie, a za pierwszym razem do bieżącej epoki (dopiero gdy okno jest widoczne)
     const sc = document.querySelector<HTMLElement>('#devBody .tscroll');
     if (sc && sc.clientWidth && Number(sc.dataset.at ?? -2) !== treeScroll) {
-      sc.scrollLeft = treeScroll >= 0 ? treeScroll : Math.max(0, game.dev.era * TREE_COL - 40);
+      sc.scrollLeft = treeScroll >= 0 ? treeScroll : Math.max(0, (game.dev.era - treeColLo) * TREE_COL - 40);
       treeScroll = sc.scrollLeft; sc.dataset.at = String(treeScroll);
     }
+    if (sc && sc.clientWidth && !sc.dataset.xd) { sc.dataset.xd = '1'; crossArrows(sc); }
+    // „Drzewo ↗”: przewinięcie do zaznaczonego węzła (w bok i w pionie okna)
+    if (sc && sc.clientWidth && treeFocus) {
+      const n = sc.querySelector<HTMLElement>(`.tnode[data-n="${treeFocus}"]`);
+      treeFocus = null;
+      if (n) {
+        const r = n.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+        sc.scrollLeft += r.left - sr.left - sr.width / 2 + r.width / 2 + 54;
+        treeScroll = sc.scrollLeft; sc.dataset.at = String(treeScroll);
+        // w pionie: węzeł w górnej części okna (dół zasłania panel szczegółów)
+        const fr = sc.closest<HTMLElement>('.frame');
+        if (fr) fr.scrollTop += n.getBoundingClientRect().top - fr.getBoundingClientRect().top - Math.min(160, fr.clientHeight * 0.22);
+        n.focus({ preventScroll: true });
+      }
+    }
+  }
+  /** Pary wymagań krzyżowych zaznaczonego węzła: [skąd, dokąd] (wymaga ← zaznaczony ← jest wymagany przez). */
+  function crossPairs(t: TechId | null): [TechId, TechId][] {
+    if (!t || !TECHS[t]) return [];
+    const out: [TechId, TechId][] = (TECHS[t].needs?.techs ?? []).map(x => [x, t] as [TechId, TechId]);
+    for (const y of TECH_LIST) if (TECHS[y].needs?.techs?.includes(t)) out.push([t, y]);
+    return out;
+  }
+  /** Przerywane strzałki wymagań krzyżowych (między wierszami budynków) po wybraniu węzła. */
+  function crossArrows(sc: HTMLElement) {
+    sc.querySelector('svg.txarr')?.remove();
+    const pairs = crossPairs(treeSel);
+    if (!pairs.length) return;
+    const sr = sc.getBoundingClientRect(), box = (t: TechId) => { const n = sc.querySelector<HTMLElement>(`.tnode[data-n="${t}"]`); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.left - sr.left + sc.scrollLeft, y: r.top - sr.top + sc.scrollTop, w: r.width, h: r.height }; };
+    let paths = '';
+    for (const [a, b] of pairs) {
+      const A = box(a), B = box(b);
+      if (!A || !B) continue;
+      const on = game.player.techs.includes(a) ? ' on' : '';
+      // trasa przerwami między kolumnami (nie przez kafelki): w bok, w pionie w szczelinie, do celu
+      const y1 = A.y + A.h / 2, y2 = B.y + B.h / 2, x1 = A.x + A.w, r = 6, sy = y2 > y1 ? 1 : -1;
+      if (B.x > A.x + A.w / 2) {
+        const x2 = B.x - 1, gx = B.x - 8;
+        paths += `<path class="xl${on}" d="M${x1} ${y1}H${gx - r}Q${gx} ${y1} ${gx} ${y1 + sy * r}V${y2 - sy * r}Q${gx} ${y2} ${gx + r / 2} ${y2}H${x2 - 7}"/><path class="xh${on}" d="M${x2 - 9} ${y2 - 6}L${x2} ${y2}L${x2 - 9} ${y2 + 6}z"/>`;
+      } else {
+        // ta sama kolumna: klamra w szczelinie po prawej, grot do prawego boku celu
+        const x2 = B.x + B.w + 1, gx = Math.max(x1, x2) + 8;
+        paths += `<path class="xl${on}" d="M${x1} ${y1}H${gx - r}Q${gx} ${y1} ${gx} ${y1 + sy * r}V${y2 - sy * r}Q${gx} ${y2} ${gx - r} ${y2}H${x2 + 8}"/><path class="xh${on}" d="M${x2 + 9} ${y2 - 6}L${x2} ${y2}L${x2 + 9} ${y2 + 6}z"/>`;
+      }
+    }
+    if (!paths) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'txarr'); svg.setAttribute('width', String(sc.scrollWidth)); svg.setAttribute('height', String(sc.scrollHeight)); svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = paths;
+    sc.append(svg);
   }
   /** Szczegóły zaznaczonego badania: opis, koszt (brakujący surowiec na czerwono), łańcuch, miejsce, „Badaj” i „Pokaż budynek”. */
   function treeDetails(t: TechId): HTMLElement {
@@ -3563,9 +3618,15 @@ import { GameAudio } from './audio';
     box.append(el('p', { textContent: T.info + (T.group ? '. Doktryna: wybierasz jedną z trzech na całą grę, pozostałe dwie przepadają.' : '') }));
     const pv = techPreview(t, '');
     if (pv) box.append(el('p', { className: 'pv', textContent: `Twoje wojsko: ${pv}` }));
-    box.append(el('p', {}, el('span', { className: 'k', textContent: 'Koszt: ' }), costSpans(T.cost), ` · ${T.time} s`));
+    box.append(el('p', {}, el('span', { className: 'k', textContent: 'Koszt: ' }), costLine(T.cost, 'tcost'), ` · ${T.time} s`));
     box.append(el('p', {}, el('span', { className: 'k', textContent: 'Gdzie: ' }), `${s.kinds.map(k => BUILDINGS[k].name).join(', ')} · od epoki ${EPOCHS[T.epoch ?? 0].name}${s.have ? '' : ' · nie masz tego budynku'}`));
     if (T.req) box.append(el('p', {}, el('span', { className: 'k', textContent: 'Łańcuch: ' }), chainText(t)));
+    // 0.62: wymagania spoza budynku (✓/✗) i rekurencyjna lista „Czego brakuje”
+    const xn = needsOf(t);
+    if (xn.length) box.append(el('p', { className: 'xneeds' }, el('span', { className: 'k', textContent: 'Wymagania spoza budynku: ' }), ...xn.flatMap((n, i) => [...(i ? ['; '] : []), el('span', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` })])));
+    const need = TECH_LIST.filter(y => TECHS[y].needs?.techs?.includes(t) && (!TECHS[y].faction || TECHS[y].faction === f));
+    if (need.length) box.append(el('p', {}, el('span', { className: 'k', textContent: 'Potrzebne do (↗): ' }), need.map(y => `${TECHS[y].name} (${BUILDINGS[techHome(y) ?? 'townhall'].name})`).join(', ')));
+    if (!s.done && !s.busyB && !s.lost) { const m = missingList(t); if (m) box.append(m); }
     const kids = TECH_LIST.filter(x => TECHS[x].req === t && (!TECHS[x].faction || TECHS[x].faction === f) && (!TECHS[x].faith || TECHS[x].faith === faith));
     if (kids.length) box.append(el('p', {}, el('span', { className: 'k', textContent: 'Prowadzi do: ' }), kids.map(x => TECHS[x].name).join(', ')));
     const mine = game.buildings.filter(b => b.team === game.me && s.kinds.includes(b.kind)), idle = mine.find(b => b.done && !b.research);
@@ -3589,36 +3650,51 @@ import { GameAudio } from './audio';
   }
   /** Drzewo badań: kolumny epok, wiersze budynków, kafelki ze stanem i strzałki od wymaganego badania. */
   function techTree(era: number): HTMLElement {
-    const COL = TREE_COL, NW = 124, NH = 48, PITCH = 62, TOP = 18, LANE = COL * 5;
+    const COL = TREE_COL, NW = 124, NH = 48, PITCH = 62, TOP = 18;
     const wrap = el('div', { className: 'ttree2' });
     const filt = el('button', { type: 'button', className: `tfilt${treeMine ? ' on' : ''}`, textContent: `${treeMine ? '☑' : '☐'} Tylko moje budynki`, title: 'Pokaż tylko budynki, które masz' });
     filt.addEventListener('click', () => { treeMine = !treeMine; treeScroll = -1; renderDev(true); });
-    wrap.append(el('div', { className: 'tbar' }, filt, el('span', { className: 'tleg' }, ...['done', 'open', 'busy', 'lock', 'nob', 'lost'].map(k => el('span', { className: `lg ${k}`, textContent: ST_WORD[k] })))));
+    // 0.62: domyślnie „Dostępne teraz + następna epoka” (niezbadane do epoki o jeden wyżej; zbadane jako „✓ n” przy budynku)
+    const near = el('button', { type: 'button', className: `tfilt${treeNear ? ' on' : ''}`, textContent: `${treeNear ? '☑' : '☐'} Dostępne teraz + następna epoka`, title: treeNear ? 'Pokaż całe drzewo' : 'Pokaż tylko niezbadane badania do następnej epoki' });
+    near.addEventListener('click', () => { treeNear = !treeNear; treeScroll = -1; renderDev(true); });
+    wrap.append(el('div', { className: 'tbar' }, near, filt, el('span', { className: 'tleg' }, ...['done', 'open', 'busy', 'lock', 'nob', 'lost'].map(k => el('span', { className: `lg ${k}`, textContent: ST_WORD[k] })),
+      el('span', { className: 'lg xn', textContent: '↗ wymaga spoza budynku' }))));
+    // widoczne węzły: przy filtrze niezbadane do epoki era+1, a zawsze zaznaczony węzeł z jego wymaganiami krzyżowymi
+    const keep = new Set<TechId>(treeSel ? [treeSel, ...crossPairs(treeSel).flat()] : []);
+    const P = game.player, show = (t: TechId) => !treeNear || keep.has(t) || (!P.techs.includes(t) && (TECHS[t].epoch ?? 0) <= era + 1 && techState(t).st !== 'lost');
+    const rowsAll = treeRows().map(r => ({ ...r, vis: r.list.filter(show) }));
+    const eps = rowsAll.flatMap(r => r.vis.map(t => Math.min(4, TECHS[t].epoch ?? 0)));
+    const lo = treeNear && eps.length ? Math.min(era, ...eps) : 0, hi = treeNear ? Math.min(4, Math.max(era + 1, ...eps)) : 4;
+    treeColLo = lo;
+    const LANE = COL * (hi - lo + 1);
     const sc = el('div', { className: 'tscroll' });
     sc.style.setProperty('--lane', `${LANE}px`);
-    const cols = `repeating-linear-gradient(90deg,transparent 0 ${COL - 1}px,rgba(201,160,74,.13) ${COL - 1}px ${COL}px),linear-gradient(90deg,transparent ${(era + 1) * COL}px,rgba(0,0,0,.28) ${(era + 1) * COL}px)`;
+    const cols = `repeating-linear-gradient(90deg,transparent 0 ${COL - 1}px,rgba(201,160,74,.13) ${COL - 1}px ${COL}px),linear-gradient(90deg,transparent ${(era + 1 - lo) * COL}px,rgba(0,0,0,.28) ${(era + 1 - lo) * COL}px)`;
     sc.append(el('div', { className: 'trow2 thead' }, el('div', { className: 'tlbl', textContent: 'Budynek' }),
-      el('div', { className: 'tlane' }, ...EPOCHS.map((e, i) => el('span', { className: i < era ? 'past' : i === era ? 'now' : 'fut', style: `width:${COL}px` }, el('i', { textContent: ROMAN[i] }), ` ${e.name}`)))));
-    let shown = 0;
-    for (const row of treeRows()) {
+      el('div', { className: 'tlane' }, ...EPOCHS.map((e, i) => i < lo || i > hi ? null : el('span', { className: i < era ? 'past' : i === era ? 'now' : 'fut', style: `width:${COL}px` }, el('i', { textContent: ROMAN[i] }), ` ${e.name}`)).filter((x): x is HTMLElement => !!x))));
+    let shown = 0, hidden = 0;
+    for (const row of rowsAll) {
       const have = game.buildings.some(b => b.team === game.me && b.done && row.kinds.includes(b.kind));
       if (treeMine && !have) continue;
+      const doneN = row.list.filter(t => P.techs.includes(t)).length;
+      if (treeNear && !row.vis.length && !(row.faithLess && !row.list.length)) { hidden++; continue; }
       shown++;
       const forts = row.kinds.length > 1 && row.kinds.includes('baszta');
       const names = row.kinds.map(k => BUILDINGS[k].name).join(', ');
-      const lbl = el('div', { className: `tlbl${have ? '' : ' none'}`, title: names }, el('b', { textContent: forts ? 'Wieże obronne' : names }), ...(forts ? [el('small', { textContent: names })] : []), ...(have ? [] : [el('small', { className: 'nob', textContent: 'brak budynku' })]));
-      const { pos, blocks, rows } = treeLayout(row.list);
+      const lbl = el('div', { className: `tlbl${have ? '' : ' none'}`, title: names }, el('b', { textContent: forts ? 'Wieże obronne' : names }), ...(forts ? [el('small', { textContent: names })] : []), ...(have ? [] : [el('small', { className: 'nob', textContent: 'brak budynku' })]),
+        ...(treeNear && doneN ? [el('small', { className: 'tdone', textContent: `✓ ${doneN} zbadane` })] : []));
+      const { pos, blocks, rows } = treeLayout(row.vis);
       const H = TOP + rows * PITCH - (PITCH - NH) + 10;
       const lane = el('div', { className: 'tlane', style: `height:${H}px;background:${cols}` });
       if (row.faithLess && !row.list.length) { lane.style.height = '64px'; lane.append(el('div', { className: 'tnote', textContent: 'Badania świątyni zależą od wiary: wybierz ją w zakładce „Drzewo rozwoju” (po zbudowaniu Świątyni).' })); }
-      const X = (c: number) => c * COL + (COL - NW) / 2, Y = (s: number) => TOP + s * PITCH;
-      for (const bl of blocks) lane.append(el('div', { className: 'tgrp', style: `left:${X(bl.col) - 6}px;top:${Y(bl.slot) - 6}px;width:${NW + 12}px;height:${bl.n * PITCH - (PITCH - NH) + 12}px` }, el('span', { textContent: 'jedna z trzech' })));
+      const X = (c: number) => (c - lo) * COL + (COL - NW) / 2, Y = (s: number) => TOP + s * PITCH;
+      for (const bl of blocks) lane.append(el('div', { className: 'tgrp', style: `left:${X(bl.col) - 6}px;top:${Y(bl.slot) - 6}px;width:${NW + 12}px;height:${bl.n * PITCH - (PITCH - NH) + 12}px` }, el('span', { textContent: bl.group.startsWith('dok') ? 'jedna z trzech' : 'albo–albo' })));
       let paths = '';
       for (const [t, [c, s]] of pos) {
         const r = TECHS[t].req, rp = r ? pos.get(r) : undefined;
         if (!rp) continue;
         const x1 = X(rp[0]) + NW, y1 = Y(rp[1]) + NH / 2, x2 = X(c) - 1, y2 = Y(s) + NH / 2, dx = Math.max(12, (x2 - x1) / 2);
-        const on = game.player.techs.includes(r!) ? ' on' : '';
+        const on = P.techs.includes(r!) ? ' on' : '';
         paths += `<path class="ln${on}" d="M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2 - 7} ${y2}"/><path class="hd${on}" d="M${x2 - 8} ${y2 - 5}L${x2} ${y2}L${x2 - 8} ${y2 + 5}z"/>`;
       }
       if (paths) {
@@ -3627,23 +3703,66 @@ import { GameAudio } from './audio';
         svg.innerHTML = paths; lane.append(svg);
       }
       for (const [t, [c, s]] of pos) {
-        const T = TECHS[t], st = techState(t);
-        const n = el('div', { className: `tnode ${st.st}${st.have ? '' : ' nob'}${treeSel === t ? ' tsel' : ''}`, style: `left:${X(c)}px;top:${Y(s)}px;width:${NW}px;height:${NH}px`, title: `${T.name}: ${T.info} · ${st.why}` },
+        const T = TECHS[t], st = techState(t), xn = needsOf(t);
+        const rel = treeSel && treeSel !== t && keep.has(t);
+        const n = el('div', { className: `tnode ${st.st}${st.have ? '' : ' nob'}${treeSel === t ? ' tsel' : ''}${rel ? ' trel' : ''}`, style: `left:${X(c)}px;top:${Y(s)}px;width:${NW}px;height:${NH}px`, title: `${T.name}: ${T.info} · ${st.why}${xn.length ? ` · spoza budynku: ${xn.map(x => `${x.ok ? '✓' : '✗'} ${x.text}`).join(', ')}` : ''}` },
           el('span', { className: 'ti' }, nodeIcon(t)), el('span', { className: `nm${lw(T.short ?? T.name)}`, textContent: T.short ?? T.name }));
+        n.dataset.n = t;
         if (st.st === 'done') n.append(el('span', { className: 'bd', textContent: '✓' }));
         else if (st.st === 'lock') { const k = svgIcon('klodka'); k.classList.add('bd', 'lk'); n.append(k); }
         else if (st.st === 'busy') n.append(el('span', { className: 'bd', textContent: '◷' }), progBar(t, 'pr'));
+        if (xn.length) n.append(el('span', { className: `xn${xn.every(x => x.ok) ? ' ok' : ''}`, textContent: '↗' }));
+        if (T.cost.ksiegi && st.st !== 'done') { const k = svgIcon('ksiega', '#ffd36a'); n.append(el('span', { className: `bk${(P.rare?.ksiegi ?? 0) < T.cost.ksiegi ? ' miss' : ''}`, title: booksText(T.cost.ksiegi) }, k, String(T.cost.ksiegi))); }
         if (!st.have && st.st !== 'done') n.append(el('span', { className: 'nb', title: 'Nie masz budynku', textContent: '⌂' }));
         tapEl(n, () => { treeSel = treeSel === t ? null : t; renderDev(true); });
         lane.append(n);
       }
       sc.append(el('div', { className: 'trow2' }, lbl, lane));
     }
-    if (!shown) sc.append(el('p', { className: 'sub', textContent: 'Nie masz jeszcze żadnego budynku z badaniami. Wyłącz filtr, żeby zobaczyć całe drzewo.' }));
+    if (!shown) sc.append(el('p', { className: 'sub', textContent: treeNear ? 'Nie ma teraz niezbadanych badań do następnej epoki. Wyłącz filtr, żeby zobaczyć całe drzewo.' : 'Nie masz jeszcze żadnego budynku z badaniami. Wyłącz filtr, żeby zobaczyć całe drzewo.' }));
     wrap.append(sc);
+    if (hidden) wrap.append(el('p', { className: 'sub thid', textContent: `Ukryte budynki bez badań do następnej epoki: ${hidden} (filtr „Dostępne teraz + następna epoka”).` }));
     if (treeSel && (!TECHS[treeSel] || TECHS[treeSel].era)) treeSel = null;
-    wrap.append(treeSel ? treeDetails(treeSel) : el('p', { className: 'sub thint', textContent: matchMedia('(pointer:coarse)').matches ? 'Stuknij badanie, żeby zobaczyć szczegóły. Drzewo przewiniesz w bok.' : 'Kliknij badanie, żeby zobaczyć szczegóły, koszt i łańcuch.' }));
+    wrap.append(treeSel ? treeDetails(treeSel) : el('p', { className: 'sub thint', textContent: matchMedia('(pointer:coarse)').matches ? 'Stuknij badanie, żeby zobaczyć szczegóły i strzałki wymagań spoza budynku (↗). Drzewo przewiniesz w bok.' : 'Kliknij badanie, żeby zobaczyć szczegóły, koszt, łańcuch i strzałki wymagań spoza budynku (↗).' }));
     return wrap;
+  }
+  /** 0.62: licznik czasu do celu na górze okna Rozwój: „Księgi 12/40 · +1,9/min · Królestwo: brakuje 28 ksiąg, ok. 15 min (z 2 skrybami: ok. 11 min)”. */
+  function booksStrip(): HTMLElement | null {
+    const d = game.dev, kb = Math.floor(game.player.rare?.ksiegi ?? 0), lib = d.lib, bn = d.needs.find(n => n.k === 'books');
+    if (game.mode === 'bitwa' || (d.era < 1 && !kb)) return null;
+    const m = bn ? /^Księgi (\d+)\/(\d+)(?: \((.*)\))?$/.exec(bn.text) : null;
+    const goal = m ? Number(m[2]) : 0;
+    let tail = '';
+    if (bn && m) {
+      const inner = (m[3] ?? '').replace(/^brakuje (\d+)/, (_, n) => `brakuje ${n} ${n === '1' ? 'księgi' : 'ksiąg'}`).replace(/; z (\d+) skrybami ok\./, ' (z $1 skrybami: ok.').replace(/(skrybami: ok\. \d+ min)$/, '$1)');
+      tail = bn.ok ? `${EPOCHS[d.era + 1].name}: księgi gotowe ✓` : `${EPOCHS[d.era + 1].name}: ${inner}`;
+    } else if (bn) tail = `${EPOCHS[d.era + 1].name}: ${bn.text}`;
+    const bar = el('div', { className: 'dbar bkbar' }), fill = el('b'); fill.style.width = `${goal ? Math.min(100, kb / goal * 100) : 100}%`; bar.append(fill);
+    const box = el('div', { className: `bstrip${bn && !bn.ok ? ' wait' : ''}` },
+      el('span', { className: 'bi' }, svgIcon('ksiega', '#ffd36a')),
+      el('div', { className: 'bm' },
+        el('div', {}, el('b', { textContent: `Księgi ${kb}${goal ? `/${goal}` : ''}` }), el('span', { className: 'rate', textContent: lib ? ` · +${fmtN(lib.rate)}/min · skrybowie ${lib.crew}/${lib.cap}` : ' · brak Biblioteki' }), ...(tail ? [el('span', { className: 'goal', textContent: ` · ${tail}` })] : [])),
+        ...(goal ? [bar] : [])));
+    if (lib && lib.crew < lib.cap || !lib) {
+      const go = el('button', { type: 'button', textContent: lib ? 'Skryba +' : 'Postaw Bibliotekę', title: lib ? 'Wyślij chłopa do Biblioteki' : 'Menu budowy chłopa' });
+      go.addEventListener('click', () => {
+        const lb = game.buildings.find(b => b.team === game.me && b.kind === 'biblioteka' && b.done);
+        if (lib && lb) { send({ t: 'scribe', bld: lb.id }); audio.play('order', 0.6); } else goBld('biblioteka');
+      });
+      box.append(go);
+    }
+    return box;
+  }
+  const NEED_ICON: Record<string, string> = { pop: 'ludzie', bld: 'gate', techs: 'tech', from: 'tech', has: 'uczelnia', books: 'ksiega' };
+  /** Wiersz wymagania epoki: ikona rodzaju, ✓/✗ i (gdy się da) stuknięcie: budynek, węzeł drzewa albo Biblioteka. */
+  function needRow(n: Need): HTMLElement {
+    const li = el('li', { className: `${n.ok ? 'ok' : 'no'} k-${n.k ?? 'x'}` }, svgIcon(NEED_ICON[n.k ?? ''] ?? 'tech'), el('span', { textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }));
+    if (n.ok) return li;
+    const tech = n.k === 'has' ? TECH_LIST.find(t => n.text.startsWith(TECHS[t].name)) : undefined;
+    const bld = n.k === 'bld' ? (Object.keys(BUILDINGS) as BuildingKind[]).find(k => n.text.startsWith(BUILDINGS[k].name)) : n.k === 'books' ? 'biblioteka' as BuildingKind : undefined;
+    if (tech) { li.classList.add('go'); li.title = 'Pokaż w drzewie badań'; tapEl(li, () => openTree(tech)); }
+    else if (bld) { li.classList.add('go'); li.title = game.buildings.some(b => b.team === game.me && b.kind === bld) ? `Pokaż: ${BUILDINGS[bld].name}` : `Postaw: ${BUILDINGS[bld].name}`; tapEl(li, () => goBld(bld)); }
+    return li;
   }
   /** Zakładki okna Rozwój z licznikiem badań. */
   function devTabs(): HTMLElement {
@@ -3670,7 +3789,7 @@ import { GameAudio } from './audio';
     if (sel === d.era + 1) {
       const tid = ERA_TECH[d.era], tech = TECHS[tid];
       const busy = game.buildings.find(b => b.team === game.me && b.research === tid);
-      pan.append(el('ul', { className: 'needs' }, ...d.needs.map(n => el('li', { className: n.ok ? 'ok' : 'no', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }))));
+      pan.append(el('ul', { className: 'needs' }, ...d.needs.map(needRow)));
       pan.append(el('p', {}, el('span', { className: 'k', textContent: 'Koszt: ' }), costSpans(tech.cost), ` · badanie trwa ${tech.time} s w zamku`));
       if (busy) {
         const bar = el('div', { className: 'dbar' }), fill = el('b'); fill.style.width = `${Math.min(100, busy.rt / tech.time * 100)}%`; bar.append(fill);
@@ -3720,6 +3839,18 @@ import { GameAudio } from './audio';
       }
       box.append(el('div', { className: 'dgrp' }, el('div', { className: 'dgh' }, el('b', { textContent: EPOCHS[ep].name }), el('small', { textContent: ' · jedna z trzech na całą grę' })), row));
     }
+    // 0.62: wybory albo–albo (Koszary): wybrana opcja podświetlona, druga przekreślona
+    const f = game.player.faction, wg = [...new Set(TECH_LIST.filter(t => (TECHS[t].group ?? '').startsWith('w_') && (!TECHS[t].faction || TECHS[t].faction === f)).map(t => TECHS[t].group!))];
+    if (wg.length) box.append(el('h4', { textContent: 'Wybory albo–albo' }));
+    for (const g of wg) {
+      const opts = TECH_LIST.filter(t => TECHS[t].group === g), home = techHome(opts[0]), row = el('div', { className: 'drow two' });
+      for (const t of opts) {
+        const s = techState(t), T = TECHS[t];
+        row.append(tapEl(el('div', { className: `dcard ${s.st}`, title: `${T.name}: ${infoOf(t)}` }, el('span', { className: 'ti' }, nodeIcon(t)), el('b', { textContent: T.short ?? T.name }), el('small', { textContent: ST_WORD[s.st] }),
+          ...(s.busyB ? [progBar(t, 'pr')] : [])), () => { devTab = 'badania'; treeSel = t; treeFocus = t; renderDev(true); }));
+      }
+      box.append(el('div', { className: 'dgrp' }, el('div', { className: 'dgh' }, el('b', { textContent: GROUP_INFO[g]?.title ?? opts.map(t => TECHS[t].name).join(' albo ') }), el('small', { textContent: ` · ${home ? BUILDINGS[home].name : ''}, ${EPOCHS[TECHS[opts[0]].epoch ?? 0].name}` })), row));
+    }
     return box;
   }
 
@@ -3729,12 +3860,13 @@ import { GameAudio } from './audio';
     if (devTab === 'badania') {
       // drzewo badań przebudowujemy tylko przy zmianie stanu; postęp badań idzie na miejscu (klik w węzeł nie ginie)
       const mine = game.buildings.filter(b => b.team === game.me), ts = treeSel;
-      const sig = 'b' + JSON.stringify([P.techs, d.era, d.dyn?.faith ?? null, [...new Set(mine.filter(b => b.done).map(b => b.kind))].sort(), mine.filter(b => b.research).map(b => [b.id, b.research]), treeMine, ts, ts ? RES_LIST.map(r => P.res[r] >= (TECHS[ts].cost[r] ?? 0)) : 0]);
+      const sig = 'b' + JSON.stringify([P.techs, d.era, d.dyn?.faith ?? null, [...new Set(mine.filter(b => b.done).map(b => b.kind))].sort(), mine.filter(b => b.research).map(b => [b.id, b.research]), treeMine, treeNear, ts, ts ? RES_LIST.map(r => P.res[r] >= (TECHS[ts].cost[r] ?? 0)) : 0, Math.floor(P.rare?.ksiegi ?? 0), P.pop, d.lib?.crew]);
       if (sig === devSig && !force) { treeProgress(); return; }
       devSig = sig;
       const old = $('devBody').querySelector<HTMLElement>('.tscroll');
       if (old && old.clientWidth) treeScroll = old.scrollLeft;
-      $('devBody').replaceChildren(devTabs(), techTree(d.era));
+      const bs = booksStrip();
+      $('devBody').replaceChildren(devTabs(), ...(bs ? [bs] : []), techTree(d.era));
       treeProgress();
       return;
     }
@@ -3742,6 +3874,8 @@ import { GameAudio } from './audio';
     if (sig === devSig && !force) return;
     devSig = sig;
     const kids: Node[] = [devTabs()];
+    const bs = booksStrip();
+    if (bs) kids.push(bs);
     kids.push(...eraAxis(), pathCards(), doctrineCards());
     const pl = d.pl;
     if (pl) {
