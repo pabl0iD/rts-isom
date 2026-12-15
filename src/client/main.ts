@@ -3698,6 +3698,12 @@ import { GameAudio } from './audio';
         if (!rp) continue;
         const x1 = X(rp[0]) + NW, y1 = Y(rp[1]) + NH / 2, x2 = X(c) - 1, y2 = Y(s) + NH / 2, dx = Math.max(12, (x2 - x1) / 2);
         const on = P.techs.includes(r!) ? ' on' : '';
+        if (rp[0] === c) {
+          // 0.62: następnik w tej samej kolumnie (Uniwersytet → Metalurgia, Mechanika): klamra w szczelinie po lewej, bez skosów przez kafelki
+          const gx = X(c) - 5, xa = X(c), sy = y2 > y1 ? 1 : -1;
+          paths += `<path class="ln${on}" d="M${xa} ${y1}H${gx + 2}Q${gx} ${y1} ${gx} ${y1 + sy * 3}V${y2 - sy * 3}Q${gx} ${y2} ${gx + 2} ${y2}H${xa - 6}"/><path class="hd${on}" d="M${xa - 6} ${y2 - 4}L${xa} ${y2}L${xa - 6} ${y2 + 4}z"/>`;
+          continue;
+        }
         paths += `<path class="ln${on}" d="M${x1} ${y1}C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2 - 7} ${y2}"/><path class="hd${on}" d="M${x2 - 8} ${y2 - 5}L${x2} ${y2}L${x2 - 8} ${y2 + 5}z"/>`;
       }
       if (paths) {
