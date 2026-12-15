@@ -2431,7 +2431,9 @@ import { GameAudio } from './audio';
       if (game.mode !== 'bitwa' && (game.dev.era >= 1 || kb > 0)) {
         const bn = game.dev.needs.find(n => n.k === 'books');
         const rk = el('span', { className: `bookchip${bookOpen ? ' on' : ''}${game.dev.era >= 1 && !lib ? ' nolib' : ''}`, title: `Księgi: ${kb}${lib ? ` · Biblioteka: ${fmtN(lib.rate)}/min, skrybowie ${lib.crew}/${lib.cap}` : ' · nie masz Biblioteki'}${bn && !bn.ok ? ` · ${bn.text}` : ''}. Kliknij: skąd wziąć księgi`, tabIndex: 0 },
-          svgIcon('ksiega', '#ffd36a'), el('span', { className: 'lbl', textContent: 'Księgi' }), el('b', { textContent: `${kb}` }), ...(lib ? [el('small', { textContent: `+${fmtN(lib.rate)}` })] : []));
+          svgIcon('ksiega', '#ffd36a'), el('span', { className: 'lbl', textContent: 'Księgi' }), el('b', { textContent: `${kb}` }), ...(lib ? [el('small', { textContent: `+${fmtN(lib.rate)}` })] : []),
+          // 0.63 (prowizorycznie, agent A): sól od Grodu albo gdy jest (całe worki)
+          ...(game.dev.era >= 1 || (game.player.rare?.sol ?? 0) >= 1 ? [el('small', { className: 'salt', textContent: ` · sól ${Math.floor(game.player.rare?.sol ?? 0)}` })] : []));
         rk.dataset.act = 'rare';
         parts.push(rk);
       }

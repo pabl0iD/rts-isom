@@ -120,7 +120,8 @@ export class Places {
     const add = (p: [number, number], extra: Partial<Site>): Site => {
       const site: Site = { id: g.newId(), kind: 'zupa', x: p[0], y: p[1], guards: [], looted: -1, visited: [], owner: -1, capTeam: -1, cap: 0, ...extra };
       this.s.sites.push(site);
-      g.clearAround(p[0], p[1], 2);
+      // tylko sam plac żupy (2×2) bez drzew i kamieni: szersze karczowanie potrafiło połączyć lasem wyspy (Wyspy)
+      g.clearAround(p[0], p[1], extra.rich ? 0 : 1);
       return site;
     };
     let added = 0;
