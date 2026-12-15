@@ -14,12 +14,17 @@ import { RUNE_LIST, SPELL_LIST, SpellId, ARTIFACT_KEYS, ArtifactId, BUILDINGS, B
 
 export { BUILDING_LIST, UNIT_TYPE_LIST };
 
-export interface MatchOptions { /** Korona: trwały świat na serwerze (bez pauzy i zapisów u graczy). */ korona?: boolean; regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; nawia?: boolean; war?: boolean; seasons?: boolean; }
+export interface MatchOptions { /** Korona: trwały świat na serwerze (bez pauzy i zapisów u graczy). */ korona?: boolean; regicide: boolean; fog: boolean; waves: number; beasts: boolean; bots: number; difficulty: Difficulty; nations: boolean; events: boolean; pace: Pace; missions?: boolean; nawia?: boolean; war?: boolean; seasons?: boolean;
+  /** 0.64: Korona w sesjach (świat u gospodarza na wiele wieczorów): liczba rodów (4, 6 albo 8). */
+  kses?: { houses: number }; }
 export const DEFAULT_OPTIONS: MatchOptions = { regicide: true, fog: true, waves: 12, beasts: true, bots: 1, difficulty: 'sredni', nations: true, events: true, pace: 'spokojne', missions: true, nawia: true, seasons: true };
 
 export type ClientMsg =
-  | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId }
-  | { t: 'join'; name: string; code: string; faction: FactionId }
+  | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId; /** 0.64: wersja gry (ostrzeżenie w poczekalni przy różnicy). */ ver?: string }
+  /** have (0.64): najnowszy zapis Korony w sesjach u gracza (ostrzeżenie, gdy jest nowszy niż wczytany). */
+  | { t: 'join'; name: string; code: string; faction: FactionId; ver?: string; have?: { seed: string; time: number; evening?: number } }
+  /** 0.64, Korona w sesjach: wybór wolnego rodu w poczekalni (−1: bez wyboru). */
+  | { t: 'kpick'; house: number }
   | { t: 'setup'; params?: MapParams; mode?: Mode; opts?: MatchOptions }
   | { t: 'faction'; faction: FactionId }
   | { t: 'start' }
@@ -81,13 +86,31 @@ export interface KoronaInfo {
   news: { at: number; text: string }[];
   /** Komunikat serwera (np. świat wstrzymany po niezgodnej aktualizacji). */
   note?: string;
+  /** 0.64: Korona w sesjach. */
+  ses?: KoronaSesInfo;
+}
+/** 0.64: Korona w sesjach — wieczór, czas sezonu i kronika wieczorów (zamiast dni i dat serwera). */
+export interface KoronaSesInfo {
+  evening: number; played: number; length: number; host: string;
+  evenings: { no: number; at: number; who: string[]; lead: string; leadLands: number }[];
+  /** Ród, który kończy wieczory (gospodarz); podsumowanie zakończonego sezonu. */
+  over?: { winner: string; why: string };
+}
+/** 0.64: Korona w sesjach w poczekalni: rody, ich władcy i obecność, wolne rody do objęcia. */
+export interface KoronaLobby {
+  evening: number; played: number; length: number; houses: number;
+  rows: { team: number; name: string; faction: FactionId; lord: string; present: boolean; cpu: boolean; lands: number; glory: number; free: boolean; alive: boolean; pick?: string }[];
+  /** Ktoś w pokoju ma nowszy zapis tego sezonu. */
+  newer?: { name: string; evening: number; time: number };
+  /** Sezon rozstrzygnięty (wczytany zapis po końcu). */
+  over?: string;
 }
 /** Korona: stan własnego rodu (tylko dla jego członków): kod zaproszenia u starszego, członkowie. */
 export interface KoronaMe { house: number; elder: boolean; invite?: string; members: { name: string; on: boolean; glory: number; elder: boolean }[]; }
 
-export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; }
+export interface LobbyPlayer { name: string; connected: boolean; faction: FactionId; /** 0.64 */ ver?: string; }
 /** Wczytany zapis w poczekalni: czas gry i miejsca (imiona graczy z zapisu). */
-export interface LoadInfo { time: number; names: string[]; mode: Mode; size: number; }
+export interface LoadInfo { time: number; names: string[]; mode: Mode; size: number; /** 0.64: Korona w sesjach. */ kor?: { evening: number; played: number; members: string[] }; }
 /** Dzieli długi tekst na kawałki do wysłania (ramki WebRTC mają ograniczony rozmiar). */
 export const CHUNK = 16000; // znaki; po UTF-8 i opakowaniu JSON wiadomość mieści się w limicie 64 KB serwera
 export function chunks(text: string): string[] { const out: string[] = []; for (let i = 0; i < text.length; i += CHUNK) out.push(text.slice(i, i + CHUNK)); return out.length ? out : ['']; }
@@ -115,7 +138,7 @@ export interface StartMsg {
 export interface ChatMsg { t: 'chat'; from: string; team: number; text: string; allies: boolean; }
 
 export type ServerMsg =
-  | { t: 'lobby'; code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo }
+  | { t: 'lobby'; code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; /** 0.64 */ kor?: KoronaLobby }
   | { t: 'error'; text: string }
   | StartMsg
   | ChatMsg
@@ -128,7 +151,7 @@ export type ServerMsg =
   /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
   | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] }
   /** Korona: wejście przyjęte (nowe konto dostaje klucz do zapamiętania w przeglądarce) i stan świata. */
-  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string; /** List od namiestnika: co się działo pod nieobecność. */ report?: string[] }
+  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string; /** List od namiestnika: co się działo pod nieobecność. */ report?: string[]; /** 0.64: Korona w sesjach (bez konta serwera). */ ses?: true }
   | { t: 'kinfo'; info: KoronaInfo }
   | { t: 'kme'; me: KoronaMe };
 

@@ -23,7 +23,11 @@ const AUTOSAVE_EVERY = 120;
 /** Największy przyjmowany zapis (znaki JSON). */
 const MAX_PARTS = 400, MAX_SAVE = MAX_PARTS * CHUNK;
 
-interface Player { name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; /** Ostatni sygnał od gracza (ms). */ heard?: number; }
+interface Player {
+  name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; /** Ostatni sygnał od gracza (ms). */ heard?: number;
+  /** 0.64: wersja gry gracza; Korona w sesjach: miejsce rodu komputera (nikt go nie zajmie po imieniu), najnowszy zapis Korony gracza. */
+  ver?: string; cpu?: boolean; have?: { seed: string; time: number; evening?: number };
+}
 /** Po tylu ms ciszy łącze gracza uznajemy za martwe (telefon uśpiony, a kanał się nie zamknął). */
 const SILENT_MS = 20000;
 interface Room {
@@ -38,6 +42,11 @@ interface Room {
 interface Watcher { name: string; conn: Conn; view: ClientView; team: number; }
 
 const MODES: Mode[] = ['podboj', 'najazd'];
+const verOf = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 16) : undefined);
+const haveOf = (h: unknown) => {
+  const x = h as { seed?: unknown; time?: unknown; evening?: unknown } | undefined;
+  return x && typeof x.seed === 'string' && Number.isFinite(Number(x.time)) ? { seed: x.seed.slice(0, 40), time: Number(x.time), evening: Number(x.evening) || undefined } : undefined;
+};
 const faction = (f: unknown): FactionId => (FACTION_LIST.includes(f as FactionId) ? f as FactionId : 'europa');
 export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions {
   return {
@@ -54,9 +63,12 @@ export function sanitizeOpts(o: Partial<MatchOptions> | undefined): MatchOptions
     pace: PACE_LIST.includes(o?.pace as Pace) ? o!.pace! : DEFAULT_OPTIONS.pace,
     bots: Math.max(0, Math.min(MAX_PLAYERS - 1, Math.round(Number(o?.bots ?? 0)) || 0)),
     difficulty: DIFFICULTY_LIST.includes(o?.difficulty as Difficulty) ? o!.difficulty! : DEFAULT_OPTIONS.difficulty,
+    // 0.64: Korona w sesjach (4, 6 albo 8 rodów)
+    ...(o?.kses ? { kses: { houses: [4, 6, 8].includes(Number(o.kses.houses)) ? Number(o.kses.houses) : 6 } } : {}),
   };
 }
-const minPlayers = (m: Mode, o: MatchOptions) => (m === 'najazd' || (m !== 'obrona' && o.bots > 0) ? 1 : 2);
+/** Korona w sesjach gra od jednego gracza (rody bez ludzi prowadzi komputer). */
+const minPlayers = (m: Mode, o: MatchOptions) => (o.kses || m === 'najazd' || (m !== 'obrona' && o.bots > 0) ? 1 : 2);
 function sanitizeParams(p: MapParams): MapParams {
   const size = MAP_SIZES.some(s => s.size === p?.size) ? p.size : 256;
   const type = ['kontynent', 'wyspy', 'lad'].includes(p?.type) ? p.type : 'kontynent';
@@ -100,7 +112,7 @@ export class RoomServer {
   private broadcastLobby(room: Room) {
     room.players.forEach((p, i) => this.send(p.conn, {
       t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode, opts: room.opts, load: room.info,
-      players: room.players.map(q => ({ name: q.name, connected: !!q.conn, faction: q.faction })),
+      players: room.players.map(q => ({ name: q.name, connected: !!q.conn, faction: q.faction, ver: q.ver })),
     }));
   }
 
@@ -292,7 +304,7 @@ export class RoomServer {
         if (this.o.fixedCode && this.rooms.size) return this.send(conn, { t: 'error', text: 'Ta przeglądarka prowadzi już grę' });
         const mode: Mode = MODES.includes(m.mode) ? m.mode : 'podboj';
         const room: Room = {
-          code: this.newCode(), host: 0, players: [{ name: String(m.name || 'Gracz').slice(0, 20), conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0 }],
+          code: this.newCode(), host: 0, players: [{ name: String(m.name || 'Gracz').slice(0, 20), conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0, ver: verOf(m.ver) }],
           params: sanitizeParams(m.params), mode, opts: sanitizeOpts(m.opts), game: null, timer: null, since: 0, ticks: 0, last: 0, acc: 0, watchers: [],
         };
         this.rooms.set(room.code, room);
@@ -327,7 +339,7 @@ export class RoomServer {
           return this.sendStart(room, i);
         }
         if (room.players.length >= MAX_PLAYERS) return this.send(conn, { t: 'error', text: `Pokój jest pełny (najwyżej ${MAX_PLAYERS} graczy)` });
-        room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0, heard: Date.now() });
+        room.players.push({ name: room.players.some(p => p.name === name) ? `${name} ${room.players.length + 1}` : name, conn, faction: faction(m.faction), view: new ClientView(), lastChat: 0, heard: Date.now(), ver: verOf(m.ver), have: haveOf(m.have) });
         this.clients.set(conn, { room, index: room.players.length - 1 });
         this.broadcastLobby(room);
         break;
