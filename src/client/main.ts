@@ -2751,11 +2751,14 @@ import { GameAudio } from './audio';
   // ---------- górna listwa ----------
   function idlePeasants() { return game.units.filter(u => u.team === game.me && u.type === 'peasant' && !u.moving && !u.working); }
 
+  const narrowTop = matchMedia('(max-width:560px)');
   function updateTop() {
     const P = game.player;
     const parts: Node[] = RES_LIST.map((r, i) => {
       const ic = el('i'); ic.style.background = RES_COLOR[i];
-      return el('span', { title: RES_NAMES[r] }, ic, el('span', { className: 'lbl', textContent: RES_NAMES[r] }), el('b', { textContent: String(Math.floor(P.res[r])) }));
+      // 0.63: na wąskim ekranie (telefon) od 10 000 skrót „12k”, żeby żeton ksiąg i soli mieścił się w pasku
+      const v = Math.floor(P.res[r]), short = v >= 10000 && narrowTop.matches;
+      return el('span', { title: `${RES_NAMES[r]}: ${v}` }, ic, el('span', { className: 'lbl', textContent: RES_NAMES[r] }), el('b', { textContent: short ? `${Math.floor(v / 1000)}k` : String(v) }));
     });
     {
       const full = P.pop >= P.popCap, near = !full && P.popCap - P.pop <= 2;
