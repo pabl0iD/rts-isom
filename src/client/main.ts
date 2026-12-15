@@ -1935,13 +1935,20 @@ import { GameAudio } from './audio';
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
       // dotyk: przytrzymanie palca pokazuje opis (bez wykonania; zostaje do stuknięcia poza nim), zwykłe stuknięcie działa jak klik.
       // Stan przytrzymania jest wspólny dla siatki (pole i), więc przebudowa siatki w trakcie nie gubi opisu ani nie zamienia go w klik.
-      e.addEventListener('click', () => { if (gridHeld === i) { gridHeld = -1; return; } b.act(); updateGrid(); });
+      // runda 12: przy przyciętym wątku (setTimeout spóźniony) puszczenie po ≥ 400 ms też jest przytrzymaniem: opis zamiast wykonania
+      e.addEventListener('click', () => {
+        if (gridHeld === i) { gridHeld = -1; gridDownAt = 0; return; }
+        const held = coarse && gridDownAt > 0 && performance.now() - gridDownAt >= 400;
+        gridDownAt = 0;
+        if (held) { clearTimeout(gridTimer); const cb = grid[i] ?? b, ce = (cmdBox.children[i] as HTMLElement | undefined) ?? e; tipFor(cb, ce.getBoundingClientRect(), true); return; }
+        b.act(); updateGrid();
+      });
       if (!coarse) {
         e.addEventListener('pointerenter', () => tipFor(b, e.getBoundingClientRect(), false));
         e.addEventListener('pointerleave', () => hideTipSoon());
       } else {
         e.addEventListener('pointerdown', () => {
-          gridHeld = -1; clearTimeout(gridTimer);
+          gridHeld = -1; clearTimeout(gridTimer); gridDownAt = performance.now();
           gridTimer = window.setTimeout(() => { const cb = grid[i], ce = cmdBox.children[i] as HTMLElement | undefined; if (!cb || !ce) return; gridHeld = i; tipFor(cb, ce.getBoundingClientRect(), true); }, 450);
         });
         for (const ev of ['pointerup', 'pointercancel']) e.addEventListener(ev, () => clearTimeout(gridTimer));
@@ -1953,7 +1960,7 @@ import { GameAudio } from './audio';
   }
   // ---------- opis przycisku (0.62: wymagania, „Czego brakuje”, „Drzewo ↗”) ----------
   /** Opis przypięty (telefon: do stuknięcia poza nim) i wskaźnik nad opisem (komputer: można w nim kliknąć). */
-  let tipPinned = false, tipHover = false, tipHide = 0, gridHeld = -1, gridTimer = 0;
+  let tipPinned = false, tipHover = false, tipHide = 0, gridHeld = -1, gridTimer = 0, gridDownAt = 0;
   function hideTip() { clearTimeout(tipHide); tip.style.display = 'none'; tip.classList.remove('act'); tipPinned = false; tipHover = false; }
   function hideTipSoon() { clearTimeout(tipHide); tipHide = window.setTimeout(() => { if (!tipHover) hideTip(); }, 260); }
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => clearTimeout(gridTimer), true);
