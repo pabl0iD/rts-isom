@@ -1,10 +1,10 @@
 // Połączenie z serwerem meczowym przez WebSocket.
 import { Command, Mode } from '../sim/game';
 import { MapParams } from '../sim/mapgen';
-import { ChatMsg, ClientMsg, KoronaInfo, KoronaMe, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
+import { ChatMsg, ClientMsg, KoronaInfo, KoronaLobby, KoronaMe, LoadInfo, LobbyPlayer, MatchOptions, ServerMsg, Snapshot, StartMsg, chunks, decodeSnapshot } from '../net/protocol';
 import type { ReplayData, SaveData } from '../sim/game';
 
-export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; }
+export interface LobbyState { code: string; you: number; host: number; players: LobbyPlayer[]; params: MapParams; mode: Mode; opts: MatchOptions; load?: LoadInfo; /** 0.64: Korona w sesjach. */ kor?: KoronaLobby; }
 
 export interface NetHandlers {
   lobby(l: LobbyState): void;
