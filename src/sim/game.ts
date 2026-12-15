@@ -229,6 +229,9 @@ export interface Building {
   crew?: Unit[];
   /** 0.62: Biblioteka: postęp bieżącej księgi (0..1). */
   bk?: number;
+  /** 0.62 (runda 12): Biblioteka: od kiedy ma wolne miejsce dla skryby i czy podpowiedź już padła. */
+  fr?: number;
+  frm?: boolean;
 }
 
 export interface Player {
@@ -1314,18 +1317,8 @@ export class Game {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || b.kind !== 'biblioteka') break;
         const cap = this.crewCap(b);
-        const taken = (b.crew?.length ?? 0) + this.units.filter(u => u.team === team && u.order.k === 'garrison' && u.order.bld === b.id).length;
-        if (taken >= cap) { this.msg(team, `Biblioteka: wszystkie miejsca dla skrybów zajęte (${cap})`, 'warn'); break; }
-        const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
-        let best: Unit | null = null, bd = Infinity;
-        for (const u of this.units) {
-          if (u.team !== team || u.type !== 'peasant' || u.hp <= 0 || u.life > 0 || u.order.k === 'build' || u.order.k === 'garrison') continue;
-          if (u.flee && u.flee > this.time) continue;
-          const d = (u.x - cx) ** 2 + (u.y - cy) ** 2;
-          if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; }
-        }
-        if (!best) { this.msg(team, 'Biblioteka: nie ma wolnego chłopa, który mógłby zostać skrybą', 'warn'); break; }
-        this.setOrder(best, { k: 'garrison', bld: b.id });
+        if (this.scribesTaken(b) >= cap) { this.msg(team, `Biblioteka: wszystkie miejsca dla skrybów zajęte (${cap})`, 'warn'); break; }
+        if (!this.sendScribe(b)) this.msg(team, 'Biblioteka: nie ma wolnego chłopa, który mógłby zostać skrybą', 'warn');
         break;
       }
       case 'ungarrison': {
@@ -2408,6 +2401,24 @@ export class Game {
     const def = BUILDINGS[b.kind];
     return def.crew ?? (def.scribes ? def.scribes + (this.players[b.team]?.mods.scribes ?? 0) : 0);
   }
+  /** 0.62: skrybowie w Bibliotece i chłopi, którzy już do niej idą. */
+  scribesTaken(b: Building): number {
+    return (b.crew?.length ?? 0) + this.units.filter(u => u.team === b.team && u.order.k === 'garrison' && u.order.bld === b.id).length;
+  }
+  /** 0.62: najbliższy wolny chłop (nie buduje, nie idzie do załogi, nie ucieka) idzie do Biblioteki pisać księgi. */
+  private sendScribe(b: Building): boolean {
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    let best: Unit | null = null, bd = Infinity;
+    for (const u of this.units) {
+      if (u.team !== b.team || u.type !== 'peasant' || u.hp <= 0 || u.life > 0 || u.order.k === 'build' || u.order.k === 'garrison') continue;
+      if (u.flee && u.flee > this.time) continue;
+      const d = (u.x - cx) ** 2 + (u.y - cy) ** 2;
+      if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; }
+    }
+    if (!best) return false;
+    this.setOrder(best, { k: 'garrison', bld: b.id });
+    return true;
+  }
   /** Jednostka wchodzi do środka budynku (załoga albo skryba): znika z mapy, ale liczy się do ludności. */
   private enterCrew(u: Unit, b: Building) {
     (b.crew ??= []).push(u);
@@ -3029,6 +3040,14 @@ export class Game {
   /** Księgi na sekundę dla drużyny (0 bez Biblioteki). */
   bookRate(team: number): number { const b = this.libraryOf(team); return b ? this.bookRateOf(b) : 0; }
   private updateLibrary(b: Building, dt: number) {
+    // 0.62 (runda 12): wolne miejsce dla skryby przez 2 minuty: jedna podpowiedź (do zapełnienia Biblioteki)
+    const cap = this.crewCap(b);
+    if ((b.crew?.length ?? 0) >= cap) { b.fr = undefined; b.frm = undefined; }
+    else if (b.fr === undefined) b.fr = this.time;
+    else if (!b.frm && this.time - b.fr >= 120) {
+      b.frm = true;
+      if (!this.players[b.team].ai) this.msg(b.team, `Biblioteka ma wolne miejsca dla skrybów (${b.crew?.length ?? 0}/${cap}): każdy skryba to szybsze księgi (Skryba + w Bibliotece)`, 'info', [b.x, b.y]);
+    }
     b.bk = (b.bk ?? 0) + dt * this.bookRateOf(b);
     if (b.bk >= 1) { const n = Math.floor(b.bk); b.bk -= n; this.players[b.team].rare.ksiegi += n; }
   }
@@ -3764,11 +3783,13 @@ export class Game {
         if (b.kind === 'biblioteka') {
           const P = this.players[b.team];
           P.libs = (P.libs ?? 0) + 1;
-          // pierwszy skryba wchodzi sam: budowniczy, który kończy Bibliotekę
-          if (!b.crew?.length && u.team === b.team && this.canCrew(u, b)) {
-            this.enterCrew(u, b);
-            if (!P.ai) this.msg(b.team, 'Biblioteka gotowa. Jeden z budowniczych został skrybą (Skryba +: kolejni)');
-          }
+          // dwóch pierwszych skrybów wchodzi samych: budowniczy, który kończy Bibliotekę, i najbliższy wolny chłop
+          // (runda 12: bierny gracz czekał na księgi przed Królestwem do 37 minut z jednym skrybą)
+          if (!b.crew?.length && u.team === b.team && this.canCrew(u, b)) this.enterCrew(u, b);
+          const want = Math.min(2, this.crewCap(b));
+          let n = this.scribesTaken(b);
+          while (n < want && this.sendScribe(b)) n++;
+          if (!P.ai && n) this.msg(b.team, n >= 2 ? 'Biblioteka gotowa. Dwóch chłopów zostało skrybami i pisze księgi (Skryba +: kolejni, Wypuść: po jednym)' : 'Biblioteka gotowa. Jeden chłop został skrybą (Skryba +: kolejni)', 'info', [b.x, b.y]);
         }
       }
     } else {

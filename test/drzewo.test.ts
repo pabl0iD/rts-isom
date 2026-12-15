@@ -170,7 +170,7 @@ block('T9 Biblioteka: pierwszy skryba sam', () => {
   const b = g.buildings.find(x => x.kind === 'biblioteka')!;
   for (let i = 0; i < 30 * 200 && !b.done; i++) g.step(1 / 30);
   check(b.done, 'Biblioteka ukończona');
-  check(b.crew?.length === 1 && b.crew[0].id === pe.id, `skrybów: ${b.crew?.length}`);
+  check((b.crew?.length ?? 0) >= 1 && b.crew![0].id === pe.id, `skrybów: ${b.crew?.length} (pierwszy to budowniczy)`);
   check(!g.units.includes(pe), 'chłop zniknął z mapy');
   check(P.pop === pop0, `ludność bez zmian: ${pop0} → ${P.pop}`);
   check(P.libs === 1, `libs = ${P.libs}`);
