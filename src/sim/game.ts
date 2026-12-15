@@ -441,6 +441,8 @@ export type Command =
   | { t: 'volley'; ids: number[] }
   /** 0.62: najbliższy chłop idzie do Biblioteki jako skryba. */
   | { t: 'scribe'; bld: number }
+  /** 0.62 (runda 12): wypuszcza jednego skrybę z Biblioteki. */
+  | { t: 'unscribe'; bld: number }
   /** Patrol między obecnym miejscem a (x, y). */
   | { t: 'patrol'; ids: number[]; x: number; y: number }
   /** Straż przy jednostce albo budynku. */
@@ -1319,6 +1321,13 @@ export class Game {
         const cap = this.crewCap(b);
         if (this.scribesTaken(b) >= cap) { this.msg(team, `Biblioteka: wszystkie miejsca dla skrybów zajęte (${cap})`, 'warn'); break; }
         if (!this.sendScribe(b)) this.msg(team, 'Biblioteka: nie ma wolnego chłopa, który mógłby zostać skrybą', 'warn');
+        break;
+      }
+      case 'unscribe': {
+        // 0.62 (runda 12): wypuszcza jednego skrybę (ostatniego, który wszedł)
+        const b = this.bldById.get(c.bld);
+        if (!b || b.team !== team || b.kind !== 'biblioteka' || !b.crew?.length) break;
+        this.releaseCrew(b, 1);
         break;
       }
       case 'ungarrison': {

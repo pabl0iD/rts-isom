@@ -55,6 +55,11 @@ for (const mode of ['najazd', 'podboj'] as const) {
   // 0.62 (T17): migawka niesie rzadkie surowce gracza [księgi, sól] i liczbę Bibliotek
   const rk = a.snaps.at(-1)!.info.rk;
   check(Array.isArray(rk) && rk.length === 2 && rk[0] === 0 && rk[1] === 0 && a.snaps.at(-1)!.info.lb === 0, `migawka: księgi ${JSON.stringify(rk)}, Biblioteki ${a.snaps.at(-1)!.info.lb}`);
+  // 0.62 (runda 12): komenda unscribe (wypuszcza jednego skrybę) przechodzi przez serwer; zła albo bez Biblioteki niczego nie psuje
+  { const n0 = a.snaps.length;
+    sendTo(a, { t: 'cmd', c: { t: 'unscribe', bld: -1 } }); sendTo(a, { t: 'cmd', c: { t: 'unscribe' } }); sendTo(b, { t: 'cmd', c: { t: 'unscribe', bld: 'x' } });
+    await wait(300);
+    check(a.snaps.length > n0 && srv.exitCode === null, `unscribe przez sieć: serwer działa dalej (${a.snaps.length - n0} migawek)`); }
   const known = new Map<number, number>();
   for (const s of a.snaps) { for (let i = 0; i < s.units.length; i += SNAP_UNIT_FIELDS) known.set(s.units[i], s.units[i + 2]); for (const id of s.gone) known.delete(id); }
   const teams = new Set(known.values());

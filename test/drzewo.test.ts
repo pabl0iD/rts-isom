@@ -358,6 +358,39 @@ block('T19 komputer stawia Bibliotekę', () => {
   }
 });
 
+/** Biblioteka postawiona przez jednego chłopa (do ukończenia). */
+function builtLibrary(g: Game): Building {
+  const pe = g.units.find(u => u.team === 0 && u.type === 'peasant')!;
+  const s1 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [pe.id], kind: 'biblioteka', x: s1[0], y: s1[1] });
+  const b = g.buildings.find(x => x.kind === 'biblioteka')!;
+  for (let i = 0; i < 30 * 200 && !b.done; i++) g.step(1 / 30);
+  return b;
+}
+
+block('T21 Biblioteka: dwóch skrybów po ukończeniu, podpowiedź o wolnym miejscu raz', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const pop0 = P.pop;
+  const b = builtLibrary(g);
+  const going = g.units.filter(u => u.team === 0 && u.order.k === 'garrison' && u.order.bld === b.id).length;
+  check(b.done && (b.crew?.length ?? 0) >= 1 && (b.crew?.length ?? 0) + going === 2, `od razu budowniczy w środku, drugi chłop w drodze albo już w środku: ${b.crew?.length} + ${going}`);
+  check(g.messages.some(m => m.team === 0 && m.text.includes('Dwóch chłopów zostało skrybami')), `komunikat: ${g.messages.filter(m => m.team === 0).map(m => m.text).join(' | ')}`);
+  steps(g, 40);
+  check(b.crew?.length === 2, `po 40 s skrybów: ${b.crew?.length}`);
+  check(P.pop === pop0, `ludność bez zmian: ${pop0} → ${P.pop}`);
+  const free = () => g.messages.filter(m => m.team === 0 && m.text.startsWith('Biblioteka ma wolne miejsca')).length;
+  steps(g, 150);
+  check(free() === 0, 'pełna Biblioteka: bez podpowiedzi');
+  g.command(0, { t: 'unscribe', bld: b.id });
+  steps(g, 110);
+  check(free() === 0, 'wolne miejsce krócej niż 2 min: bez podpowiedzi');
+  steps(g, 15);
+  check(free() === 1, `po 2 min wolnego miejsca: jedna podpowiedź (${free()})`);
+  steps(g, 300);
+  check(free() === 1, `bez powtórzeń (${free()})`);
+});
+
 block('T22 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze', () => {
   const g = fresh(), P = g.players[0];
   P.techs.push('epoka1', 'epoka2', 'epoka3', 'pismo', 'geometria'); g.applyMods(0);
@@ -388,6 +421,31 @@ block('T22 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze
   th.research = 'epoka3'; th.rt = 0; P2.rare.ksiegi = 0;
   th.hp = 0; steps(g2, 1 / 30);
   check(P2.rare.ksiegi === (TECHS.epoka3.cost.ksiegi ?? 0), `zamek: zwrot ${P2.rare.ksiegi} ksiąg`);
+});
+
+block('T23 unscribe: wypuszcza po jednym skrybie', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const b = at(g, 'biblioteka');
+  g.command(0, { t: 'scribe', bld: b.id }); g.command(0, { t: 'scribe', bld: b.id });
+  steps(g, 40);
+  check(b.crew?.length === 2, `skrybów: ${b.crew?.length}`);
+  const last = b.crew![1], pop0 = P.pop;
+  g.command(0, { t: 'unscribe', bld: b.id });
+  check(b.crew?.length === 1 && g.units.includes(last) && last.order.k === 'idle', `po jednym: ${b.crew?.length}, wyszedł ostatni`);
+  check(P.pop === pop0, `ludność bez zmian: ${pop0} → ${P.pop}`);
+  g.command(1, { t: 'unscribe', bld: b.id });
+  check(b.crew?.length === 1, 'cudza drużyna nie wypuszcza');
+  g.command(0, { t: 'unscribe', bld: b.id });
+  check(!b.crew?.length, `pusta: ${b.crew?.length}`);
+  g.command(0, { t: 'unscribe', bld: b.id });
+  check(!b.crew?.length && g.units.filter(u => u.team === 0 && u.type === 'peasant').length >= 2, 'pusta Biblioteka: nic się nie dzieje');
+  // zapis gry: komenda nie zmienia formatu, a zapis z jednym skrybą wczytuje się
+  g.command(0, { t: 'scribe', bld: b.id }); steps(g, 40);
+  const l = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  const lb = l.buildings.find(x => x.kind === 'biblioteka')!;
+  l.command(0, { t: 'unscribe', bld: lb.id });
+  check(!lb.crew?.length, 'po wczytaniu: unscribe działa');
 });
 
 void BUILDINGS;

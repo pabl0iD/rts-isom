@@ -1562,10 +1562,8 @@ import { GameAudio } from './audio';
       act: () => { if (busy && b.research === busy) send({ t: 'unresearch', bld: b.id }); else if (!busy) doctrineCard(b.id, opts, ep); },
     };
   }
-  /** Biblioteka, pole 1: chwila „uzbrojenia” wypuszczania skrybów (drugie stuknięcie w ciągu 4 s wypuszcza). */
-  let scribeArm = 0;
-  /** Biblioteka, pola 0–1: „Skryba +” i „Wypuść n/m” (runda 12: wyraźne działanie, a nie kafelek stanu; wypuszczenie po potwierdzeniu,
-   *  bo symulacja zna tylko wypuszczenie całej obsady). */
+  /** Biblioteka, pola 0–1: „Skryba +” i „Wypuść n/m” (runda 12: wyraźne działanie, a nie kafelek stanu; wypuszcza po jednym skrybie,
+   *  bez potwierdzenia: komenda unscribe). */
   function libraryCells(b: Bld, cells: (Btn | null)[]) {
     const lib = game.dev.lib, n = crewOf(b), cap = lib?.cap ?? (BUILDINGS.biblioteka.scribes ?? 2) + (game.dev.mo?.scribes ?? 0);
     const two = game.player.techs.includes('skryptorium');
@@ -1574,15 +1572,13 @@ import { GameAudio } from './audio';
       poor: n >= cap, icon: () => svgIcon('skryba', '#ffd36a'),
       act: () => { if (n >= cap) { flashTip(`Biblioteka jest pełna: ${n}/${cap} skrybów${cap < 4 ? ' (Uniwersytet: 4 miejsca)' : ''}`); return; } send({ t: 'scribe', bld: b.id }); audio.play('order', 0.6); },
     };
-    const armed = n > 0 && performance.now() - scribeArm < 4000;
     cells[1] = {
-      label: armed ? 'Na pewno?' : `Wypuść ${n}/${cap}`,
-      tip: n ? `Wypuszcza skrybów z Biblioteki (wychodzą wszyscy: ${n}); potem pisze ona sama, 1 księgę na 90 s. ${armed ? 'Stuknij jeszcze raz, by potwierdzić' : 'Pierwsze stuknięcie pyta o potwierdzenie'}` : `W Bibliotece nie ma skrybów (0/${cap}): Skryba + wysyła chłopa`,
-      poor: !n, active: armed, icon: () => svgIcon('wyjscie', '#ffd36a'),
+      label: `Wypuść ${n}/${cap}`,
+      tip: n ? `Wypuszcza jednego skrybę z Biblioteki (zostanie ${n - 1}/${cap}); każde stuknięcie to kolejny. Bez skrybów Biblioteka pisze sama, 1 księgę na 90 s` : `W Bibliotece nie ma skrybów (0/${cap}): Skryba + wysyła chłopa`,
+      poor: !n, icon: () => svgIcon('wyjscie', '#ffd36a'),
       act: () => {
         if (!n) { flashTip('W Bibliotece nie ma skrybów: Skryba + wysyła chłopa'); return; }
-        if (performance.now() - scribeArm < 4000) { scribeArm = 0; send({ t: 'ungarrison', bld: b.id }); audio.play('order', 0.6); }
-        else { scribeArm = performance.now(); flashTip(`Wypuścić ${n === 1 ? 'skrybę' : `wszystkich skrybów (${n})`}? Stuknij jeszcze raz`); }
+        send({ t: 'unscribe', bld: b.id }); audio.play('order', 0.6);
         cmdSig = '';
       },
     };
