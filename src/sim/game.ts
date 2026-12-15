@@ -2967,15 +2967,17 @@ export class Game {
     return null;
   }
 
-  /** 0.64: czy chłopi drużyny nie doszli niedawno do złoża w pobliżu (x, y) (do 2 kafelków: żyła złota leży w jednym miejscu). */
+  /**
+   * 0.64: czy chłopi drużyny nie doszli niedawno do tego złoża. Tylko ten kafelek: złoże w środku żyły bywa niedostępne,
+   * póki nie wybierze się zewnętrznych, a sąsiednie są osiągalne (blokowanie całej żyły odcinało komputer od żelaza).
+   */
   oreBlocked(team: number, x: number, y: number): boolean {
     const m = this.unreach.get(team);
     if (!m || !m.size) return false;
-    for (const [k, until] of m) {
-      if (until <= this.time) { m.delete(k); continue; }
-      const kx = k % this.world.size, ky = Math.floor(k / this.world.size);
-      if (Math.abs(kx - x) <= 2 && Math.abs(ky - y) <= 2) return true;
-    }
+    const k = y * this.world.size + x, until = m.get(k);
+    if (until === undefined) return false;
+    if (until > this.time) return true;
+    m.delete(k);
     return false;
   }
   /** 0.64: złoże nieosiągalne dla drużyny przez `sec` sekund (komputer i namiestnik wybiorą inne). */
@@ -3004,7 +3006,7 @@ export class Game {
     const skip = o.skip ??= [];
     skip.push(o.y * this.world.size + o.x);
     this.markUnreach(u.team, o.x, o.y);
-    const n = skip.length < 4 ? this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, skip, u.team) : null;
+    const n = skip.length < 6 ? this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, skip, u.team) : null;
     u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false;
     if (n) { o.x = n[0]; o.y = n[1]; u.think = 0; return; }
     if (!this.players[u.team].ai && this.time - (this.noPathMsg[u.team] ?? -1e9) > 30) {
@@ -4751,11 +4753,8 @@ export class Game {
 
 /** Licznik wywołań A* (diagnostyka wydajności). */
 export const pathCounter = { n: 0 };
-/** Pominięte złoże w pobliżu (do 2 kafelków od klucza z listy). */
-function nearSkip(skip: number[], x: number, y: number, size: number): boolean {
-  for (const k of skip) { const kx = k % size, ky = Math.floor(k / size); if (Math.abs(kx - x) <= 2 && Math.abs(ky - y) <= 2) return true; }
-  return false;
-}
+/** Złoże pominięte w rozkazie (chłop nie znalazł do niego drogi). */
+function nearSkip(skip: number[], x: number, y: number, size: number): boolean { return skip.includes(y * size + x); }
 
 export const SAVE_VERSION = 2;
 /** 0.64: zapis Korony w sesjach (SaveData z polem `korona`). */
