@@ -1980,7 +1980,7 @@ import { GameAudio } from './audio';
   function missingList(t: TechId): HTMLElement | null {
     const { lines, more } = missingTree(t);
     if (!lines.length) return null;
-    const box = el('div', { className: 'miss' }, el('b', { textContent: 'Czego brakuje:' }));
+    const box = el('div', { className: 'lack' }, el('b', { textContent: 'Czego brakuje:' }));
     for (const l of lines) {
       const row = el(l.bld ? 'button' : 'span', { className: 'ml', style: `padding-left:${4 + l.depth * 12}px`, textContent: `${l.depth ? '← ' : ''}✗ ${l.text}` });
       if (l.bld) { (row as HTMLButtonElement).type = 'button'; row.title = myDone(l.bld) ? `Pokaż: ${BUILDINGS[l.bld].name}` : `Postaw: ${BUILDINGS[l.bld].name}`; row.addEventListener('click', ev => { ev.stopPropagation(); goBld(l.bld!); }); }
@@ -2009,7 +2009,7 @@ import { GameAudio } from './audio';
       kids.push(go);
     }
     tip.replaceChildren(...kids);
-    tip.classList.toggle('act', !!tt || !!b.tech || !!tip.querySelector('.miss button'));
+    tip.classList.toggle('act', !!tt || !!b.tech || !!tip.querySelector('.lack button'));
     tip.style.display = 'block';
     const w = tip.offsetWidth;
     tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
