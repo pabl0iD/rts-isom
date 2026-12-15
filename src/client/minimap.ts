@@ -106,7 +106,8 @@ export class Minimap {
   /** Szlak pielgrzymki (od, do). */
   trail: [number, number, number, number] | null = null;
   /** Znaczniki misji (ustawia je klient przed rysowaniem). */
-  marks: { x: number; y: number; c: string; star?: boolean; dot?: boolean }[] = [];
+  /** 0.63: `ring`: obwódka w barwie właściciela (żupy), `r`: promień (bogata żupa większa, ruiny i jaskinie mniejsze). */
+  marks: { x: number; y: number; c: string; star?: boolean; dot?: boolean; ring?: string; r?: number }[] = [];
   render(units: Unit[], corners: [number, number][], buildings: Building[], vision: Vision | null, color: (team: number) => number,
     seesUnit: (u: Unit) => boolean, seesBld: (b: Building) => boolean) {
     if (!this.world) return;
@@ -167,11 +168,11 @@ export class Minimap {
     // misje: złoża (romby w barwie właściciela) i cele łowów (niebieska gwiazdka)
     for (const m of this.marks) {
       const [mx, my] = this.tileToMini(m.x + 0.5, m.y + 0.5);
-      g.fillStyle = m.c; g.strokeStyle = 'rgba(10,6,2,.95)'; g.lineWidth = 1;
+      g.fillStyle = m.c; g.strokeStyle = m.ring ?? 'rgba(10,6,2,.95)'; g.lineWidth = m.ring ? 2 : 1;
       g.beginPath();
-      if (m.dot) { g.arc(mx, my, 3, 0, Math.PI * 2); g.closePath(); g.fill(); g.stroke(); continue; }
+      if (m.dot) { g.arc(mx, my, m.r ?? 3, 0, Math.PI * 2); g.closePath(); g.fill(); g.stroke(); continue; }
       if (m.star) { for (let i = 0; i < 8; i++) { const r = i % 2 ? 2 : 5, a = i * Math.PI / 4 - Math.PI / 2; g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); } }
-      else { g.moveTo(mx, my - 4); g.lineTo(mx + 4, my); g.lineTo(mx, my + 4); g.lineTo(mx - 4, my); }
+      else { const r = m.r ?? 4; g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my); }
       g.closePath(); g.fill(); g.stroke();
     }
     if (this.ping) {

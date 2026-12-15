@@ -1336,6 +1336,7 @@ import { GameAudio } from './audio';
     kodeks: '<path d="M5 3h11l3 3v15H5zM8 8h8M8 11h8M8 14h4"/><circle cx="15.5" cy="17" r="2"/>',
     czaszka: '<path d="M12 3a7 7 0 00-7 7c0 2.5 1.3 4.2 3 5.2V19h8v-3.8c1.7-1 3-2.7 3-5.2a7 7 0 00-7-7zM10.5 19v2.5M13.5 19v2.5"/><circle cx="9.5" cy="10.5" r="1.5"/><circle cx="14.5" cy="10.5" r="1.5"/>',
     sowa: '<path d="M6 3.5l2.5 3h7l2.5-3V14a6 6 0 01-12 0z"/><circle cx="9.5" cy="10" r="1.9"/><circle cx="14.5" cy="10" r="1.9"/><path d="M11.3 13.5l.7 1.2.7-1.2"/>',
+    runa: '<path d="M7 21l-2.5-9L8 3h8l3.5 9-2.5 9z"/><path d="M12 6.5v11M12 10l3-2.5M12 13.5l-3-2.5"/>',
     prasa: '<path d="M4 3h16M7 3v4h10V3M12 7v4M6 11h12v3H6zM4 21h16M6 14v7M18 14v7"/>',
   };
   /** 0.63: ikony trofeów (karty w zakładce Wiedza, węzły drzewa, „Czego brakuje”). */
@@ -1405,6 +1406,12 @@ import { GameAudio } from './audio';
   let cmdSig = '';
 
   /** Z kim jednostka wygrywa i z kim przegrywa przy równym budżecie (z narzędzia balansu). */
+  /** 0.63: dopisek machin (trebusz, katapulta): zasięg od–do, cel tylko budowle, rozprysk na sąsiednie budynki. */
+  function siegeNote(t: UnitType): string {
+    const d = UNITS[t];
+    if (!d.minRange && !d.siegeOnly) return '';
+    return ` · strzela z ${String(d.minRange ?? 0).replace('.', ',')}–${String(d.range).replace('.', ',')} kafelków (bliżej nie trafi)${d.siegeOnly ? '; tylko w mury i budynki, 40% obrażeń spada na sąsiednie wrogie budynki; wolny i bezbronny wobec wojska: osłaniaj go' : ''}`;
+  }
   function counterText(t: UnitType): string {
     const c = COUNTERS[t];
     if (!c) return '';
@@ -1673,6 +1680,26 @@ import { GameAudio } from './audio';
     modal($('pickBox'), true);
   }
 
+  /** 0.63: karta run wieży (wielokrotnego użytku): trzy runy z opisem i kosztem; wybór zaklina broń żołnierzy przy wieży. */
+  function runeCard(bld: number) {
+    $('pickTitle').textContent = 'Runy na broń';
+    const txt = $('pickText'); txt.textContent = '';
+    txt.append(el('span', { textContent: `Runa trafia na broń wszystkich żołnierzy w promieniu ${RUNE_RADIUS} kafelków od wieży (koszt za każdego); żołnierz nosi jedną runę.` }));
+    let pick: (typeof RUNE_LIST)[number] | null = null;
+    const ok = $('pickOk') as HTMLButtonElement, list = el('div', { className: 'dopts' });
+    for (const r of RUNE_LIST) {
+      const d = RUNES[r];
+      const o = el('button', { type: 'button', className: 'dopt' }, el('b', { textContent: d.name, style: `color:${d.color}` }), el('small', { textContent: `${d.info} · ${costText(d.cost)} za żołnierza` }));
+      o.addEventListener('click', () => { pick = r; list.querySelectorAll('.dopt').forEach(x => x.classList.toggle('on', x === o)); ok.disabled = !affordable(d.cost); ok.textContent = `Zaklinaj: ${d.name}`; });
+      list.append(o);
+    }
+    txt.append(list);
+    ok.textContent = 'Zaklinaj'; ok.disabled = true;
+    ok.onclick = () => { if (!pick) return; send({ t: 'rune', bld, rune: pick }); audio.play('order', 0.6); modal($('pickBox'), false); };
+    pickMore = 'Wieża magów';
+    modal($('pickBox'), true);
+  }
+
   // ---------- 0.62: wymagania krzyżowe i „Czego brakuje” ----------
   /** Ukończone budynki gracza danego rodzaju (albo któregokolwiek z rodzajów). */
   const myDone = (...ks: BuildingKind[]) => game.buildings.filter(b => b.team === game.me && b.done && ks.includes(b.kind)).length;
@@ -1764,14 +1791,29 @@ import { GameAudio } from './audio';
           };
         });
         const hero = game.hero;
+        // 0.63: druga strona Targu („Badania ▸”): badania 0–4, przedmioty 3–4 na polach 8–9; pole 10 przełącza strony
+        const mpage = techPage.market ?? 0, mvis = (t: TechId) => (!TECHS[t].faction || TECHS[t].faction === game.player.faction) && (TECHS[t].epoch ?? 0) < game.dev.era + 2;
+        const mt: TechId[] = [], mg = new Set<string>();
+        for (const t of def.research ?? []) { const g = TECHS[t].group; if (!mvis(t) || (g && mg.has(g))) continue; if (g) mg.add(g); mt.push(t); }
+        const mbusy = !!b.research && (def.research ?? []).includes(b.research);
+        if (mpage) {
+          for (let i = 0; i < 8; i++) cells[i] = null;
+          mt.slice(0, 8).forEach((t, i) => { const g = TECHS[t].group; cells[i] = g ? choiceTile(b, g) : techTile(b, t); });
+        }
         MARKET_ITEMS.forEach((it, i) => {
+          if ((i < 2) === !!mpage) return;
           const d = ITEMS[it];
           const ic: Cost = Object.fromEntries(Object.entries(d.cost ?? {}).map(([r, v]) => [r, Math.round(v! * (fair ? 0.7 : 1))]));
-          cells[8 + i] = {
-            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}${fair ? ' · jarmark −30%' : ''}`, cost: ic, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(ic),
+          cells[8 + (i % 2)] = {
+            label: d.name.split(' ').some(w => w.length > 11) ? d.name.split(' ')[0] : d.name, tip: `${d.name}: ${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}${fair ? ' · jarmark −30%' : ''}`, cost: ic, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(ic),
             icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
           };
         });
+        if (mt.length) cells[10] = {
+          label: mpage ? 'Wróć' : 'Badania ▸', tip: mpage ? 'Wróć do handlu' : `Badania Targu: ${mt.map(t => TECHS[t].group ? `Wybór: ${GROUP_INFO[TECHS[t].group!]?.label ?? '…'}` : TECHS[t].short ?? TECHS[t].name).join(', ')} oraz amulet i buty dla bohatera`,
+          active: !mpage && mbusy, icon: () => svgIcon(mpage ? 'back' : 'more'), act: () => { techPage.market = mpage ? 0 : 1; cmdSig = ''; },
+        };
+        if (mbusy && !game.dev.lg) cells[11] = { label: 'Przerwij', tip: `Przerwij badanie: ${TECHS[b.research!].name} (zwrot kosztów)`, icon: () => svgIcon('cancel'), act: () => send({ t: 'unresearch', bld: b.id }) };
         if (b.team === game.me && b.done && game.dev.lg) cells[12 - 1] = {
           label: 'Pogłoska', tip: `Kupcy opowiedzą, co słychać w krainie (${RUMOUR_COST} złota; kupcy mówią prawdę cztery razy na pięć)`, cost: { gold: RUMOUR_COST }, poor: game.player.res.gold < RUMOUR_COST,
           icon: () => svgIcon('pogloska', '#f2d46a'), act: () => { send({ t: 'rumour' }); audio.play('order', 0.5); },
@@ -1793,7 +1835,7 @@ import { GameAudio } from './audio';
         const needT = UNITS[t].tech && game.mode !== 'bitwa' && !game.player.techs.includes(UNITS[t].tech!) ? UNITS[t].tech! : null;
         const locked = (UNITS[t].epoch ?? 0) > game.dev.era || !!needT, uc = unitCost(t, game.dev.mo);
         cells[i] = {
-          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + ((UNITS[t].epoch ?? 0) > game.dev.era ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : '') + (needT ? ` · wymaga badania: ${chainText(needT)}` : ''),
+          label: UNITS[t].name, tip: (UNITS[t].info ?? '') + siegeNote(t) + counterText(t) + (hero ? ` · bohater: czary ${UNITS[t].hero!.map(x => SPELLS[x].name).join(', ')}; jeden naraz` : '') + ((UNITS[t].epoch ?? 0) > game.dev.era ? ` · wymaga epoki: ${EPOCHS[UNITS[t].epoch!].name}` : '') + (needT ? ` · wymaga badania: ${chainText(needT)}` : ''),
           cost: uc, locked, poor: !affordable(uc) || (hero && hasHero),
           icon: () => icon('unit', t), act: () => { send({ t: 'train', bld: b.id, unit: t }); audio.play('order', 0.6); },
         };
@@ -1811,6 +1853,22 @@ import { GameAudio } from './audio';
       // Badania z epok o 2 i więcej wyżej są ukryte i nie zajmują pól (runda 12: kolejność według epoki, więc odsłonięte dochodzą na koniec).
       const P0 = game.player, era = game.dev.era;
       if (b.kind === 'biblioteka') libraryCells(b, cells);
+      if (b.kind === 'wieza') {
+        // mikstury i zwoje dla bohatera (pola 1–3); 0.63: runy jako jeden kafelek „Runy ▸” (pole 8) z kartą wyboru,
+        // ustawione PRZED badaniami: badania biorą tylko wolne pola, a druga strona czyści 0–9
+        const hero = game.hero;
+        TOWER_ITEMS.forEach((it, i) => {
+          const d = ITEMS[it];
+          cells[1 + i] = {
+            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}; użyjesz go z jego paska przedmiotów`, cost: d.cost, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(d.cost ?? {}),
+            icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
+          };
+        });
+        if (game.player.techs.includes('runy')) cells[8] = {
+          label: 'Runy ▸', tip: `Zaklina broń żołnierzy w promieniu ${RUNE_RADIUS} kafelków od wieży: ${RUNE_LIST.map(r => RUNES[r].name).join(', ')} (karta wyboru; każdy żołnierz nosi jedną runę)${game.player.techs.includes('runy2') ? ' · Runy mistrzowskie: o połowę taniej' : ''}`,
+          icon: () => svgIcon('runa', '#c9a0ff'), act: () => runeCard(b.id),
+        };
+      }
       if (b.kind === 'townhall') { cells[4] = eraTile(b); cells[5] = doctrineTile(b); }
       const vis = (t: TechId) => { const T = TECHS[t]; return !T.era && !(T.group ?? '').startsWith('dok') && (!T.faith || T.faith === faith) && (!T.faction || T.faction === P0.faction); };
       const tiles: { t: TechId; grp?: string; ep: number }[] = [], groups = new Set<string>();
@@ -1837,43 +1895,29 @@ import { GameAudio } from './audio';
         const one = free(start, last);
         if (shown.length <= one.length) shown.forEach((x, i) => { cells[one[i]] = tileBtn(x); });
         else {
-          // dwie strony: pole 10 to „Dalej 1/2” / „Wróć”, pole 11 zostaje dla „Przerwij”
-          const s1 = free(start, 9), p1 = shown.slice(0, s1.length), p2 = shown.slice(s1.length);
+          // kilka stron (0.63: do trzech): pole 10 to „Dalej 1/3” → „Dalej 2/3” → „Wróć”, pole 11 zostaje dla „Przerwij”
+          const s1 = free(start, 9), pages = [shown.slice(0, s1.length)];
+          for (let i = s1.length; i < shown.length; i += 10) pages.push(shown.slice(i, i + 10));
+          const n = pages.length;
           let page = techPage[b.kind] ?? 0;
-          if (page > 1) page = 0;
+          if (page >= n) page = 0;
           const busyOn = (list: typeof tiles) => list.some(x => (x.grp ? TECH_LIST.filter(y => TECHS[y].group === x.grp) : [x.t]).includes(b.research as TechId));
-          if (page === 0) p1.forEach((x, i) => { cells[s1[i]] = tileBtn(x); });
+          if (page === 0) pages[0].forEach((x, i) => { cells[s1[i]] = tileBtn(x); });
           else {
-            // strona 2: same badania z nadmiaru od pola 0 (bez szkolenia i bez pól stałych: epoka i doktryna są na stronie 1)
+            // dalsze strony: same badania z nadmiaru od pola 0 (bez szkolenia i bez pól stałych: epoka i doktryna są na stronie 1)
             for (let i = 0; i < 10; i++) cells[i] = null;
-            p2.forEach((x, i) => { if (i < 10) cells[i] = tileBtn(x); });
+            pages[page].forEach((x, i) => { cells[i] = tileBtn(x); });
           }
+          const nameOf = (x: typeof tiles[number]) => x.grp ? `Wybór: ${GROUP_INFO[x.grp]?.label ?? '…'}` : TECHS[x.t].short ?? TECHS[x.t].name;
+          const last = page === n - 1;
           cells[10] = {
-            label: page ? 'Wróć' : 'Dalej 1/2',
-            tip: page ? 'Strona 1/2: szkolenie i pierwsze badania' : `Strona 2/2: ${p2.map(x => x.grp ? `Wybór: ${GROUP_INFO[x.grp]?.label ?? '…'}` : TECHS[x.t].short ?? TECHS[x.t].name).join(', ')}`,
-            active: busyOn(page ? p1 : p2),
-            icon: () => svgIcon(page ? 'back' : 'more'),
-            act: () => { techPage[b.kind] = page ? 0 : 1; cmdSig = ''; },
+            label: last ? 'Wróć' : `Dalej ${page + 1}/${n}`,
+            tip: last ? `Strona 1/${n}: szkolenie i pierwsze badania` : `Strona ${page + 2}/${n}: ${pages[page + 1].map(nameOf).join(', ')}`,
+            active: pages.some((pg, i) => i !== page && busyOn(pg)),
+            icon: () => svgIcon(last ? 'back' : 'more'),
+            act: () => { techPage[b.kind] = last ? 0 : page + 1; cmdSig = ''; },
           };
         }
-      }
-      if (b.kind === 'wieza' && b.done && b.team === game.me) {
-        // mikstury i zwoje dla bohatera, runy na broń żołnierzy stojących przy wieży
-        const hero = game.hero;
-        TOWER_ITEMS.forEach((it, i) => {
-          const d = ITEMS[it];
-          cells[1 + i] = {
-            label: d.name, tip: `${d.info} · dla bohatera${hero ? '' : ' (najpierw wyszkol go w zamku)'}; użyjesz go z jego paska przedmiotów`, cost: d.cost, poor: !hero || hero.items.length >= HERO_SLOTS || !affordable(d.cost ?? {}),
-            icon: () => svgIcon('item', d.color), act: () => { send({ t: 'buyitem', bld: b.id, item: it }); audio.play('order', 0.5); },
-          };
-        });
-        if (game.player.techs.includes('runy')) RUNE_LIST.forEach((r, i) => {
-          const d = RUNES[r];
-          cells[8 + i] = {
-            label: d.name, tip: `${d.info} · zaklina broń wszystkim żołnierzom w promieniu ${RUNE_RADIUS} kafelków od wieży (${costText(d.cost)} za każdego); żołnierz nosi jedną runę`, cost: d.cost, poor: !affordable(d.cost),
-            icon: () => svgIcon('tech', d.color), act: () => { send({ t: 'rune', bld: b.id, rune: r }); audio.play('order', 0.6); },
-          };
-        });
       }
       // Anuluj/Przerwij tylko na WOLNYM polu (pole 11, a gdy zajęte: pierwsze wolne od 9 w dół; pole 10 to strony);
       // przy pełnej siatce nie zasłania niczego: trwające badanie przerywa też jego własne pole, kolejkę Backspace
@@ -2159,7 +2203,7 @@ import { GameAudio } from './audio';
       const tip = d.animal ? 'Zaznacz chłopów i kliknij zwierzę PPM (na telefonie stuknij je): polowanie daje mięso.'
         : rel === 'wróg' ? 'Zaznacz wojsko i kliknij PPM na wroga (na telefonie stuknij go), by zaatakować.'
         : rel === 'neutralni' ? 'Lud niezależny: nie zaczepiaj, jeśli nie chcesz wojny. Relacje w oknie Dyplomacja.' : '';
-      if (d.info || tip) kids.push(el('div', { className: 'hint', textContent: [d.info, tip].filter(Boolean).join(' · ') + counterText(u.type) }));
+      if (d.info || tip) kids.push(el('div', { className: 'hint', textContent: [d.info, tip].filter(Boolean).join(' · ') + siegeNote(u.type) + counterText(u.type) }));
     } else if (look.k === 'loot') {
       const l = game.loot.find(x => x.id === look.id)!, it = ITEMS[l.kind];
       kids.push(el('h2', { style: `color:${it.color}`, textContent: it.name }));
@@ -2170,8 +2214,19 @@ import { GameAudio } from './audio';
       const s = game.dev.pl!.sites.find(x => x.id === look.id)!;
       kids.push(el('h2', { textContent: SITE_NAMES[s.kind] }));
       const shrine = s.kind === 'gaj' || s.kind === 'kapliczka';
+      if (s.kind === 'zupa') {
+        // 0.63: żupa solna: rodzaj (bliska czyja / bogata), właściciel, postęp zajmowania, dochód
+        const z = zupaText(s), r = zupaRate(s);
+        const zi = svgIcon('sol', SALT_COLOR); zi.classList.add('zic');
+        kids[kids.length - 1] = el('h2', {}, zi, s.rich ? ' Bogata żupa solna' : ' Żupa solna');
+        kids.push(el('div', { className: `rel ${z.cls === 'mine' || z.cls === 'ally' ? 'ally' : z.cls === 'foe' ? 'foe' : 'neutral'}`, textContent: `${s.rich ? 'bogata (2× soli)' : s.home === game.me ? 'bliska żupa twojego grodu' : s.home !== undefined && s.home >= 0 ? `bliska żupa: ${game.names[s.home] ?? '?'}` : 'żupa'} · ${z.who}` }));
+        kids.push(meta(`Sól: <b>${fmtN(r, 2)}</b> na minutę dla właściciela${s.owner === game.me ? ' (twoja)' : ''} · od twojego grodu <b>${distTo(s.x, s.y)}</b> kafelków`));
+        if (z.cap) { const bar = el('div', { className: 'hp' }), f = el('b'); f.style.width = `${Math.round((s.cap ?? 0) * 100)}%`; f.style.background = s.capTeam === game.me ? '#9be28a' : '#d6402e'; bar.append(f); kids.push(meta(`Zajmowanie: <b>${s.capTeam === game.me ? 'ty' : game.names[s.capTeam!] ?? '?'}</b> ${Math.round((s.cap ?? 0) * 100)}%`), bar); }
+        kids.push(el('div', { className: 'hint', textContent: SITE_INFO.zupa + (s.owner === game.me ? '' : ' Podprowadź oddział (np. 3 miecznicy) i trzymaj go przy żupie; wrogowie w pobliżu wstrzymują zajmowanie.') }));
+      } else {
       kids.push(el('div', { className: 'rel neutral', textContent: shrine ? ((s.owner ?? -1) >= 0 ? `miejsce mocy: ${s.owner === game.me ? 'twoje' : game.names[s.owner!]}` : 'miejsce mocy: niczyje') + ((s.capTeam ?? -1) >= 0 && (s.cap ?? 0) > 0 ? ` (zajmuje: ${game.names[s.capTeam!]}, ${Math.round(s.cap! * 100)}%)` : '') : s.looted ? 'już splądrowane' : 'nie zdobyte' }));
       kids.push(el('div', { className: 'hint', textContent: SITE_INFO[s.kind] + (!shrine && !s.looted ? ' Pokonaj strażników i podejdź jednostką do wejścia.' : '') }));
+      }
     } else if (look.k === 'relic') {
       const r = game.relics.find(x => x.id === look.id)!, a = ARTIFACTS[r.kind];
       kids.push(el('h2', { style: `color:${a.color}`, textContent: a.name }));
@@ -2506,7 +2561,7 @@ import { GameAudio } from './audio';
     const look = !b && !us.length ? sel.look ?? null : null;
     const lu = look?.k === 'unit' ? game.unit(look.id) : undefined;
     if (look && (look.k === 'unit' && !lu || look.k === 'loot' && !game.loot.some(l => l.id === look.id) || look.k === 'relic' && !game.relics.some(r => r.id === look.id) || look.k === 'site' && !game.dev.pl?.sites.some(s => s.id === look.id))) sel.look = null;
-    const lookSig = look ? [look, lu ? Math.ceil(lu.hp) : 0, lu?.rank, look.k === 'tile' ? [game.world.obj(look.x, look.y), game.resourceLeft(look.x, look.y), game.world.terrain(look.x, look.y)] : 0] : 0;
+    const lookSig = look ? [look, lu ? Math.ceil(lu.hp) : 0, lu?.rank, look.k === 'tile' ? [game.world.obj(look.x, look.y), game.resourceLeft(look.x, look.y), game.world.terrain(look.x, look.y)] : look.k === 'site' ? (st => st ? [st.owner, st.capTeam, Math.round((st.cap ?? 0) * 50), game.dev.pl?.sr] : 0)(game.dev.pl?.sites.find(x => x.id === look.id)) : 0] : 0;
     const sig = JSON.stringify([b?.id, b?.done, b?.queue, b?.kind, b?.research, us.length === 1 ? [us[0].id, us[0].rank, us[0].lvl, game.hero?.items.join(), game.hero?.learn, us[0].rune] : us.map(u => u.type).sort().join(), myColor(), game.player.techs.length, lookSig]);
     if (sig !== selSig) {
       selSig = sig;
@@ -2568,7 +2623,7 @@ import { GameAudio } from './audio';
           } else kids.push(el('div', { className: 'hint', textContent: `Na ${HERO_CHOICE_LEVEL}. poziomie wybierze czwarty czar: ${choice.map(sp => SPELLS[sp].name).join(' albo ')}` }));
         }
         if (u.rune) kids.push(el('div', { className: 'hint', textContent: `${RUNES[u.rune].name}: ${RUNES[u.rune].info}` }));
-        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + (d.gatherer ? (matchMedia('(pointer:coarse)').matches ? ' · stuknij drzewo, złoże, krzew lub farmę: zbieranie' : ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie') : '') + counterText(u.type) }));
+        if (d.info) kids.push(el('div', { className: 'hint', textContent: d.info + siegeNote(u.type) + (d.gatherer ? (matchMedia('(pointer:coarse)').matches ? ' · stuknij drzewo, złoże, krzew lub farmę: zbieranie' : ' · PPM na drzewo, złoże, krzew lub farmę: zbieranie') : '') + counterText(u.type) }));
         const same = game.units.filter(v => v.team === game.me && v.type === u.type).length;
         if (same > 1 && u.team === game.me) {
           const f = el('div', { className: 'filters' });
@@ -3410,7 +3465,11 @@ import { GameAudio } from './audio';
         ...(lgv ? [...lgv.rumours.map(r => ({ x: r.x, y: r.y, c: '#f2d46a', dot: true })), ...lgv.pilgrims.map(p => ({ x: p.x, y: p.y, c: '#ffffff', star: true }))] : []),
         ...(game.dev.nw?.necro ? [{ x: game.dev.nw.x, y: game.dev.nw.y, c: '#8fe07a', star: true }] : []),
         // miejsca mocy: kółko w barwie właściciela (niczyje: białe)
-        ...(game.dev.pl?.sites ?? []).filter(s => s.owner !== undefined).map(s => ({ x: s.x, y: s.y, c: s.owner! >= 0 ? TEAM_COLORS[game.color(s.owner!)] : '#f4ecd0', dot: true }))];
+        ...(game.dev.pl?.sites ?? []).filter(s => s.owner !== undefined && s.kind !== 'zupa').map(s => ({ x: s.x, y: s.y, c: s.owner! >= 0 ? TEAM_COLORS[game.color(s.owner!)] : '#f4ecd0', dot: true })),
+        // 0.63: po Kartografii także niewykorzystane ruiny i jaskinie (małe brązowe kropki)
+        ...((game.dev.mo?.sitesSeen ?? 0) >= 1 ? (game.dev.pl?.sites ?? []).filter(s => (s.kind === 'ruiny' || s.kind === 'jaskinia') && !s.looted).map(s => ({ x: s.x, y: s.y, c: '#c9a26a', dot: true, r: 2.2 })) : []),
+        // 0.63: żupy: biały romb (bogata większy), obwódka w barwie właściciela
+        ...(game.dev.pl?.sites ?? []).filter(s => s.kind === 'zupa').map(s => ({ x: s.x, y: s.y, c: '#ffffff', r: s.rich ? 6 : 4.5, ...((s.owner ?? -1) >= 0 ? { ring: TEAM_COLORS[game.color(s.owner!)] } : {}) }))];
       const wv = game.dev.wr;
       // szlak pielgrzymki: trwającej albo podglądanej z okna wyboru (przez 8 s)
       const pp = game.dev.lg?.pilg?.path;
@@ -3808,6 +3867,27 @@ import { GameAudio } from './audio';
   let devTab: 'rozwoj' | 'badania' | 'wiedza' = 'rozwoj', treeMine = false, treeSel: TechId | null = null, devEra = -1, treeScroll = -1;
   /** 0.62: węzeł do przewinięcia (Drzewo ↗) i filtr „Dostępne teraz + następna epoka” (domyślnie włączony). */
   let treeFocus: TechId | null = null, treeNear = true, treeColLo = 0, treeFit = false;
+  /** 0.63: filtry kategorii drzewa (wielokrotny wybór; żaden: wszystko) i „Zwieńczenia” (badania z trofeum); pamiętane w localStorage. */
+  type TreeCat = 'gosp' | 'woj' | 'obl' | 'wiara' | 'nauka' | 'szczyt';
+  const TREE_CATS: { k: TreeCat; label: string; title: string }[] = [
+    { k: 'gosp', label: 'Gospodarka', title: 'Magazyn, farma, zagroda, targ, przystań i gospodarka zamku' },
+    { k: 'woj', label: 'Wojsko', title: 'Koszary, stajnia, kuźnia, akademia' },
+    { k: 'obl', label: 'Umocnienia', title: 'Oblężenia i umocnienia: warsztat, baszty, warownie, fortece, mury' },
+    { k: 'wiara', label: 'Wiara i magia', title: 'Świątynia i wieża magów' },
+    { k: 'nauka', label: 'Nauka', title: 'Biblioteka i Uniwersytet' },
+    { k: 'szczyt', label: 'Zwieńczenia', title: 'Tylko badania zwieńczające (wymagają trofeum)' },
+  ];
+  const CAT_OF_BLD: Partial<Record<BuildingKind, TreeCat>> = {
+    storehouse: 'gosp', farm: 'gosp', pen: 'gosp', market: 'gosp', przystan: 'gosp', townhall: 'gosp',
+    barracks: 'woj', stable: 'woj', forge: 'woj', akademia: 'woj',
+    warsztat: 'obl', baszta: 'obl', warownia: 'obl', forteca: 'obl',
+    swiatynia: 'wiara', wieza: 'wiara', biblioteka: 'nauka',
+  };
+  const CAT_OF_TECH: Partial<Record<TechId, TreeCat>> = { murarstwo: 'obl', mury2: 'obl', mury_olbrz: 'obl' };
+  const techCat = (t: TechId): TreeCat => CAT_OF_TECH[t] ?? CAT_OF_BLD[techHome(t) ?? 'townhall'] ?? 'gosp';
+  let treeCats: TreeCat[] = (() => { try { const v = JSON.parse(localStorage.getItem('korona.treeCats') ?? '[]'); return Array.isArray(v) ? v.filter((x: string) => TREE_CATS.some(c => c.k === x)) : []; } catch { return []; } })();
+  /** Czy badanie przechodzi przez filtry kategorii (Zwieńczenia zawęża do badań z trofeum). */
+  const catOk = (t: TechId) => { const cs: TreeCat[] = treeCats.filter(c => c !== 'szczyt'); return (!cs.length || cs.includes(techCat(t))) && (!treeCats.includes('szczyt') || !!TECHS[t].needs?.trophy); };
   /** Szerokość kolumny epoki w drzewie badań (px). */
   const TREE_COL = 140;
   const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -4041,10 +4121,28 @@ import { GameAudio } from './audio';
     const leg = el('details', { className: 'tlegd' }, el('summary', { textContent: 'Legenda' }), el('span', { className: 'tleg' }, ...['done', 'open', 'busy', 'lock', 'nob', 'lost'].map(k => el('span', { className: `lg ${k}`, textContent: ST_WORD[k] })),
       el('span', { className: 'lg xn', textContent: '↗ wymaga spoza budynku' })));
     if (!matchMedia('(max-width:560px)').matches) leg.open = true;
-    wrap.append(el('div', { className: 'tbar' }, near, filt, leg));
+    // 0.63: chipy kategorii (na telefonie jeden przewijany wiersz)
+    const cats = el('div', { className: 'tcats' }); cats.setAttribute('role', 'group'); cats.setAttribute('aria-label', 'Kategorie badań');
+    for (const c of TREE_CATS) {
+      const on = treeCats.includes(c.k);
+      const b = el('button', { type: 'button', className: `tcat${on ? ' on' : ''}${c.k === 'szczyt' ? ' top' : ''}`, textContent: c.label, title: c.title });
+      b.setAttribute('aria-pressed', String(on));
+      if (c.k === 'szczyt') b.prepend(svgIcon('trofeum', on ? '#ffe08a' : '#c9b48a'));
+      b.addEventListener('click', () => {
+        treeCats = on ? treeCats.filter(x => x !== c.k) : [...treeCats, c.k];
+        try { localStorage.setItem('korona.treeCats', JSON.stringify(treeCats)); } catch { /* prywatne okno */ }
+        treeScroll = -1; renderDev(true);
+      });
+      cats.append(b);
+    }
+    if (treeCats.length) { const x = el('button', { type: 'button', className: 'tcat clr', textContent: `✕ Wszystkie (${treeCats.length})`, title: 'Wyłącz filtry kategorii' }); x.addEventListener('click', () => { treeCats = []; try { localStorage.setItem('korona.treeCats', '[]'); } catch { /* */ } treeScroll = -1; renderDev(true); }); cats.prepend(x); }
+    // przewinięcie paska chipów (telefon) przetrwa przebudowę drzewa
+    const oldCats = document.querySelector<HTMLElement>('#devBody .tcats');
+    if (oldCats?.scrollLeft) { const x = oldCats.scrollLeft; requestAnimationFrame(() => { cats.scrollLeft = x; }); }
+    wrap.append(el('div', { className: 'tbar' }, near, filt, leg), cats);
     // widoczne węzły: przy filtrze niezbadane do epoki era+1, a zawsze zaznaczony węzeł z jego wymaganiami krzyżowymi
     const keep = new Set<TechId>(treeSel ? [treeSel, ...crossPairs(treeSel).flat()] : []);
-    const P = game.player, show = (t: TechId) => !treeNear || keep.has(t) || (!P.techs.includes(t) && (TECHS[t].epoch ?? 0) <= era + 1 && techState(t).st !== 'lost');
+    const P = game.player, show = (t: TechId) => keep.has(t) || (catOk(t) && (!treeNear || (!P.techs.includes(t) && (TECHS[t].epoch ?? 0) <= era + 1 && techState(t).st !== 'lost')));
     const rowsAll = treeRows().map(r => ({ ...r, vis: r.list.filter(show) }));
     const eps = rowsAll.flatMap(r => r.vis.map(t => Math.min(4, TECHS[t].epoch ?? 0)));
     const lo = treeNear && eps.length ? Math.min(era, ...eps) : 0, hi = treeNear ? Math.min(4, Math.max(era + 1, ...eps)) : 4;
@@ -4061,7 +4159,7 @@ import { GameAudio } from './audio';
       const have = game.buildings.some(b => b.team === game.me && b.done && row.kinds.includes(b.kind));
       if (treeMine && !have) continue;
       const doneN = row.list.filter(t => P.techs.includes(t)).length;
-      if (treeNear && !row.vis.length && !(row.faithLess && !row.list.length)) { hidden++; continue; }
+      if ((treeNear || treeCats.length) && !row.vis.length && !(row.faithLess && !row.list.length && !treeCats.length)) { hidden++; continue; }
       shown++;
       const forts = row.kinds.length > 1 && row.kinds.includes('baszta');
       const names = row.kinds.map(k => BUILDINGS[k].name).join(', ');
@@ -4115,9 +4213,9 @@ import { GameAudio } from './audio';
       }
       sc.append(el('div', { className: 'trow2' }, lbl, lane));
     }
-    if (!shown) sc.append(el('p', { className: 'sub', textContent: treeNear ? 'Nie ma teraz niezbadanych badań do następnej epoki. Wyłącz filtr, żeby zobaczyć całe drzewo.' : 'Nie masz jeszcze żadnego budynku z badaniami. Wyłącz filtr, żeby zobaczyć całe drzewo.' }));
+    if (!shown) sc.append(el('p', { className: 'sub', textContent: treeCats.length ? 'W wybranych kategoriach nie ma tu badań. Zmień kategorie albo wyłącz filtry.' : treeNear ? 'Nie ma teraz niezbadanych badań do następnej epoki. Wyłącz filtr, żeby zobaczyć całe drzewo.' : 'Nie masz jeszcze żadnego budynku z badaniami. Wyłącz filtr, żeby zobaczyć całe drzewo.' }));
     wrap.append(sc);
-    if (hidden) wrap.append(el('p', { className: 'sub thid', textContent: `Ukryte budynki bez badań do następnej epoki: ${hidden} (filtr „Dostępne teraz + następna epoka”).` }));
+    if (hidden) wrap.append(el('p', { className: 'sub thid', textContent: `Ukryte budynki bez widocznych badań: ${hidden} (${[treeNear ? '„Dostępne teraz + następna epoka”' : '', treeCats.length ? `kategorie: ${treeCats.map(c => TREE_CATS.find(x => x.k === c)!.label).join(', ')}` : ''].filter(Boolean).join('; ')}).` }));
     if (treeSel && (!TECHS[treeSel] || TECHS[treeSel].era)) treeSel = null;
     wrap.append(treeSel ? treeDetails(treeSel) : el('p', { className: 'sub thint', textContent: matchMedia('(pointer:coarse)').matches ? 'Stuknij badanie, żeby zobaczyć szczegóły i strzałki wymagań spoza budynku (↗). Drzewo przewiniesz w bok.' : 'Kliknij badanie, żeby zobaczyć szczegóły, koszt, łańcuch i strzałki wymagań spoza budynku (↗).' }));
     return wrap;
@@ -4138,7 +4236,7 @@ import { GameAudio } from './audio';
       el('span', { className: 'bi' }, svgIcon('ksiega', '#ffd36a')),
       el('div', { className: 'bm' },
         el('div', {}, el('b', { textContent: `Księgi ${kb}${goal ? `/${goal}` : ''}` }), el('span', { className: 'rate', textContent: lib ? ` · +${fmtN(lib.rate)}/min · skrybowie ${lib.crew}/${lib.cap}` : ' · brak Biblioteki' }), ...(tail ? [el('span', { className: 'goal', textContent: ` · ${tail}` })] : [])),
-        ...(goal ? [bar] : [])));
+        ...(goal ? [bar] : []), ...saltStrip()));
     if (lib && lib.crew < lib.cap || !lib) {
       const go = el('button', { type: 'button', textContent: lib ? 'Skryba +' : 'Postaw Bibliotekę', title: lib ? 'Wyślij chłopa do Biblioteki' : 'Menu budowy chłopa' });
       go.addEventListener('click', () => {
@@ -4148,6 +4246,16 @@ import { GameAudio } from './audio';
       box.append(go);
     }
     return box;
+  }
+  /** 0.63: wiersz soli pod księgami w pasku okna Rozwój (od Grodu albo gdy jest sól): stan, cel epoki, tempo; stuknięcie: Wiedza. */
+  function saltStrip(): HTMLElement[] {
+    const d = game.dev, sl = saltNow(), sr = d.pl?.sr ?? 0, sn = d.needs.find(n => n.k === 'salt');
+    if (d.era < 1 && !sl) return [];
+    const goal = sn ? Number(/^Sól \d+\/(\d+)/.exec(sn.text)?.[1] ?? 0) : 0;
+    const row = el('div', { className: 'sstrip' }, svgIcon('sol', SALT_COLOR), el('b', { textContent: `Sól ${sl}${goal ? `/${goal}` : ''}` }),
+      el('span', { className: sr > 0 ? 'rate' : 'goal', textContent: sr > 0 ? ` · +${fmtN(sr, 2)}/min` : ' · brak żupy' }), ...(sn && !sn.ok ? [el('span', { className: 'goal', textContent: ` · ${EPOCHS[d.era + 1].name}: ${sn.text.replace(/^Sól \d+\/\d+ ?/, '').replace(/^\((.*)\)$/, '$1')}` })] : sn ? [el('span', { className: 'rate', textContent: ` · ${EPOCHS[d.era + 1].name}: sól gotowa ✓` })] : []));
+    tapEl(row, openKnowledge); row.title = 'Zakładka Wiedza: sól i żupy';
+    return [row];
   }
   const NEED_ICON: Record<string, string> = { pop: 'ludzie', bld: 'gate', techs: 'tech', from: 'tech', has: 'uczelnia', books: 'ksiega', salt: 'sol', keys: 'kodeks', trophy: 'trofeum' };
   /** Wiersz wymagania epoki: ikona rodzaju, ✓/✗ i (gdy się da) stuknięcie: budynek, węzeł drzewa albo Biblioteka. */
@@ -4271,7 +4379,7 @@ import { GameAudio } from './audio';
     if (devTab === 'badania') {
       // drzewo badań przebudowujemy tylko przy zmianie stanu; postęp badań idzie na miejscu (klik w węzeł nie ginie)
       const mine = game.buildings.filter(b => b.team === game.me), ts = treeSel;
-      const sig = 'b' + JSON.stringify([P.techs, d.era, d.dyn?.faith ?? null, [...new Set(mine.filter(b => b.done).map(b => b.kind))].sort(), mine.filter(b => b.research).map(b => [b.id, b.research]), treeMine, treeNear, ts, ts ? RES_LIST.map(r => P.res[r] >= (TECHS[ts].cost[r] ?? 0)) : 0, Math.floor(P.rare?.ksiegi ?? 0), P.pop, d.lib?.crew]);
+      const sig = 'b' + JSON.stringify([P.techs, d.era, d.dyn?.faith ?? null, [...new Set(mine.filter(b => b.done).map(b => b.kind))].sort(), mine.filter(b => b.research).map(b => [b.id, b.research]), treeMine, treeNear, treeCats, ts, ts ? RES_LIST.map(r => P.res[r] >= (TECHS[ts].cost[r] ?? 0)) : 0, Math.floor(P.rare?.ksiegi ?? 0), P.pop, d.lib?.crew]);
       if (sig === devSig && !force) { treeProgress(); return; }
       devSig = sig;
       const old = $('devBody').querySelector<HTMLElement>('.tscroll');

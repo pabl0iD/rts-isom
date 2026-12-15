@@ -121,7 +121,7 @@ body.aiming .quest{display:none}
 .bookchip b{color:#ffe7a8}.bookchip small{font-size:11px;color:#9be28a}.bookchip.on{border-color:#e6c470;background:#4a3214}.bookchip.nolib{border-color:#b0503a}
 /* 0.63: sól w żetonie ksiąg: bryła soli (biała) na ciemnobrązowym polu, oddzielona kreską */
 .bookchip .slt{display:inline-flex;align-items:center;gap:2px;margin-left:3px;padding:0 4px 0 3px;border-left:1px solid #8a6630;border-radius:0 8px 8px 0;background:rgba(40,24,8,.65)}
-.bookchip .slt svg{fill:rgba(244,241,232,.28)}.bookchip .slt b{color:#f4f1e8}.bookchip .slt.none b{color:#e0c9a0}
+.bookchip .slt svg{fill:rgba(244,241,232,.28)}.bookchip .slt b{color:#f4f1e8}
 .tip svg.bk.sl,.tcost svg.bk.sl{fill:rgba(244,241,232,.25)}
 .bookbox h3{display:flex;align-items:center;gap:4px}.bookbox h3 svg{width:20px;height:20px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bookbox .goal{color:#f0c070}.bookbox .ok{color:#9be28a}.bookbox li{margin:1px 0;font-size:13px}.bookbox .sub{font-size:12px;color:var(--muted);margin-top:6px}
@@ -630,6 +630,15 @@ button.primary{background:linear-gradient(180deg,#c8963c 0%,#9a6a26 45%,#6e4716 
 .dev ul.needs li.go{cursor:pointer}.dev ul.needs li.go span{text-decoration:underline dotted;text-underline-offset:2px}
 .dev ul.needs li.k-books{font-weight:600}
 .drow.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ttree2 .tcats{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px}
+.ttree2 .tcat{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:2px 10px;font-size:13px;border-radius:16px;color:var(--muted);white-space:nowrap}
+.ttree2 .tcat svg{width:15px;height:15px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ttree2 .tcat.on{border-color:#e6c470;color:#ffe9a0;background:radial-gradient(ellipse at 50% 0%,#5a4020,#2c1f10)}
+.ttree2 .tcat.clr{border-style:dashed}
+@media (max-width:560px){.ttree2 .tcats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-right:-4px}.ttree2 .tcats::-webkit-scrollbar{display:none}.ttree2 .tcat{flex:0 0 auto;min-height:32px;height:32px;font-size:12.5px;padding:0 9px}}
+h2 > svg.zic{width:30px;height:30px;vertical-align:-6px;fill:rgba(244,241,232,.25);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bstrip .sstrip{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin-top:5px;cursor:pointer}
+.bstrip .sstrip svg{width:18px;height:18px;fill:rgba(244,241,232,.25);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.bstrip .sstrip b{color:#f4f1e8}
 /* 0.63: okienko soli, zakładka „Wiedza”, trofea w drzewie */
 .bookbox{max-height:calc(100vh - 110px);overflow-y:auto}
 .bookbox h3.salt{margin-top:10px;padding-top:8px;border-top:1px solid rgba(201,160,74,.35)}
