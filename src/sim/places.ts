@@ -156,7 +156,7 @@ export class Places {
         for (const f of [1, 0.92, 1.08, 0.84, 1.16]) tryAt(D * f, a0, tol, 18, half);
         for (const f of [1, 0.95, 1.05, 0.9, 1.1]) for (let i = 1; i < 32 && !found; i++) tryAt(D * f, a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 16), tol, 18, half);
       }
-      // wyspa albo góry: pierścień wokół grodu bez wymogu odległości D (najpierw płaskie 5×5, potem 3×3); 0.63.1: co najmniej
+      // wyspa albo góry: pierścień wokół grodu bez wymogu odległości D (najpierw płaskie 5×5, potem 3×3); 0.63: co najmniej
       // 12 kafelków od grodu, zanim spróbujemy bliżej (na mapie 128 żupa lądowała 5–10 kafelków od zamku, bo brakowało płaskich 5×5)
       for (const [rs, own] of [[[18, 22, 26, 30], 18], [[16, 14, 12], 12]] as [number[], number][]) for (const half of [2, 1])
         for (const r of rs) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, own, half);
@@ -652,8 +652,8 @@ export interface PlacesView {
   /** Turnieje widoczne dla tej drużyny (scenka na mapie). */
   scenes?: { x: number; y: number; team: number; t0: number; until: number }[];
   /** 0.63: wyprawa uczonych tej drużyny (trofeum, sekundy do powrotu). */
-  sch?: { trophy: TrophyId; left: number; /** 0.63.1: cała droga (s) */ all?: number } | null;
-  /** 0.63.1: tempo rozwoju tej gry (era: mnożnik czasu wyprawy uczonych; salt: mnożnik soli z żup), żeby klient sieciowy
+  sch?: { trophy: TrophyId; left: number; /** 0.63: cała droga (s) */ all?: number } | null;
+  /** 0.63: tempo rozwoju tej gry (era: mnożnik czasu wyprawy uczonych; salt: mnożnik soli z żup), żeby klient sieciowy
    *  nie zgadywał go z rozmiaru mapy (serwer Korony i opcja `techPace` mają własne). */
   tp?: { era: number; salt: number };
   /** 0.63: soli na minutę z żup drużyny (2 miejsca po przecinku). */

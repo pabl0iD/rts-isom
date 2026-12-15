@@ -1033,7 +1033,7 @@ block('T38 namiestnik i żupa', () => {
   check(z.owner === 1, `cudzej nie odbija przez 10 min (${z.owner}, ${z.capTeam})`);
 });
 
-block('T41 żupy 0.63.1: plac bez budynków, karczowanie, odległość na mapie 128, tempo w widoku', () => {
+block('T41 żupy 0.63: plac bez budynków, karczowanie, odległość na mapie 128, tempo w widoku', () => {
   const g = match('t24', 128, 2), z = nearOf(g, 0);
   // na placu żupy (3×3) nie wolno nic postawić; tuż obok tak (o ile teren pozwala)
   check(!g.canPlace('house', z.x, z.y, 0) && !g.canPlace('wall', z.x + 1, z.y - 1, 0) && !g.canPlace('barracks', z.x - 3, z.y - 3, 0), 'na placu żupy nie da się budować');
