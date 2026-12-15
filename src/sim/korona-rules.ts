@@ -39,6 +39,31 @@ export interface HouseRules { wardMin: number; calmMin: number; reviveMin: numbe
 /** Zegary rodów (czas gry): od kiedy ród nie ma nikogo w grze, kiedy pokonany ród się odrodzi (−1: nie czeka). */
 export interface HouseClock { offSince: number[]; reviveAt: number[]; }
 
+/** Zapis Korony w sesjach (pole `korona` zapisu gry v3): członkowie rodów, zegary, chwała, wieczory, podsumowanie sezonu. */
+export interface KoronaSesSave {
+  v: 1;
+  rules: { houses: number; hold: number; share: number; claim: number; seasonSec: number; wardMin: number; calmMin: number; reviveMin: number };
+  season: { seed: string; started: number };
+  /** Wieczór w toku (autozapis) czy zamknięty („Zakończ wieczór”). */
+  open: boolean;
+  /** Zegar gospodarza (ms) w chwili zapisu: opis i domykanie niedomkniętego wieczoru. */
+  savedAt: number;
+  /** Członkowie: joined/seen w sekundach czasu gry; ev: wieczór ostatniego okresu chwały (limit okresów na wieczór). */
+  members: { name: string; team: number; glory: number; active: number; joined: number; seen: number; ev: number; windows: number }[];
+  offSince: number[]; reviveAt: number[];
+  chronSeen: number; nextGlory: number;
+  /** Zamknięte wieczory: numer, czas gry od–do, zegar (ms), kto grał, raport `war.report`. */
+  evenings: { no: number; from: number; to: number; at: number; who: string[]; rep: number[] }[];
+  /** Bieżący wieczór: od kiedy (czas gry) i kto w nim już był. */
+  eveFrom?: number; tonight?: string[];
+  summary?: KoronaSummary;
+}
+export interface KoronaSummary {
+  winner: string; why: string;
+  houses: { name: string; faction: FactionId; lands: number; members: string[]; place: number }[];
+  top: { name: string; glory: number; house: number }[];
+}
+
 /** Korona w sesjach: 45% ziem przez 60 min, ziemia zmienia pana po 5 min, sezon 16 h czasu gry, 6 rodów. */
 export const SESJE_RULES: WorldRules & HouseRules & { seasonSec: number; houses: number } = {
   hold: 3600, share: 0.45, reach: 24, decay: 0.25, claim: 300, pace: SESJE_TECH_PACE,

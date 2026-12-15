@@ -1,6 +1,7 @@
 // Rdzeń symulacji: stan gry, komendy graczy i krok czasu.
 // Nie zależy od przeglądarki. Gracze wpływają na grę wyłącznie przez komendy (Command),
 // więc ten sam kod liczy grę na serwerze, a klienci tylko wysyłają komendy.
+import type { KoronaSesSave } from './korona-rules';
 import { MapParams } from './mapgen';
 import { findPath, freeTilesAround, pathStats, reachableTilesAround } from './pathfinding';
 import { Rng } from './rng';
@@ -4757,6 +4758,8 @@ function nearSkip(skip: number[], x: number, y: number, size: number): boolean {
 }
 
 export const SAVE_VERSION = 2;
+/** 0.64: zapis Korony w sesjach (SaveData z polem `korona`). */
+export const KORONA_SAVE_VERSION = 3;
 /** 0.64: 4 (chłopi bez drogi do złoża szukają innego: stare powtórki rozjechałyby się). */
 export const REPLAY_VERSION = 4;
 export interface ReplayData {
@@ -4828,10 +4831,13 @@ export interface SaveData {
   nawia?: NawiaState;
   /** Pociski w locie (od wersji 0.9). */
   projectiles?: Projectile[];
+  /** 0.64: Korona w sesjach (zapis v3): rody, chwała, wieczory. */
+  korona?: KoronaSesSave;
 }
 
 /** Wczytanie zapisu: ta sama mapa z seeda, potem stan z zapisu. */
 export function loadGame(d: SaveData, world?: World): Game {
-  if (d.v !== SAVE_VERSION && d.v !== 1) throw new Error('Ten zapis pochodzi z innej wersji gry.');
+  // v3: Korona w sesjach (0.64): zwykły zapis gry z polem `korona` (starsze wersje gry go odmówią, zamiast zgubić pole)
+  if (d.v !== SAVE_VERSION && d.v !== 1 && d.v !== KORONA_SAVE_VERSION) throw new Error('Ten zapis pochodzi z innej wersji gry.');
   return new Game(d.params, d.opts, d, world);
 }
