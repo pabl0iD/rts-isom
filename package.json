@@ -20,7 +20,8 @@
     "test:drzewo": "esbuild test/drzewo.test.ts --bundle --platform=node --format=esm --outfile=test/.drzewo.mjs --log-level=warning && node test/.drzewo.mjs",
     "test:korona": "esbuild test/korona.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.korona.mjs --log-level=warning && node test/.korona.mjs",
     "keeper": "esbuild tools/keeper.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/keeper.mjs --log-level=warning && node /tmp/keeper.mjs",
-    "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs"
+    "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs",
+    "sesje:perf": "esbuild tools/sesje-perf.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sesje-perf.mjs --log-level=warning && node /tmp/sesje-perf.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
