@@ -108,6 +108,8 @@ export class LocalSession implements Session {
   get barrows() { return this.game.barrows; }
   get time() { return this.game.time; }
   get player() { return this.game.players[this.me]; }
+  /** 0.63: czy drużyna ma badanie (wygląd budynków, np. Biblioteka po Uniwersytecie). */
+  hasTech(team: number, tech: string) { return !!this.game.players[team]?.techs.includes(tech as never); }
   get rare() { return this.game.players[this.me].rare; }
   get trophies() { return this.game.players[this.me].trophies ?? []; }
   get messages() { return this.game.messages.filter(m => m.team === this.me || m.team === -1); }
@@ -214,6 +216,8 @@ export class NetSession implements Session {
   corpses: Corpse[] = [];
   barrows: Barrow[] = [];
   time = 0;
+  /** 0.63: badania znamy tylko własne (lista z serwera); cudze budynki: wygląd podstawowy. */
+  hasTech(team: number, tech: string) { return team === this.me && this.player.techs.includes(tech as never); }
   player: Player;
   get rare() { return this.player.rare; }
   get trophies() { return this.player.trophies ?? []; }

@@ -55,6 +55,8 @@ export interface RenderState {
   enemy(a: number, b: number): boolean;
   /** Indeks barwy drużyny w TEAM_COLORS i arkuszach sprite'ów. */
   color(team: number): number;
+  /** 0.63: czy drużyna ma badanie (lista techs gracza w kliencie); brak metody: nikt nie ma. */
+  hasTech?(team: number, tech: string): boolean;
 }
 
 /** Podgląd cudzej jednostki, przedmiotu, artefaktu albo kafelka (bez wydawania mu rozkazów). */
@@ -808,8 +810,10 @@ export class Renderer {
     const h = this.world.footprint(s.x, s.y, 1).h;
     const [sx, sy] = toScreen(s.x + 0.5, s.y + 0.5, h);
     g.save();
-    if (s.looted && s.kind !== 'gaj') g.globalAlpha = 0.75;
-    if (s.kind === 'ruiny') {
+    const kind = s.kind as string;
+    if (s.looted && s.kind !== 'gaj' && kind !== 'zupa') g.globalAlpha = 0.75;
+    if (kind === 'zupa') this.drawSaltMine(g, s as typeof s & { rich?: boolean }, sx, sy, time);
+    else if (s.kind === 'ruiny') {
       // posadzka i połamane kolumny
       g.fillStyle = '#8f8778'; g.beginPath(); g.moveTo(sx, sy - 22); g.lineTo(sx + 44, sy); g.lineTo(sx, sy + 22); g.lineTo(sx - 44, sy); g.closePath(); g.fill();
       g.strokeStyle = 'rgba(40,34,28,.35)'; g.lineWidth = 1; g.stroke();
@@ -870,6 +874,35 @@ export class Renderer {
       }
     }
     g.restore();
+  }
+
+  /**
+   * 0.63: żupa solna. Sprite z arkusza (2×2, zakotwiczony jak budynek w rogu (x − 0,5, y − 0,5), więc środek wypada
+   * na kafelku miejsca); bogata: wariant „zupa@bogata” i biała poświata. Bez arkusza: hałda i kołowrót wektorowo.
+   */
+  private drawSaltMine(g: CanvasRenderingContext2D, s: { x: number; y: number; rich?: boolean }, sx: number, sy: number, time: number) {
+    if (s.rich) {
+      const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 58);
+      grd.addColorStop(0, `rgba(255,255,255,${0.3 + 0.08 * Math.sin(time * 2)})`); grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, 58, 30, 0, 0, Math.PI * 2); g.fill();
+    }
+    const sets = this.bldSprites as Record<string, Sprite[] | undefined>;
+    const set = (s.rich ? sets['zupa@bogata'] : undefined) ?? sets.zupa;
+    const sp = set?.[0];
+    if (sp) {
+      const bx = s.x - 0.5, by = s.y - 0.5, h = this.world.footprint(s.x, s.y, 1).h;
+      g.drawImage(sp.img, (bx - by) * HW - sp.ax, (bx + by) * HH - h * LH - sp.ay, sp.w, sp.h);
+      return;
+    }
+    // zapasowy rysunek: ubita ziemia, biała hałda z cieniem, rama kołowrotu
+    g.fillStyle = '#9a9278'; g.beginPath(); g.moveTo(sx, sy - 30); g.lineTo(sx + 60, sy); g.lineTo(sx, sy + 30); g.lineTo(sx - 60, sy); g.closePath(); g.fill();
+    g.fillStyle = '#e8e6dc'; g.beginPath(); g.ellipse(sx - 12, sy - 4, 22, 11, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#efeee8'; g.beginPath(); g.moveTo(sx + 4, sy + 16); g.lineTo(sx + 22, sy - 18); g.lineTo(sx + 44, sy + 14); g.closePath(); g.fill();
+    g.fillStyle = '#cfd3d6'; g.beginPath(); g.moveTo(sx + 22, sy - 18); g.lineTo(sx + 44, sy + 14); g.lineTo(sx + 28, sy + 17); g.closePath(); g.fill();
+    if (s.rich) { g.fillStyle = '#e4e3dc'; g.beginPath(); g.moveTo(sx + 30, sy + 4); g.lineTo(sx + 42, sy - 14); g.lineTo(sx + 54, sy + 4); g.closePath(); g.fill(); }
+    g.fillStyle = '#3a2a1a'; g.fillRect(sx - 24, sy - 10, 24, 10);
+    g.fillStyle = '#5a3d22'; g.fillRect(sx - 28, sy - 34, 4, 30); g.fillRect(sx + 2, sy - 34, 4, 30); g.fillRect(sx - 30, sy - 36, 38, 4);
+    g.fillStyle = '#cdb27a'; g.fillRect(sx - 13, sy - 32, 1.5, 18);
   }
 
   /** Złoże do zajęcia: znak surowca, maszt z chorągwią właściciela i pierścień przejmowania. */
@@ -1366,7 +1399,7 @@ export class Renderer {
       if (b.kind === 'townhall' && f) { const tier = era <= 1 ? 0 : era === 2 ? 1 : 2; key = `townhall@${f}${tier}`; }
       else if (b.kind === 'house') key = era === 0 ? 'house@0' : era >= 3 ? 'house@2' : 'house@1';
       else if (f) key = `swiatynia@${f}`;
-    }
+    } else if (b.kind === 'biblioteka' && this.game.hasTech?.(b.team, 'uniwersytet')) key = 'biblioteka@uni';
     const set = (key && this.bldSprites[key as BuildingKind]) || this.bldSprites[b.kind];
     return set[ci] ?? set[0];
   }

@@ -30,7 +30,7 @@ function banner(g: THREE.Group, x: number, y: number, z: number, h = 0.55, w = 0
   f.position.set(x + w * 0.38, y + h - w * 0.32, z + w * 0.38); f.rotation.y = Math.PI / 4; g.add(f);
 }
 /** Dach dwuspadowy: kalenica wzdłuż osi x. */
-function gable(g: THREE.Group, w: number, d: number, y: number, x: number, z: number, mat: THREE.Material, mat2: THREE.Material, pitch = 0.75) {
+function gable(g: THREE.Group, w: number, d: number, y: number, x: number, z: number, mat: THREE.Material, mat2: THREE.Material, pitch = 0.75, triMat?: THREE.Material) {
   const half = d / 2 / Math.cos(pitch) + 0.04;
   for (const sd of [-1, 1]) {
     const r = box(w, 0.06, half, sd > 0 ? mat : mat2, x, y + Math.sin(pitch) * half / 2, z + sd * Math.cos(pitch) * half / 2);
@@ -38,7 +38,7 @@ function gable(g: THREE.Group, w: number, d: number, y: number, x: number, z: nu
   }
   // szczyty (trójkąty) z tej samej bryły co ściany
   const tri = new THREE.Shape(); tri.moveTo(-d / 2, 0); tri.lineTo(d / 2, 0); tri.lineTo(0, Math.tan(pitch) * d / 2); tri.closePath();
-  for (const sx of [-1, 1]) { const t = new THREE.Mesh(new THREE.ShapeGeometry(tri), mat2); (t.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; t.position.set(x + sx * w / 2 * 0.97, y, z); t.rotation.y = Math.PI / 2; g.add(t); }
+  for (const sx of [-1, 1]) { const t = new THREE.Mesh(new THREE.ShapeGeometry(tri), triMat ?? mat2); (t.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide; t.position.set(x + sx * w / 2 * 0.97, y, z); t.rotation.y = Math.PI / 2; g.add(t); }
 }
 /** Blanki na murze wzdłuż odcinka. */
 function crenels(g: THREE.Group, x0: number, z0: number, x1: number, z1: number, y: number, mat: THREE.Material, step = 0.2, s = 0.09) {
@@ -380,6 +380,235 @@ export function makeAkademia(): THREE.Group {
   // tarcza drużyny nad portalem
   for (const x of [1.15]) { const sh = cyl(0.13, 0.13, 0.04, RED(), x, 0.88, 1.35, 12); sh.rotation.x = Math.PI / 2; g.add(sh); }
   banner(g, 0.3, 0.05, 2.7, 0.9, 0.3);
+  return g;
+}
+
+/** Okno łukowe na ścianie: prostokąt i półkole szyby, kamienne obramienie; faceX: okno na ścianie +x (inaczej +z). */
+function archWindow(g: THREE.Group, x: number, y0: number, z: number, w: number, h: number, faceX: boolean, glass: THREE.Material, frame: THREE.Material) {
+  const r = w / 2, rot = faceX ? Math.PI / 2 : 0;
+  const pane = box(faceX ? 0.025 : w, h, faceX ? w : 0.025, glass, x, y0 + h / 2, z); g.add(pane);
+  const arc = new THREE.Mesh(new THREE.CircleGeometry(r, 12, 0, Math.PI), glass); arc.position.set(x, y0 + h, z); arc.rotation.y = rot; g.add(arc);
+  (arc.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  // obramienie: parapet i łuk z kamienia, słupek dzielący szybę
+  g.add(box(faceX ? 0.05 : w + 0.08, 0.04, faceX ? w + 0.08 : 0.05, frame, x, y0 - 0.02, z));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.012, 0.022, 4, 12, Math.PI), frame); ring.position.set(x, y0 + h, z); ring.rotation.y = rot; g.add(ring);
+  g.add(box(faceX ? 0.03 : 0.018, h + r * 0.8, faceX ? 0.018 : 0.03, frame, x, y0 + (h + r * 0.8) / 2, z));
+}
+
+/** Szyld z księgą: wysięgnik z żelaza i tablica w barwie drużyny z otwartą księgą (prostopadle do ściany +z). */
+function bookSign(g: THREE.Group, x: number, y: number, z: number) {
+  const iron = flat(0x3a3a40, 0.5, 0.6);
+  g.add(box(0.025, 0.025, 0.26, iron, x, y, z + 0.13));
+  const brace = box(0.015, 0.015, 0.2, iron, x, y - 0.07, z + 0.07); brace.rotation.x = 0.75; g.add(brace);
+  for (const dz of [0.1, 0.22]) g.add(box(0.008, 0.06, 0.008, iron, x, y - 0.04, z + dz));
+  g.add(box(0.025, 0.16, 0.2, RED(), x, y - 0.15, z + 0.16));
+  // otwarta księga na obu stronach tablicy
+  const page = flat(0xf2ead6, 0.9);
+  for (const sx of [-1, 1]) for (const dz of [-0.04, 0.04]) {
+    const p = box(0.006, 0.08, 0.075, page, x + sx * 0.016, y - 0.15, z + 0.16 + dz); p.rotation.x = dz > 0 ? 0.12 : -0.12; g.add(p);
+  }
+  for (const sx of [-1, 1]) g.add(box(0.008, 0.09, 0.01, flat(0x5a3a20), x + sx * 0.018, y - 0.15, z + 0.16));
+}
+
+/**
+ * Biblioteka 3×3 (0.63): kamienny gmach z czerwonobrunatnym dachem, duże łukowe okna czytelni, rozeta nad portalem,
+ * przez otwarte drzwi widać regały z księgami; szyld z księgą w barwie drużyny, przed wejściem ogród z pulpitem.
+ * Uniwersytet (uni): ten sam gmach i dodatkowo wieża z kopułą obserwatorium i sferą armilarną za prawym narożem gmachu,
+ * skrzydło z krużgankiem po lewej stronie dziedzińca, trawnik ze studnią. Bryły rozstawione z odstępami: wieża stoi
+ * za okapem gmachu (z < 0,4), skrzydło przed jego fasadą (z > 1,75), więc nic nie przenika dachów.
+ */
+export function makeBiblioteka(uni: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const wall = flat(0xcfc4a6), wallD = flat(0xa89c80), stone = flat(0x8f887a), roof = flat(0xa0643c, 0.9), roof2 = flat(0x7a5434, 0.9);
+  const wood = flat(0x7a5232), woodD = flat(0x4e3420), glass = flat(0x2f3d5a, 0.35, 0.2), dark = flat(0x1e150e, 1), sand = flat(0xd8c08a, 1);
+  const bookCols = [0x6e3a1a, 0x2a4a7a, 0x3a5a2a, 0x8a6a2a, 0x5a2a4a, 0xb08a4a];
+  g.add(box(2.92, 0.06, 2.92, flat(0x8f8a6a, 1), 1.5, 0.03, 1.5));
+  // gmach wzdłuż osi x (x 0,35–2,65, z 0,55–1,55): podmurówka, ściany z ciosu z pasami spoin, gzyms, dach
+  const HX = 1.5, HZ = 1.05, FZ = HZ + 0.5;
+  g.add(box(2.36, 0.18, 1.08, stone, HX, 0.15, HZ));
+  g.add(box(2.3, 1.14, 1.0, wall, HX, 0.63, HZ));
+  for (const y of [0.42, 0.62, 0.82, 1.02]) g.add(box(2.31, 0.012, 1.01, wallD, HX, y, HZ));
+  for (const x of [0.35, 2.65]) for (const z of [0.55, 1.55]) for (let i = 0; i < 5; i++) g.add(box(0.1, 0.1, 0.1, wallD, x, 0.3 + i * 0.2, z));
+  g.add(box(2.38, 0.06, 1.08, stone, HX, 1.19, HZ));
+  gable(g, 2.42, 1.16, 1.21, HX, HZ, roof, roof2, 0.8, wall);
+  // portal: kamienne węgary i łuk, w głębi regały z księgami, uchylone skrzydła drzwi
+  const PY = 0.24, PH = 0.38, PW = 0.36;
+  g.add(box(PW, PH, 0.02, dark, HX, PY + PH / 2, FZ + 0.005));
+  const inArc = new THREE.Mesh(new THREE.CircleGeometry(PW / 2, 12, 0, Math.PI), dark); inArc.position.set(HX, PY + PH, FZ + 0.012); g.add(inArc);
+  for (let s = 0; s < 3; s++) {
+    const y = PY + 0.03 + s * 0.12;
+    g.add(box(PW - 0.02, 0.012, 0.02, wood, HX, y, FZ + 0.018));
+    let x = HX - PW / 2 + 0.02, k = s * 2;
+    while (x < HX + PW / 2 - 0.035) {
+      const w = 0.022 + ((k * 7) % 3) * 0.006, h = 0.075 + ((k * 5) % 4) * 0.008;
+      g.add(box(w, h, 0.02, flat(bookCols[k % bookCols.length], 0.8), x + w / 2, y + 0.006 + h / 2, FZ + 0.02));
+      x += w + 0.004; k++;
+    }
+  }
+  for (const sx of [-1, 1]) g.add(box(0.06, PH, 0.06, stone, HX + sx * (PW / 2 + 0.03), PY + PH / 2, FZ + 0.02));
+  const pArc = new THREE.Mesh(new THREE.TorusGeometry(PW / 2 + 0.03, 0.035, 5, 14, Math.PI), stone); pArc.position.set(HX, PY + PH, FZ + 0.02); g.add(pArc);
+  // schody przed portalem (podmurówka kończy się na z = 1,59)
+  g.add(box(0.64, 0.06, 0.3, stone, HX, 0.09, 1.74), box(0.56, 0.06, 0.2, stone, HX, 0.15, 1.69), box(0.48, 0.06, 0.1, stone, HX, 0.21, 1.64));
+  // rozeta nad portalem
+  const rose = cyl(0.12, 0.12, 0.03, flat(0x3a4a7a, 0.4), HX, 1.0, FZ + 0.01, 16); rose.rotation.x = Math.PI / 2; g.add(rose);
+  const roseR = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.016, 5, 20), stone); roseR.position.set(HX, 1.0, FZ + 0.02); g.add(roseR);
+  for (let i = 0; i < 4; i++) { const sp = box(0.012, 0.24, 0.01, stone, HX, 1.0, FZ + 0.03); sp.rotation.z = i * Math.PI / 4; g.add(sp); }
+  g.add(cyl(0.03, 0.03, 0.02, flat(0xd8b860, 0.4, 0.5), HX, 1.0, FZ + 0.035, 8).rotateX(Math.PI / 2));
+  // duże łukowe okna czytelni: fasada (po dwa z każdej strony portalu) i ściana szczytowa od widza (+x)
+  for (const x of [0.58, 0.95, 2.05, 2.42]) archWindow(g, x, 0.32, FZ + 0.012, 0.2, 0.5, false, glass, stone);
+  for (const z of [0.8, 1.3]) archWindow(g, 2.662, 0.32, z, 0.2, 0.5, true, glass, stone);
+  bookSign(g, 1.86, 0.9, FZ);
+  // przybudówka skryptorium z tyłu po lewej, dach jednospadowy opada od gmachu, komin
+  g.add(box(0.7, 0.6, 0.32, wallD, 0.65, 0.36, 0.36));
+  const lean = box(0.78, 0.05, 0.42, roof2, 0.65, 0.73, 0.34); lean.rotation.x = -0.35; g.add(lean);
+  g.add(box(0.1, 0.4, 0.1, stone, 0.42, 0.9, 0.3));
+  // ogród przed wejściem: ścieżka, stos ksiąg przy schodach
+  g.add(box(0.4, 0.02, 1.05, sand, HX, uni ? 0.09 : 0.07, 2.4));
+  for (let i = 0; i < 3; i++) { const b = box(0.16, 0.05, 0.12, flat([0x6e3a1a, 0x2a4a7a, 0x3a5a2a][i], 0.8), 1.98, 0.085 + i * 0.05, 1.74); b.rotation.y = i * 0.35 - 0.3; g.add(b); }
+  // pulpit z otwartą księgą
+  const lect = (x: number, z: number, yaw: number) => {
+    const l = new THREE.Group(); l.position.set(x, 0.06, z); l.rotation.y = yaw; g.add(l);
+    l.add(box(0.06, 0.35, 0.06, woodD, 0, 0.175, 0), box(0.2, 0.03, 0.16, woodD, 0, 0.015, 0));
+    const top = new THREE.Group(); top.position.set(0, 0.37, 0); top.rotation.x = 0.35; l.add(top);
+    top.add(box(0.24, 0.03, 0.18, wood, 0, 0, 0));
+    for (const sx of [-1, 1]) { const p = box(0.11, 0.01, 0.16, flat(0xf2ead6, 0.9), sx * 0.058, 0.02, 0); p.rotation.z = -sx * 0.08; top.add(p); }
+  };
+  const bench = (x: number, z: number, yaw: number) => {
+    const b = new THREE.Group(); b.position.set(x, 0.06, z); b.rotation.y = yaw; g.add(b);
+    b.add(box(0.5, 0.05, 0.14, wood, 0, 0.16, 0));
+    for (const sx of [-1, 1]) b.add(box(0.06, 0.14, 0.12, stone, sx * 0.19, 0.07, 0));
+  };
+  const bush = (x: number, z: number, s = 1) => { g.add(blob(0.24 * s, 0.2 * s, 0.24 * s, flat(0x4f7a3a, 1), x, 0.06 + 0.09 * s, z)); g.add(blob(0.14 * s, 0.12 * s, 0.14 * s, flat(0x5f8a44, 1), x + 0.06 * s, 0.06 + 0.17 * s, z + 0.04 * s)); };
+  if (!uni) {
+    // Biblioteka: dwa krzewy po bokach ścieżki, pulpit, ławka
+    bush(0.9, 2.1); bush(2.15, 2.15);
+    lect(2.05, 2.6, -0.5);
+    bench(0.85, 2.6, 0.2);
+    banner(g, 0.25, 0.05, 2.75, 0.9, 0.3);
+    return g;
+  }
+  // ---- Uniwersytet ----
+  // dziedziniec: trawnik (ścieżka nad nim), studnia, krzew i pulpit
+  g.add(box(1.75, 0.02, 1.05, flat(0x6f9a4a, 1), 1.95, 0.07, 2.38));
+  g.add(cyl(0.15, 0.16, 0.18, stone, 2.25, 0.15, 2.3, 12)); g.add(cyl(0.11, 0.11, 0.02, flat(0x2a4a6a, 0.3), 2.25, 0.235, 2.3, 12));
+  for (const sx of [-1, 1]) g.add(box(0.03, 0.32, 0.03, woodD, 2.25 + sx * 0.14, 0.38, 2.3));
+  g.add(box(0.32, 0.03, 0.03, woodD, 2.25, 0.54, 2.3));
+  bush(2.62, 1.95, 0.8);
+  lect(1.95, 2.75, -0.3);
+  // skrzydło z krużgankiem po lewej stronie dziedzińca (x 0,3–0,95, z 1,8–2,85; dach wzdłuż z, okap z ≥ 1,74)
+  const WX = 0.625, WZ = 2.33, WL = 1.05, WD = 0.65;
+  g.add(box(WD + 0.06, 0.12, WL + 0.06, stone, WX, 0.09, WZ));
+  g.add(box(WD, 0.78, WL, wall, WX, 0.45, WZ));
+  for (const y of [0.4, 0.6]) g.add(box(WD + 0.01, 0.012, WL + 0.01, wallD, WX, y, WZ));
+  g.add(box(WD + 0.06, 0.05, WL + 0.06, stone, WX, 0.85, WZ));
+  const wr = new THREE.Group(); wr.position.set(WX, 0, WZ); wr.rotation.y = Math.PI / 2; g.add(wr);
+  gable(wr, WL + 0.1, WD + 0.1, 0.87, 0, 0, roof, roof2, 0.8, wall);
+  archWindow(g, WX, 0.32, WZ + WL / 2 + 0.012, 0.16, 0.3, false, glass, stone);
+  // krużganek od dziedzińca: kolumny, belka i daszek opadający od ściany skrzydła
+  const CX = WX + WD / 2 + 0.17;
+  for (let i = 0; i < 5; i++) { const z = 1.92 + i * 0.2; g.add(cyl(0.035, 0.04, 0.5, wallD, CX, 0.33, z, 8)); g.add(box(0.08, 0.04, 0.08, stone, CX, 0.6, z)); }
+  g.add(box(0.07, 0.07, 0.9, stone, CX, 0.65, 2.32));
+  const porch = box(0.26, 0.035, 0.98, roof2, CX - 0.05, 0.74, 2.32); porch.rotation.z = -0.45; g.add(porch);
+  for (const z of [2.0, 2.4]) archWindow(g, WX + WD / 2 + 0.012, 0.3, z, 0.12, 0.22, true, glass, stone);
+  bench(2.5, 2.8, 0);
+  banner(g, WX, 1.25, WZ + WL / 2 + 0.02, 0.45, 0.26);
+  // wieża z obserwatorium za prawym narożem gmachu (x 2,25–2,63, z 0–0,38): okap gmachu kończy się na z ≈ 0,42
+  const TX = 2.44, TZ = 0.19, TS = 0.38, TH = 2.25;
+  g.add(box(TS + 0.08, 0.16, TS + 0.08, stone, TX, 0.08, TZ));
+  g.add(box(TS, TH, TS, wall, TX, TH / 2, TZ));
+  for (const y of [0.5, 0.9, 1.7]) g.add(box(TS + 0.01, 0.012, TS + 0.01, wallD, TX, y, TZ));
+  g.add(box(TS + 0.06, 0.06, TS + 0.06, stone, TX, 1.3, TZ), box(TS + 0.1, 0.07, TS + 0.1, stone, TX, TH, TZ));
+  for (const y of [0.55, 0.95]) archWindow(g, TX + TS / 2 + 0.012, y, TZ, 0.1, 0.18, true, glass, stone);
+  archWindow(g, TX + TS / 2 + 0.012, 1.5, TZ, 0.11, 0.22, true, glass, stone);
+  archWindow(g, TX, 1.42, TZ + TS / 2 + 0.012, 0.11, 0.2, false, glass, stone);
+  // zegar na ścianie od fasady (nad dachem gmachu)
+  const cl = cyl(0.12, 0.12, 0.025, flat(0xf2ead6), TX, 1.92, TZ + TS / 2 + 0.012, 14); cl.rotation.x = Math.PI / 2; g.add(cl);
+  const clR = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.014, 4, 16), flat(0xd8b860, 0.4, 0.5)); clR.position.set(TX, 1.92, TZ + TS / 2 + 0.02); g.add(clR);
+  g.add(box(0.015, 0.08, 0.015, flat(0x222222), TX, 1.95, TZ + TS / 2 + 0.03), box(0.07, 0.015, 0.015, flat(0x222222), TX + 0.03, 1.92, TZ + TS / 2 + 0.03));
+  // bęben i kopuła w patynie, szczelina obserwatorium, sfera armilarna na słupku
+  const patina = flat(0x5f9a86, 0.6, 0.3), gold = flat(0xd8b860, 0.35, 0.6);
+  g.add(cyl(0.25, 0.25, 0.14, wallD, TX, TH + 0.105, TZ, 16));
+  const dm = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), patina); dm.position.set(TX, TH + 0.175, TZ); g.add(dm);
+  // szczelina od widza (+x +z): ciemne płytki wzdłuż południka kopuły
+  const slit = new THREE.Group(); slit.position.set(TX, TH + 0.175, TZ); slit.rotation.y = Math.PI / 4; g.add(slit);
+  for (let i = 0; i < 4; i++) { const t = (i + 0.5) / 4 * (Math.PI / 2) * 0.8; const sl = box(0.06, 0.07, 0.02, dark, 0, Math.sin(t) * 0.25, Math.cos(t) * 0.25); sl.rotation.x = -t; slit.add(sl); }
+  g.add(box(0.02, 0.12, 0.02, gold, TX, TH + 0.175 + 0.25 + 0.05, TZ));
+  const ay = TH + 0.175 + 0.25 + 0.2;
+  for (const r of [0, Math.PI / 2]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 6, 20), gold); t.position.set(TX, ay, TZ); t.rotation.y = r + Math.PI / 4; g.add(t); }
+  const eq = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.01, 6, 20), gold); eq.position.set(TX, ay, TZ); eq.rotation.x = Math.PI / 2 - 0.4; g.add(eq);
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), gold).translateX(TX).translateY(ay).translateZ(TZ));
+  return g;
+}
+
+/**
+ * Żupa solna 2×2 (0.63; miejsce na mapie, bez barwy drużyny): szyb w cembrowinie z kołowrotem pod daszkiem,
+ * hałda soli i bałwany solne, beczki, drewniana szopa-skład. Bogata: większa hałda, drugi szyb z żurawiem
+ * i warzelnia z dymiącym kominem.
+ */
+export function makeZupa(rich: boolean): THREE.Group {
+  const g = new THREE.Group(), wood = flat(0x7a5232), woodD = flat(0x4e3420), rope = flat(0xcdb27a, 1), roofW = flat(0x6f5a46, 0.95), roofW2 = flat(0x5a4838, 0.95);
+  const salt = flat(0xf1f0ea, 1), saltD = flat(0xdcdcd4, 1), saltB = flat(0xc9d2da, 1), stone = flat(0x8d877c);
+  g.add(box(1.92, 0.05, 1.92, flat(0x9a9278, 1), 1, 0.025, 1));
+  g.add(cyl(0.55, 0.6, 0.02, flat(0xe8e6dc, 1), 0.75, 0.06, 0.8, 18));
+  // szyb: cembrowina z bali, czarny otwór
+  const SX = 0.75, SZ = 0.8;
+  g.add(box(0.62, 0.16, 0.62, woodD, SX, 0.13, SZ));
+  for (const y of [0.1, 0.16]) g.add(box(0.64, 0.015, 0.64, flat(0x3e2a1a), SX, y, SZ));
+  g.add(box(0.46, 0.02, 0.46, flat(0x0d0a08, 1), SX, 0.21, SZ));
+  // kołowrót: słupy, wał z nawiniętą liną, korba, lina z kubłem nad otworem
+  for (const sx of [-1, 1]) g.add(box(0.07, 0.74, 0.07, wood, SX + sx * 0.35, 0.43, SZ));
+  const shaft = cyl(0.07, 0.07, 0.8, wood, SX, 0.66, SZ, 10); shaft.rotation.z = Math.PI / 2; g.add(shaft);
+  for (const dx of [-0.07, 0, 0.07]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 4, 12), rope); t.position.set(SX + dx, 0.66, SZ); t.rotation.y = Math.PI / 2; g.add(t); }
+  g.add(box(0.03, 0.2, 0.03, flat(0x45464c, 0.5, 0.6), SX + 0.415, 0.57, SZ), box(0.12, 0.03, 0.03, wood, SX + 0.47, 0.48, SZ));
+  g.add(box(0.015, 0.25, 0.015, rope, SX, 0.465, SZ + 0.075));
+  g.add(cyl(0.07, 0.06, 0.1, woodD, SX, 0.29, SZ + 0.075, 10));
+  // daszek z gontu na czterech słupkach
+  for (const [dx, dz] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) g.add(box(0.05, 0.94, 0.05, woodD, SX + dx, 0.53, SZ + dz));
+  for (const dz of [-0.4, 0.4]) g.add(box(0.85, 0.05, 0.05, woodD, SX, 0.98, SZ + dz));
+  gable(g, 0.95, 0.85, 1.0, SX, SZ, roofW, roofW2, 0.6);
+  // hałda soli (stożki) z niebieskawym cieniem
+  const k = rich ? 1.35 : 1, HXc = rich ? 1.5 : 1.45, HZc = rich ? 1.45 : 1.4;
+  g.add(cone(0.32 * k, 0.4 * k, salt, HXc, 0.05 + 0.2 * k, HZc, 12));
+  g.add(cone(0.22 * k, 0.28 * k, saltD, rich ? 1.64 : 1.66, 0.05 + 0.14 * k, rich ? 1.0 : 1.04, 10));
+  g.add(cone(0.14 * k, 0.16 * k, saltB, HXc + 0.18 * k, 0.05 + 0.08 * k, HZc + 0.18 * k, 8));
+  if (rich) g.add(cone(0.17, 0.22, salt, 1.2, 0.16, 1.76, 10));
+  // bałwany solne (walce soli), jeden leżący
+  const balw = flat(0xd9d6c8, 0.95);
+  const BX = rich ? 0.9 : 0.38, BZ = rich ? 1.72 : 1.62;
+  g.add(cyl(0.09, 0.11, 0.22, balw, BX, 0.16, BZ, 8), cyl(0.09, 0.11, 0.22, balw, BX + (rich ? -0.17 : 0.2), 0.16, BZ + 0.12, 8));
+  const lying = cyl(0.09, 0.11, 0.22, balw, BX + 0.02, 0.15, BZ - 0.24, 8); lying.rotation.z = Math.PI / 2; lying.rotation.y = 0.3; g.add(lying);
+  // beczki z obręczami
+  for (const [x, z] of rich ? [[1.22, 0.14], [1.0, 0.1]] : [[1.15, 1.78], [0.93, 1.84]]) {
+    g.add(cyl(0.1, 0.1, 0.22, woodD, x, 0.16, z, 10));
+    for (const y of [0.09, 0.23]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.01, 4, 12), flat(0x45464c, 0.5, 0.6)); h.rotation.x = Math.PI / 2; h.position.set(x, y, z); g.add(h); }
+  }
+  if (!rich) {
+    // szopa-skład z dachem jednospadowym i wrotami
+    const DX = 1.62, DZ = 0.4;
+    g.add(box(0.45, 0.32, 0.35, wood, DX, 0.21, DZ));
+    for (let i = 0; i < 3; i++) g.add(box(0.46, 0.012, 0.36, woodD, DX, 0.12 + i * 0.1, DZ));
+    const r = box(0.55, 0.04, 0.46, roofW, DX, 0.44, DZ); r.rotation.x = 0.3; g.add(r);
+    g.add(box(0.16, 0.22, 0.02, flat(0x3e2a1a), DX + 0.05, 0.16, DZ + 0.18));
+    g.add(box(0.12, 0.08, 0.1, flat(0xc8b890, 1), DX - 0.15, 0.09, DZ + 0.25));
+    return g;
+  }
+  // drugi szyb z żurawiem (ramię nad otworem, przeciwwaga z kamieniem)
+  const S2X = 0.4, S2Z = 1.6;
+  g.add(box(0.42, 0.14, 0.42, woodD, S2X, 0.12, S2Z)); g.add(box(0.3, 0.02, 0.3, flat(0x0d0a08, 1), S2X, 0.2, S2Z));
+  g.add(box(0.06, 0.9, 0.06, wood, 0.68, 0.5, S2Z));
+  const crane = new THREE.Group(); crane.position.set(0.68, 0.92, S2Z); crane.rotation.z = -0.35; g.add(crane);
+  crane.add(box(0.8, 0.05, 0.05, woodD, -0.08, 0, 0));
+  crane.add(blob(0.1, 0.1, 0.1, stone, 0.28, -0.05, 0));
+  g.add(box(0.012, 0.6, 0.012, rope, S2X, 0.72, S2Z), cyl(0.06, 0.05, 0.09, woodD, S2X, 0.38, S2Z, 8));
+  // warzelnia: chata z dachem dwuspadowym, komin i para
+  const WX = 1.62, WZ = 0.45;
+  g.add(box(0.55, 0.38, 0.45, wood, WX, 0.24, WZ));
+  for (let i = 0; i < 3; i++) g.add(box(0.56, 0.012, 0.46, woodD, WX, 0.13 + i * 0.11, WZ));
+  gable(g, 0.65, 0.55, 0.43, WX, WZ, roofW, roofW2, 0.65);
+  g.add(box(0.16, 0.22, 0.02, flat(0x3e2a1a), WX - 0.1, 0.17, WZ + 0.23));
+  g.add(box(0.12, 0.45, 0.12, stone, WX + 0.15, 0.7, WZ - 0.08));
+  const steam = flat(0xeeeeee, 1);
+  g.add(blob(0.14, 0.11, 0.14, steam, WX + 0.16, 1.0, WZ - 0.06), blob(0.18, 0.13, 0.17, steam, WX + 0.2, 1.13, WZ - 0.02), blob(0.12, 0.1, 0.12, steam, WX + 0.27, 1.25, WZ + 0.02));
   return g;
 }
 
