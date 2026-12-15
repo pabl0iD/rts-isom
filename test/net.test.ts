@@ -264,6 +264,19 @@ console.log('zapis i kontynuacja:');
   check(!!bl && decodeBuilding(bl).lv === 1, `Biblioteka jako Uniwersytet: lv ${bl ? decodeBuilding(bl).lv : '-'}`);
 }
 
+// 0.64: Korona w sesjach w poczekalni: kses przechodzi przez sanitizeOpts, poczekalnia niesie rody
+{
+  console.log('Korona w sesjach: poczekalnia');
+  const { sanitizeOpts } = await import('../src/net/rooms');
+  check(sanitizeOpts({ kses: { houses: 8 } } as never).kses?.houses === 8 && sanitizeOpts({ kses: { houses: 5 } } as never).kses?.houses === 6 && !sanitizeOpts({}).kses, 'sanitizeOpts zachowuje kses (4/6/8)');
+  const a = await client();
+  sendTo(a, { t: 'create', name: 'Ala', mode: 'podboj', params: { seed: 'siec-ks', size: 512, type: 'kontynent' }, opts: { regicide: false, fog: true, waves: 12, kses: { houses: 6 } }, faction: 'azja' });
+  await wait(300);
+  const lob = last(a, 'lobby');
+  check(!!lob?.kor && lob.kor.houses === 6 && lob.kor.rows[0].lord === 'Ala' && lob.kor.rows.slice(1).every(r => r.cpu), `poczekalnia z kses ma rody (${lob?.kor?.rows.map(r => r.lord || 'komputer').join(', ')})`);
+  a.ws.close();
+}
+
 srv.kill();
 console.log(failures ? `\n${failures} błędów` : '\nSieć w porządku');
 process.exit(failures ? 1 : 0);

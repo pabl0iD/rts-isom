@@ -11,3 +11,4 @@ deploy/.env
 .deployed
 .failed
 test/.drzewo.mjs
+test/.sesje.mjs

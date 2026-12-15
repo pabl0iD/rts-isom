@@ -5,6 +5,8 @@ import { Game, MAX_PLAYERS, MODE_NAMES, Mode, PACE_LIST, Pace, SaveData, loadGam
 import { FACTION_LIST, FactionId } from '../sim/rules';
 import { DIFFICULTY_LIST, Difficulty } from '../sim/skirmish';
 import { MAP_SIZES, MapParams } from '../sim/mapgen';
+import { KINFO_EVERY, KoronaSes } from './korona-ses';
+import { HOUSES } from '../sim/korona-rules';
 
 /** Łącze z jednym graczem: WebSocket, kanał WebRTC albo pętla w tej samej przeglądarce. */
 export interface Conn {
@@ -38,6 +40,8 @@ interface Room {
   paused?: boolean; saveAt?: number; saveId?: number; lastPresence?: number;
   /** Widzowie: oglądają grę bez rozkazów i bez mgły. */
   watchers: Watcher[];
+  /** 0.64: Korona w sesjach (rody, chwała, wieczory); powitania do wysłania przed startem; kiedy następny stan Korony. */
+  kor?: KoronaSes; kwel?: Map<number, { text: string; report?: string[] }>; kinfoAt?: number;
 }
 interface Watcher { name: string; conn: Conn; view: ClientView; team: number; }
 
@@ -82,6 +86,10 @@ export interface RoomServerOptions {
   fixedCode?: string;
   /** Po ilu ms ciszy uznać łącze gracza za martwe (domyślnie 20 s). */
   silentMs?: number;
+  /** Testy: bez zegara (gra posuwa się tylko przez advance). */
+  manual?: boolean;
+  /** Testy: zegar ścienny (opis wieczorów Korony w sesjach). */
+  now?: () => number;
 }
 
 export class RoomServer {
@@ -110,10 +118,25 @@ export class RoomServer {
   }
 
   private broadcastLobby(room: Room) {
+    const kor = this.lobbyKor(room);
     room.players.forEach((p, i) => this.send(p.conn, {
       t: 'lobby', code: room.code, you: i, host: room.host, params: room.params, mode: room.mode, opts: room.opts, load: room.info,
-      players: room.players.map(q => ({ name: q.name, connected: !!q.conn, faction: q.faction, ver: q.ver })),
+      players: room.players.map(q => ({ name: q.name, connected: !!q.conn, faction: q.faction, ver: q.ver })), ...(kor ? { kor } : {}),
     }));
+  }
+  /** Korona w sesjach w poczekalni: rody z zapisu (kontynuacja) albo podgląd nowego sezonu. */
+  private lobbyKor(room: Room) {
+    if (room.kor) return room.kor.lobby(room.players.map(p => p.name), room.players.filter(p => p.have).map(p => ({ name: p.name, ...p.have! })), room.info?.time ?? 0);
+    if (room.opts.kses && !room.load) return KoronaSes.previewLobby(room.players, room.opts.kses.houses);
+    return undefined;
+  }
+  private wall() { return this.o.now?.() ?? Date.now(); }
+  /** Stan Korony w sesjach u wszystkich graczy (panel, chip, misje). */
+  private sendKinfo(room: Room) {
+    const g = room.game, k = room.kor;
+    if (!g || !k) return;
+    const info = k.info(g, this.wall(), room.players[room.host]?.name ?? '');
+    for (const p of room.players) this.send(p.conn, { t: 'kinfo', info });
   }
 
   private sendStart(room: Room, i: number) {
@@ -149,6 +172,7 @@ export class RoomServer {
 
   private startGame(room: Room) {
     if (room.load) this.startFromSave(room, room.load);
+    else if (room.opts.kses) this.startKorona(room);
     else room.game = new Game(room.params, {
       mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
       regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, nawia: room.opts.nawia !== false, war: !!room.opts.war, seasons: room.opts.seasons !== false, bots: room.opts.bots, difficulty: room.opts.difficulty,
@@ -156,10 +180,66 @@ export class RoomServer {
     room.saveAt = room.game!.time + AUTOSAVE_EVERY;
     room.game!.world.dirty = [];
     room.since = room.game!.time;
-    room.players.forEach((_, i) => this.sendStart(room, i));
+    // Korona w sesjach: powitanie (i list od namiestnika) przed startem, potem stan Korony
+    if (room.kwel) {
+      for (const [i, w] of room.kwel) this.send(room.players[i]?.conn ?? null, { t: 'kwelcome', ses: true, name: room.players[i].name, house: i, glory: room.kor?.memberList().find(m => m.team === i)?.glory ?? 0, text: w.text, report: w.report });
+      room.kwel = undefined;
+    }
+    room.players.forEach((p, i) => { if (!p.cpu) this.sendStart(room, i); });
+    if (room.kor) { this.sendKinfo(room); room.kinfoAt = room.game!.time + KINFO_EVERY; }
     room.last = Date.now(); room.acc = 0; room.ticks = 0;
-    room.timer = setInterval(() => this.tick(room), 1000 * TICK);
+    if (!this.o.manual) room.timer = setInterval(() => this.tick(room), 1000 * TICK);
     this.log(`pokój ${room.code}: start (${MODE_NAMES[room.mode]}, mapa ${room.params.size}, graczy ${room.players.length})`);
+  }
+
+  /** Korona w sesjach, nowy sezon: gracze dostają rody po kolei, reszta rodów to komputer (puste miejsca). */
+  private startKorona(room: Room) {
+    const people = room.players.slice(0, 8);
+    for (const p of room.players.slice(8)) this.send(p.conn, { t: 'error', text: 'Korona w sesjach ma najwyżej 8 rodów' });
+    const { game, ses } = KoronaSes.newSeason(room.params, people, room.opts.kses!.houses, this.wall());
+    room.players = [...people, ...HOUSES.slice(people.length, ses.houses).map(() => this.cpuSeat())];
+    for (const [conn, c] of this.clients) if (c.room === room && c.index >= people.length) this.clients.delete(conn);
+    room.kor = ses;
+    ses.online = t => !!room.players[t]?.conn;
+    ses.control(game);
+    room.params = game.params;
+    room.opts = sanitizeOpts({ ...room.opts, war: true, regicide: false, bots: 0, kses: { houses: ses.houses } });
+    room.game = game;
+    room.kwel = new Map(people.map((p, t) => [t, { text: `Sezon Korony w sesjach: twój ród to ${HOUSES[t]}. Rodów: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane łącznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }]));
+  }
+  private cpuSeat(): Player { return { name: '', conn: null, faction: 'europa', view: new ClientView(), lastChat: 0, cpu: true }; }
+
+  /** Korona w sesjach z zapisu: członkowie na swoje rody, nowi obejmują wolne, reszta to komputer albo namiestnik. */
+  private startKoronaSave(room: Room, save: SaveData) {
+    const g = loadGame(save);
+    const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
+    const { seats, lords, rejected } = ses.assign(g, room.players.map(p => p.name));
+    for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: 'error', text: ses.over ? 'Ten sezon Korony jest już rozstrzygnięty.' : 'Wszystkie rody mają już władców: zostajesz poza grą (dołącz jako widz albo poczekaj na nowy sezon).' });
+    const old = room.players;
+    room.players = seats.map((name, t) => {
+      if (name === null) return this.cpuSeat();
+      return old.find(p => p.name === name) ?? { name, conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 };
+    });
+    for (const [conn, c] of this.clients) if (c.room === room) {
+      const i = room.players.findIndex(p => p.conn === conn);
+      if (i < 0) this.clients.delete(conn); else c.index = i;
+    }
+    room.host = Math.max(0, room.players.findIndex(p => !!p.conn));
+    room.players.forEach((p, t) => { p.faction = g.players[t].faction; });
+    room.kor = ses;
+    ses.online = t => !!room.players[t]?.conn;
+    ses.adopt(g);
+    room.params = save.params; room.mode = save.opts.mode;
+    room.opts = sanitizeOpts({ ...room.opts, ...save.opts, war: true, regicide: false, bots: 0, kses: { houses: ses.houses } } as Partial<MatchOptions>);
+    room.game = g;
+    room.load = undefined; room.info = undefined;
+    room.kwel = new Map();
+    room.players.forEach((p, t) => {
+      if (!p.conn) return;
+      const lord = lords.find(l => l.team === t);
+      room.kwel!.set(t, lord ? { text: lord.text } : ses.onReturn(g, t));
+    });
+    for (const l of lords) this.system(room, `${l.name} obejmuje władzę: ${HOUSES[l.team]}`);
   }
 
   /**
@@ -167,6 +247,7 @@ export class RoomServer {
    * miejsca po kolei. Miejsca bez gracza czekają na powrót (do tego czasu osadą zarządza namiestnik).
    */
   private startFromSave(room: Room, save: SaveData) {
+    if (save.korona) return this.startKoronaSave(room, save);
     const g = loadGame(save);
     const humans = save.opts.players ?? 1;
     const names = g.names.slice(0, humans);
@@ -194,17 +275,22 @@ export class RoomServer {
   private sendSave(room: Room, to: number | null, auto: boolean) {
     const g = room.game;
     if (!g) return;
-    const text = JSON.stringify(g.toSave());
+    const text = JSON.stringify(room.kor ? room.kor.saveGame(g, this.wall()) : g.toSave());
     const id = room.saveId = (room.saveId ?? 0) + 1;
     const parts = chunks(text);
+    let k = 0;
     room.players.forEach((p, i) => {
       if (to !== null && i !== to) return;
-      parts.forEach((part, k) => this.send(p.conn, { t: 'savepart', id, i: k, n: parts.length, part, auto }));
+      if (!p.conn) return;
+      const go = () => parts.forEach((part, j) => this.send(p.conn, { t: 'savepart', id, i: j, n: parts.length, part, auto }));
+      // Korona w sesjach: autozapis (~1 MB) kolejno, po jednym graczu na sekundę (łącze gospodarza nie zatyka migawek)
+      if (room.kor && auto && !this.o.manual && k > 0) setTimeout(go, k * 1000); else go();
+      k++;
     });
   }
 
   private system(room: Room, text: string) {
-    room.players.forEach(p => this.send(p.conn, { t: 'chat', from: 'Gra', team: -1, text, allies: false }));
+    room.players.forEach(p => this.send(p.conn, { t: 'chat', from: room.kor ? 'Korona' : 'Gra', team: -1, text, allies: false }));
     room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from: 'Gra', team: -1, text, allies: false }));
   }
 
@@ -216,21 +302,14 @@ export class RoomServer {
     room.last = now;
     if (room.saveAt !== undefined && g.time >= room.saveAt && !g.over) { room.saveAt = g.time + AUTOSAVE_EVERY; this.sendSave(room, null, true); }
     while (room.acc >= TICK) {
-      g.step(TICK);
+      this.stepOnce(room);
       room.acc -= TICK;
-      room.ticks++;
-      if (room.ticks % SNAPSHOT_EVERY === 0) {
-        const keys = g.world.dirty; g.world.dirty = [];
-        room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
-        for (const w of room.watchers) if (w.conn.isOpen() && w.conn.buffered() < 2_000_000) w.conn.send(encodeSnapshot(g, w.team, room.since, keys, w.view, true));
-        room.since = g.time;
-      }
     }
     // co sekundę: obecność graczy u wszystkich i odcięcie milczących łączy
     if (room.ticks % 30 === 0 && room.lastPresence !== room.ticks) {
       room.lastPresence = room.ticks;
       for (const p of room.players) if (p.conn && now - (p.heard ?? now) > (this.o.silentMs ?? SILENT_MS)) { this.log(`pokój ${room.code}: ${p.name} milczy, odłączam`); this.leave(p.conn); }
-      const players = room.players.map(p => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1000) }));
+      const players = room.players.filter(p => !p.cpu).map(p => ({ name: p.name, on: !!p.conn, ago: Math.round((now - (p.heard ?? now)) / 1000) }));
       room.players.forEach(p => this.send(p.conn, { t: 'presence', players }));
     }
     if (!g.over) room.endT = undefined;
@@ -244,6 +323,50 @@ export class RoomServer {
         this.log(`pokój ${room.code}: koniec, wygrywa ${g.winnerName ?? 'nikt'}`);
       }
     }
+  }
+
+  /** Jeden krok gry pokoju: symulacja, Korona w sesjach, migawki co drugi krok. */
+  private stepOnce(room: Room) {
+    const g = room.game!;
+    g.step(TICK);
+    room.ticks++;
+    const k = room.kor;
+    if (k) {
+      const done = k.over;
+      k.step(g);
+      for (const d of k.dropped.splice(0)) this.dropSeat(room, d.name, d.team);
+      if (room.kinfoAt !== undefined && g.time >= room.kinfoAt) { room.kinfoAt = g.time + KINFO_EVERY; this.sendKinfo(room); }
+      if (!done && k.over) {
+        // koniec sezonu: podsumowanie i zapis końcowy u wszystkich
+        const s = k.summary!;
+        this.system(room, `Koniec sezonu Korony: ${s.winner} na pierwszym miejscu (${s.why}). Zapis końcowy jest u każdego; nowy sezon zaczniecie na nowej mapie.`);
+        this.sendKinfo(room);
+        this.sendSave(room, null, false);
+      }
+    }
+    if (room.ticks % SNAPSHOT_EVERY === 0) {
+      const keys = g.world.dirty; g.world.dirty = [];
+      room.players.forEach((_, i) => this.sendSnapshot(room, i, keys));
+      for (const w of room.watchers) if (w.conn.isOpen() && w.conn.buffered() < 2_000_000) w.conn.send(encodeSnapshot(g, w.team, room.since, keys, w.view, true));
+      room.since = g.time;
+    }
+  }
+  /** Testy: `seconds` sekund gry pokoju naraz (bez zegara; autozapis i obecność jak w tick). */
+  advance(code: string, seconds: number) {
+    const room = this.rooms.get(code);
+    if (!room?.game) return;
+    for (let i = 0; i < Math.round(seconds / TICK); i++) {
+      if (room.paused) return;
+      const g = room.game;
+      if (room.saveAt !== undefined && g.time >= room.saveAt && !g.over) { room.saveAt = g.time + AUTOSAVE_EVERY; this.sendSave(room, null, true); }
+      this.stepOnce(room);
+    }
+  }
+  /** Korona w sesjach: członek stracił ród (wygasanie) — miejsce wraca do komputera. */
+  private dropSeat(room: Room, name: string, team: number) {
+    const p = room.players[team];
+    if (p && !p.conn && p.name === name) room.players[team] = this.cpuSeat();
+    this.system(room, `${name} nie grał przez dwa wieczory z rzędu: ${HOUSES[team]} jest wolny (obejmie go nowy gracz w poczekalni).`);
   }
 
   leave(conn: Conn) {
@@ -264,7 +387,10 @@ export class RoomServer {
       this.log(`pokój ${room.code}: ${p.name} rozłączony`);
       if (!room.game.over) {
         room.game.setKeeper(index, true);
-        this.system(room, `${p.name} rozłączony: jego osadą zarządza namiestnik (zbiera, buduje, broni się, nie atakuje). Gdy wróci z tym samym imieniem, przejmie ją z powrotem.`);
+        room.kor?.onLeave(room.game, index);
+        this.system(room, room.kor
+          ? `${p.name} rozłączony: rodem (${HOUSES[index]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wróci z tym samym imieniem, przejmie ród z powrotem.`
+          : `${p.name} rozłączony: jego osadą zarządza namiestnik (zbiera, buduje, broni się, nie atakuje). Gdy wróci z tym samym imieniem, przejmie ją z powrotem.`);
         this.sendSave(room, null, true);
       }
     }
@@ -320,7 +446,7 @@ export class RoomServer {
         if (!room) return this.send(conn, { t: 'error', text: 'Nie ma pokoju o takim kodzie' });
         if (room.game) {
           // powrót po rozłączeniu: to samo imię zajmuje swoje miejsce
-          const i = room.players.findIndex(p => !p.conn && p.name === name);
+          const i = room.players.findIndex(p => !p.conn && !p.cpu && p.name === name);
           if (i < 0) {
             // gra trwa, a to nie jest powrót gracza: dołącza jako widz
             if (room.watchers.length >= 8) return this.send(conn, { t: 'error', text: 'Ta gra już trwa, a miejsca dla widzów są zajęte' });
@@ -335,6 +461,15 @@ export class RoomServer {
           this.clients.set(conn, { room, index: i });
           this.log(`pokój ${room.code}: ${name} wrócił`);
           room.game.setKeeper(i, false);
+          room.players[i].ver = verOf(m.ver);
+          if (room.kor) {
+            const w = room.kor.onReturn(room.game, i);
+            this.send(conn, { t: 'kwelcome', ses: true, name, house: i, glory: room.kor.memberList().find(x => x.team === i)?.glory ?? 0, text: w.text, report: w.report });
+            room.kor.control(room.game);
+            this.system(room, `${name} wraca i przejmuje ród: ${HOUSES[i]}`);
+            this.sendStart(room, i);
+            return this.sendKinfo(room);
+          }
           this.system(room, `${name} wraca do gry i przejmuje swoją osadę`);
           return this.sendStart(room, i);
         }
@@ -374,11 +509,12 @@ export class RoomServer {
         const g = c.room.game;
         // do sojuszników: tylko drużyny w sojuszu (w lobby: do wszystkich)
         const allies = !!m.allies && !!g;
+        const from = c.room.kor && g ? KoronaSes.label(p.name, c.index) : p.name;
         c.room.players.forEach((q, i) => {
           if (allies && !g!.friends(i, c.index)) return;
-          this.send(q.conn, { t: 'chat', from: p.name, team: c.index, text, allies });
+          this.send(q.conn, { t: 'chat', from, team: c.index, text, allies });
         });
-        if (!allies) c.room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from: p.name, team: c.index, text, allies }));
+        if (!allies) c.room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from, team: c.index, text, allies }));
         break;
       }
       case 'leave': this.leave(conn); break;
@@ -386,7 +522,7 @@ export class RoomServer {
         // zapis trafia do wszystkich: każdy może potem założyć pokój i kontynuować
         if (!c?.room.game) return;
         this.sendSave(c.room, null, false);
-        this.system(c.room, `${c.room.players[c.index].name} zapisał grę. Zapis jest u każdego gracza (Menu → Kontynuuj grę sieciową).`);
+        this.system(c.room, `${c.room.players[c.index].name} zapisał grę. Zapis jest u każdego gracza (Menu → ${c.room.kor ? 'Kontynuuj Koronę' : 'Kontynuuj grę sieciową'}).`);
         break;
       }
       case 'pause': {
@@ -412,11 +548,30 @@ export class RoomServer {
           room.load = save;
           room.info = { time: Math.round(test.time), names: test.names.slice(0, humans), mode: save.opts.mode, size: save.params.size };
           room.params = save.params; room.mode = save.opts.mode;
+          if (save.korona) {
+            // Korona w sesjach: stan rodów już w poczekalni (wybór wolnego rodu), imiona członków zamiast nazw rodów
+            const k = room.kor = KoronaSes.fromSave(save, this.wall(), test);
+            const lb = k.lobby([], undefined, test.time);
+            room.info.names = k.memberNames();
+            room.info.kor = { evening: lb.evening, played: Math.round(test.time), members: k.memberNames() };
+            room.opts = sanitizeOpts({ ...room.opts, war: true, kses: { houses: k.houses } });
+          } else {
+            room.kor = undefined;
+            if (room.opts.kses) { const { kses: _k, ...rest } = room.opts; room.opts = rest; }
+          }
         } catch (e) { this.log('zły zapis', e); return this.send(conn, { t: 'error', text: 'Nie udało się wczytać zapisu' }); }
         this.broadcastLobby(room);
         break;
       }
-      case 'unload': if (c && !c.room.game && c.index === c.room.host) { c.room.load = undefined; c.room.info = undefined; this.broadcastLobby(c.room); } break;
+      case 'unload': if (c && !c.room.game && c.index === c.room.host) { c.room.load = undefined; c.room.info = undefined; c.room.kor = undefined; this.broadcastLobby(c.room); } break;
+      case 'kpick': {
+        // Korona w sesjach, kolejny wieczór: wybór wolnego rodu w poczekalni
+        if (!c || c.room.game || !c.room.kor) return;
+        const r = c.room.kor.pick(c.room.players[c.index].name, Math.round(Number(m.house)));
+        if (typeof r === 'string') this.send(conn, { t: 'error', text: r });
+        this.broadcastLobby(c.room);
+        break;
+      }
       case 'replay': if (c?.room.game) this.sendReplay(c.room, conn); break;
       case 'cmd': {
         if (!c || !c.room.game || !m.c || typeof m.c !== 'object') return;
@@ -426,13 +581,21 @@ export class RoomServer {
           if (c.index !== c.room.host || !g.war || g.over) return;
           const ev = g.war.s.evening;
           g.external(c.index, m.c);
+          const k = c.room.kor;
+          if (k) {
+            k.closeEvening(g, this.wall(), c.room.players.filter(p => p.conn && !p.cpu).map(p => p.name));
+            for (const d of k.dropped.splice(0)) this.dropSeat(c.room, d.name, d.team);
+          }
           this.sendSave(c.room, null, false);
           c.room.paused = true;
           c.room.players.forEach(p => this.send(p.conn, { t: 'paused', on: true, by: c.room.players[c.index].name }));
-          this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u każdego gracza: następnym razem gospodarz wczyta go w poczekalni (Menu → Zapisy), a każdy dołączy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
+          if (k) {
+            this.sendKinfo(c.room);
+            this.system(c.room, `Koniec wieczoru ${ev}. Zapis jest u każdego: następnym razem dowolny z was założy pokój z „Kontynuuj Koronę”. Nieobecnych poprowadzi namiestnik.`);
+          } else this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u każdego gracza: następnym razem gospodarz wczyta go w poczekalni (Menu → Zapisy), a każdy dołączy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
           return;
         }
-        try { c.room.game.external(c.index, m.c); } catch (e) { this.log('zła komenda', e); }
+        try { c.room.game.external(c.index, m.c); c.room.kor?.onCmd(c.room.game, c.index, m.c); } catch (e) { this.log('zła komenda', e); }
         break;
       }
     }
