@@ -468,7 +468,7 @@ export const TECHS: Record<TechId, TechDef> = {
   prawo: { epoch: 2, short: 'Prawo', name: 'Prawo spisane', info: '+10 ludności', cost: { gold: 300, food: 200, ksiegi: 3 }, time: 55, req: 'kronika', apply: m => { m.pop += 10; } },
   f_astrolabium: { epoch: 2, faction: 'arabia', short: 'Astrolab', name: 'Astrolabium', info: 'badania o 15% szybsze, statki o 10% szybsze', cost: { gold: 250, wood: 100 }, time: 45, req: 'pismo', apply: m => { m.research *= 1.15; m.shipSpeed *= 1.1; } },
   uniwersytet: { epoch: 3, short: 'Uczelnia', name: 'Uniwersytet', info: 'Biblioteka staje się Uniwersytetem: 4 miejsca dla skrybów, księgi o 25% szybciej, badania o 10% szybsze; potrzebny do epoki Korona', cost: { gold: 600, stone: 500, wood: 300, ksiegi: 25 }, time: 120, req: 'geometria', needs: { pop: 60 }, apply: m => { m.scribes += 2; m.books *= 1.25; m.research *= 1.1; } },
-  metalurgia: { epoch: 3, name: 'Metalurgia', info: 'żelazo w koszcie jednostek o 10% mniejsze; potrzebna do Stali tyglowej i Zbroi gotyckich', cost: { iron: 300, gold: 300, ksiegi: 5 }, time: 70, req: 'uniwersytet', apply: m => { m.ironCost *= 0.9; } },
+  metalurgia: { epoch: 3, name: 'Metalurgia', info: 'żelazo w koszcie jednostek o 20% mniejsze; potrzebna do Stali tyglowej i Zbroi gotyckich', cost: { iron: 300, gold: 300, ksiegi: 5 }, time: 70, req: 'uniwersytet', apply: m => { m.ironCost *= 0.8; } },
   mechanika: { epoch: 3, name: 'Mechanika', info: 'budowa i naprawa o 15% szybsze; potrzebna do Szybów, Tartaku wodnego i Kusz z korbą', cost: { wood: 400, gold: 300, ksiegi: 5 }, time: 70, req: 'uniwersytet', apply: m => { m.build *= 1.15; } },
 };
 export const TECH_LIST = Object.keys(TECHS) as TechId[];

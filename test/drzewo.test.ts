@@ -253,7 +253,7 @@ block('T14 mapy premii', () => {
   check(modArmor('peasant', P.faction, P.mods) === 1, `Pospolite: pancerz chłopa ${modArmor('peasant', P.faction, P.mods)}`);
   check(modAtk('peasant', P.faction, P.mods) === UNITS.peasant.atk + 3, `Pospolite: atak chłopa ${modAtk('peasant', P.faction, P.mods)}`);
   check(unitCost('swordsman', P.mods).food === 51, `Zaciąg: miecznik ${JSON.stringify(unitCost('swordsman', P.mods))}`);
-  check(unitCost('knight', P.mods).iron === 45, `Metalurgia: rycerz ${JSON.stringify(unitCost('knight', P.mods))}`);
+  check(unitCost('knight', P.mods).iron === 40, `Metalurgia (×0,8): rycerz ${JSON.stringify(unitCost('knight', P.mods))}`);
   const a = g.createUnit('archer', 0, g.spawns[0][0] + 2, g.spawns[0][1] + 2);
   const r1 = g.rangeOf(a);
   P.mods.uRange = {};
