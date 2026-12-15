@@ -250,6 +250,7 @@ export class Nawia {
       if (by >= 0 && g.contender(by)) {
         g.players[by].res.gold += 150; g.players[by].res.iron += 60; g.players[by].rare.ksiegi += 3;
         g.msg(by, 'Krypta zburzona: w grobowcu było 150 złota, 60 żelaza i 3 księgi.', 'info', [b.x, b.y]);
+        g.giveTrophy(by, 'kostur', 'zburzona krypta');
       }
       this.s.crypts = this.s.crypts.filter(k => k.id !== b.id);
     } else if (b.kind === 'nekropolia') this.cleanse(g, by, b);
@@ -268,6 +269,7 @@ export class Nawia {
       const kind = ARTIFACT_LIST[Math.floor(this.r() * ARTIFACT_LIST.length)];
       g.placeRelic(kind, at[0], at[1] + 3);
       g.msg(by, 'Nekropolia runęła! Skarbiec umarłych: 600 złota, 200 żelaza, 200 kamienia i 12 ksiąg czarnoksiężników, a w gruzach leży artefakt.', 'story', at);
+      g.giveTrophy(by, 'kostur', 'nekropolia Nawii');
     }
     g.msg(-1, `Nawia oczyszczona${by >= 0 && g.names[by] ? ` przez: ${g.names[by]}` : ''}. Umarli już nie wstają, a pochody szkieletów ustały.`, 'story', at);
     // pozostali nieumarli bez pana słabną: tracą połowę życia

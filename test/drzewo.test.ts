@@ -2,7 +2,9 @@
 // zapis i migracja, źródła ksiąg i tempo trybu Korona, komputer stawiający Bibliotekę.
 // Uruchom: npm run test:drzewo
 import { Building, Game, Unit, loadGame, techPaceFor } from '../src/sim/game';
-import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, TECHS, TechId, UNITS, modArmor, modAtk, unitCost } from '../src/sim/rules';
+import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, TECHS, TechId, TrophyId, UNITS, modArmor, modAtk, unitCost } from '../src/sim/rules';
+import { DESTS } from '../src/sim/places';
+import { findPath } from '../src/sim/pathfinding';
 import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
 import { SkirmishAI } from '../src/sim/skirmish';
 
@@ -114,7 +116,7 @@ block('T5 Królestwo: 5 badań z Księstwa', () => {
   const g = fresh(), P = g.players[0];
   const e1: TechId[] = ['narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm', 'pismo', 'kronika', 'piki', 'strzemiona', 'wedzarnie', 'stocznia'];
   P.techs.push('epoka1', 'epoka2', ...e1, 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy'); g.applyMods(0);
-  P.rare.ksiegi = TECHS.epoka3.cost.ksiegi!;
+  P.rare.ksiegi = TECHS.epoka3.cost.ksiegi!; P.rare.sol = 5;
   at(g, 'wieza'); at(g, 'warsztat');
   for (let i = 0; i < 4; i++) at(g, 'house');
   addPeasants(g, 50 - P.pop);
@@ -125,13 +127,26 @@ block('T5 Królestwo: 5 badań z Księstwa', () => {
   check(research(g, th, 'epoka3'), `5 z Księstwa: zgoda (${eraNeeds(g, 0, 3).filter(n => !n.ok).map(n => n.text).join('; ')})`);
 });
 
-block('T6 Korona wymaga Uniwersytetu', () => {
+block('T6 Korona wymaga Uniwersytetu i 2 kluczy', () => {
   const g = fresh(), P = g.players[0];
   P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
   const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
   check(!research(g, th, 'epoka4'), 'bez Uniwersytetu odmowa');
   check(lastMsg(g).includes('Uniwersytet'), `komunikat: ${lastMsg(g)}`);
-  check(JSON.stringify(eraMust(4)) === JSON.stringify(['uniwersytet', 'geometria', 'pismo']), `eraMust(4) = ${eraMust(4)}`);
+  check(JSON.stringify(eraMust(4)) === JSON.stringify(['uniwersytet', 'geometria', 'pismo', 'metalurgia', 'mechanika']), `eraMust(4) = ${eraMust(4)}`);
+  // 30 badań, w tym 6 z Królestwa, Uniwersytet i jeden klucz
+  P.techs.push('narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm', 'pismo', 'kronika', 'piki', 'strzemiona', 'wedzarnie', 'stocznia',
+    'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy', 'geometria', 'prawo', 'medycyna', 'gwardia', 'ostrza1', 'belty', 'pancerz1', 'kolczuga',
+    'uniwersytet', 'metalurgia', 'musztra2', 'groty', 'ostrza2', 'ciezkajazda');
+  g.applyMods(0);
+  for (let i = 0; i < 6; i++) at(g, 'house');
+  addPeasants(g, 80 - P.pop);
+  P.rare.ksiegi = 35; P.rare.sol = 55;
+  check(!research(g, th, 'epoka4'), 'z jednym kluczem odmowa');
+  check(lastMsg(g).includes('kluczy Uniwersytetu') && lastMsg(g).includes('(masz 1)'), `komunikat: ${lastMsg(g)}`);
+  P.techs.push('statut'); g.applyMods(0);
+  check(research(g, th, 'epoka4'), `z 2 kluczami, 35 księgami i 55 solami zgoda (${eraNeeds(g, 0, 4).filter(n => !n.ok).map(n => n.text).join('; ')})`);
+  check(P.rare.ksiegi === 0 && P.rare.sol === 0, `pobrano 35 ksiąg i 55 soli: ${JSON.stringify(P.rare)}`);
 });
 
 block('T7 rzadkie w koszcie i zwrot', () => {
@@ -382,7 +397,7 @@ function builtLibrary(g: Game): Building {
   return b;
 }
 
-block('T21 Biblioteka: dwóch skrybów po ukończeniu, podpowiedź o wolnym miejscu raz', () => {
+block('R12-1 Biblioteka: dwóch skrybów po ukończeniu, podpowiedź o wolnym miejscu raz', () => {
   const g = fresh(), P = g.players[0];
   P.techs.push('epoka1'); g.applyMods(0);
   const pop0 = P.pop;
@@ -405,7 +420,7 @@ block('T21 Biblioteka: dwóch skrybów po ukończeniu, podpowiedź o wolnym miej
   check(free() === 1, `bez powtórzeń (${free()})`);
 });
 
-block('T22 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze', () => {
+block('R12-2 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze', () => {
   const g = fresh(), P = g.players[0];
   P.techs.push('epoka1', 'epoka2', 'epoka3', 'pismo', 'geometria'); g.applyMods(0);
   addPeasants(g, 60);
@@ -437,7 +452,7 @@ block('T22 zburzona Biblioteka: zwrot ksiąg badania, skrybowie wychodzą zawsze
   check(P2.rare.ksiegi === (TECHS.epoka3.cost.ksiegi ?? 0), `zamek: zwrot ${P2.rare.ksiegi} ksiąg`);
 });
 
-block('T23 unscribe: wypuszcza po jednym skrybie', () => {
+block('R12-3 unscribe: wypuszcza po jednym skrybie', () => {
   const g = fresh(), P = g.players[0];
   P.techs.push('epoka1'); g.applyMods(0);
   const b = at(g, 'biblioteka');
@@ -462,7 +477,7 @@ block('T23 unscribe: wypuszcza po jednym skrybie', () => {
   check(!lb.crew?.length, 'po wczytaniu: unscribe działa');
 });
 
-block('T24 Długi łuk: +1 ataku łucznikom (i zasięg), kusznicy bez zmian', () => {
+block('R12-4 Długi łuk: +1 ataku łucznikom (i zasięg), kusznicy bez zmian', () => {
   const g = fresh(), P = g.players[0];
   const a0 = modAtk('archer', P.faction, P.mods), x0 = modAtk('crossbowman', P.faction, P.mods);
   P.techs.push('dlugi_luk'); g.applyMods(0);
@@ -486,6 +501,307 @@ block('T24 Długi łuk: +1 ataku łucznikom (i zasięg), kusznicy bez zmian', ()
   check(pick(0, 'w_lud') === 'zaciag', `duża armia: ${pick(0, 'w_lud')}`);
   const k = new SkirmishAI(0, 'sredni', 1); k.keeper = true;
   check((k as unknown as { doctrine(g: Game, x: string): TechId }).doctrine(h, 'w_lud') === 'pospolite', 'namiestnik: Pospolite ruszenie');
+});
+
+// ---------------- 0.63: sól i żupy, trofea, badania zwieńczające ----------------
+
+/** Droga pieszo (A*) kończy się najwyżej 2,5 kafelka od celu. */
+const walk = (g: Game, a: [number, number], b: [number, number]) => {
+  const p = findPath(g.world, a[0], a[1], b[0], b[1], 200000);
+  return p.length >= 2 ? Math.hypot(p[p.length - 2] - b[0], p[p.length - 1] - b[1]) <= 2.5 : Math.hypot(a[0] - b[0], a[1] - b[1]) <= 2.5;
+};
+const zupy = (g: Game) => g.places!.s.sites.filter(s => s.kind === 'zupa');
+const nearOf = (g: Game, t: number) => zupy(g).find(s => s.home === t)!;
+const match = (seed: string, size: number, n: number, extra: Record<string, unknown> = {}) =>
+  new Game({ seed, size, type: (extra.type as 'kontynent') ?? 'kontynent' }, { mode: 'podboj', players: n, beasts: false, nations: false, events: false, ...extra }) as G;
+
+block('T21 żupy: bliska na gracza, symetrycznie', () => {
+  for (const size of [256, 384]) for (const n of [2, 4]) for (const seed of ['t21-a', 't21-b', 't21-z']) {
+    const g = match(seed, size, n), tag = `${size}/${n}/${seed}`;
+    const d: number[] = [];
+    for (let t = 0; t < n; t++) {
+      const mine = zupy(g).filter(s => s.home === t);
+      check(mine.length === 1, `${tag}: drużyna ${t} ma 1 bliską żupę (${mine.length})`);
+      const z = mine[0];
+      if (!z) continue;
+      const s: [number, number] = [g.spawns[t][0] + 3, g.spawns[t][1] + 3];
+      d.push(Math.hypot(z.x - s[0], z.y - s[1]));
+      check(g.spawns.every(o => Math.hypot(o[0] - z.x, o[1] - z.y) >= 18), `${tag}: żupa ${t} ≥18 od grodów`);
+      check(walk(g, s, [z.x, z.y]), `${tag}: żupa ${t} osiągalna lądem`);
+      check(!g.players[t].saltDole, `${tag}: bez dostaw awaryjnych`);
+    }
+    if (d.length > 1) check((Math.max(...d) - Math.min(...d)) / Math.max(...d) <= 0.15, `${tag}: odległości gród–żupa ${d.map(x => x.toFixed(1)).join(', ')}`);
+  }
+  // żupy nie ruszają losowania: ruiny, jaskinie i gaje te same co bez żup
+  const proto = (match('t21-a', 256, 2).places!.constructor as { prototype: { addSaltWorks(g: Game): number } }).prototype;
+  const orig = proto.addSaltWorks;
+  const a = new Game({ seed: 't21-a', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false });
+  proto.addSaltWorks = () => 0;
+  const b = new Game({ seed: 't21-a', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false });
+  proto.addSaltWorks = orig;
+  const key = (g: Game) => g.places!.s.sites.filter(s => s.kind !== 'zupa').map(s => `${s.kind}@${s.x},${s.y}`).join(' ');
+  check(key(a) === key(b) && key(a).length > 0, `miejsca bez zmian: ${key(a)} | ${key(b)}`);
+  check(zupy(a).length === 3 && zupy(b).length === 0, `żupy: ${zupy(a).length} / ${zupy(b).length}`);
+});
+
+block('T22 żupy na Wyspach', () => {
+  for (const n of [2, 3, 4]) for (const seed of ['z-1', 'z-3', 't21-c']) {
+    const g = match(seed, 256, n, { type: 'wyspy' }), tag = `wyspy ${n}/${seed}`;
+    for (let t = 0; t < n; t++) {
+      const z = nearOf(g, t);
+      check(!!z, `${tag}: drużyna ${t} ma bliską żupę`);
+      if (z) check(walk(g, [g.spawns[t][0] + 3, g.spawns[t][1] + 3], [z.x, z.y]), `${tag}: żupa ${t} osiągalna lądem`);
+      check(!g.players[t].saltDole, `${tag}: drużyna ${t} bez dostaw awaryjnych`);
+    }
+  }
+});
+
+block('T23 bogate żupy', () => {
+  for (const [size, n, want] of [[256, 2, 1], [384, 2, 2], [512, 6, 4]] as [number, number, number][]) {
+    const g = new Game({ seed: 't23-' + size, size, type: 'kontynent' }, { mode: 'podboj', players: n, beasts: true, nations: false, events: false });
+    const rich = zupy(g).filter(s => s.rich);
+    check(rich.length === want, `${size}/${n}: bogatych ${rich.length} (cel ${want})`);
+    for (const z of rich) {
+      check(!g.world.gen.inNawia(z.x, z.y), `${size}: bogata żupa poza Nawią`);
+      check(g.spawns.every(o => Math.hypot(o[0] - z.x, o[1] - z.y) >= 30), `${size}: bogata ≥30 od grodów`);
+      const wolves = g.units.filter(u => u.team === g.beastTeam && u.type === 'wolf' && Math.hypot(u.x - z.x - 0.5, u.y - z.y - 0.5) <= 3);
+      check(wolves.length >= 2, `${size}: 2 wilki na straży (${wolves.length})`);
+    }
+  }
+});
+
+block('T24 zajmowanie żupy', () => {
+  const g = match('t24', 128, 2), z = nearOf(g, 0), z1 = nearOf(g, 1), P = g.players[0];
+  const cd0 = g.places!.cdMul(g, 0), wi0 = P.dev.deeds[2], ha0 = P.dev.deeds[1];
+  // waga 3 i co najmniej dwie jednostki: trzej miecznicy (dwóch waży 2)
+  const us = g.spawnUnits(0, z.x + 1, z.y + 1, [['swordsman', 3]]);
+  steps(g, 89);
+  check(z.owner === -1, `po 89 s jeszcze niczyja (${z.owner}, ${z.cap})`);
+  steps(g, 2);
+  check(z.owner === 0, `po 90 s nasza (${z.owner})`);
+  check(P.dev.deeds[2] === wi0 && P.dev.deeds[1] >= ha0 + 3, `czyny: wiara ${wi0}→${P.dev.deeds[2]}, handel ${ha0}→${P.dev.deeds[1]}`);
+  check(g.places!.cdMul(g, 0) === cd0, 'łaska patrona bez zmian');
+  // żupa nie leczy: ranny przy żupie i ranny daleko od niej (poza zamkiem) goją się tak samo
+  const far = g.spawnUnits(0, z.x + 12, z.y + 12, [['swordsman', 1]])[0];
+  us[0].hp = 30; far.hp = 30;
+  steps(g, 5);
+  check(us[0].hp === far.hp, `żupa nie leczy (${us[0].hp} / ${far.hp})`);
+  // wróg w promieniu 6 wstrzymuje zajmowanie
+  const f = g.spawnUnits(0, z1.x + 1, z1.y + 1, [['swordsman', 3]]);
+  const foe = g.spawnUnits(1, z1.x + 4, z1.y + 1, [['swordsman', 1]]);
+  steps(g, 40);
+  check((z1.cap ?? 0) === 0 && z1.owner === -1, `wróg obok: bez postępu (${z1.cap})`);
+  for (const u of foe) u.hp = 0;
+  steps(g, 1);
+  // cudzą żupę przejmuje się 150 s, a z tarczą nieobecnych (właściciel tej bliskiej żupy) 600 s
+  z1.owner = 1; z1.cap = 0; z1.capTeam = -1;
+  g.wards.add(1);
+  steps(g, 590);
+  check(z1.owner === 1, `z tarczą po 590 s nadal cudza (cap ${z1.cap?.toFixed(3)})`);
+  steps(g, 15);
+  check(z1.owner === 0, `z tarczą po 605 s nasza (${z1.owner})`);
+  g.wards.delete(1);
+  z1.owner = 1; z1.cap = 0; z1.capTeam = -1;
+  steps(g, 151);
+  check(z1.owner === 0, `bez tarczy 150 s (${z1.owner}, ${z1.cap})`);
+  void f;
+});
+
+block('T25 dochód soli', () => {
+  const g = match('t25', 128, 2), P = g.players[0];
+  const z = nearOf(g, 0);
+  z.owner = 0;
+  steps(g, 60);
+  check(Math.abs(P.rare.sol - 1) <= 0.02, `bliska: po 60 s ${P.rare.sol.toFixed(3)}`);
+  z.owner = -1; z.rich = true; P.rare.sol = 0; z.owner = 0;
+  steps(g, 30);
+  check(Math.abs(P.rare.sol - 1) <= 0.02, `bogata: po 30 s ${P.rare.sol.toFixed(3)}`);
+  z.rich = undefined; P.rare.sol = 0;
+  P.techs.push('szlak_solny'); g.applyMods(0);
+  steps(g, 60);
+  check(Math.abs(P.rare.sol - 1.25) <= 0.02, `Szlak solny: ${P.rare.sol.toFixed(3)}`);
+  P.rare.sol = 0; g.techPace = { era: 1, time: 1, rare: 0.5 };
+  steps(g, 60);
+  check(Math.abs(P.rare.sol - 0.625) <= 0.02, `rare 0,5: ${P.rare.sol.toFixed(3)}`);
+  P.rare.sol = 0; g.techPace = { era: 1, time: 1, rare: 0.5, salt: 0.6 };
+  steps(g, 60);
+  check(Math.abs(P.rare.sol - 0.75) <= 0.02, `salt 0,6 nadpisuje rare: ${P.rare.sol.toFixed(3)}`);
+  check(Math.abs(g.places!.saltRate(g, 0) - 0.75) < 1e-9, `saltRate ${g.places!.saltRate(g, 0)}`);
+});
+
+block('T26 Królestwo wymaga 5 soli', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm', 'pismo', 'kronika', 'piki', 'strzemiona', 'wedzarnie', 'stocznia', 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy', 'geometria'); g.applyMods(0);
+  P.rare.ksiegi = 40; P.rare.sol = 4.9;
+  at(g, 'wieza'); at(g, 'warsztat');
+  for (let i = 0; i < 4; i++) at(g, 'house');
+  addPeasants(g, 50 - P.pop);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  check(!research(g, th, 'epoka3'), 'przy 4,9 soli odmowa');
+  check(lastMsg(g).includes('Sól 4/5'), `komunikat: ${lastMsg(g)}`);
+  P.rare.sol = 5;
+  check(research(g, th, 'epoka3'), `przy 5 zgoda (${eraNeeds(g, 0, 3).filter(n => !n.ok).map(n => n.text).join('; ')})`);
+  check(P.rare.sol === 0, `sól −5: ${P.rare.sol}`);
+  g.command(0, { t: 'unresearch', bld: th.id });
+  check(P.rare.sol === 5, `anulowanie zwraca 5: ${P.rare.sol}`);
+});
+
+block('T27 inne źródła soli', () => {
+  // kurs kogi do faktorii kupców
+  const g = new Game({ seed: 't27', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, events: false }) as G;
+  const K = g.nations!.list.find(N => N.kind === 'kupcy')!;
+  const P = g.players[0];
+  const port = g.addBuilding('przystan', K.team, 20, 20, true), home = g.addBuilding('przystan', 0, 60, 60, true);
+  const kog = g.createUnit('kog', 0, 21, 23);
+  const run = (leg: 0 | 1) => {
+    const o = { k: 'trade' as const, port: port.id, home: home.id, leg, dx: 0, dy: 0, trips: 1, earned: 0, rs: leg === 1 ? kogRs : undefined };
+    const u = kog; const at = leg === 0 ? port : home;
+    u.x = at.x + 1.5; u.y = at.y + 3.5;
+    (g as unknown as { updateTrade(u: Unit, o: object, dt: number): void }).updateTrade(u, o, 1 / 30);
+    return o;
+  };
+  let kogRs: number | undefined;
+  kogRs = run(0).rs;
+  check(kogRs === 1, `w faktorii: sól na pokładzie ${kogRs}`);
+  P.rare.sol = 0; run(1);
+  check(P.rare.sol === 1, `kurs: +1 sól (${P.rare.sol})`);
+  P.techs.push('szlak_solny'); g.applyMods(0);
+  kogRs = run(0).rs; P.rare.sol = 0; run(1);
+  check(Math.abs(P.rare.sol - 1.25) < 1e-9, `kurs ze Szlakiem: ${P.rare.sol}`);
+  // kupcy-sojusznik: worek soli co 3 minuty (i Mapy stepowe przy pierwszym darze)
+  K.rep[1] = 60;
+  const P1 = g.players[1]; P1.rare.sol = 0;
+  steps(g, 181);
+  check(P1.rare.sol >= 1 && P1.rare.sol < 2.01, `kupcy-sojusznik po 3 min: ${P1.rare.sol}`);
+  check(!!P1.trophies?.includes('mapy'), `dar kupców: Mapy stepowe (${P1.trophies})`);
+  // jaskinia: 2 worki soli i Smocza łuska
+  const h = new Game({ seed: 't29-a', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false }) as G;
+  const cave = h.places!.s.sites.find(s => s.kind === 'jaskinia');
+  check(!!cave, 'jest jaskinia');
+  if (cave) {
+    for (const id of cave.guards) { const u = h.unit(id); if (u) u.hp = 0; }
+    steps(h, 1); cave.guards = [];
+    const u = h.units.find(x => x.team === 0 && x.type === 'peasant')!;
+    u.x = cave.x + 1.5; u.y = cave.y + 0.5; u.path = []; u.order = { k: 'idle' };
+    h.players[0].rare.sol = 0;
+    steps(h, 1.5);
+    check(h.players[0].rare.sol === 2, `jaskinia: sól ${h.players[0].rare.sol}`);
+    check(!!h.players[0].trophies?.includes('luska'), `jaskinia: Smocza łuska (${h.players[0].trophies})`);
+  }
+});
+
+/** Bohater z drużyną 11 rycerzy (wyprawa pewna sukcesu). */
+function party(g: Game, strong = true): [number, number[]] {
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const [hero] = g.spawnUnits(0, th.x + 1, th.y + 5, [['hwarrior', 1]]);
+  const knights = strong ? g.spawnUnits(0, th.x + 3, th.y + 6, [['knight', 11]]).map(u => u.id) : [];
+  return [hero.id, knights];
+}
+
+block('T28 trofea z wypraw', () => {
+  const g = fresh(), P = g.players[0];
+  check(DESTS.length === 4, `celów wypraw: ${DESTS.length}`);
+  const want: TrophyId[] = ['mapy', 'kamien', 'luska', 'kostur'];
+  for (let d = 0; d < 4; d++) {
+    const [h, ks] = party(g);
+    g.command(0, { t: 'expedition', id: h, dest: d, ids: ks });
+    steps(g, DESTS[d].time + 2);
+    check(!!P.trophies?.includes(want[d]), `cel ${d} (${DESTS[d].name}): ${want[d]} (${P.trophies})`);
+    for (const u of g.units) if (u.team === 0 && (u.type === 'knight' || u.type === 'hwarrior')) u.hp = 0;
+    steps(g, 0.2);
+  }
+  const [h, ks] = party(g);
+  g.command(0, { t: 'expedition', id: h, dest: 0, ids: ks });
+  steps(g, DESTS[0].time + 2);
+  check(P.trophies?.length === 4, `ponowna wyprawa nie dubluje: ${P.trophies}`);
+  const f = fresh(), [hf] = party(f, false);
+  f.command(0, { t: 'expedition', id: hf, dest: 2, ids: [] });
+  steps(f, DESTS[2].time + 2);
+  check(!f.players[0].trophies?.length, `porażka nic nie daje: ${f.players[0].trophies}`);
+});
+
+block('T29 trofea bez bohatera', () => {
+  // ruiny: Kamień Olbrzymów
+  const g = new Game({ seed: 't29-a', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false }) as G;
+  const site = g.places!.s.sites.find(s => s.kind === 'ruiny')!;
+  for (const id of site.guards) { const u = g.unit(id); if (u) u.hp = 0; }
+  steps(g, 1); site.guards = [];
+  const pe = g.units.find(x => x.team === 0 && x.type === 'peasant')!;
+  pe.x = site.x + 1.5; pe.y = site.y + 0.5; pe.path = []; pe.order = { k: 'idle' };
+  steps(g, 1.5);
+  check(!!g.players[0].trophies?.includes('kamien'), `ruiny: kamień (${g.players[0].trophies})`);
+  // Eenhedver zgładzony przez drużynę 0: Smocza łuska
+  const W = g.wilds!;
+  const een = g.createUnit('eenhedver', g.beastTeam, 30, 30);
+  W.s.een.id = een.id; W.s.een.hit = 0;
+  een.hp = 0; een.by = 0;
+  steps(g, 0.2);
+  check(!!g.players[0].trophies?.includes('luska'), `Eenhedver: łuska (${g.players[0].trophies})`);
+  // zburzona krypta: Kostur Welesa (drużyna 1)
+  const cr = g.buildings.find(b => b.kind === 'krypta');
+  check(!!cr, 'jest krypta');
+  if (cr) {
+    g.nawia!.hit(cr, 1);
+    cr.hp = 0;
+    steps(g, 0.2);
+    check(!!g.players[1].trophies?.includes('kostur'), `krypta: kostur (${g.players[1].trophies})`);
+  }
+  // plemię pustyni w sojuszu: Mapy stepowe raz
+  const A = g.nations!.list.find(N => N.kind === 'arabowie')!;
+  A.rep[1] = 60; A.giftAt = 0;
+  steps(g, 61);
+  check(!!g.players[1].trophies?.includes('mapy'), `pustynia: mapy (${g.players[1].trophies})`);
+  const n = g.messages.filter(m => m.team === 1 && m.text.startsWith('Trofeum: Mapy')).length;
+  steps(g, 121);
+  check(g.messages.filter(m => m.team === 1 && m.text.startsWith('Trofeum: Mapy')).length === n && n === 1, `mapy tylko raz (${n})`);
+});
+
+block('T30 Wyprawa uczonych', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  at(g, 'biblioteka');
+  P.rare.ksiegi = 20; P.rare.sol = 20;
+  const gold0 = P.res.gold;
+  g.command(0, { t: 'scholars', trophy: 'luska' });
+  check(lastMsg(g).includes('Uniwersytetu') && P.rare.ksiegi === 20, `bez Uniwersytetu odmowa: ${lastMsg(g)}`);
+  P.techs.push('uniwersytet'); g.applyMods(0);
+  g.command(0, { t: 'scholars', trophy: 'luska' });
+  check(P.res.gold === gold0 - 500 && P.rare.ksiegi === 12 && P.rare.sol === 12, `koszt 500/8/8: ${gold0 - P.res.gold}, ${P.rare.ksiegi}, ${P.rare.sol}`);
+  g.command(0, { t: 'scholars', trophy: 'kamien' });
+  check(lastMsg(g).includes('już w drodze') && P.rare.ksiegi === 12, `druga w trakcie odmowa: ${lastMsg(g)}`);
+  check(g.places!.scholarsOf(0)?.trophy === 'luska', 'uczeni w drodze');
+  steps(g, 598);
+  check(!P.trophies?.includes('luska'), 'przed 600 s bez trofeum');
+  steps(g, 3);
+  check(!!P.trophies?.includes('luska'), `po 600 s: łuska (${P.trophies})`);
+  const kb = P.rare.ksiegi;
+  g.command(0, { t: 'scholars', trophy: 'luska' });
+  check(lastMsg(g).includes('Masz już') && P.rare.ksiegi === kb, `trofeum posiadane: odmowa (${lastMsg(g)})`);
+  const h = fresh(); h.techPace = { era: 3, time: 1, rare: 1 };
+  const Q = h.players[0]; Q.techs.push('epoka1', 'epoka2', 'epoka3', 'uniwersytet'); h.applyMods(0); at(h, 'biblioteka');
+  Q.rare.ksiegi = 8; Q.rare.sol = 8;
+  h.command(0, { t: 'scholars', trophy: 'mapy' });
+  steps(h, 1790);
+  check(!Q.trophies?.includes('mapy'), 'techPace.era 3: po 1790 s jeszcze nie');
+  steps(h, 12);
+  check(!!Q.trophies?.includes('mapy'), 'techPace.era 3: po 1800 s');
+});
+
+block('T31 badanie zwieńczające', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3', 'epoka4', 'pancerz1', 'kolczuga', 'pancerz2', 'zbroja_got'); g.applyMods(0);
+  P.rare.ksiegi = 50; P.rare.sol = 50;
+  const fo = at(g, 'forge');
+  check(!research(g, fo, 'zbroje_smocze'), 'bez trofeum odmowa');
+  check(lastMsg(g).includes('Trofeum: Smocza łuska'), `komunikat: ${lastMsg(g)}`);
+  check(techNeeds(g, 0, 'zbroje_smocze').some(n => n.k === 'trophy' && !n.ok), 'techNeeds: wiersz trofeum');
+  g.giveTrophy(0, 'luska', 'test');
+  const sw = g.spawnUnits(0, fo.x + 3, fo.y + 3, [['swordsman', 1]])[0], ar0 = g.armorOf(sw);
+  check(research(g, fo, 'zbroje_smocze'), `z trofeum rusza (${lastMsg(g)})`);
+  steps(g, TECHS.zbroje_smocze.time / (P.mods.work * P.mods.research) + 2);
+  check(P.techs.includes('zbroje_smocze'), 'zbadane');
+  check(g.armorOf(sw) === ar0 + 1, `pancerz ${ar0} → ${g.armorOf(sw)}`);
+  check(!!P.trophies?.includes('luska'), 'trofeum zostaje');
 });
 
 void BUILDINGS;

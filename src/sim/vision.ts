@@ -100,6 +100,13 @@ export class Vision {
     this.revision++;
   }
 
+  /** 0.63 (Wielka kartografia): cała mapa odkryta (teren), bez bieżącego widoku. */
+  exploreAll() {
+    this.explored.fill(1);
+    this.dirty = { x0: 0, y0: 0, x1: this.size - 1, y1: this.size - 1 };
+    this.revision++;
+  }
+
   /** Odkrywa całą mapę (mgła wyłączona albo koniec gry). */
   revealAll() {
     this.explored.fill(1);

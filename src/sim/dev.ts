@@ -4,7 +4,7 @@ import type { NawiaView } from './undead';
 import { MissionsView, missionsView } from './missions';
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
-import { BUILDINGS, BUILDING_LIST, BuildingKind, LIB_BASE, LIB_SCRIBE, Mods, RES_LIST, TECHS, TechId } from './rules';
+import { BUILDINGS, BUILDING_LIST, BuildingKind, LIB_BASE, LIB_SCRIBE, Mods, RES_LIST, TECHS, TechId, TROPHIES, TROPHY_SHORT } from './rules';
 import { DynView, dynView } from './dynasty';
 import { PlacesView, placesView } from './places';
 
@@ -24,15 +24,17 @@ export const ERA_POINTS = 2;
 /**
  * Wymagania przejścia do epoki (oprócz kosztu badania; księgi epoki są w koszcie i w wierszu „Księgi”).
  * any/n: n z tych budynków; bld: konkretne budynki; techs: ukończone badania (bez epok);
- * fromEra: [epoka, n] — n badań z tej epoki; has: konkretne badania.
+ * fromEra: [epoka, n] — n badań z tej epoki; has: konkretne badania; keys (0.63): n badań z listy (klucze Uniwersytetu).
  */
-export interface EraNeed { pop: number; any?: BuildingKind[]; n?: number; bld?: Partial<Record<BuildingKind, number>>; techs?: number; fromEra?: [epoch: number, n: number]; has?: TechId[]; }
+export interface EraNeed { pop: number; any?: BuildingKind[]; n?: number; bld?: Partial<Record<BuildingKind, number>>; techs?: number; fromEra?: [epoch: number, n: number]; has?: TechId[]; keys?: [list: TechId[], n: number]; }
+/** 0.63: klucze Uniwersytetu: do Korony potrzeba 2 z 5. */
+export const UNI_KEYS: TechId[] = ['metalurgia', 'mechanika', 'destylacja', 'astronomia', 'statut'];
 export const NEEDS: EraNeed[] = [
   { pop: 0 },
   { pop: 12, any: ['barracks', 'storehouse', 'pen', 'farm'], n: 2 },
   { pop: 35, any: ['stable', 'forge', 'market', 'swiatynia'], n: 2, bld: { biblioteka: 1 }, techs: 6 },
   { pop: 50, any: ['wieza', 'warsztat', 'akademia', 'forteca'], n: 2, techs: 16, fromEra: [2, 5] },
-  { pop: 80, has: ['uniwersytet'], techs: 30, fromEra: [3, 6] },
+  { pop: 80, has: ['uniwersytet'], keys: [UNI_KEYS, 2], techs: 30, fromEra: [3, 6] },
 ];
 
 export function epochOf(P: Pick<Player, 'techs'>): number {
@@ -42,7 +44,7 @@ export function epochOf(P: Pick<Player, 'techs'>): number {
 }
 
 /** Wymaganie: tekst, czy spełnione i (0.62) rodzaj — dla komputera i podpowiedzi. */
-export interface Need { text: string; ok: boolean; k?: 'pop' | 'bld' | 'techs' | 'from' | 'has' | 'books'; }
+export interface Need { text: string; ok: boolean; k?: 'pop' | 'bld' | 'techs' | 'from' | 'has' | 'books' | 'salt' | 'keys' | 'trophy'; }
 
 /** Liczba mnoga nazw budynków w wymaganiach („8 domów”). */
 const BLD_PLURAL: Partial<Record<BuildingKind, [string, string, string]>> = {
@@ -81,6 +83,10 @@ export function eraNeeds(g: Game, team: number, era: number): Need[] {
     const h = techHome(t);
     out.push({ text: `${TECHS[t].name}${h ? ` (${BUILDINGS[h].name})` : ''}`, ok: P.techs.includes(t), k: 'has' });
   }
+  if (n.keys) {
+    const [list, k] = n.keys, have = list.filter(t => P.techs.includes(t)).length;
+    out.push({ text: `${k} z ${list.length} kluczy Uniwersytetu: ${list.map(t => TECHS[t].name).join(', ')} (masz ${have})`, ok: have >= k, k: 'keys' });
+  }
   if (n.techs) {
     const have = techCount(P);
     out.push({ text: `${n.techs} ukończonych badań (masz ${have})`, ok: have >= n.techs, k: 'techs' });
@@ -91,7 +97,33 @@ export function eraNeeds(g: Game, team: number, era: number): Need[] {
   }
   const books = TECHS[ERA_TECHS[era - 1]]?.cost.ksiegi ?? 0;
   if (books) out.push(booksNeed(g, team, books));
+  const salt = TECHS[ERA_TECHS[era - 1]]?.cost.sol ?? 0;
+  if (salt) out.push(saltNeed(g, team, salt));
   return out;
+}
+
+const plNum = (v: number) => (Math.round(v * 100) / 100).toString().replace('.', ',');
+/**
+ * 0.63: wiersz soli epoki z licznikiem czasu: „Sól 3/55 (brakuje 52, ok. 42 min przy 1,25/min; z bogatą żupą ok. 12 min)”,
+ * a bez dochodu: „Sól 3/5 (zajmij żupę solną: Pokaż w zakładce Wiedza)”. Sól bywa ułamkowa: pokazujemy całe worki.
+ */
+export function saltNeed(g: Game, team: number, n: number): Need {
+  const P = g.players[team], have = Math.floor(P.rare.sol), ok = P.rare.sol >= n;
+  let text = `Sól ${have}/${n}`;
+  if (!ok) {
+    const miss = n - P.rare.sol, rate = g.places?.saltRate(g, team) ?? 0;
+    if (rate <= 0) text += ' (zajmij żupę solną: Pokaż w zakładce Wiedza)';
+    else {
+      text += ` (brakuje ${Math.ceil(miss)}, ok. ${Math.max(1, Math.ceil(miss / rate))} min przy ${plNum(rate)}/min`;
+      const sites = g.places?.s.sites ?? [];
+      if (sites.some(s => s.kind === 'zupa' && s.rich) && !sites.some(s => s.kind === 'zupa' && s.rich && s.owner === team)) {
+        const extra = 2 * P.mods.salt * g.saltPace();
+        text += `; z bogatą żupą ok. ${Math.max(1, Math.ceil(miss / (rate + extra)))} min`;
+      }
+      text += ')';
+    }
+  }
+  return { text, ok, k: 'salt' };
 }
 
 /** Wiersz ksiąg epoki z licznikiem czasu do celu: „Księgi 12/35 (brakuje 23, ok. 12 min; z 2 skrybami ok. 9 min)”. */
@@ -132,10 +164,14 @@ export function techNeeds(g: Game, team: number, id: TechId): Need[] {
     out.push({ text: `${bldCount(k, v)} (masz ${have})`, ok: have >= v, k: 'bld' });
   }
   if (n.pop) out.push({ text: `ludność ${n.pop} (masz ${P.pop})`, ok: P.pop >= n.pop, k: 'pop' });
+  if (n.trophy) out.push({ text: `Trofeum: ${TROPHIES[n.trophy].name} (${TROPHY_SHORT[n.trophy]})`, ok: !!P.trophies?.includes(n.trophy), k: 'trophy' });
   return out;
 }
 
-/** Badania konieczne do epoki `era` (NEEDS.has razem z ich łańcuchem req i needs.techs), od celu do korzeni. */
+/**
+ * Badania konieczne do epoki `era` (NEEDS.has razem z ich łańcuchem req i needs.techs), od celu do korzeni;
+ * 0.63: plus pierwsze n kluczy z listy (NEEDS.keys), też z łańcuchem.
+ */
 export function eraMust(era: number): TechId[] {
   const out: TechId[] = [];
   const add = (t: TechId) => {
@@ -146,6 +182,8 @@ export function eraMust(era: number): TechId[] {
     for (const x of d.needs?.techs ?? []) add(x);
   };
   for (const t of NEEDS[era]?.has ?? []) add(t);
+  const k = NEEDS[era]?.keys;
+  if (k) for (const t of k[0].slice(0, k[1])) add(t);
   return out;
 }
 

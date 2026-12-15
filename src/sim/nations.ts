@@ -206,6 +206,8 @@ export class Nations {
   /** Zmiana reputacji z wpisem do pamięci ludu i do kroniki gracza. */
   change(g: Game, N: Nation, team: number, d: number, text: string, quiet = false) {
     if (!g.players[team] || N.gone) return;
+    // 0.63: Poselstwa i Wiece: reputacja rośnie szybciej
+    if (d > 0) d = Math.round(d * (g.players[team].mods.rep ?? 1));
     const before = N.rep[team];
     N.rep[team] = Math.max(-100, Math.min(100, before + d));
     N.memory.push({ t: g.time, team, text, d });
@@ -249,7 +251,7 @@ export class Nations {
         if (F.likes.includes(N.kind) && N.rep[team] < 70) N.rep[team] = Math.min(70, N.rep[team] + 2);
         if (F.dislikes.includes(N.kind) && N.rep[team] > -20 && !(N.wed ?? []).includes(team)) N.rep[team] -= 1;
       });
-      if (N.kind === 'kupcy') { this.updateCaravans(g, N); this.updateQuests(g, N); continue; }
+      if (N.kind === 'kupcy') { this.updateCaravans(g, N); this.updateQuests(g, N); this.kupcyGifts(g, N); continue; }
       // nowi wojownicy, póki stoi siedziba
       const W = WARRIORS[N.kind];
       if (W && chief && t >= N.spawnAt && N.lord < 0) {
@@ -309,7 +311,8 @@ export class Nations {
       const P = g.players[team];
       if (!P || !g.contender(team) || this.hostile(N, team)) continue;
       const give: Cost = {};
-      if (N.lord === team) { give.food = 40; give.gold = 20; }
+      // 0.63: daniny hołdownika × tribute (Poselstwa)
+      if (N.lord === team) { const k = P.mods.tribute ?? 1; give.food = Math.round(40 * k); give.gold = Math.round(20 * k); }
       if (N.trade[team]) { const r: Res = N.kind === 'slowianie' ? 'food' : 'gold'; give[r] = (give[r] ?? 0) + N.trade[team]; }
       if (N.rep[team] >= REP_ALLY && N.lord !== team && g.time >= N.giftAt) {
         if (N.kind === 'slowianie') { give.food = (give.food ?? 0) + 60; give.wood = (give.wood ?? 0) + 40; }
@@ -323,6 +326,21 @@ export class Nations {
       for (const r of keys) P.res[r] += give[r]!;
       if (book) P.rare.ksiegi += book;
       if (!P.ai) g.story(team, `${N.name} przysyłają ${[...keys.map(r => `${give[r]} ${RES_GENITIVE[r]}`), ...(book ? ['księgę'] : [])].join(', ')}`, N.team);
+      // 0.63: sojusz z plemieniem pustyni: Mapy stepowe (raz)
+      if (N.kind === 'arabowie' && N.rep[team] >= REP_ALLY) g.giveTrophy(team, 'mapy', `dar: ${N.name}`);
+    }
+  }
+
+  /** 0.63: kupcy-sojusznik co 3 minuty (× rareEvery) przysyłają worek soli; pierwszy dar w sojuszu: Mapy stepowe. */
+  private kupcyGifts(g: Game, N: Nation) {
+    if (g.steps % (30 * 60)) return;
+    for (let team = 0; team < g.players.length; team++) {
+      const P = g.players[team];
+      if (!P || !g.contender(team) || this.hostile(N, team) || (N.rep[team] ?? 0) < REP_ALLY) continue;
+      if (Math.floor(g.time / 60) % (3 * g.rareEvery()) !== 0) continue;
+      P.rare.sol += 1;
+      if (!P.ai) g.story(team, `${N.name} przysyłają worek soli`, N.team);
+      g.giveTrophy(team, 'mapy', `dar: ${N.name}`);
     }
   }
 

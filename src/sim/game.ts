@@ -59,7 +59,7 @@ export type Order =
   /** Wejście do umocnienia (załoga). */
   | { k: 'garrison'; bld: number }
   /** Handel: koga kursuje między własną przystanią (home) a portem (port); leg 0 tam, 1 z powrotem; ładunek w pay. */
-  | { k: 'trade'; port: number; home: number; leg: 0 | 1; dx: number; dy: number; pay?: Partial<Record<Res, number>>; item?: ItemId; trips: number; earned: number; /** 0.62: księgi z kursu (klasztor) */ rk?: number };
+  | { k: 'trade'; port: number; home: number; leg: 0 | 1; dx: number; dy: number; pay?: Partial<Record<Res, number>>; item?: ItemId; trips: number; earned: number; /** 0.62: księgi z kursu (klasztor) */ rk?: number; /** 0.63: sól z kursu (faktoria kupców) */ rs?: number };
 
 /** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
 export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
@@ -232,6 +232,8 @@ export interface Building {
   /** 0.62 (runda 12): Biblioteka: od kiedy ma wolne miejsce dla skryby i czy podpowiedź już padła. */
   fr?: number;
   frm?: boolean;
+  /** 0.63: poziom budynku (Biblioteka: 1 = Uniwersytet, wygląd i 2× wytrzymałość). */
+  lv?: number;
 }
 
 export interface Player {
@@ -353,8 +355,9 @@ export interface TechPace { era: number; time: number; rare: number; salt?: numb
  */
 export function techPaceFor(size: number): TechPace {
   if (size <= 512) return { era: 1, time: 1, rare: 1 };
-  if (size <= 1024) return { era: 1.8, time: 1.25, rare: 0.5 };
-  return { era: 3, time: 1.5, rare: 0.25 };
+  // 0.63: ultra 1024: Korona ok. 2–2,5 h; sól z żup szybsza niż księgi (bez tego sama bliska żupa to 44 min czekania)
+  if (size <= 1024) return { era: 1.8, time: 1.25, rare: 0.4, salt: 0.6 };
+  return { era: 3, time: 1.5, rare: 0.22 };
 }
 export const MAX_PLAYERS = 8;
 /** Tarcza nieobecnych: taka część obrażeń trafia w budowle (i tak rzadziej wybucha pożar). */
@@ -453,7 +456,9 @@ export type Command =
   /** Patrol między obecnym miejscem a (x, y). */
   | { t: 'patrol'; ids: number[]; x: number; y: number }
   /** Straż przy jednostce albo budynku. */
-  | { t: 'guard'; ids: number[]; unit?: number; bld?: number };
+  | { t: 'guard'; ids: number[]; unit?: number; bld?: number }
+  /** 0.63: Wyprawa uczonych z Uniwersytetu po trofeum. */
+  | { t: 'scholars'; trophy: TrophyId };
 
 const IDLE: Order = { k: 'idle' };
 /** Przejmowanie budynków: próg życia, czas (s, dla budynku 2×2 i jednego żołnierza; do 5 żołnierzy przyspiesza) i promień obrony. */
@@ -728,6 +733,8 @@ export class Game {
     if (save && this.nations && save.nations) { this.nations.load(save.nations); for (const N of this.nations.list) this.names[N.team] = N.name; }
     if (save?.projectiles) this.projectiles = save.projectiles.map(p => ({ ...p }));
     if (save && this.places && save.places) this.places.load(save.places);
+    // 0.63: zapis sprzed żup (także trwały świat Korony 0.62): żupy dodane deterministycznie przy wczytaniu
+    if (save && this.places && !this.places.s.sites.some(s => s.kind === 'zupa')) this.saltAdded = this.places.addSaltWorks(this);
     if (save && this.wilds && save.wilds) this.wilds.load(save.wilds);
     if (save && this.missions && save.missions) this.missions.load(save.missions);
     if (save && this.legends && save.legends) this.legends.load(save.legends);
@@ -749,6 +756,8 @@ export class Game {
       const v = new Vision(this.world.size);
       if (save?.explored?.[t]) v.loadExplored(save.explored[t]!);
       if (!this.fog) v.revealAll();
+      // 0.63: Wielka kartografia: cała mapa odkryta
+      if ((p.mods.sitesSeen ?? 0) >= 2) v.exploreAll();
       this.visions[t] = v;
     });
     this.rebuildGrid();
@@ -756,6 +765,8 @@ export class Game {
     this.recountPop();
   }
 
+  /** 0.63: ile żup dodano przy wczytaniu starego zapisu (0: zapis już je miał; log serwera Korony). */
+  saltAdded = 0;
   /** Baza pierwszego gracza (dla zgodności z trybem jednoosobowym). */
   get spawn(): [number, number] { return this.spawns[0]; }
 
@@ -1184,6 +1195,7 @@ export class Game {
     };
     if (def.wall || def.gate) { b.maxHp = Math.round(b.maxHp * this.players[team].mods.wallHp); b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1); }
     else if (FORTS.has(kind) && this.players[team]?.mods.fortHp !== 1) { b.maxHp = Math.round(b.maxHp * this.players[team].mods.fortHp); b.hp = done ? b.maxHp : Math.ceil(b.maxHp * 0.1); }
+    if (kind === 'biblioteka' && this.players[team]?.techs.includes('uniwersytet')) this.raiseUni(b);
     const block: boolean | number = def.gate ? team : true;
     if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(x + dx, y + dy, block);
     this.buildings.push(b);
@@ -1706,6 +1718,7 @@ export class Game {
       case 'tournament': if (this.contender(team) && this.places && epochOf(this.players[team]) >= 1) this.places.tourney(this, team); break;
       case 'buymap': if (this.contender(team) && this.places) this.places.buyMap(this, team); break;
       case 'expedition': if (this.contender(team) && this.places) this.places.expedition(this, team, c.id, c.dest, c.ids ?? []); break;
+      case 'scholars': if (this.places && typeof c.trophy === 'string') this.places.scholarsGo(this, team, c.trophy); break;
       case 'faith': if (this.contender(team) && this.buildings.some(b => b.team === team && b.kind === 'swiatynia' && b.done)) chooseFaith(this, team, c.f); break;
       case 'patron': this.choosePatron(team, c.id); break;
       case 'pray': this.pray(team, Number(c.x), Number(c.y)); break;
@@ -1782,6 +1795,10 @@ export class Game {
     if (path === 'wiara' && P.dyn?.ruler.traits.includes('pobozny')) amount *= 1.5;
     if (addDeed(P.dev, path, amount) && !P.bot) this.msg(team, `Czyny: ${PATHS[path].name} daje punkt rozwoju (do rozdania: ${P.dev.pts}). Okno „Rozwój”.`, 'info');
   }
+  /** Epoka drużyny. */
+  eraOf(team: number): number { return this.players[team] ? epochOf(this.players[team]) : 0; }
+  /** Płaci koszt, gdy stać drużynę (z komunikatem o brakach); false, gdy nie stać. */
+  payIf(team: number, c: TechCost): boolean { if (!this.afford(team, c)) return false; this.pay(team, c); return true; }
   /** 0.63: mnożnik soli z żup i kog (tempo rozwoju; brak `salt`: jak księgi). */
   saltPace(): number { return this.techPace.salt ?? this.techPace.rare; }
   /** 0.63: trofeum dla drużyny (raz; false, gdy już je ma albo nie jest rywalem). Nie jest zużywane. */
@@ -2517,6 +2534,9 @@ export class Game {
         const N = this.nations?.of(port.team);
         if (N && (N.rep[u.team] ?? 0) < TRADE_REP_CAP) this.nations!.change(this, N, u.team, 1, 'udany kurs kupiecki', true);
         o.rk = o.trips % this.rareEvery() === 0 ? TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0 : 0;
+        // 0.63: sól z faktorii kupców (ułamkowa: × Szlak solny × tempo soli)
+        const Pt = this.players[u.team];
+        o.rs = (TRADE_GOODS[who.kind]?.rare?.sol ?? 0) * Pt.mods.salt * this.saltPace() || undefined;
         o.leg = 1;
         const d = this.dockFor(home, u);
         if (!d) { stop(`${UNITS[u.type].name}: nie ma drogi powrotnej do przystani`); return; }
@@ -2528,6 +2548,7 @@ export class Game {
         for (const r of RES_LIST) if (o.pay?.[r]) { P.res[r] += o.pay[r]!; sum += o.pay[r]!; }
         if (o.item) { this.giveItemTo(u.team, o.item); if (!ai) this.msg(u.team, `Koga przywiozła rzadkość: ${ITEMS[o.item].name} (${who.name})`, 'info', [home.x, home.y]); }
         if (o.rk) { P.rare.ksiegi += o.rk; o.rk = 0; }
+        if (o.rs) { P.rare.sol += o.rs; o.rs = undefined; }
         if (o.trips === 0) this.chronicle.trade(this, u.team, port, who.name);
         o.trips++; o.earned += sum; o.pay = undefined; o.item = undefined;
         if (!ai && o.trips === 1) this.msg(u.team, `Pierwszy kurs do portu (${who.name}): +${sum} surowców. Koga pływa dalej sama.`, 'info', [home.x, home.y]);
@@ -3003,8 +3024,13 @@ export class Game {
       if (b.rt >= TECHS[b.research].time) {
         const id = b.research;
         b.research = null; b.rt = 0;
-        if (!p.techs.includes(id)) p.techs.push(id);
+        const fresh = !p.techs.includes(id);
+        if (fresh) p.techs.push(id);
         const era = TECHS[id].era;
+        // 0.63: jednorazowe punkty ścieżek (Sejm, Filozofia), Uniwersytet (Biblioteka 2× wytrzymalsza), Wielka kartografia
+        if (fresh && TECHS[id].pts) { p.dev.pts += TECHS[id].pts!; if (!p.ai) this.msg(b.team, `+${TECHS[id].pts} punkty ścieżek (okno Rozwój)`, 'info'); }
+        if (fresh && id === 'uniwersytet') for (const L of this.buildings) if (L.team === b.team && L.kind === 'biblioteka') this.raiseUni(L);
+        if (fresh && id === 'kartografia2') this.visions[b.team]?.exploreAll();
         if (era) {
           p.dev.pts += ERA_POINTS;
           if (this.contender(b.team)) {
@@ -3068,6 +3094,13 @@ export class Game {
     }
   }
 
+  /** 0.63: Biblioteka staje się Uniwersytetem: poziom 1 (wygląd) i dwa razy więcej wytrzymałości (także odbudowana). */
+  raiseUni(b: Building) {
+    if ((b.lv ?? 0) >= 1) return;
+    b.lv = 1;
+    const nm = 2 * bldMaxHp('biblioteka', this.players[b.team]?.faction);
+    b.hp = (b.hp * nm) / b.maxHp; b.maxHp = nm;
+  }
   /** 0.62: tempo pisania ksiąg w Bibliotece (księgi na sekundę). */
   bookRateOf(b: Building): number {
     const P = this.players[b.team];
@@ -4479,7 +4512,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state, techPace: { ...this.techPace },
-      players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined, trophies: p.trophies?.length ? [...p.trophies] : undefined, saltDole: p.saltDole || undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, press: this.press.length ? this.press.map(p => p ? [...p] as [number, number] : null) : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
@@ -4554,6 +4587,7 @@ export class Game {
       if (!this.players[t]) return;
       // 0.62: stare zapisy bez ksiąg; kto miał Stal damasceńską (dawniej Ostrza II), dostaje Stal kutą (nowe Ostrza II)
       this.players[t].rare = { ksiegi: 0, sol: 0, ...p.rare }; this.players[t].libs = p.libs;
+      this.players[t].trophies = [...(p.trophies ?? [])]; if (p.saltDole) this.players[t].saltDole = true;
       if (p.techs.includes('ostrza2') && !p.techs.includes('kuta_stal')) p.techs.push('kuta_stal');
       this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; }
     });
@@ -4571,6 +4605,8 @@ export class Game {
       const block: boolean | number = def.gate ? b.team : true;
       if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, block);
       this.buildings.push(b); this.bldById.set(b.id, b); this.gridAddBuilding(b);
+      // 0.63: zapisy sprzed Uniwersytetu jako poziomu Biblioteki
+      if (b.kind === 'biblioteka' && this.players[b.team]?.techs.includes('uniwersytet')) this.raiseUni(b);
     }
     for (const u of d.units) {
       // zapisy z wersji 1: bez pól bohaterów i czarów
@@ -4591,7 +4627,7 @@ export class Game {
 export const pathCounter = { n: 0 };
 
 export const SAVE_VERSION = 2;
-export const REPLAY_VERSION = 2;
+export const REPLAY_VERSION = 3;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
@@ -4626,7 +4662,7 @@ export interface SaveData {
   time: number; steps: number; nextId: number; rng: number;
   /** 0.62: tempo rozwoju (brak w starszych zapisach: z rozmiaru mapy). */
   techPace?: TechPace;
-  players: { res: Record<Res, number>; rare?: Record<Rare, number>; libs?: number; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
+  players: { res: Record<Res, number>; rare?: Record<Rare, number>; libs?: number; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number]; /** 0.63 */ trophies?: TrophyId[]; saltDole?: boolean }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */

@@ -399,6 +399,7 @@ export class Wilds {
         g.deed(by, 'wojna', 15);
         if (g.nations) for (const N of g.nations.list) if (!N.gone) g.nations.change(g, N, by, 20, 'pokonałeś Eenhedvera', true);
         g.story(-1, `${g.names[by]} zgładził Eenhedvera, Czarnego Smoka! Skarb z jamy (+1500 złota) i sława na całą krainę. W jamie na północy czeka Serce Eenhedvera.`, -1, 'alert', [lx, ly]);
+        g.giveTrophy(by, 'luska', 'zgładzony Eenhedver');
       } else g.story(-1, 'Eenhedver padł. W jego jamie na północy czeka Serce Eenhedvera.', -1, 'story', [lx, ly]);
     }
     this.s.flights = this.s.flights.filter(f => f.id !== u.id);

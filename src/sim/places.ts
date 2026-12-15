@@ -1,7 +1,8 @@
 // Miejsca na mapie (ruiny, jaskinie, święte gaje), mapy skarbów, turniej rycerski i wyprawy bohatera w tle.
 import type { Game, Unit } from './game';
 import { O, TERRAIN, isTree } from './terrain';
-import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture, booksText } from './rules';
+import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture, booksText, TechCost, TROPHIES, TROPHY_LIST, TrophyId } from './rules';
+import { WARD_MUL } from './game';
 import { Rng } from './rng';
 
 export type SiteKind = 'ruiny' | 'jaskinia' | 'gaj' | 'kapliczka' | 'zupa';
@@ -43,13 +44,21 @@ export const DESTS = [
   { name: 'Dalekie stepy', time: 150, power: 300, info: 'łatwa: złoto i żywność od koczowników' },
   { name: 'Góry Olbrzymów', time: 210, power: 700, info: 'średnia: przedmioty i doświadczenie' },
   { name: 'Kraina Żmija', time: 270, power: 1300, info: 'trudna: wielki skarb i szansa na artefakt' },
+  // 0.63: czwarty cel (Kostur Welesa)
+  { name: 'Wrota Nawii', time: 240, power: 1000, info: 'trudna: zaświaty Welesa; Kostur Welesa, 4 księgi, przedmiot' },
 ];
+/** 0.63: Wyprawa uczonych z Uniwersytetu (droga do trofeum bez bohatera): koszt, czas (s × techPace.era). */
+export const SCHOLARS_COST: TechCost = { gold: 500, ksiegi: 8, sol: 8 };
+export const SCHOLARS_TIME = 600;
+export interface Scholars { team: number; trophy: TrophyId; until: number; }
+/** Złoto, księgi, sól, doświadczenie bohatera, czyny i złoto przy porażce dla każdego celu wyprawy. */
+const DEST_GOLD = [250, 450, 800, 500], DEST_BOOKS = [0, 2, 5, 4], DEST_SALT = [2, 3, 5, 0], DEST_XP = [3, 6, 10, 8], DEST_DEEDS = [2, 4, 8, 6], DEST_FAIL = [60, 120, 200, 150];
 export const TOURNEY_COST = { gold: 300, food: 300 };
 export const TOURNEY_TIME = 60;
 export const TOURNEY_EVERY = 600;
 export const MAP_COST = 250;
 
-export interface PlacesState { rng: number; sites: Site[]; treasures: Treasure[]; tourneys: Tourney[]; nextTourney: number[]; away: Expedition[]; }
+export interface PlacesState { rng: number; sites: Site[]; treasures: Treasure[]; tourneys: Tourney[]; nextTourney: number[]; away: Expedition[]; /** 0.63: wyprawy uczonych w drodze */ scholars?: Scholars[]; }
 
 export class Places {
   s: PlacesState;
@@ -91,7 +100,136 @@ export class Places {
         break;
       }
     }
+    // 0.63: żupy solne (bez this.rng: istniejące mapy się nie zmieniają)
+    this.addSaltWorks(g);
   }
+
+  /**
+   * 0.63: żupy solne. Bliska żupa dla każdego rywala (ok. 40% drogi od grodu do środka mapy, tak samo dla wszystkich)
+   * i bogate żupy pomiędzy graczami. Deterministyczne i bez this.rng: wołane na końcu setup() i przy wczytaniu
+   * zapisu sprzed 0.63 (świat Korony dostaje żupy przy pierwszym uruchomieniu 0.63). Zwraca liczbę dodanych żup.
+   */
+  addSaltWorks(g: Game): number {
+    const w = g.world, S = w.size, C: [number, number] = [S / 2, S / 2], N = w.gen.nawia;
+    const free = (p: [number, number], gap: number) =>
+      this.s.sites.every(o => Math.hypot(o.x - p[0], o.y - p[1]) > gap)
+      && g.relics.every(r => Math.hypot(r.x - p[0], r.y - p[1]) > gap)
+      && (g.nations?.list ?? []).every(n => Math.hypot(n.x - p[0], n.y - p[1]) > gap)
+      && !w.gen.inNawia(p[0], p[1], 6);
+    const farFromHomes = (p: [number, number], d: number) => g.spawns.every(o => Math.hypot(o[0] - p[0], o[1] - p[1]) >= d);
+    const add = (p: [number, number], extra: Partial<Site>): Site => {
+      const site: Site = { id: g.newId(), kind: 'zupa', x: p[0], y: p[1], guards: [], looted: -1, visited: [], owner: -1, capTeam: -1, cap: 0, ...extra };
+      this.s.sites.push(site);
+      g.clearAround(p[0], p[1], 2);
+      return site;
+    };
+    let added = 0;
+    const starts: [number, number][] = [];
+    // bliskie żupy: ta sama reguła dla każdego gracza. Odległość od grodu D = 40% ŚREDNIEJ drogi gród–środek mapy
+    // (wspólna dla wszystkich: osady nie leżą równo od środka, np. przy Nawii), w stronę środka mapy; najpierw ściśle
+    // przy D (±7%), potem z coraz większą tolerancją; na wyspach także bliżej grodu (min. 12 od własnego).
+    const homes = g.spawns.map((sp, t) => (g.contender(t) ? [sp[0] + 3, sp[1] + 3] as [number, number] : null));
+    const live = homes.filter((h): h is [number, number] => !!h);
+    const D = live.length ? Math.max(18, Math.min(40, 0.4 * live.reduce((a, h) => a + Math.hypot(C[0] - h[0], C[1] - h[1]), 0) / live.length)) : 24;
+    for (let t = 0; t < g.spawns.length; t++) {
+      const s = homes[t];
+      if (!s) continue;
+      starts.push(s);
+      const reach = landAround(g, s, 64);
+      const a0 = Math.atan2(C[1] - s[1], C[0] - s[0]);
+      let found: [number, number] | null = null;
+      const tryAt = (r: number, a: number, tol: number, own: number, half = 2) => {
+        if (found) return;
+        const p = g.spotFor(Math.round(s[0] + Math.cos(a) * r), Math.round(s[1] + Math.sin(a) * r), half);
+        if (!p) return;
+        const d = Math.hypot(p[0] - s[0], p[1] - s[1]);
+        if (Math.abs(d - D) > tol * D && tol < 9) return;
+        if (d < own || !free(p, 10) || !g.spawns.every((o, k) => k === t || Math.hypot(o[0] - p[0], o[1] - p[1]) >= 18) || Math.hypot(g.spawns[t][0] - p[0], g.spawns[t][1] - p[1]) < own) return;
+        if (!reach(p)) return;
+        found = p;
+      };
+      // (najpierw płaskie 5×5, potem 3×3 przy tej samej tolerancji: w górach i lasach łatwiej o równą odległość)
+      for (const tol of [0.07, 0.15, 0.3]) for (const half of [2, 1]) {
+        if (found) break;
+        for (const f of [1, 0.92, 1.08, 0.84, 1.16]) tryAt(D * f, a0, tol, 18, half);
+        for (const f of [1, 0.95, 1.05, 0.9, 1.1]) for (let i = 1; i < 32 && !found; i++) tryAt(D * f, a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 16), tol, 18, half);
+      }
+      // wyspa albo góry: pierścień wokół grodu bez wymogu odległości D
+      for (const r of [18, 22, 26, 30, 14, 12, 10]) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, r < 18 ? 9 : 18);
+      // mała wyspa: płasko jest tylko przy samym grodzie
+      for (const r of [8, 6]) for (let i = 0; i < 16 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 16, 99, 5);
+      for (const r of [6, 8, 10, 12, 14, 16, 19, 22, 26, 30]) for (let i = 0; i < 32 && !found; i++) tryAt(r, a0 + (2 * Math.PI * i) / 32, 99, 5, 1);
+      if (found) { add(found, { home: t }); added++; }
+      else {
+        console.warn(`Żupy: brak miejsca na bliską żupę dla drużyny ${t} (dostawy z kopalni)`);
+        g.players[t].saltDole = true;
+      }
+    }
+    // bogate żupy: pomiędzy graczami, wokół środka mapy (albo za Nawią)
+    const n = S <= 256 ? 1 : starts.length > 4 ? 4 : 2;
+    if (starts.length) {
+      const th = starts.map(s => Math.atan2(s[1] - C[1], s[0] - C[0])).sort((a, b) => a - b);
+      const gaps = th.map((a, i) => (i + 1 < th.length ? (a + th[i + 1]) / 2 : (a + th[0] + 2 * Math.PI) / 2));
+      const pick = [...new Set(Array.from({ length: n }, (_, i) => Math.round((i * gaps.length) / n) % gaps.length))].map(i => gaps[i]);
+      // 1 gracz, a żup 2: druga naprzeciw pierwszej
+      while (pick.length < n) pick.push(pick[pick.length - 1] + Math.PI);
+      const R = N ? N.r + 10 : n === 1 ? 0 : 12;
+      for (const a of pick) {
+        const cx = C[0] + R * Math.cos(a), cy = C[1] + R * Math.sin(a);
+        let found: [number, number] | null = null;
+        // spirala do 12 pól; gdy nic (woda, Nawia, góry): dalej, do 48, a potem 24 zamiast 30 od grodów
+        for (const [rMax, gap, half] of [[12, 30, 2], [48, 30, 2], [48, 24, 2], [96, 18, 1]]) for (let r = 0; r <= rMax && !found; r += 3) {
+          const steps = Math.max(1, Math.floor(r / 3) * 8);
+          for (let i = 0; i < steps && !found; i++) {
+            const b = a + (i / steps) * Math.PI * 2;
+            const p = g.spotFor(Math.round(cx + Math.cos(b) * r), Math.round(cy + Math.sin(b) * r), half);
+            if (p && free(p, 14) && farFromHomes(p, gap)) found = p;
+          }
+        }
+        if (!found) continue;
+        add(found, { rich: true });
+        added++;
+        if (g.beastTeam >= 0) for (const u of g.spawnUnits(g.beastTeam, found[0] + 1, found[1] + 1, [['wolf', 2]])) { u.hx = found[0]; u.hy = found[1]; u.stance = 1; u.ax = found[0]; u.ay = found[1]; }
+      }
+    }
+    return added;
+  }
+
+  /** 0.63: soli na minutę z żup drużyny (i awaryjnych dostaw). */
+  saltRate(g: Game, team: number): number {
+    const P = g.players[team];
+    if (!P) return 0;
+    let r = 0;
+    for (const s of this.s.sites) if (s.kind === 'zupa' && s.owner === team) r += (s.rich ? SALT_RICH : SALT_NEAR) * 60;
+    r *= P.mods.salt * g.saltPace();
+    if (P.saltDole) r += 0.5;
+    return r;
+  }
+
+  /** 0.63: sól z żup (co pół sekundy; ułamkowa, w stałej kolejności miejsc). */
+  private updateSaltWorks(g: Game) {
+    for (const s of this.s.sites) if (s.kind === 'zupa' && (s.owner ?? -1) >= 0 && !g.defeated[s.owner!]) {
+      const P = g.players[s.owner!];
+      if (P) P.rare.sol += 0.5 * (s.rich ? SALT_RICH : SALT_NEAR) * P.mods.salt * g.saltPace();
+    }
+    for (let t = 0; t < g.players.length; t++) if (g.players[t].saltDole && !g.defeated[t]) g.players[t].rare.sol += 0.5 / 120;
+  }
+
+  /** 0.63: Wyprawa uczonych z Uniwersytetu po brakujące trofeum (droga bez bohatera). */
+  scholarsGo(g: Game, team: number, trophy: TrophyId) {
+    const P = g.players[team];
+    if (!P || !g.contender(team) || !TROPHIES[trophy]) return;
+    const no = (why: string) => g.msg(team, why, 'warn');
+    if (!g.libraryOf(team) || !P.techs.includes('uniwersytet')) return no('Wyprawa uczonych wyrusza z Uniwersytetu (zbadaj Uniwersytet w Bibliotece)');
+    if (g.eraOf(team) < 3) return no('Wyprawa uczonych: potrzebna epoka Królestwo');
+    if ((this.s.scholars ?? []).some(x => x.team === team)) return no('Uczeni są już w drodze');
+    if ((P.trophies ?? []).includes(trophy)) return no(`Masz już trofeum: ${TROPHIES[trophy].name}`);
+    if (!g.payIf(team, SCHOLARS_COST)) return;
+    const time = SCHOLARS_TIME * g.techPace.era;
+    (this.s.scholars ??= []).push({ team, trophy, until: g.time + time });
+    g.story(team, `Uczeni z Uniwersytetu ruszają na poszukiwania: ${TROPHIES[trophy].name}. Wrócą za ${Math.round(time / 60)} min.`, -1);
+  }
+  scholarsOf(team: number): Scholars | undefined { return this.s.scholars?.find(x => x.team === team); }
 
   // ---------- co sekundę ----------
 
@@ -109,8 +247,13 @@ export class Places {
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t] && g.players[t]) g.players[t].rare.ksiegi += Math.min(SHRINE_MAX, n);
     }
+    this.updateSaltWorks(g);
+    if (this.s.scholars?.length) for (const x of this.s.scholars.slice()) if (g.time >= x.until) {
+      this.s.scholars.splice(this.s.scholars.indexOf(x), 1);
+      g.giveTrophy(x.team, x.trophy, 'Wyprawa uczonych');
+    }
     for (const site of this.s.sites) {
-      if (isShrine(site.kind)) { this.updateShrine(g, site); continue; }
+      if (isHeld(site.kind)) { this.updateHeld(g, site); continue; }
       if (site.looted >= 0) continue;
       site.guards = site.guards.filter(id => { const u = g.unit(id); return !!u && u.hp > 0; });
       if (site.guards.length) continue;
@@ -153,24 +296,32 @@ export class Places {
       if (this.giveMap(g, team)) parts.push('mapę skarbów');
     }
     if (site.kind === 'ruiny') { P.rare.ksiegi += 3; parts.push(booksText(3)); }
+    // 0.63: jaskinia: 2 worki soli
+    if (site.kind === 'jaskinia') { P.rare.sol += 2; parts.push('2 worki soli'); }
     if (site.kind === 'jaskinia' && this.rng.next() < 0.3) {
       const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
       if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); g.applyMods(team); parts.push(`artefakt: ${ARTIFACTS[a].name}`); }
     }
     g.story(team, `${site.kind === 'jaskinia' ? 'Jaskinia zdobyta' : 'Ruiny zdobyte'}! Znaleziono: ${parts.join(', ')}.`, -1, 'story', [site.x, site.y]);
     g.deed(team, 'wojna', 3);
+    // 0.63: trofea bez bohatera: ruiny (Kamień Olbrzymów), jaskinia (Smocza łuska)
+    if (site.kind === 'ruiny') g.giveTrophy(team, 'kamien', 'oczyszczone ruiny');
+    if (site.kind === 'jaskinia') g.giveTrophy(team, 'luska', 'oczyszczona jaskinia');
   }
 
   /**
-   * Miejsce mocy (co pół sekundy): zajmowanie jak złoże (jedna strona bez wrogów w pobliżu, kapłan, mnich i woj liczą się
-   * potrójnie), leczenie właściciela (a przy niczyim gaju wyznawców Dawnych, jak dawniej) i czyny Wiary.
+   * Miejsce zajmowane (co pół sekundy): miejsce mocy albo (0.63) żupa. Zajmowanie jak złoże (jedna strona bez wrogów
+   * w pobliżu, kapłan, mnich i woj liczą się podwójnie). Miejsce mocy: leczenie właściciela (a przy niczyim gaju
+   * wyznawców Dawnych, jak dawniej) i czyny Wiary; żupa nie leczy i daje czyny Handlu.
    */
-  private updateShrine(g: Game, site: Site) {
+  private updateHeld(g: Game, site: Site) {
+    const zupa = site.kind === 'zupa';
     site.owner ??= -1; site.capTeam ??= -1; site.cap ??= 0;
     if (site.owner >= 0 && g.defeated[site.owner]) site.owner = -1;
     const cx = site.x + 0.5, cy = site.y + 0.5;
-    // (bestie też blokują; okręty się nie liczą)
-    const near = g.unitsNear(cx, cy, 7).filter(u => u.hp > 0 && !u.air && !UNITS[u.type].ship && (canCapture(u.type) || u.type === 'kaplan' || u.type === 'mnich' || !!UNITS[u.type].beast));
+    // (bestie też blokują; okręty się nie liczą; 0.63: dokładnie w promieniu 7, a nie całymi kubełkami siatki: żupa leży
+    // ok. 20 kafelków od grodu, a kubełki sięgały do 18 i wojsko przy zamku wstrzymywało zajmowanie)
+    const near = g.unitsNear(cx, cy, 7).filter(u => (u.x - cx) ** 2 + (u.y - cy) ** 2 <= 49 && u.hp > 0 && !u.air && !UNITS[u.type].ship && (canCapture(u.type) || u.type === 'kaplan' || u.type === 'mnich' || !!UNITS[u.type].beast));
     const here = near.filter(u => Math.hypot(u.x - cx, u.y - cy) <= SHRINE_R && g.contender(u.team) && !UNITS[u.type].beast);
     const sides = [...new Set(here.map(u => u.team))];
     const one = sides.length && sides.every(a => sides.every(b => g.friends(a, b))) ? sides[0] : -1;
@@ -185,16 +336,25 @@ export class Places {
         if (site.capTeam !== one) {
           site.capTeam = one; site.cap = 0;
           // alarm dla właściciela od razu, jak przy budynkach
-          if (site.owner >= 0) g.msg(site.owner, `Wróg zajmuje twoje miejsce mocy: ${SITE_NAMES[site.kind]}!`, 'alert', [site.x, site.y]);
+          if (site.owner >= 0) g.msg(site.owner, zupa ? 'Wróg zajmuje twoją żupę solną!' : `Wróg zajmuje twoje miejsce mocy: ${SITE_NAMES[site.kind]}!`, 'alert', [site.x, site.y]);
         }
-        site.cap += 0.5 / (site.owner < 0 ? SHRINE_CLAIM : SHRINE_TAKE);  // (przegląd co pół sekundy)
+        // 0.63: tarcza nieobecnych (tryb Korona) chroni własną bliską żupę: przejęcie 4× dłużej
+        const ward = zupa && site.owner >= 0 && site.home === site.owner && g.wards.has(site.owner) ? WARD_MUL : 1;
+        site.cap += (0.5 / (site.owner < 0 ? SHRINE_CLAIM : SHRINE_TAKE)) * ward;  // (przegląd co pół sekundy)
         if (site.cap >= 1) {
           const old = site.owner;
           site.owner = one; site.cap = 0; site.capTeam = -1;
-          const own = SHRINE_FAITH[site.kind] === g.players[one]?.faith;
-          g.story(one, `${SITE_NAMES[site.kind]} jest twój: ${own ? 'miejsce twojej wiary' : 'miejsce obcej wiary (połowa łaski)'}. Moc patrona odnawia się szybciej, a wojsko leczy się tu.`, -1, 'story', [site.x, site.y]);
-          if (old >= 0) g.msg(old, `Utracono miejsce mocy: ${SITE_NAMES[site.kind]}`, 'alert', [site.x, site.y]);
-          g.deed(one, 'wiara', 4);
+          if (zupa) {
+            const P = g.players[one], per = (site.rich ? 2 : 1) * (P?.mods.salt ?? 1) * g.saltPace();
+            g.story(one, `Żupa solna jest twoja: sól płynie do skarbca (${(Math.round(per * 100) / 100).toLocaleString('pl-PL')} na minutę).`, -1, 'story', [site.x, site.y]);
+            if (old >= 0) g.msg(old, 'Utracono żupę solną!', 'alert', [site.x, site.y]);
+            g.deed(one, 'handel', 3);
+          } else {
+            const own = SHRINE_FAITH[site.kind] === g.players[one]?.faith;
+            g.story(one, `${SITE_NAMES[site.kind]} jest twój: ${own ? 'miejsce twojej wiary' : 'miejsce obcej wiary (połowa łaski)'}. Moc patrona odnawia się szybciej, a wojsko leczy się tu.`, -1, 'story', [site.x, site.y]);
+            if (old >= 0) g.msg(old, `Utracono miejsce mocy: ${SITE_NAMES[site.kind]}`, 'alert', [site.x, site.y]);
+            g.deed(one, 'wiara', 4);
+          }
         }
       }
     } else if (!sides.length) {
@@ -203,6 +363,7 @@ export class Places {
       if (site.cap === 0) site.capTeam = -1;
     }
     // (czyny Wiary z miejsc liczy cdMul-podobny przegląd w update: najwyżej trzy miejsca, co 2 minuty)
+    if (zupa) return;
     for (const u of near) {
       if (Math.hypot(u.x - cx, u.y - cy) > 4.5 || UNITS[u.type].animal) continue;
       const P = g.players[u.team];
@@ -332,7 +493,7 @@ export class Places {
     const success = ratio * (0.7 + luck * 0.6) >= 0.8;
     const parts: string[] = [];
     if (success) {
-      const gold = Math.round([250, 450, 800][e.dest] * (0.8 + luck * 0.5));
+      const gold = Math.round(DEST_GOLD[e.dest] * (0.8 + luck * 0.5));
       P.res.gold += gold; parts.push(`${gold} złota`);
       if (e.dest === 0) { P.res.food += 300; parts.push('300 żywności'); }
       if (e.dest >= 1 && hero.items.length < 4) { hero.items.push(this.item()); parts.push('przedmiot dla bohatera'); }
@@ -340,17 +501,22 @@ export class Places {
         const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
         if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); parts.push(`artefakt: ${ARTIFACTS[a].name}`); }
       }
-      const kb = [0, 2, 5][e.dest];
+      const kb = DEST_BOOKS[e.dest];
       if (kb) { P.rare.ksiegi += kb; parts.push(booksText(kb)); }
-      hero.xp += [3, 6, 10][e.dest];
-      g.deed(e.team, 'wojna', [2, 4, 8][e.dest]);
+      // 0.63: sól z wypraw (łup jednorazowy, bez mnożnika tempa)
+      const ks = DEST_SALT[e.dest];
+      if (ks) { P.rare.sol += ks; parts.push(`${ks} ${ks === 1 ? 'worek' : ks < 5 ? 'worki' : 'worków'} soli`); }
+      hero.xp += DEST_XP[e.dest] * P.mods.heroXp;
+      g.deed(e.team, 'wojna', DEST_DEEDS[e.dest]);
     } else {
-      const gold = Math.round([60, 120, 200][e.dest] * luck);
+      const gold = Math.round(DEST_FAIL[e.dest] * luck);
       P.res.gold += gold; parts.push(`tylko ${gold} złota`);
     }
     g.welcomeBack(e.team, back);
     g.applyMods(e.team);
     g.story(e.team, `Powrót z wyprawy (${D.name}): ${success ? 'udana!' : 'nieudana.'} Łup: ${parts.join(', ')}.${lost.length ? ` Polegli w drodze: ${lost.length}.` : ' Wszyscy wrócili.'}`, -1);
+    // 0.63: udana wyprawa zawsze daje trofeum swojego celu (jeśli drużyna go nie ma)
+    if (success) { const tr = TROPHY_LIST.find(t => TROPHIES[t].dest === e.dest); if (tr) g.giveTrophy(e.team, tr, `wyprawa: ${D.name}`); }
   }
 
   awayOf(team: number): Expedition | undefined { return this.s.away.find(e => e.team === team); }
@@ -362,9 +528,43 @@ export class Places {
   }
 }
 
+/**
+ * 0.63: ląd osiągalny pieszo z punktu s w kwadracie ±R (zalewanie po kafelkach, jak etykiety obszarów w Game, ale ściśle:
+ * żupa musi mieć osiągalny kafelek w promieniu 2, a nie 4 jak przy etykietach). Zwraca test „czy dojdę do p”.
+ */
+function landAround(g: Game, s: [number, number], R: number): (p: [number, number]) => boolean {
+  const w = g.world, S = 2 * R + 1, x0 = Math.floor(s[0]) - R, y0 = Math.floor(s[1]) - R;
+  const seen = new Uint8Array(S * S), q: number[] = [];
+  const inBox = (x: number, y: number) => x >= x0 && y >= y0 && x < x0 + S && y < y0 + S && w.inBounds(x, y);
+  // start: przejezdne kafelki w promieniu 2 od s (s bywa zajęte albo na skraju urwiska)
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const sx = Math.floor(s[0]) + dx, sy = Math.floor(s[1]) + dy;
+    if (inBox(sx, sy) && w.walkCost(sx, sy) > 0) { seen[(sy - y0) * S + sx - x0] = 1; q.push(sx, sy); }
+  }
+  for (let h = 0; h < q.length; h += 2) {
+    const cx = q[h], cy = q[h + 1];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = cx + dx, ny = cy + dy;
+      if (!inBox(nx, ny)) continue;
+      const j = (ny - y0) * S + nx - x0;
+      if (seen[j] || !w.canStep(cx, cy, nx, ny)) continue;
+      if (dx && dy && (w.walkCost(cx + dx, cy) <= 0 || w.walkCost(cx, cy + dy) <= 0)) continue;
+      seen[j] = 1; q.push(nx, ny);
+    }
+  }
+  return p => {
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const x = p[0] + dx, y = p[1] + dy;
+      if (inBox(x, y) && seen[(y - y0) * S + x - x0]) return true;
+    }
+    return false;
+  };
+}
+
 /** Widok miejsc i wydarzeń dla klienta. */
 export interface PlacesView {
-  sites: { id: number; kind: SiteKind; x: number; y: number; looted: boolean; owner?: number; capTeam?: number; cap?: number }[];
+  sites: { id: number; kind: SiteKind; x: number; y: number; looted: boolean; owner?: number; capTeam?: number; cap?: number; /** 0.63: żupa */ rich?: true; home?: number }[];
   /** Mnożnik odnowienia mocy patrona z miejsc mocy (1: brak łaski). */
   cd?: number;
   treasure: { x: number; y: number; dig: number } | null;
@@ -373,6 +573,10 @@ export interface PlacesView {
   away: { dest: number; left: number; n: number } | null;
   /** Turnieje widoczne dla tej drużyny (scenka na mapie). */
   scenes?: { x: number; y: number; team: number; t0: number; until: number }[];
+  /** 0.63: wyprawa uczonych tej drużyny (trofeum, sekundy do powrotu). */
+  sch?: { trophy: TrophyId; left: number } | null;
+  /** 0.63: soli na minutę z żup drużyny (2 miejsca po przecinku). */
+  sr?: number;
 }
 export function placesView(g: Game, team: number): PlacesView | null {
   const P = g.places;
@@ -381,11 +585,18 @@ export function placesView(g: Game, team: number): PlacesView | null {
   const tr = P.s.treasures.find(t => t.team === team);
   const tn = P.s.tourneys.find(t => t.team === team);
   const aw = P.awayOf(team);
+  const sc = P.scholarsOf(team);
+  // 0.63: Kartografia: miejsca widać na mapie także nieodkryte
+  const all = (g.players[team]?.mods.sitesSeen ?? 0) >= 1;
   return {
     // postęp zajmowania tylko, gdy miejsce jest teraz widoczne (albo nasze): mgła nie zdradza, kto je zajmuje
-    sites: P.s.sites.filter(s => !vis || vis.isExplored(s.x, s.y)).map(s => {
+    sites: P.s.sites.filter(s => all || !vis || vis.isExplored(s.x, s.y) || (s.kind === 'zupa' && s.home === team)).map(s => {
       const seen = !vis || vis.visible(s.x, s.y) || s.owner === team;
-      return { id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0, ...(isShrine(s.kind) ? { owner: s.owner ?? -1, capTeam: seen ? s.capTeam ?? -1 : -1, cap: seen ? Math.round((s.cap ?? 0) * 100) / 100 : 0 } : {}) };
+      return {
+        id: s.id, kind: s.kind, x: s.x, y: s.y, looted: s.looted >= 0,
+        ...(isHeld(s.kind) ? { owner: s.owner ?? -1, capTeam: seen ? s.capTeam ?? -1 : -1, cap: seen ? Math.round((s.cap ?? 0) * 100) / 100 : 0 } : {}),
+        ...(s.rich ? { rich: true as const } : {}), ...(s.home !== undefined ? { home: s.home } : {}),
+      };
     }),
     cd: Math.round(P.cdMul(g, team) * 100) / 100,
     treasure: tr ? { x: tr.x, y: tr.y, dig: tr.dig } : null,
@@ -394,5 +605,7 @@ export function placesView(g: Game, team: number): PlacesView | null {
     away: aw ? { dest: aw.dest, left: Math.max(0, Math.ceil(aw.until - g.time)), n: aw.units.length } : null,
     scenes: P.s.tourneys.filter(t => t.x !== undefined && (!vis || t.team === team || vis.isExplored(t.x, t.y!)))
       .map(t => ({ x: t.x!, y: t.y!, team: t.team, t0: Math.round(t.t0! * 10) / 10, until: t.until })),
+    sch: sc ? { trophy: sc.trophy, left: Math.max(0, Math.ceil(sc.until - g.time)) } : null,
+    sr: Math.round(P.saltRate(g, team) * 100) / 100,
   };
 }
