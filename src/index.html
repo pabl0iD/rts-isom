@@ -119,11 +119,15 @@ body.aiming .quest{display:none}
 .popchip{cursor:pointer;border-bottom:1px dotted #b8975a}.bookchip{cursor:pointer;display:inline-flex;align-items:center;gap:3px;padding:0 6px 0 4px;border:1px solid #8a6630;border-radius:10px;background:rgba(60,40,15,.55);white-space:nowrap}
 .bookchip svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bookchip b{color:#ffe7a8}.bookchip small{font-size:11px;color:#9be28a}.bookchip.on{border-color:#e6c470;background:#4a3214}.bookchip.nolib{border-color:#b0503a}
+/* 0.63: sól w żetonie ksiąg: bryła soli (biała) na ciemnobrązowym polu, oddzielona kreską */
+.bookchip .slt{display:inline-flex;align-items:center;gap:2px;margin-left:3px;padding:0 4px 0 3px;border-left:1px solid #8a6630;border-radius:0 8px 8px 0;background:rgba(40,24,8,.65)}
+.bookchip .slt svg{fill:rgba(244,241,232,.28)}.bookchip .slt b{color:#f4f1e8}.bookchip .slt.none b{color:#e0c9a0}
+.tip svg.bk.sl,.tcost svg.bk.sl{fill:rgba(244,241,232,.25)}
 .bookbox h3{display:flex;align-items:center;gap:4px}.bookbox h3 svg{width:20px;height:20px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bookbox .goal{color:#f0c070}.bookbox .ok{color:#9be28a}.bookbox li{margin:1px 0;font-size:13px}.bookbox .sub{font-size:12px;color:var(--muted);margin-top:6px}
 .bookbox .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.bookbox .acts button{min-height:36px;padding:2px 12px;font-size:13px}
 @media (pointer:coarse){.bookbox .acts button{min-height:44px}}
-@media (max-width:560px){.bookchip svg{width:15px;height:15px}.bookchip small{display:none}}.popchip.near b{color:#ffd36a}.popchip.full b{color:#ff7a62}
+@media (max-width:560px){.bookchip svg{width:15px;height:15px}.bookchip small{display:none}.bookchip .slt{margin-left:2px;padding:0 3px 0 2px}}.popchip.near b{color:#ffd36a}.popchip.full b{color:#ff7a62}
 .popbox{position:fixed;top:48px;left:8px;z-index:6;min-width:220px;max-width:min(360px,92vw);padding:10px 14px;font-size:14px}
 .dev .era{display:flex;gap:4px;margin:6px 0 4px}.dev .era span{flex:1;text-align:center;padding:5px 2px;font-size:13px;border:1px solid #6a5030;border-radius:3px;color:var(--muted)}
 .dev .era span.done{background:#3b2a16;color:var(--ink)}.dev .era span.now{border-color:var(--brass);color:#ffe9a0;font-weight:700}
@@ -626,6 +630,42 @@ button.primary{background:linear-gradient(180deg,#c8963c 0%,#9a6a26 45%,#6e4716 
 .dev ul.needs li.go{cursor:pointer}.dev ul.needs li.go span{text-decoration:underline dotted;text-underline-offset:2px}
 .dev ul.needs li.k-books{font-weight:600}
 .drow.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* 0.63: okienko soli, zakładka „Wiedza”, trofea w drzewie */
+.bookbox{max-height:calc(100vh - 110px);overflow-y:auto}
+.bookbox h3.salt{margin-top:10px;padding-top:8px;border-top:1px solid rgba(201,160,74,.35)}
+.bookbox h3.salt svg,.wsec h4 svg{fill:rgba(244,241,232,.25)}
+.wsrc{margin:4px 0;font-size:13px}.wsrc summary{cursor:pointer;color:#e6c470;min-height:28px;line-height:28px}.wsrc ul{margin:0;padding-left:18px}.wsrc li{margin:1px 0}
+button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf7a;color:#fff1cc}
+.zlist{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.zrow{display:flex;align-items:center;gap:8px;padding:4px 6px;border:1px solid #5a4020;border-radius:4px;background:rgba(0,0,0,.22)}
+.zrow > svg{flex:0 0 22px;width:22px;height:22px;fill:rgba(244,241,232,.25);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.zrow.rich > svg{width:26px;height:26px;flex-basis:26px}
+.zrow .zm{flex:1;min-width:0;display:flex;flex-direction:column}.zrow .zm b{font-size:13.5px;color:#f4dfa8}.zrow .zm small{font-size:12px;color:var(--muted);line-height:1.25}
+.zrow.mine{border-color:#7fae5a}.zrow.mine .zm small{color:#9be28a}.zrow.foe{border-color:#a0503a}.zrow.ally{border-color:#6a8ec0}
+.zrow .bar2{display:block;height:5px;margin-top:3px;background:#2a1d10;border-radius:3px;overflow:hidden}.zrow .bar2 i{display:block;height:100%}
+.zrow button.show{flex:0 0 auto;min-height:34px;padding:2px 10px;font-size:13px}
+.wiedza .wsec{margin:0 0 10px;padding:8px 10px;border:1px solid #6b4c22;border-radius:4px;background:rgba(0,0,0,.2);font-size:14px}
+.wiedza .wsec h4{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-family:Cinzel,Georgia,serif;color:#f4dfa8;font-size:15px}
+.wiedza .wsec h4 svg{width:22px;height:22px;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wiedza .wsec.wsalt h4 svg{fill:rgba(244,241,232,.25)}
+.wiedza p{margin:3px 0}.wiedza .rate{color:#9be28a}.wiedza .warn{color:#ff9a84}.wiedza .goal{color:#f0c070}.wiedza .ok{color:#9be28a}
+.wiedza .acts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}.wiedza .acts button{min-height:36px;padding:2px 12px;font-size:13px}
+.tcard{margin:6px 0;padding:6px 8px;border:1px solid #5a4020;border-radius:4px;background:linear-gradient(180deg,#30220f,#1d140a)}
+.tcard.has{border-color:#c9a04a;box-shadow:0 0 8px rgba(240,200,110,.18)}
+.tcard .th{display:flex;align-items:center;gap:8px}.tcard .ti{flex:0 0 34px;height:34px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.35);border:1px solid #5a4020}
+.tcard .ti svg{width:22px;height:22px;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tcard .tn{flex:1;min-width:0;display:flex;flex-direction:column}.tcard .tn b{color:#f4dfa8}.tcard .tn small{font-size:12px;color:var(--muted);line-height:1.2}
+.tcard .tst{flex:0 0 auto;font-size:13px;font-weight:700}.tcard .tst.ok{color:#9be28a}.tcard .tst.no{color:#ff9a84}
+.tcard .tun{font-size:13px}.tcard .tun .k{color:var(--muted)}
+.tcard button.ttech{background:none;border:0;box-shadow:none;padding:0;min-height:0;color:#9cc4ff;text-decoration:underline dotted;text-underline-offset:2px;font-size:13px;text-align:left;white-space:normal}
+.tways{margin:4px 0 0;padding-left:20px;font-size:13px}.tways li{margin:3px 0}
+.tways li button{margin-left:6px;min-height:32px;padding:2px 10px;font-size:12.5px;white-space:normal;text-align:left}
+.tways li .why{display:block;color:#ff9a84;font-size:12px}
+.tnode svg.tro{position:absolute;right:16px;bottom:2px;width:12px;height:12px;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tnode .bk svg.sl{margin-left:3px;fill:rgba(244,241,232,.25);stroke:#f4f1e8}
+.lack .ml.tro svg{width:13px;height:13px;vertical-align:-2px;margin-right:3px;fill:none;stroke-width:2.2}
+.dev ul.needs li.k-salt svg{fill:rgba(244,241,232,.25)}.dev ul.needs li.k-salt{font-weight:600}
+@media (pointer:coarse){.zrow button.show,.tways li button,.wiedza .acts button{min-height:44px}.wsrc summary{min-height:40px;line-height:40px}}
 @media (pointer:coarse){.modal .bstrip button{min-height:44px}.dev ul.needs li.go{min-height:32px}}
 .tnode.tsel{box-shadow:0 0 0 2px #ffe08a,0 0 12px rgba(255,210,110,.5);z-index:2;opacity:1}
 .tnode:hover{filter:brightness(1.2)}.tnode.lost:hover{filter:grayscale(1) brightness(1.2)}
