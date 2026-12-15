@@ -489,12 +489,13 @@ export class SkirmishAI {
   /** Tylko zwykłe surowce kosztu (bez ksiąg): na to można odkładać. */
   private plain(c: TechCost): Cost { const o: Cost = {}; for (const r of RES_LIST) if (c[r]) o[r] = c[r]; return o; }
 
-  /** 0.62: skrybowie w Bibliotece: łatwy 1, średni i trudny 2 (po Uniwersytecie 3 i 4); namiestnik 1 (w Koronie 2). */
+  /** 0.62: skrybowie w Bibliotece: łatwy 1, średni i trudny 2 (po Uniwersytecie 3 i 4); namiestnik 1 (w Koronie 2, po Uniwersytecie 4). */
   private scribes(g: Game, blds: Building[], peasants: Unit[]) {
     const lib = blds.find(b => b.kind === 'biblioteka' && b.done && b.hp > 0);
     if (!lib) return;
     const P = g.players[this.team], uni = P.techs.includes('uniwersytet');
-    const want = Math.min(g.crewCap(lib), this.keeper ? (this.grow ? 2 : 1) : this.diff === 'latwy' ? 1 : uni ? (this.diff === 'trudny' ? 4 : 3) : 2);
+    // namiestnik w Koronie po Uniwersytecie zapełnia wszystkie 4 miejsca (85 ksiąg Korony; chłopów ma pod dostatkiem)
+    const want = Math.min(g.crewCap(lib), this.keeper ? (this.grow ? (uni ? 4 : 2) : 1) : this.diff === 'latwy' ? 1 : uni ? (this.diff === 'trudny' ? 4 : 3) : 2);
     const coming = peasants.filter(u => u.order.k === 'garrison' && u.order.bld === lib.id).length;
     if ((lib.crew?.length ?? 0) + coming >= want || peasants.length <= 8 || g.underAttack(this.team)) return;
     g.command(this.team, { t: 'scribe', bld: lib.id });
@@ -510,7 +511,11 @@ export class SkirmishAI {
     // nie rośnie, więc średni komputer stawał przy 45 ludności przed progiem Królestwa)
     const nextEra = epochOf(P) + 1;
     const popGap = (!this.keeper || this.grow) && nextEra <= this.maxEra && NEEDS[nextEra] ? Math.max(0, Math.min(15, NEEDS[nextEra].pop - P.pop)) : 0;
-    if (th?.done && peasants.length + th.queue.filter(q => q === 'peasant').length < this.p.workers + popGap && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
+    const queuedP = th ? th.queue.filter(q => q === 'peasant').length : 0;
+    // 0.62 (runda 12): namiestnik w Koronie trzyma małe wojsko, więc liczy brak ludności od całej ludności, nie od 22 chłopów
+    // (wcześniej stał przy 60–69 ludności, a Korona wymaga 80)
+    const keeperGap = this.keeper && this.grow && popGap > 0 && P.pop + queuedP < NEEDS[nextEra].pop && peasants.length + queuedP < this.p.workers + 50;
+    if (th?.done && (peasants.length + queuedP < this.p.workers + popGap || keeperGap) && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: 'train', bld: th.id, unit: 'peasant' });
     // bez zamku: odbuduj go, jeśli się da
     // (najpierw na miejscu startu: tylko gród przy nim jest korzeniem ziem Korony)
@@ -598,7 +603,8 @@ export class SkirmishAI {
         const miss = eraNeeds(g, me, next).filter(n => !n.ok);
         const counts = miss.filter(n => n.k === 'techs' || n.k === 'from');
         // (ludność i księgi rosną same: planista dokłada chłopów, Biblioteka pisze)
-        if (counts.length && miss.every(n => n.k === 'techs' || n.k === 'from' || n.k === 'books' || n.k === 'pop')) {
+        // namiestnik w Koronie bada tanie badania z epoki także wtedy, gdy czeka jeszcze na Uniwersytet (księgi piszą się długo)
+        if (counts.length && miss.every(n => n.k === 'techs' || n.k === 'from' || n.k === 'books' || n.k === 'pop' || (n.k === 'has' && this.keeper))) {
           filler = true;
           const from = counts.some(n => n.k === 'from') ? NEEDS[next].fromEra?.[0] : undefined;
           const price = (x: TechId) => RES_LIST.reduce((a, r) => a + (TECHS[x].cost[r] ?? 0), 0) + 50 * (TECHS[x].cost.ksiegi ?? 0);
@@ -646,12 +652,13 @@ export class SkirmishAI {
       // kilku tysięcy, a szkolenie stało, bo cały czas „oszczędzał”)
       const lack = (Object.keys(saving) as (keyof Cost)[]).find(r => r !== 'gold' && (TRADE_RES as string[]).includes(r) && P.res[r] < (saving[r] ?? 0)) as TradeRes | undefined;
       if (lack && P.res.gold >= buyPrice(g.market[lack]) + (saving.gold ?? 0) + 100) g.command(me, { t: 'trade', bld: market.id, res: lack, buy: true });
-      else if (rich && P.res.gold < 400) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
+      // 0.62 (runda 12): sprzedaje nadwyżki także wtedy, gdy odkłada złoto (Uniwersytet: 600), a złota ma za mało
+      else if (rich && P.res.gold < 400 + (saving.gold ?? 0)) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
       else if (poor && P.res.gold >= buyPrice(g.market[poor]) + 150) g.command(me, { t: 'trade', bld: market.id, res: poor, buy: true });
       else if (rich && sellPrice(g.market[rich]) > 60 && (P.res.gold < 900 || flush)) g.command(me, { t: 'trade', bld: market.id, res: rich, buy: false });
     }
 
-    this.assignWorkers(g, home, peasants, blds);
+    this.assignWorkers(g, home, peasants, blds, saving);
     return saving;
   }
 
@@ -768,13 +775,15 @@ export class SkirmishAI {
     return { food: 0.3, wood: 0.25, gold: 0.18, stone: 0.05, iron: 0.22 };
   }
 
-  private assignWorkers(g: Game, home: [number, number], peasants: Unit[], blds: Building[]) {
+  private assignWorkers(g: Game, home: [number, number], peasants: Unit[], blds: Building[], saving: Cost = {}) {
     const P = g.players[this.team];
     const counts: Record<Res, number> = { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 };
     for (const u of peasants) if (u.order.k === 'gather') counts[u.order.res]++;
     const want = this.shares(g), N = peasants.length;
     // zapas ponad 600 obniża potrzebę, brak poniżej 100 ją podnosi
-    const deficit = (r: Res) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0);
+    // 0.62 (runda 12): namiestnik odkłada na epokę albo badanie: brakujący surowiec dostaje więcej chłopów
+    const short = (r: Res) => this.keeper && (saving[r] ?? 0) > P.res[r] ? Math.min(8, 2 + ((saving[r] ?? 0) - P.res[r]) / 100) : 0;
+    const deficit = (r: Res) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0) + short(r);
     const idle = peasants.filter(u => u.order.k === 'idle');
     // co jakiś czas przesuń jednego chłopa z nadwyżki do braku
     if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
@@ -796,7 +805,8 @@ export class SkirmishAI {
           const farm = blds.find(b => b.kind === 'farm' && b.done && !farmUse.get(b.id));
           if (farm) { farmUse.set(farm.id, 1); g.command(this.team, { t: 'gather', ids: [u.id], x: farm.x + 1, y: farm.y + 1 }); counts.food++; done = true; break; }
         }
-        const spot = this.findRes(g, r, home[0], home[1], 34);
+        // 0.62 (runda 12): złoża przy osadzie wyczerpane: szukaj dalej (wcześniej chłopi stali bezczynnie albo szli tylko do drewna)
+        const spot = this.findRes(g, r, home[0], home[1], 34) ?? this.findRes(g, r, home[0], home[1], 60);
         if (!spot) continue;
         g.command(this.team, { t: 'gather', ids: [u.id], x: spot[0], y: spot[1] });
         counts[r]++; done = true;
