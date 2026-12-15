@@ -1933,16 +1933,18 @@ import { GameAudio } from './audio';
       else if (b.locked && !b.active) { const k = svgIcon('klodka'); k.classList.add('lock'); e.append(k); }
       else if (b.cost?.ksiegi) { const k = svgIcon('ksiega', '#ffd36a'); k.classList.add('bkb'); e.append(k); }
       e.setAttribute('aria-label', `${b.label}${b.cost ? ', ' + costText(b.cost) : ''}`);
-      const showTip = (pin: boolean) => { tipFor(b, e.getBoundingClientRect(), pin); };
-      // dotyk: przytrzymanie palca pokazuje opis (bez wykonania; zostaje do stuknięcia poza nim), zwykłe stuknięcie działa jak klik
-      let held = false, timer = 0;
-      e.addEventListener('click', () => { if (held) { held = false; return; } b.act(); updateGrid(); });
+      // dotyk: przytrzymanie palca pokazuje opis (bez wykonania; zostaje do stuknięcia poza nim), zwykłe stuknięcie działa jak klik.
+      // Stan przytrzymania jest wspólny dla siatki (pole i), więc przebudowa siatki w trakcie nie gubi opisu ani nie zamienia go w klik.
+      e.addEventListener('click', () => { if (gridHeld === i) { gridHeld = -1; return; } b.act(); updateGrid(); });
       if (!coarse) {
-        e.addEventListener('pointerenter', () => showTip(false));
+        e.addEventListener('pointerenter', () => tipFor(b, e.getBoundingClientRect(), false));
         e.addEventListener('pointerleave', () => hideTipSoon());
       } else {
-        e.addEventListener('pointerdown', () => { held = false; clearTimeout(timer); timer = window.setTimeout(() => { held = true; showTip(true); }, 450); });
-        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(ev, () => clearTimeout(timer));
+        e.addEventListener('pointerdown', () => {
+          gridHeld = -1; clearTimeout(gridTimer);
+          gridTimer = window.setTimeout(() => { const cb = grid[i], ce = cmdBox.children[i] as HTMLElement | undefined; if (!cb || !ce) return; gridHeld = i; tipFor(cb, ce.getBoundingClientRect(), true); }, 450);
+        });
+        for (const ev of ['pointerup', 'pointercancel']) e.addEventListener(ev, () => clearTimeout(gridTimer));
         e.addEventListener('contextmenu', ev => ev.preventDefault());
       }
       return e;
@@ -1951,9 +1953,10 @@ import { GameAudio } from './audio';
   }
   // ---------- opis przycisku (0.62: wymagania, „Czego brakuje”, „Drzewo ↗”) ----------
   /** Opis przypięty (telefon: do stuknięcia poza nim) i wskaźnik nad opisem (komputer: można w nim kliknąć). */
-  let tipPinned = false, tipHover = false, tipHide = 0;
+  let tipPinned = false, tipHover = false, tipHide = 0, gridHeld = -1, gridTimer = 0;
   function hideTip() { clearTimeout(tipHide); tip.style.display = 'none'; tip.classList.remove('act'); tipPinned = false; tipHover = false; }
   function hideTipSoon() { clearTimeout(tipHide); tipHide = window.setTimeout(() => { if (!tipHover) hideTip(); }, 260); }
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => clearTimeout(gridTimer), true);
   tip.addEventListener('pointerenter', () => { tipHover = true; clearTimeout(tipHide); });
   tip.addEventListener('pointerleave', () => { tipHover = false; if (!tipPinned) hideTipSoon(); });
   document.addEventListener('pointerdown', ev => {
