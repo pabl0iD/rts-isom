@@ -10,3 +10,4 @@ tools/.units.mjs
 deploy/.env
 .deployed
 .failed
+test/.drzewo.mjs

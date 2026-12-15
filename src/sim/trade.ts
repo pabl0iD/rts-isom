@@ -2,16 +2,16 @@
 // Za kurs płacą złotem zależnym od odległości, a każdy lud dokłada swój towar; czasem trafi się rzadkość dla bohatera.
 // Ceny na targu zależą od podaży: czego wszystkie królestwa mają dużo, to tanieje, czego brak, to drożeje.
 import type { Building, Game } from './game';
-import { BASE_PRICE, ItemId, Res, TradeRes } from './rules';
+import { BASE_PRICE, ItemId, Rare, Res, TradeRes } from './rules';
 import { REP_FRIEND, type NationKind } from './nations';
 
-export interface TradeGoods { name: string; res: Partial<Record<Res, number>>; item: ItemId; }
+export interface TradeGoods { name: string; res: Partial<Record<Res, number>>; item: ItemId; /** 0.62: rzadkie surowce z każdego kursu (klasztor: księga). */ rare?: Partial<Record<Rare, number>>; }
 
 /** Towary ludów: co przywozi koga z ich portu. */
 export const TRADE_GOODS: Record<NationKind | 'gracz', TradeGoods> = {
   slowianie: { name: 'futra, miód i wosk', res: { food: 35, wood: 20 }, item: 'mikstura' },
   arabowie: { name: 'kadzidło i przyprawy', res: { gold: 25 }, item: 'amulet' },
-  klasztor: { name: 'wino, zioła i księgi', res: { food: 20, gold: 10 }, item: 'zwoj' },
+  klasztor: { name: 'wino, zioła i księgi', res: { food: 20, gold: 10 }, item: 'zwoj', rare: { ksiegi: 1 } },
   kupcy: { name: 'bursztyn, sól i srebro', res: { iron: 20, stone: 20 }, item: 'pierscien' },
   gracz: { name: 'towary sojusznika', res: {}, item: 'eliksir' },
 };

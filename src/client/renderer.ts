@@ -124,6 +124,8 @@ export class Renderer {
     this.bldSprites = { ...this.bldSprites, ...p.buildings };
     // świątynia gracza wygląda jak gontyna ludu słowiańskiego
     if (p.buildings.gontyna && !p.buildings.swiatynia) this.bldSprites.swiatynia = p.buildings.gontyna;
+    // 0.62: Biblioteka zastępczo wygląda jak klasztor (własny model w 0.63)
+    if (!p.buildings.biblioteka && p.buildings.klasztor) this.bldSprites.biblioteka = p.buildings.klasztor;
     this.objs = { ...this.objs, ...p.objects };
     if (p.walls) this.walls = p.walls;
     this.cache.clear(); this.cachePx = 0;

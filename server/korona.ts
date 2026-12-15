@@ -14,6 +14,8 @@ import { chronText } from '../src/sim/chronicle';
 import { TECHS, UNITS } from '../src/sim/rules';
 import { MapType } from '../src/sim/mapgen';
 import { KoronaStore, SeasonRow, SeasonSummary } from './store';
+/** 0.62: tempo rozwoju w trybie Korona (§8.4 projektu): czas badań epok ×3, zwykłych od Księstwa ×1,5, księgi z Biblioteki ×0,25. */
+export const KORONA_TECH_PACE = { era: 3, time: 1.5, rare: 0.25 };
 
 export const HOUSES = ['Ród Orła', 'Ród Wilka', 'Ród Niedźwiedzia', 'Ród Jelenia', 'Ród Sokoła', 'Ród Tura', 'Ród Smoka', 'Ród Dzika'];
 const TICK = 1 / 30;
@@ -227,6 +229,8 @@ export class KoronaServer {
   private adopt(g: Game) {
     this.game = g;
     g.recordReplay = false; g.replayCmds = [];
+    // 0.62: jedno drzewo wszędzie, ale w trwałym świecie wolniej: epoki ×3, badania od Księstwa ×1,5, księgi ×0,25
+    g.techPace = { ...KORONA_TECH_PACE };
     if (g.war) { g.war.hold = this.cfg.holdHours * 3600; g.war.rules = { solo: true, share: this.cfg.share, reach: 24, decay: 0.25, claim: 600 }; }
     this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);
     g.world.dirty = [];

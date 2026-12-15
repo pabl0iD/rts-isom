@@ -1,7 +1,7 @@
 // Miejsca na mapie (ruiny, jaskinie, święte gaje), mapy skarbów, turniej rycerski i wyprawy bohatera w tle.
 import type { Game, Unit } from './game';
 import { O, TERRAIN, isTree } from './terrain';
-import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture } from './rules';
+import { ARTIFACTS, ARTIFACT_LIST, ITEM_LIST, ItemId, UNITS, UnitType, canCapture, booksText } from './rules';
 import { Rng } from './rng';
 
 export type SiteKind = 'ruiny' | 'jaskinia' | 'gaj' | 'kapliczka';
@@ -96,6 +96,12 @@ export class Places {
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t]) g.deed(t, 'wiara', Math.min(SHRINE_MAX, n));
     }
+    // 0.62: miejsca mocy: co 5 minut księga za każde (najwyżej za trzy)
+    if (g.steps % 9000 === 0) {
+      const per = new Map<number, number>();
+      for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner!, (per.get(s.owner!) ?? 0) + 1);
+      for (const [t, n] of per) if (!g.defeated[t] && g.players[t]) g.players[t].rare.ksiegi += Math.min(SHRINE_MAX, n);
+    }
     for (const site of this.s.sites) {
       if (isShrine(site.kind)) { this.updateShrine(g, site); continue; }
       if (site.looted >= 0) continue;
@@ -139,6 +145,7 @@ export class Places {
     if (site.kind === 'ruiny' && this.rng.next() < 0.5 && !this.s.treasures.some(t => t.team === team)) {
       if (this.giveMap(g, team)) parts.push('mapę skarbów');
     }
+    if (site.kind === 'ruiny') { P.rare.ksiegi += 3; parts.push(booksText(3)); }
     if (site.kind === 'jaskinia' && this.rng.next() < 0.3) {
       const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
       if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); g.applyMods(team); parts.push(`artefakt: ${ARTIFACTS[a].name}`); }
@@ -326,6 +333,8 @@ export class Places {
         const free = ARTIFACT_LIST.filter(a => !P.relics.includes(a));
         if (free.length) { const a = free[Math.floor(this.rng.next() * free.length) % free.length]; P.relics.push(a); parts.push(`artefakt: ${ARTIFACTS[a].name}`); }
       }
+      const kb = [0, 2, 5][e.dest];
+      if (kb) { P.rare.ksiegi += kb; parts.push(booksText(kb)); }
       hero.xp += [3, 6, 10][e.dest];
       g.deed(e.team, 'wojna', [2, 4, 8][e.dest]);
     } else {

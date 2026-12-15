@@ -316,10 +316,13 @@ export class Nations {
         else if (N.kind === 'arabowie') give.gold = (give.gold ?? 0) + 50;
         else if (N.kind === 'klasztor') give.food = (give.food ?? 0) + 40;
       }
+      // 0.62: klasztor-sojusznik co 3 minuty przysyła przepisaną księgę
+      const book = N.kind === 'klasztor' && N.rep[team] >= REP_ALLY && Math.floor(g.time / 60) % 3 === 0 ? 1 : 0;
       const keys = Object.keys(give) as Res[];
-      if (!keys.length) continue;
+      if (!keys.length && !book) continue;
       for (const r of keys) P.res[r] += give[r]!;
-      if (!P.ai) g.story(team, `${N.name} przysyłają ${keys.map(r => `${give[r]} ${RES_GENITIVE[r]}`).join(', ')}`, N.team);
+      if (book) P.rare.ksiegi += book;
+      if (!P.ai) g.story(team, `${N.name} przysyłają ${[...keys.map(r => `${give[r]} ${RES_GENITIVE[r]}`), ...(book ? ['księgę'] : [])].join(', ')}`, N.team);
     }
   }
 

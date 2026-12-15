@@ -834,6 +834,10 @@ export function buildBuildingSprites(): Record<BuildingKind, Sprite[]> {
     klasztor: make2(t => house(3, t, {
       wallH: 40, roofH: 34, ...STONE, lines: 'brick', ...RED_ROOF, door: 16, windows: 2, flag: false, overhang: 6,
     })),
+    // 0.62: Biblioteka (zastępczo jak klasztor, z chorągwią drużyny; własny model w 0.63)
+    biblioteka: make2(t => house(3, t, {
+      wallH: 40, roofH: 34, ...STONE, lines: 'brick', ...RED_ROOF, door: 16, windows: 3, flag: true, overhang: 6,
+    })),
     // mur i brama: zastępcze sprite'y; renderer rysuje je przez WallSprites (łączenia z sąsiadami)
     wall: make2(() => WALLS_FALLBACK().post),
     gate: make2(t => WALLS_FALLBACK().gate[0][t]),

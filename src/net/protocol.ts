@@ -144,6 +144,9 @@ export interface SnapshotInfo {
   /** Zmienione obiekty mapy: po 3 liczby (x, y, obiekt). */
   o: number[];
   res: number[];
+  /** 0.62: rzadkie surowce [księgi, sól] i liczba ukończonych Bibliotek (odbudowa za pół ceny). */
+  rk?: number[];
+  lb?: number;
   pop: [number, number];
   m: [string, GameMessage['kind'], number, number, number][];
   def: number[];
@@ -263,6 +266,7 @@ export function encodeSnapshot(g: Game, team: number, since: number, objKeys: nu
   const info: SnapshotInfo = {
     time: g.time, b, p, d, o,
     res: RES_LIST.map(r => Math.floor(P.res[r])), pop: [P.pop, P.popCap],
+    rk: [Math.floor(P.rare.ksiegi), Math.floor(P.rare.sol)], lb: P.libs ?? 0,
     m: g.messages.filter(x => x.t > since && (x.team === team || x.team === -1)).map(x => [x.text, x.kind, x.x ?? -1, x.y ?? -1, x.n ?? -1]),
     def: g.defeated.map(x => (x ? 1 : 0)), win: g.endless ? null : g.winners, wave: g.nextWaveIn ?? -1, wv: g.waveInfo,
     al: g.players.map((_, a) => g.players.reduce((m, __, b) => (g.wantsAlly(a, b) ? m | (1 << b) : m), 0)),

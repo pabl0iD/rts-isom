@@ -1,0 +1,348 @@
+// Testy drzewa badań 0.62: wymagania krzyżowe, albo–albo, epoki z księgami, Biblioteka i skrybowie, mapy premii,
+// zapis i migracja, źródła ksiąg i tempo trybu Korona, komputer stawiający Bibliotekę.
+// Uruchom: npm run test:drzewo
+import { Building, Game, Unit, loadGame } from '../src/sim/game';
+import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, TECHS, TechId, UNITS, modArmor, modAtk, unitCost } from '../src/sim/rules';
+import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
+import { SkirmishAI } from '../src/sim/skirmish';
+
+let failures = 0;
+const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else if (process.env.VERBOSE) console.log('  ok:', msg); };
+const only = process.argv[2];
+const block = (name: string, f: () => void) => {
+  if (only && !name.includes(only)) return;
+  const t0 = Date.now(), f0 = failures;
+  f();
+  console.log(`${failures === f0 ? 'OK ' : 'ŹLE'} ${name} (${Date.now() - t0} ms)`);
+};
+
+type G = Game;
+const priv = (g: Game) => g as unknown as { recountPop(): void; enterCrew(u: Unit, b: Building): void };
+const RICH = { food: 20000, wood: 20000, stone: 20000, gold: 20000, iron: 20000 };
+function fresh(seed = 'drzewo-1', size = 128): G {
+  const g = new Game({ seed, size, type: 'kontynent' }, { mode: 'obrona', players: 1, beasts: false, events: false, nations: false }) as G;
+  g.players[0].res = { ...RICH };
+  return g;
+}
+const steps = (g: Game, s: number) => { for (let i = 0; i < Math.round(s * 30); i++) g.step(1 / 30); };
+function at(g: Game, k: BuildingKind, done = true): Building {
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  for (let r = 4; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && g.canPlace(k, th.x + dx, th.y + dy, 0)) return g.addBuilding(k, 0, th.x + dx, th.y + dy, done);
+  throw new Error(`brak miejsca: ${k}`);
+}
+function spot(g: Game, k: BuildingKind): [number, number] {
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  for (let r = 4; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++)
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === r && g.canPlace(k, th.x + dx, th.y + dy, 0)) return [th.x + dx, th.y + dy];
+  throw new Error(`brak miejsca: ${k}`);
+}
+/** Dokłada chłopów (ludność) przy zamku. */
+function addPeasants(g: G, n: number) {
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  g.spawnUnits(0, th.x + 1, th.y + 4, [['peasant', n]]);
+  priv(g).recountPop();
+}
+const lastMsg = (g: Game) => g.messages.filter(m => m.team === 0).slice(-1)[0]?.text ?? '';
+const research = (g: Game, b: Building, tech: TechId) => { g.command(0, { t: 'research', bld: b.id, tech }); return b.research === tech; };
+
+block('T1 wymagania krzyżowe: Kusze z korbą bez Mechaniki', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  const bar = at(g, 'barracks');
+  check(!research(g, bar, 'kusze_korba'), 'korba bez Mechaniki odrzucona');
+  check(lastMsg(g).includes('Mechanika'), `komunikat o Mechanice: ${lastMsg(g)}`);
+  check(techNeeds(g, 0, 'kusze_korba').some(n => !n.ok && n.text.includes('Biblioteka')), 'techNeeds wskazuje budynek');
+  P.techs.push('uniwersytet', 'mechanika');
+  P.rare.ksiegi = 3;
+  check(research(g, bar, 'kusze_korba'), `z Mechaniką badanie rusza (${lastMsg(g)})`);
+  check(P.rare.ksiegi === 0, `pobrano 3 księgi (${P.rare.ksiegi})`);
+});
+
+block('T2 Uniwersytet wymaga ludności 60', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3', 'pismo', 'geometria'); g.applyMods(0);
+  P.rare.ksiegi = 100;
+  const lib = at(g, 'biblioteka');
+  check(P.pop < 60, `ludność na starcie ${P.pop}`);
+  check(!research(g, lib, 'uniwersytet'), 'Uniwersytet przy ludności <60 odrzucony');
+  check(lastMsg(g).includes('ludność 60'), `komunikat: ${lastMsg(g)}`);
+  for (let i = 0; i < 3; i++) at(g, 'house');
+  addPeasants(g, 60 - P.pop);
+  check(P.pop >= 60, `ludność ${P.pop}`);
+  check(research(g, lib, 'uniwersytet'), 'Uniwersytet przy ludności 60 rusza');
+  check(P.rare.ksiegi === 75, `Uniwersytet pobrał 25 ksiąg (zostało ${P.rare.ksiegi})`);
+});
+
+block('T3 albo–albo: Zaciąg wyklucza Pospolite', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2'); g.applyMods(0);
+  const bar = at(g, 'barracks'), bar2 = at(g, 'barracks');
+  check(research(g, bar, 'zaciag'), 'Zaciąg rusza');
+  check(!research(g, bar2, 'pospolite'), 'Pospolite odrzucone w trakcie badania Zaciągu');
+  check(lastMsg(g).includes('albo–albo') && lastMsg(g).includes('Zaciąg'), `komunikat: ${lastMsg(g)}`);
+  steps(g, TECHS.zaciag.time + 2);
+  check(P.techs.includes('zaciag'), 'Zaciąg zbadany');
+  check(!research(g, bar2, 'pospolite'), 'Pospolite odrzucone po Zaciągu');
+  check(lastMsg(g).includes('albo–albo'), `komunikat: ${lastMsg(g)}`);
+  // druga para jest niezależna
+  check(research(g, bar2, 'dlugi_luk'), 'Długi łuk (inna para) rusza');
+});
+
+block('T4 Księstwo wymaga Biblioteki i 5 ksiąg', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm'); g.applyMods(0);
+  at(g, 'stable'); at(g, 'forge');
+  for (let i = 0; i < 2; i++) at(g, 'house');
+  addPeasants(g, 35 - P.pop);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  check(!research(g, th, 'epoka2'), 'bez Biblioteki odmowa');
+  check(lastMsg(g).includes('Biblioteka'), `komunikat: ${lastMsg(g)}`);
+  at(g, 'biblioteka');
+  P.rare.ksiegi = 4;
+  check(!research(g, th, 'epoka2'), 'z 4 księgami odmowa');
+  check(lastMsg(g).includes('Księgi 4/5'), `komunikat: ${lastMsg(g)}`);
+  check(eraNeeds(g, 0, 2).some(n => n.k === 'books' && n.text.includes('min')), `licznik czasu: ${eraNeeds(g, 0, 2).map(n => n.text).join(' | ')}`);
+  P.rare.ksiegi = 5;
+  check(research(g, th, 'epoka2'), `z 5 księgami zgoda (${eraNeeds(g, 0, 2).filter(n => !n.ok).map(n => n.text).join('; ')})`);
+  check(P.rare.ksiegi === 0, `księgi po starcie: ${P.rare.ksiegi}`);
+  g.command(0, { t: 'unresearch', bld: th.id });
+  check(P.rare.ksiegi === 5, `anulowanie zwraca księgi: ${P.rare.ksiegi}`);
+});
+
+block('T5 Królestwo: 5 badań z Księstwa', () => {
+  const g = fresh(), P = g.players[0];
+  const e1: TechId[] = ['narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm', 'pismo', 'kronika', 'piki', 'strzemiona', 'wedzarnie', 'stocznia'];
+  P.techs.push('epoka1', 'epoka2', ...e1, 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy'); g.applyMods(0);
+  P.rare.ksiegi = 35;
+  at(g, 'wieza'); at(g, 'warsztat');
+  for (let i = 0; i < 4; i++) at(g, 'house');
+  addPeasants(g, 50 - P.pop);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  check(!research(g, th, 'epoka3'), '16 badań, ale 4 z Księstwa: odmowa');
+  check(lastMsg(g).includes('5 badań z epoki Księstwo (masz 4)'), `komunikat: ${lastMsg(g)}`);
+  P.techs.push('geometria');
+  check(research(g, th, 'epoka3'), `5 z Księstwa: zgoda (${eraNeeds(g, 0, 3).filter(n => !n.ok).map(n => n.text).join('; ')})`);
+});
+
+block('T6 Korona wymaga Uniwersytetu', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  check(!research(g, th, 'epoka4'), 'bez Uniwersytetu odmowa');
+  check(lastMsg(g).includes('Uniwersytet'), `komunikat: ${lastMsg(g)}`);
+  check(JSON.stringify(eraMust(4)) === JSON.stringify(['uniwersytet', 'geometria', 'pismo']), `eraMust(4) = ${eraMust(4)}`);
+});
+
+block('T7 rzadkie w koszcie i zwrot', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'pismo'); g.applyMods(0);
+  const lib = at(g, 'biblioteka');
+  P.rare.ksiegi = 1;
+  check(!research(g, lib, 'geometria'), 'przy 1 księdze odmowa');
+  check(lastMsg(g).includes('Za mało ksiąg'), `komunikat: ${lastMsg(g)}`);
+  P.rare.ksiegi = 3;
+  check(research(g, lib, 'geometria'), 'Geometria rusza');
+  check(P.rare.ksiegi === 1, `pobrano 2 księgi (zostało ${P.rare.ksiegi})`);
+  g.command(0, { t: 'unresearch', bld: lib.id });
+  check(P.rare.ksiegi === 3, `zwrot ksiąg (${P.rare.ksiegi})`);
+});
+
+block('T8 Biblioteka: limit 1', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant').map(u => u.id);
+  const s1 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [peas[0]], kind: 'biblioteka', x: s1[0], y: s1[1] });
+  const s2 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [peas[1]], kind: 'biblioteka', x: s2[0], y: s2[1] });
+  check(g.buildings.filter(b => b.kind === 'biblioteka').length === 1, `Bibliotek: ${g.buildings.filter(b => b.kind === 'biblioteka').length}`);
+  check(lastMsg(g).includes('Masz już'), `komunikat: ${lastMsg(g)}`);
+});
+
+block('T9 Biblioteka: pierwszy skryba sam', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const pe = g.units.find(u => u.team === 0 && u.type === 'peasant')!;
+  const s1 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [pe.id], kind: 'biblioteka', x: s1[0], y: s1[1] });
+  const pop0 = P.pop;
+  const b = g.buildings.find(x => x.kind === 'biblioteka')!;
+  for (let i = 0; i < 30 * 200 && !b.done; i++) g.step(1 / 30);
+  check(b.done, 'Biblioteka ukończona');
+  check(b.crew?.length === 1 && b.crew[0].id === pe.id, `skrybów: ${b.crew?.length}`);
+  check(!g.units.includes(pe), 'chłop zniknął z mapy');
+  check(P.pop === pop0, `ludność bez zmian: ${pop0} → ${P.pop}`);
+  check(P.libs === 1, `libs = ${P.libs}`);
+  check(g.messages.some(m => m.text.startsWith('Biblioteka gotowa')), 'komunikat o skrybie');
+});
+
+block('T10 Biblioteka: tempo ksiąg', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const b = at(g, 'biblioteka');
+  steps(g, 90.1);
+  check(P.rare.ksiegi === 1, `pusta Biblioteka po 90 s: ${P.rare.ksiegi}`);
+  P.rare.ksiegi = 0;
+  g.command(0, { t: 'scribe', bld: b.id });
+  g.command(0, { t: 'scribe', bld: b.id });
+  g.command(0, { t: 'scribe', bld: b.id });
+  check(lastMsg(g).includes('wszystkie miejsca dla skrybów zajęte (2)'), `trzeci skryba odrzucony: ${lastMsg(g)}`);
+  steps(g, 180);
+  check(b.crew?.length === 2, `skrybów: ${b.crew?.length}`);
+  check(P.rare.ksiegi >= 4, `2 chłopów, po 180 s: ${P.rare.ksiegi} ksiąg`);
+  const dv = g.bookRate(0) * 60;
+  check(Math.abs(dv - (1 / LIB_BASE + 2 / LIB_SCRIBE) * 60) < 1e-9, `tempo ${dv}/min`);
+});
+
+block('T11 Biblioteka: kapłan 1,5, po Skryptorium 2', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const b = at(g, 'biblioteka');
+  const k = g.createUnit('kaplan', 0, b.x - 1, b.y);
+  priv(g).enterCrew(k, b);
+  check(Math.abs(g.bookRateOf(b) - (1 / 90 + 1.5 / 120)) < 1e-12, `kapłan: ${g.bookRateOf(b)}`);
+  P.techs.push('skryptorium');
+  check(Math.abs(g.bookRateOf(b) - (1 / 90 + 2 / 120)) < 1e-12, `kapłan po Skryptorium: ${g.bookRateOf(b)}`);
+  const s = g.createUnit('swordsman', 0, b.x - 1, b.y);
+  check(!g.canCrew(s, b), 'miecznik nie zostanie skrybą');
+});
+
+block('T12 Uniwersytet: 4 miejsca i ×1,25', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const b = at(g, 'biblioteka');
+  const r0 = g.bookRateOf(b);
+  check(g.crewCap(b) === 2, `miejsca: ${g.crewCap(b)}`);
+  P.techs.push('uniwersytet'); g.applyMods(0);
+  check(g.crewCap(b) === 4, `miejsca po Uniwersytecie: ${g.crewCap(b)}`);
+  check(Math.abs(g.bookRateOf(b) / r0 - 1.25) < 1e-9, `×${g.bookRateOf(b) / r0}`);
+});
+
+block('T13 Biblioteka: zburzenie i odbudowa za pół ceny', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const peas = g.units.filter(u => u.team === 0 && u.type === 'peasant');
+  const s1 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [peas[0].id], kind: 'biblioteka', x: s1[0], y: s1[1] });
+  const b = g.buildings.find(x => x.kind === 'biblioteka')!;
+  for (let i = 0; i < 30 * 200 && !b.done; i++) g.step(1 / 30);
+  g.command(0, { t: 'scribe', bld: b.id });
+  steps(g, 30);
+  check(b.crew?.length === 2, `skrybów: ${b.crew?.length}`);
+  check(!g.capturable(b, 1), 'Biblioteki nie da się przejąć');
+  const pop0 = P.pop;
+  b.hp = 0;
+  steps(g, 1);
+  check(!g.buildings.includes(b), 'Biblioteka zburzona');
+  check(g.units.includes(peas[0]) && P.pop === pop0, `skrybowie wrócili na mapę (ludność ${pop0} → ${P.pop})`);
+  const c = g.buildCost(0, 'biblioteka');
+  check(c.wood === 88 && c.stone === 50 && c.gold === 38, `odbudowa: ${JSON.stringify(c)}`);
+  const w0 = P.res.wood;
+  const s2 = spot(g, 'biblioteka');
+  g.command(0, { t: 'build', ids: [peas[0].id], kind: 'biblioteka', x: s2[0], y: s2[1] });
+  check(w0 - P.res.wood === 88, `pobrano ${w0 - P.res.wood} drewna`);
+});
+
+block('T14 mapy premii', () => {
+  const g = fresh(), P = g.players[0];
+  const m0 = { ...P.mods };
+  const atk0 = modAtk('spearman', P.faction, P.mods);
+  P.techs.push('piki', 'pospolite', 'zaciag', 'metalurgia', 'dlugi_luk'); g.applyMods(0);
+  check(modAtk('spearman', P.faction, P.mods) === atk0 + 1, `Piki: ${atk0} → ${modAtk('spearman', P.faction, P.mods)}`);
+  check(modArmor('peasant', P.faction, P.mods) === 1, `Pospolite: pancerz chłopa ${modArmor('peasant', P.faction, P.mods)}`);
+  check(modAtk('peasant', P.faction, P.mods) === UNITS.peasant.atk + 3, `Pospolite: atak chłopa ${modAtk('peasant', P.faction, P.mods)}`);
+  check(unitCost('swordsman', P.mods).food === 51, `Zaciąg: miecznik ${JSON.stringify(unitCost('swordsman', P.mods))}`);
+  check(unitCost('knight', P.mods).iron === 45, `Metalurgia: rycerz ${JSON.stringify(unitCost('knight', P.mods))}`);
+  const a = g.createUnit('archer', 0, g.spawns[0][0] + 2, g.spawns[0][1] + 2);
+  const r1 = g.rangeOf(a);
+  P.mods.uRange = {};
+  const r0 = g.rangeOf(a);
+  g.applyMods(0);
+  check(Math.abs((r1 - r0) / (r0 / (UNITS.archer.range + P.mods.range)) - 1) < 1e-9, `Długi łuk: ${r0} → ${r1}`);
+  check(JSON.stringify(g.players[1]?.mods.uAtk ?? {}) === '{}', `osobne mapy graczy: ${JSON.stringify(g.players[1]?.mods.uAtk)}`);
+  check(JSON.stringify(m0.uAtk) === '{}', 'mapy BASE_MODS nienaruszone');
+});
+
+block('T15 zapis: księgi, skrybowie i migracja Ostrzy', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1'); g.applyMods(0);
+  const b = at(g, 'biblioteka');
+  g.command(0, { t: 'scribe', bld: b.id });
+  steps(g, 40);
+  P.rare.ksiegi = 7; P.libs = 1;
+  check(b.crew?.length === 1 && (b.bk ?? 0) > 0, `skryba ${b.crew?.length}, bk ${b.bk}`);
+  const save = JSON.parse(JSON.stringify(g.toSave()));
+  const g2 = loadGame(save);
+  const b2 = g2.buildings.find(x => x.kind === 'biblioteka')!;
+  check(g2.players[0].rare.ksiegi === 7 && g2.players[0].libs === 1, `po wczytaniu: ${JSON.stringify(g2.players[0].rare)}, libs ${g2.players[0].libs}`);
+  check(b2.crew?.length === 1 && b2.bk === b.bk, `skryba i postęp księgi: ${b2.crew?.length}, ${b2.bk}`);
+  steps(g, 60); steps(g2, 60);
+  check(g.players[0].rare.ksiegi === g2.players[0].rare.ksiegi && g.players[0].pop === g2.players[0].pop, `po wczytaniu to samo: ${g.players[0].rare.ksiegi}/${g2.players[0].rare.ksiegi}`);
+  // stary zapis: Stal damasceńska bez Stali kutej, bez ksiąg
+  const g3 = fresh();
+  g3.players[0].techs.push('epoka1', 'epoka2', 'epoka3', 'ostrza1');
+  g3.applyMods(0);
+  const sw = g3.createUnit('swordsman', 0, g3.spawns[0][0] + 2, g3.spawns[0][1] + 2);
+  const atkOld = g3.atkOf(sw) + 2; // dawna Stal damasceńska: +2
+  g3.players[0].techs.push('ostrza2');
+  const old = JSON.parse(JSON.stringify(g3.toSave()));
+  for (const p of old.players) { delete p.rare; delete p.libs; }
+  const g4 = loadGame(old);
+  check(g4.players[0].techs.includes('kuta_stal'), 'migracja: Stal kuta dopisana');
+  check(g4.players[0].rare.ksiegi === 0 && g4.players[0].rare.sol === 0, `stary zapis: ${JSON.stringify(g4.players[0].rare)}`);
+  check(g4.atkOf(g4.unit(sw.id)!) === atkOld, `atak bez zmian: ${atkOld} → ${g4.atkOf(g4.unit(sw.id)!)}`);
+});
+
+block('T16 źródła ksiąg i techPace', () => {
+  const g = new Game({ seed: 'ruiny-3', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: true, events: false }) as G;
+  const site = g.places?.s.sites.find(s => s.kind === 'ruiny');
+  check(!!site, 'są ruiny');
+  if (site) {
+    for (const id of site.guards) { const u = g.unit(id); if (u) u.hp = 0; }
+    steps(g, 1);
+    site.guards = [];
+    const u = g.units.find(x => x.team === 0 && x.type === 'peasant')!;
+    u.x = site.x + 1.5; u.y = site.y + 0.5; u.path = []; u.order = { k: 'idle' };
+    const k0 = g.players[0].rare.ksiegi;
+    steps(g, 1.5);
+    check(g.players[0].rare.ksiegi === k0 + 3, `ruiny: ${k0} → ${g.players[0].rare.ksiegi}`);
+  }
+  const h = fresh(), P = h.players[0];
+  P.dyn = undefined; P.techs.push('epoka1'); h.applyMods(0);
+  h.techPace = { era: 3, time: 1.5, rare: 0.25 };
+  at(h, 'biblioteka');
+  const th = h.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  P.techs = P.techs.filter(t => t !== 'epoka1');
+  th.research = 'epoka1'; th.rt = 0;
+  const k = P.mods.work * P.mods.research;
+  steps(h, 180 / k - 1);
+  check(!P.techs.includes('epoka1'), 'epoka1 jeszcze trwa przed 180 s');
+  steps(h, 2);
+  check(P.techs.includes('epoka1'), `epoka1 trwa 180 s (×3) (k ${k})`);
+  steps(h, 360 - 181 + 0.2);
+  check(P.rare.ksiegi === 1, `pusta Biblioteka po 360 s przy rare 0,25: ${P.rare.ksiegi}`);
+});
+
+block('T19 komputer stawia Bibliotekę', () => {
+  const g = new Game({ seed: 'bib-ai-2', size: 256, type: 'kontynent' }, { mode: 'podboj', players: 1, bots: 1, difficulty: 'sredni', beasts: false, events: false });
+  // gracz 0 też komputer (jak w narzędziu tempo)
+  const ai0 = new SkirmishAI(0, 'sredni', g.world.gen.seedNum >>> 0);
+  g.players[0].bot = 'sredni';
+  ai0.delay(g.peaceUntil);
+  g.bots.unshift(ai0);
+  const teams = g.bots.map(b => b.team);
+  steps(g, 12 * 60);
+  for (const t of teams) {
+    const P = g.players[t];
+    const lib = g.buildings.find(b => b.team === t && b.kind === 'biblioteka' && b.done);
+    const spent = P.techs.reduce((s, x) => s + (TECHS[x].cost.ksiegi ?? 0), 0);
+    check(!!lib, `drużyna ${t}: Biblioteka ukończona`);
+    check((lib?.crew?.length ?? 0) >= 1, `drużyna ${t}: skrybów ${lib?.crew?.length ?? 0}`);
+    check(P.rare.ksiegi + spent >= 3, `drużyna ${t}: księgi ${P.rare.ksiegi} + wydane ${spent}`);
+  }
+});
+
+void BUILDINGS;
+console.log(failures ? `\nBŁĘDÓW: ${failures}` : '\nWszystkie testy drzewa przeszły.');
+process.exit(failures ? 1 : 0);

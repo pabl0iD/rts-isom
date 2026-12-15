@@ -17,6 +17,7 @@
     "balance": "esbuild tools/balance.ts --bundle --platform=node --format=esm --outfile=tools/.balance.mjs --log-level=warning && node tools/.balance.mjs",
     "online": "node tools/graj-z-kolega.mjs",
     "test:net": "npm run build && esbuild test/net.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.net.mjs --log-level=warning && node test/.net.mjs",
+    "test:drzewo": "esbuild test/drzewo.test.ts --bundle --platform=node --format=esm --outfile=test/.drzewo.mjs --log-level=warning && node test/.drzewo.mjs",
     "test:korona": "esbuild test/korona.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.korona.mjs --log-level=warning && node test/.korona.mjs",
     "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs"
   },

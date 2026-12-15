@@ -4,7 +4,7 @@ import type { NawiaView } from './undead';
 import { MissionsView, missionsView } from './missions';
 // Rozwój królestwa: pięć epok, pięć ścieżek z punktami za epoki i za czyny, zwycięstwo przez zjednoczenie ludów.
 import type { Game, Player } from './game';
-import { BUILDINGS, BuildingKind, Mods, RES_LIST, TECHS, TechId } from './rules';
+import { BUILDINGS, BUILDING_LIST, BuildingKind, LIB_BASE, LIB_SCRIBE, Mods, RES_LIST, TECHS, TechId } from './rules';
 import { DynView, dynView } from './dynasty';
 import { PlacesView, placesView } from './places';
 
@@ -12,22 +12,27 @@ import { PlacesView, placesView } from './places';
 
 export const EPOCHS = [
   { name: 'Osada', info: 'domy, farmy, magazyn, zagroda, koszary, mury' },
-  { name: 'Gród', info: 'stajnia, kuźnia, targ, świątynia, brama i bohaterowie' },
-  { name: 'Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, medycyna, murarstwo' },
-  { name: 'Królestwo', info: 'stal damasceńska, zbroje płytowe, ciężka jazda' },
+  { name: 'Gród', info: 'stajnia, kuźnia, targ, świątynia, Biblioteka, brama i bohaterowie' },
+  { name: 'Księstwo', info: 'jednostka wyjątkowa frakcji, drugi zamek, gwardia, murarstwo, w Bibliotece geometria i prawo' },
+  { name: 'Królestwo', info: 'Uniwersytet (rozbudowa Biblioteki), stal damasceńska, zbroje płytowe, ciężka jazda' },
   { name: 'Korona', info: 'szczyt potęgi: +10% ataku i zbierania, ścieżki do 5. poziomu' },
 ];
 export const ERA_TECHS: TechId[] = ['epoka1', 'epoka2', 'epoka3', 'epoka4'];
 /** Punkty ścieżek za wejście w każdą nową epokę. */
 export const ERA_POINTS = 2;
 
-/** Wymagania przejścia do epoki (oprócz kosztu badania). */
-const NEEDS: { pop: number; any?: BuildingKind[]; n?: number; techs?: number }[] = [
+/**
+ * Wymagania przejścia do epoki (oprócz kosztu badania; księgi epoki są w koszcie i w wierszu „Księgi”).
+ * any/n: n z tych budynków; bld: konkretne budynki; techs: ukończone badania (bez epok);
+ * fromEra: [epoka, n] — n badań z tej epoki; has: konkretne badania.
+ */
+export interface EraNeed { pop: number; any?: BuildingKind[]; n?: number; bld?: Partial<Record<BuildingKind, number>>; techs?: number; fromEra?: [epoch: number, n: number]; has?: TechId[]; }
+export const NEEDS: EraNeed[] = [
   { pop: 0 },
   { pop: 12, any: ['barracks', 'storehouse', 'pen', 'farm'], n: 2 },
-  { pop: 30, any: ['stable', 'forge', 'market', 'swiatynia'], n: 2 },
-  { pop: 45, techs: 8 },
-  { pop: 70, techs: 14 },
+  { pop: 35, any: ['stable', 'forge', 'market', 'swiatynia'], n: 2, bld: { biblioteka: 1 }, techs: 6 },
+  { pop: 50, any: ['wieza', 'warsztat', 'akademia', 'forteca'], n: 2, techs: 16, fromEra: [2, 5] },
+  { pop: 80, has: ['uniwersytet'], techs: 30, fromEra: [3, 6] },
 ];
 
 export function epochOf(P: Pick<Player, 'techs'>): number {
@@ -36,22 +41,111 @@ export function epochOf(P: Pick<Player, 'techs'>): number {
   return e;
 }
 
-export interface Need { text: string; ok: boolean; }
+/** Wymaganie: tekst, czy spełnione i (0.62) rodzaj — dla komputera i podpowiedzi. */
+export interface Need { text: string; ok: boolean; k?: 'pop' | 'bld' | 'techs' | 'from' | 'has' | 'books'; }
+
+/** Liczba mnoga nazw budynków w wymaganiach („8 domów”). */
+const BLD_PLURAL: Partial<Record<BuildingKind, [string, string, string]>> = {
+  house: ['dom', 'domy', 'domów'], farm: ['farma', 'farmy', 'farm'], forteca: ['forteca', 'fortece', 'fortec'], biblioteka: ['Biblioteka', 'Biblioteki', 'Bibliotek'],
+};
+export function bldCount(k: BuildingKind, n: number): string {
+  const f = BLD_PLURAL[k];
+  if (!f) return n === 1 ? BUILDINGS[k].name : `${BUILDINGS[k].name} ×${n}`;
+  if (n === 1) return f[0];
+  const d = n % 10, dd = n % 100;
+  return `${n} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? f[1] : f[2]}`;
+}
+/** Budynek, w którym bada się dane badanie (pierwszy z listy). */
+export function techHome(t: TechId): BuildingKind | null {
+  return BUILDING_LIST.find(k => BUILDINGS[k].research?.includes(t)) ?? null;
+}
+const doneCount = (g: Game, team: number, k: BuildingKind) => g.buildings.filter(b => b.team === team && b.kind === k && b.done).length;
+/** Ukończone badania drużyny (bez epok), opcjonalnie tylko z danej epoki. */
+export const techCount = (P: Pick<Player, 'techs'>, epoch?: number) => P.techs.filter(t => !TECHS[t].era && (epoch === undefined || (TECHS[t].epoch ?? 0) === epoch)).length;
 
 /** Co trzeba mieć, żeby badać przejście do epoki `era`. */
 export function eraNeeds(g: Game, team: number, era: number): Need[] {
   const n = NEEDS[era];
   if (!n) return [];
   const P = g.players[team], out: Need[] = [];
-  out.push({ text: `Ludność ${n.pop} (masz ${P.pop})`, ok: P.pop >= n.pop });
+  out.push({ text: `Ludność ${n.pop} (masz ${P.pop})`, ok: P.pop >= n.pop, k: 'pop' });
   if (n.any) {
     const have = n.any.filter(k => g.buildings.some(b => b.team === team && b.kind === k && b.done)).length;
-    out.push({ text: `${n.n} z budynków: ${n.any.map(k => BUILDINGS[k].name).join(', ')} (masz ${have})`, ok: have >= n.n! });
+    out.push({ text: `${n.n} z budynków: ${n.any.map(k => BUILDINGS[k].name).join(', ')} (masz ${have})`, ok: have >= n.n!, k: 'bld' });
+  }
+  if (n.bld) for (const [k, v] of Object.entries(n.bld) as [BuildingKind, number][]) {
+    const have = doneCount(g, team, k);
+    out.push({ text: `${bldCount(k, v)} (masz ${have})`, ok: have >= v, k: 'bld' });
+  }
+  if (n.has) for (const t of n.has) {
+    const h = techHome(t);
+    out.push({ text: `${TECHS[t].name}${h ? ` (${BUILDINGS[h].name})` : ''}`, ok: P.techs.includes(t), k: 'has' });
   }
   if (n.techs) {
-    const have = P.techs.filter(t => !TECHS[t].era).length;
-    out.push({ text: `${n.techs} ukończonych badań (masz ${have})`, ok: have >= n.techs });
+    const have = techCount(P);
+    out.push({ text: `${n.techs} ukończonych badań (masz ${have})`, ok: have >= n.techs, k: 'techs' });
   }
+  if (n.fromEra) {
+    const [e, k] = n.fromEra, have = techCount(P, e);
+    out.push({ text: `${k} badań z epoki ${EPOCHS[e].name} (masz ${have})`, ok: have >= k, k: 'from' });
+  }
+  const books = TECHS[ERA_TECHS[era - 1]]?.cost.ksiegi ?? 0;
+  if (books) out.push(booksNeed(g, team, books));
+  return out;
+}
+
+/** Wiersz ksiąg epoki z licznikiem czasu do celu: „Księgi 12/35 (brakuje 23, ok. 12 min; z 2 skrybami ok. 9 min)”. */
+function booksNeed(g: Game, team: number, books: number): Need {
+  const P = g.players[team], have = Math.floor(P.rare.ksiegi), ok = have >= books;
+  let text = `Księgi ${have}/${books}`;
+  const lib = g.libraryOf(team);
+  if (!ok) {
+    const miss = books - have;
+    if (!lib) text += ` (brakuje ${miss}; postaw Bibliotekę)`;
+    else {
+      const rate = g.bookRate(team) * 60;
+      const min = (r: number) => Math.max(1, Math.ceil((miss - (lib.bk ?? 0)) / r));
+      text += ` (brakuje ${miss}, ok. ${min(rate)} min`;
+      const cap = g.crewCap(lib), crew = lib.crew?.length ?? 0;
+      if (crew < cap) {
+        // z pełnym składem: wolne miejsca zajęte przez chłopów (waga 1)
+        const full = rate + ((cap - crew) / LIB_SCRIBE) * P.mods.books * g.techPace.rare * 60;
+        text += `; z ${cap} skrybami ok. ${min(full)} min`;
+      }
+      text += ')';
+    }
+  }
+  return { text, ok, k: 'books' };
+}
+
+/** 0.62: wymagania krzyżowe badania (badania z innych budynków, ukończone budynki, ludność). */
+export function techNeeds(g: Game, team: number, id: TechId): Need[] {
+  const n = TECHS[id]?.needs;
+  if (!n) return [];
+  const P = g.players[team], out: Need[] = [];
+  for (const t of n.techs ?? []) {
+    const h = techHome(t);
+    out.push({ text: `${TECHS[t].name}${h ? ` (${BUILDINGS[h].name})` : ''}`, ok: P.techs.includes(t), k: 'has' });
+  }
+  for (const [k, v] of Object.entries(n.bld ?? {}) as [BuildingKind, number][]) {
+    const have = doneCount(g, team, k);
+    out.push({ text: `${bldCount(k, v)} (masz ${have})`, ok: have >= v, k: 'bld' });
+  }
+  if (n.pop) out.push({ text: `ludność ${n.pop} (masz ${P.pop})`, ok: P.pop >= n.pop, k: 'pop' });
+  return out;
+}
+
+/** Badania konieczne do epoki `era` (NEEDS.has razem z ich łańcuchem req i needs.techs), od celu do korzeni. */
+export function eraMust(era: number): TechId[] {
+  const out: TechId[] = [];
+  const add = (t: TechId) => {
+    if (out.includes(t)) return;
+    out.push(t);
+    const d = TECHS[t];
+    if (d.req) add(d.req);
+    for (const x of d.needs?.techs ?? []) add(x);
+  };
+  for (const t of NEEDS[era]?.has ?? []) add(t);
   return out;
 }
 
@@ -169,6 +263,8 @@ export interface DevView {
   lg: LegendsView | null;
   /** Nawia: nekropolia, krypty, kiedy następny pochód. */
   nw?: NawiaView | null;
+  /** 0.62: Biblioteka: księgi na minutę, skrybowie w środku i miejsca (null: brak ukończonej Biblioteki). */
+  lib?: { rate: number; crew: number; cap: number } | null;
 }
 
 export function devView(g: Game, team: number): DevView {
@@ -188,8 +284,15 @@ export function devView(g: Game, team: number): DevView {
     lg: legendsView(g, team),
     nw: g.nawia ? g.nawia.view(g) : null,
     wr: g.war ? g.war.view(g, team) : null,
+    lib: libView(g, team),
   };
 }
+function libView(g: Game, team: number): DevView['lib'] {
+  const b = g.libraryOf(team);
+  return b ? { rate: Math.round(g.bookRateOf(b) * 60 * 100) / 100, crew: b.crew?.length ?? 0, cap: g.crewCap(b) } : null;
+}
+/** Tempo Biblioteki przy stałym składzie (podgląd w opisie): księgi na minutę. */
+export const libRatePerMin = (w: number, books = 1) => Math.round((1 / LIB_BASE + w / LIB_SCRIBE) * books * 6000) / 100;
 
 /** Komputer: kolejne epoki, gdy stać go z zapasem, i punkty ścieżek. */
 export const BOT_PATH_ORDER: PathId[] = ['ziemia', 'wojna', 'wiedza', 'wojna', 'handel', 'wiara', 'ziemia', 'wojna', 'wiedza', 'wiara'];

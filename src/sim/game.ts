@@ -5,11 +5,11 @@ import { MapParams } from './mapgen';
 import { findPath, freeTilesAround, pathStats, reachableTilesAround } from './pathfinding';
 import { Rng } from './rng';
 import {
-  FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_MODS, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
+  FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, unitCost, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
-  flammable,
+  flammable, newMods, LIB_BASE, LIB_SCRIBE, RARE_GENITIVE, RARE_LIST, Rare, TechCost, scribeWeight,
 } from './rules';
 import { WeatherFx, weatherAt, weatherFx } from './weather';
 import { BOT_NAMES, BotState, Difficulty, SkirmishAI } from './skirmish';
@@ -25,7 +25,7 @@ import { REALM_FROM, kindLabel } from './regions';
 import { Nawia, NawiaState, nightMul } from './undead';
 import { Wilds, WildsState } from './wilds';
 import { Steward, assign, updateStewards } from './steward';
-import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, unityFor } from './dev';
+import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, techNeeds, unityFor } from './dev';
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
 import { AVOID, NAVAL, World } from './world';
@@ -59,7 +59,7 @@ export type Order =
   /** Wejście do umocnienia (załoga). */
   | { k: 'garrison'; bld: number }
   /** Handel: koga kursuje między własną przystanią (home) a portem (port); leg 0 tam, 1 z powrotem; ładunek w pay. */
-  | { k: 'trade'; port: number; home: number; leg: 0 | 1; dx: number; dy: number; pay?: Partial<Record<Res, number>>; item?: ItemId; trips: number; earned: number };
+  | { k: 'trade'; port: number; home: number; leg: 0 | 1; dx: number; dy: number; pay?: Partial<Record<Res, number>>; item?: ItemId; trips: number; earned: number; /** 0.62: księgi z kursu (klasztor) */ rk?: number };
 
 /** Szyk oddziału: kształt przy marszu i premie w walce, póki żołnierz trzyma szereg (co najmniej dwóch sąsiadów w szyku). */
 export type Formation = 'linia' | 'klin' | 'kolumna' | 'luzem' | 'czworobok';
@@ -227,6 +227,8 @@ export interface Building {
   fcd?: number;
   volley?: number;
   crew?: Unit[];
+  /** 0.62: Biblioteka: postęp bieżącej księgi (0..1). */
+  bk?: number;
 }
 
 export interface Player {
@@ -261,6 +263,10 @@ export interface Player {
   strike?: [number, number, number];
   /** Zebrane surowce od początku (do tempa w panelu gospodarki; nie zapisywane). */
   got?: Record<Res, number>;
+  /** 0.62: rzadkie surowce (księgi; sól od 0.63) — osobny licznik, nie ma ich na targu. */
+  rare: Record<Rare, number>;
+  /** 0.62: ile Bibliotek gracz już ukończył (odbudowa za pół ceny). */
+  libs?: number;
 }
 
 export interface Projectile {
@@ -417,6 +423,8 @@ export type Command =
   | { t: 'stance'; ids: number[]; s: number }
   /** Salwa (doktryna strzelecka): zaznaczeni strzelcy strzelają od razu z premią. */
   | { t: 'volley'; ids: number[] }
+  /** 0.62: najbliższy chłop idzie do Biblioteki jako skryba. */
+  | { t: 'scribe'; bld: number }
   /** Patrol między obecnym miejscem a (x, y). */
   | { t: 'patrol'; ids: number[]; x: number; y: number }
   /** Straż przy jednostce albo budynku. */
@@ -571,6 +579,8 @@ export class Game {
   /** Tempo najazdów i koniec czasu pokoju na start (s): wcześniej nikt nie atakuje. */
   readonly pace: Pace;
   readonly peaceUntil: number;
+  /** 0.62: tempo rozwoju (tryb Korona ustawia je na serwerze; nie zapisywane): czas badań epok ×era, zwykłych od Księstwa ×time, księgi ×rare. */
+  techPace = { era: 1, time: 1, rare: 1 };
   private rng: Rng;
   rnd = () => this.rng.next();
   steps = 0;
@@ -636,7 +646,7 @@ export class Game {
       res: { ...START_RES }, pop: 0, popCap: 0,
       faction: opts.factions?.[i] ?? (isBot(i) ? FACTION_LIST[(seed + i * 3) % FACTION_LIST.length] : i >= humans ? 'europa' : FACTION_LIST[i % 4]),
       ally: i === deadTeam ? 600 : i === rebelTeam ? 400 : i === raidTeam ? 300 : nationTeam(i) ? 200 + i : i === this.beastTeam ? 99 : opts.mode === 'najazd' ? (i === aiTeam ? 1 : 0) : i,
-      ai: i >= humans, techs: [], relics: [], mods: { ...BASE_MODS, income: {} }, bot: isBot(i) ? diff : null, dev: newDev(),
+      ai: i >= humans, techs: [], relics: [], mods: newMods(), bot: isBot(i) ? diff : null, dev: newDev(), rare: { ksiegi: 0, sol: 0 },
     }));
     // dynastie władców (osobne losowanie, żeby nie zmieniać reszty świata)
     if (opts.mode !== 'bitwa') {
@@ -1219,18 +1229,32 @@ export class Game {
     if (this.messages.length > 300) this.messages.splice(0, this.messages.length - 150);
   }
 
-  private afford(team: number, c: Cost, quiet = false): boolean {
+  private afford(team: number, c: TechCost, quiet = false): boolean {
     const p = this.players[team];
     for (const r of RES_LIST) if ((c[r] || 0) > p.res[r]) {
       if (!quiet) this.msg(team, `Za mało ${RES_GENITIVE[r]}: potrzeba ${costText(c)}`, 'warn');
       return false;
     }
+    for (const r of RARE_LIST) if ((c[r] || 0) > p.rare[r]) {
+      if (!quiet) this.msg(team, `Za mało ${RARE_GENITIVE[r]}: potrzeba ${costText(c)}`, 'warn');
+      return false;
+    }
     return true;
   }
 
-  private pay(team: number, c: Cost, sign = 1) {
+  private pay(team: number, c: TechCost, sign = 1) {
     const p = this.players[team];
     for (const r of RES_LIST) p.res[r] -= sign * (c[r] || 0);
+    for (const r of RARE_LIST) if (c[r]) p.rare[r] -= sign * c[r]!;
+  }
+
+  /** 0.62: koszt budynku dla drużyny: odbudowa Biblioteki za pół ceny. */
+  buildCost(team: number, kind: BuildingKind): Cost {
+    const c = BUILDINGS[kind].cost;
+    if (kind !== 'biblioteka' || !((this.players[team]?.libs ?? 0) > 0)) return c;
+    const out: Cost = {};
+    for (const [r, v] of Object.entries(c) as [Res, number][]) out[r] = Math.ceil(v / 2);
+    return out;
   }
 
   private recountPop() {
@@ -1264,8 +1288,26 @@ export class Game {
       case 'stop': for (const u of own(c.ids)) this.setOrder(u, IDLE); break;
       case 'garrison': {
         const b = this.bldById.get(c.bld);
-        if (!b || b.team !== team || !b.done || !BUILDINGS[b.kind].crew) break;
-        for (const u of own(c.ids)) if (this.canCrew(u)) this.setOrder(u, { k: 'garrison', bld: b.id });
+        if (!b || b.team !== team || !b.done || !this.crewCap(b)) break;
+        for (const u of own(c.ids)) if (this.canCrew(u, b)) this.setOrder(u, { k: 'garrison', bld: b.id });
+        break;
+      }
+      case 'scribe': {
+        const b = this.bldById.get(c.bld);
+        if (!b || b.team !== team || !b.done || b.kind !== 'biblioteka') break;
+        const cap = this.crewCap(b);
+        const taken = (b.crew?.length ?? 0) + this.units.filter(u => u.team === team && u.order.k === 'garrison' && u.order.bld === b.id).length;
+        if (taken >= cap) { this.msg(team, `Biblioteka: wszystkie miejsca dla skrybów zajęte (${cap})`, 'warn'); break; }
+        const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+        let best: Unit | null = null, bd = Infinity;
+        for (const u of this.units) {
+          if (u.team !== team || u.type !== 'peasant' || u.hp <= 0 || u.life > 0 || u.order.k === 'build' || u.order.k === 'garrison') continue;
+          if (u.flee && u.flee > this.time) continue;
+          const d = (u.x - cx) ** 2 + (u.y - cy) ** 2;
+          if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; }
+        }
+        if (!best) { this.msg(team, 'Biblioteka: nie ma wolnego chłopa, który mógłby zostać skrybą', 'warn'); break; }
+        this.setOrder(best, { k: 'garrison', bld: b.id });
         break;
       }
       case 'ungarrison': {
@@ -1283,7 +1325,7 @@ export class Game {
       }
       case 'sortie': {
         const b = this.bldById.get(c.bld);
-        if (b && b.team === team && b.crew?.length) this.sortie(b);
+        if (b && b.team === team && b.crew?.length && BUILDINGS[b.kind].fort) this.sortie(b);
         break;
       }
       case 'seatrade': {
@@ -1416,9 +1458,11 @@ export class Game {
         const def = BUILDINGS[c.kind];
         if (def.nation) break;
         if (!this.epochOk(team, def.epoch)) { this.msg(team, `${def.name}: potrzebna epoka ${EPOCHS[def.epoch!].name}`, 'warn'); break; }
+        if (def.limit && this.buildings.filter(o => o.team === team && o.kind === c.kind).length >= def.limit) { this.msg(team, `Masz już: ${def.name}`, 'warn'); break; }
         if (!this.canPlace(c.kind, c.x, c.y, team)) { this.msg(team, 'Nie można tu budować', 'warn'); break; }
-        if (!this.afford(team, def.cost)) break;
-        this.pay(team, def.cost);
+        const bc = this.buildCost(team, c.kind);
+        if (!this.afford(team, bc)) break;
+        this.pay(team, bc);
         // brama w miejscu własnego muru zastępuje odcinek
         if (def.gate) {
           const wall = this.buildings.find(b => b.kind === 'wall' && b.team === team && b.x === c.x && b.y === c.y);
@@ -1497,9 +1541,16 @@ export class Game {
         if (tech.req && !P.techs.includes(tech.req)) { this.msg(team, `Najpierw: ${TECHS[tech.req].name}`, 'warn'); break; }
         if (tech.faith && P.faith !== tech.faith) break;
         if (tech.faction && P.faction !== tech.faction) break;
-        // doktryna: jedna z grupy na całą grę (także gdy inna z grupy jest właśnie badana)
-        if (tech.group && (P.techs.some(x => TECHS[x].group === tech.group) || this.buildings.some(o => o.team === team && o.research && TECHS[o.research].group === tech.group))) { this.msg(team, `${tech.name}: doktrynę z tej epoki już wybrano`, 'warn'); break; }
+        // doktryna albo wybór albo–albo: jedna z grupy na całą grę (także gdy inna z grupy jest właśnie badana)
+        if (tech.group) {
+          const other = P.techs.find(x => TECHS[x].group === tech.group) ?? this.buildings.find(o => o.team === team && o.research && TECHS[o.research].group === tech.group)?.research;
+          if (other) { this.msg(team, tech.group.startsWith('w_') ? `${tech.name}: wybrano już ${TECHS[other].name} (albo–albo)` : `${tech.name}: doktrynę z tej epoki już wybrano`, 'warn'); break; }
+        }
         if (!this.epochOk(team, tech.epoch)) { this.msg(team, `${tech.name}: potrzebna epoka ${EPOCHS[tech.epoch!].name}`, 'warn'); break; }
+        {
+          const tn = techNeeds(this, team, c.tech).filter(n => !n.ok);
+          if (tn.length) { this.msg(team, `${tech.name}: jeszcze nie: ${tn.map(n => n.text).join('; ')}`, 'warn'); break; }
+        }
         if (tech.era) {
           if (tech.era !== epochOf(P) + 1) break;
           const miss = eraNeeds(this, team, tech.era).filter(n => !n.ok);
@@ -2327,24 +2378,38 @@ export class Game {
   // ---------- umocnienia ----------
 
   /** Kto może wejść do załogi: piechota, strzelcy i jazda (nie chłopi, nie machiny, nie statki, nie bohaterowie). */
-  canCrew(u: Unit): boolean {
+  canCrew(u: Unit, b?: Building): boolean {
     const d = UNITS[u.type];
+    // 0.62: Biblioteka: skrybami są chłopi, kapłani i mnisi
+    if (b?.kind === 'biblioteka') return (u.type === 'peasant' || u.type === 'kaplan' || u.type === 'mnich') && u.life <= 0;
     return !d.gatherer && !d.civil && !d.animal && !d.ship && !d.siegeOnly && !d.hero && !d.boss && !d.beast && u.type !== 'katapulta' && u.life <= 0;
+  }
+
+  /** Miejsca załogi (umocnienia) albo skrybów (Biblioteka: 2, Uniwersytet 4). */
+  crewCap(b: Building): number {
+    const def = BUILDINGS[b.kind];
+    return def.crew ?? (def.scribes ? def.scribes + (this.players[b.team]?.mods.scribes ?? 0) : 0);
+  }
+  /** Jednostka wchodzi do środka budynku (załoga albo skryba): znika z mapy, ale liczy się do ludności. */
+  private enterCrew(u: Unit, b: Building) {
+    (b.crew ??= []).push(u);
+    u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined; u.sortie = undefined;
+    if (u.carry) { u.carry = null; u.carryN = 0; }
+    this.units = this.units.filter(v => v !== u);
+    this.unitById.delete(u.id);
+    this.recountPop();
   }
 
   private updateGarrison(u: Unit, o: Extract<Order, { k: 'garrison' }>, dt: number) {
     const b = this.bldById.get(o.bld);
-    if (!b || b.hp <= 0 || b.team !== u.team || !b.done) { this.setOrder(u, IDLE); return; }
-    const cap = BUILDINGS[b.kind].crew ?? 0;
-    if ((b.crew?.length ?? 0) >= cap) { this.setOrder(u, IDLE); if (!this.players[u.team].ai) this.msg(u.team, `${BUILDINGS[b.kind].name}: załoga pełna (${cap})`, 'warn'); return; }
-    if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) <= 1.4) {
-      (b.crew ??= []).push(u);
-      u.order = IDLE; u.path = []; u.pathIndex = 0; u.moving = false; u.form = undefined; u.sortie = undefined;
-      this.units = this.units.filter(v => v !== u);
-      this.unitById.delete(u.id);
-      this.recountPop();
+    if (!b || b.hp <= 0 || b.team !== u.team || !b.done || !this.canCrew(u, b)) { this.setOrder(u, IDLE); return; }
+    const cap = this.crewCap(b);
+    if ((b.crew?.length ?? 0) >= cap) {
+      this.setOrder(u, IDLE);
+      if (!this.players[u.team].ai) this.msg(u.team, b.kind === 'biblioteka' ? `Biblioteka: wszystkie miejsca dla skrybów zajęte (${cap})` : `${BUILDINGS[b.kind].name}: załoga pełna (${cap})`, 'warn');
       return;
     }
+    if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) <= 1.4) { this.enterCrew(u, b); return; }
     if (u.pathIndex >= u.path.length && !u.pathWait && u.think <= 0) { u.think = 0.5; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size); }
     this.follow(u, dt);
   }
@@ -2394,6 +2459,7 @@ export class Game {
         if (this.rnd() < RARE_CHANCE) o.item = TRADE_GOODS[who.kind].item;
         const N = this.nations?.of(port.team);
         if (N && (N.rep[u.team] ?? 0) < TRADE_REP_CAP) this.nations!.change(this, N, u.team, 1, 'udany kurs kupiecki', true);
+        o.rk = TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0;
         o.leg = 1;
         const d = this.dockFor(home, u);
         if (!d) { stop(`${UNITS[u.type].name}: nie ma drogi powrotnej do przystani`); return; }
@@ -2404,6 +2470,7 @@ export class Game {
         let sum = 0;
         for (const r of RES_LIST) if (o.pay?.[r]) { P.res[r] += o.pay[r]!; sum += o.pay[r]!; }
         if (o.item) { this.giveItemTo(u.team, o.item); if (!ai) this.msg(u.team, `Koga przywiozła rzadkość: ${ITEMS[o.item].name} (${who.name})`, 'info', [home.x, home.y]); }
+        if (o.rk) { P.rare.ksiegi += o.rk; o.rk = 0; }
         if (o.trips === 0) this.chronicle.trade(this, u.team, port, who.name);
         o.trips++; o.earned += sum; o.pay = undefined; o.item = undefined;
         if (!ai && o.trips === 1) this.msg(u.team, `Pierwszy kurs do portu (${who.name}): +${sum} surowców. Koga pływa dalej sama.`, 'info', [home.x, home.y]);
@@ -2863,7 +2930,9 @@ export class Game {
     if (!b.done) return;
     const p = this.players[b.team];
     if (b.research) {
-      b.rt += dt * p.mods.work * p.mods.research;
+      // tryb Korona (techPace): epoki i badania od Księstwa trwają dłużej
+      const T = TECHS[b.research], k = T.era ? this.techPace.era : (T.epoch ?? 0) >= 2 ? this.techPace.time : 1;
+      b.rt += dt * p.mods.work * p.mods.research / k;
       if (b.rt >= TECHS[b.research].time) {
         const id = b.research;
         b.research = null; b.rt = 0;
@@ -2887,6 +2956,7 @@ export class Game {
         this.recountPop();
       }
     }
+    if (b.kind === 'biblioteka') this.updateLibrary(b, dt);
     if (!b.queue.length) return;
     // zwierzęta nie wliczają się do ludności, ale zagroda ma ograniczone miejsce
     if (isAnimal(b.queue[0])) {
@@ -2926,6 +2996,23 @@ export class Game {
         this.command(b.team, { t: 'gather', ids: [u.id], x: rx, y: ry });
       } else this.setOrder(u, { k: 'move', x: rx, y: ry });
     }
+  }
+
+  /** 0.62: tempo pisania ksiąg w Bibliotece (księgi na sekundę). */
+  bookRateOf(b: Building): number {
+    const P = this.players[b.team];
+    const w = (b.crew ?? []).reduce((s, u) => s + scribeWeight(u.type, P.techs), 0);
+    return (1 / LIB_BASE + w / LIB_SCRIBE) * P.mods.books * this.techPace.rare;
+  }
+  /** Ukończona Biblioteka drużyny (albo null). */
+  libraryOf(team: number): Building | null {
+    return this.buildings.find(b => b.team === team && b.kind === 'biblioteka' && b.done && b.hp > 0) ?? null;
+  }
+  /** Księgi na sekundę dla drużyny (0 bez Biblioteki). */
+  bookRate(team: number): number { const b = this.libraryOf(team); return b ? this.bookRateOf(b) : 0; }
+  private updateLibrary(b: Building, dt: number) {
+    b.bk = (b.bk ?? 0) + dt * this.bookRateOf(b);
+    if (b.bk >= 1) { const n = Math.floor(b.bk); b.bk -= n; this.players[b.team].rare.ksiegi += n; }
   }
 
   private updateUnit(u: Unit, dt: number) {
@@ -3515,7 +3602,7 @@ export class Game {
   /** Przelicza modyfikatory drużyny i dopasowuje zdrowie jednostek oraz murów. */
   applyMods(team: number) {
     const p = this.players[team];
-    const m: Mods = { ...BASE_MODS, income: {} };
+    const m: Mods = newMods();
     for (const t of p.techs) TECHS[t].apply(m);
     for (const r of p.relics) ARTIFACTS[r].apply(m);
     applyPathMods(m, p.dev);
@@ -3577,7 +3664,8 @@ export class Game {
 
   rangeOf(u: Unit): number {
     const d = UNITS[u.type];
-    return d.ranged ? (d.range + this.players[u.team].mods.range) * this.wfx.range : d.range;
+    const m = this.players[u.team].mods;
+    return d.ranged ? (d.range + m.range + (m.uRange[u.type] ?? 0)) * this.wfx.range : d.range;
   }
 
   speedOf(u: Unit): number {
@@ -3655,6 +3743,15 @@ export class Game {
         this.recountPop();
         if (!def.wall) this.msg(b.team, `Ukończono: ${def.name}`);
         this.chronicle.built1(this, b);
+        if (b.kind === 'biblioteka') {
+          const P = this.players[b.team];
+          P.libs = (P.libs ?? 0) + 1;
+          // pierwszy skryba wchodzi sam: budowniczy, który kończy Bibliotekę
+          if (!b.crew?.length && u.team === b.team && this.canCrew(u, b)) {
+            this.enterCrew(u, b);
+            if (!P.ai) this.msg(b.team, 'Biblioteka gotowa. Jeden z budowniczych został skrybą (Skryba +: kolejni)');
+          }
+        }
       }
     } else {
       if (u.pathIndex >= u.path.length && !u.pathWait) {
@@ -3699,7 +3796,7 @@ export class Game {
   /** Czy drużyna może przejąć ten budynek (gotowy, nie mur ani brama, nie siedziba ludu). */
   capturable(b: Building, team: number): boolean {
     const def = BUILDINGS[b.kind];
-    return b.done && !def.wall && !def.gate && !def.nation && this.contender(team) && this.isEnemy(b.team, team) && !this.nations?.of(b.team);
+    return b.done && !def.wall && !def.gate && !def.nation && b.kind !== 'biblioteka' && this.contender(team) && this.isEnemy(b.team, team) && !this.nations?.of(b.team);
   }
 
   /** Postęp przejmowania: liczy przejmujących przy budynku i obrońców w pobliżu. */
@@ -4283,7 +4380,7 @@ export class Game {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
-      players: this.players.map(p => ({ res: { ...p.res }, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
+      players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, press: this.press.length ? this.press.map(p => p ? [...p] as [number, number] : null) : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
@@ -4353,7 +4450,13 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
-    d.players.forEach((p, t) => { if (!this.players[t]) return; this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; } });
+    d.players.forEach((p, t) => {
+      if (!this.players[t]) return;
+      // 0.62: stare zapisy bez ksiąg; kto miał Stal damasceńską (dawniej Ostrza II), dostaje Stal kutą (nowe Ostrza II)
+      this.players[t].rare = { ksiegi: 0, sol: 0, ...p.rare }; this.players[t].libs = p.libs;
+      if (p.techs.includes('ostrza2') && !p.techs.includes('kuta_stal')) p.techs.push('kuta_stal');
+      this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; }
+    });
     this.unity = d.unity ?? null;
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
     this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.press = (d.press ?? []).map(p => p ?? [0, 0]); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
@@ -4388,7 +4491,7 @@ export class Game {
 export const pathCounter = { n: 0 };
 
 export const SAVE_VERSION = 2;
-export const REPLAY_VERSION = 1;
+export const REPLAY_VERSION = 2;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
@@ -4421,7 +4524,7 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
-  players: { res: Record<Res, number>; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
+  players: { res: Record<Res, number>; rare?: Record<Rare, number>; libs?: number; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */
