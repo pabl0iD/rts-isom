@@ -9499,7 +9499,7 @@ var TECHS = {
     m.cavSpeed *= 1.1;
     m.shod = 1;
   } },
-  ciezkajazda: { epoch: 3, name: "Ci\u0119\u017Cka jazda", info: "jazda ma o 25% wi\u0119cej zdrowia", cost: { food: 150, gold: 150 }, time: 60, apply: (m) => {
+  ciezkajazda: { epoch: 3, short: "Pancerni", name: "Ci\u0119\u017Cka jazda", info: "jazda ma o 25% wi\u0119cej zdrowia", cost: { food: 150, gold: 150 }, time: 60, apply: (m) => {
     m.cavHp *= 1.25;
   } },
   gwardia: { epoch: 2, name: "Gwardia", info: "miecznicy: +25% zdrowia i +2 ataku", cost: { food: 200, gold: 150 }, time: 55, apply: (m) => {
@@ -9523,9 +9523,9 @@ var TECHS = {
   } },
   cz_leczenie: { short: "Leczenie", epoch: 1, name: "Czar: Leczenie", info: "czarodzieje lecz\u0105 rannych sojusznik\xF3w", cost: { gold: 150, food: 100 }, time: 40, apply: () => {
   } },
-  cz_lod: { short: "Burza lodowa", epoch: 2, name: "Czar: Burza lodowa", info: "czarodzieje rani\u0105 i spowalniaj\u0105 skupiska wrog\xF3w", cost: { gold: 220, stone: 80 }, time: 55, apply: () => {
+  cz_lod: { short: "Burza lodu", epoch: 2, name: "Czar: Burza lodowa", info: "czarodzieje rani\u0105 i spowalniaj\u0105 skupiska wrog\xF3w", cost: { gold: 220, stone: 80 }, time: 55, apply: () => {
   } },
-  cz_kamien: { short: "Petryfikacja", epoch: 3, name: "Czar: Petryfikacja", info: "czarodzieje zamieniaj\u0105 w kamie\u0144 najsilniejszego wroga w pobli\u017Cu (8 s)", cost: { gold: 300, stone: 150 }, time: 70, req: "cz_ogien", apply: () => {
+  cz_kamien: { short: "Kamie\u0144", epoch: 3, name: "Czar: Petryfikacja", info: "czarodzieje zamieniaj\u0105 w kamie\u0144 najsilniejszego wroga w pobli\u017Cu (8 s)", cost: { gold: 300, stone: 150 }, time: 70, req: "cz_ogien", apply: () => {
   } },
   runy: { epoch: 2, name: "Runy", info: "wie\u017Ca zaklina bro\u0144 \u017Co\u0142nierzy stoj\u0105cych obok: runa ognia, lodu albo krwi", cost: { gold: 250, iron: 100 }, time: 60, apply: () => {
   } },
@@ -9554,13 +9554,13 @@ var TECHS = {
     m.cavAtk += 1;
     m.cavArmor += 1;
   } },
-  dziesiecina: { epoch: 1, faith: "chrzest", name: "Dziesi\u0119cina", info: "dziesi\u0119cina ro\u015Bnie: kolejne +6 z\u0142ota na minut\u0119", cost: { food: 150, gold: 50 }, time: 45, apply: (m) => {
+  dziesiecina: { epoch: 1, faith: "chrzest", short: "Danina", name: "Dziesi\u0119cina", info: "dziesi\u0119cina ro\u015Bnie: kolejne +6 z\u0142ota na minut\u0119", cost: { food: 150, gold: 50 }, time: 45, apply: (m) => {
     m.income.gold = (m.income.gold ?? 0) + 0.1;
   } },
   relikwie: { epoch: 2, faith: "chrzest", name: "Relikwie", info: "relikwie niesione przed wojskiem: \u017Co\u0142nierze i okr\u0119ty wojenne maj\u0105 o 10% wi\u0119cej zdrowia", cost: { gold: 300, stone: 150 }, time: 60, apply: (m) => {
     m.milHp *= 1.1;
   } },
-  skryptorium: { epoch: 2, faith: "chrzest", name: "Skryptorium", info: "badania o 20% szybsze; kap\u0142ani i mnisi w Bibliotece pisz\u0105 za dw\xF3ch", cost: { wood: 150, gold: 200 }, time: 55, apply: (m) => {
+  skryptorium: { epoch: 2, faith: "chrzest", short: "Kopi\u015Bci", name: "Skryptorium", info: "badania o 20% szybsze; kap\u0142ani i mnisi w Bibliotece pisz\u0105 za dw\xF3ch", cost: { wood: 150, gold: 200 }, time: 55, apply: (m) => {
     m.research *= 1.2;
   } },
   // 0.52: doktryny w zamku (jedna z trzech w Księstwie i jedna z trzech w Królestwie)
@@ -9597,7 +9597,7 @@ var TECHS = {
   f_cechy: { epoch: 1, faction: "europa", short: "Cechy", name: "Cechy rzemie\u015Blnicze", info: "budowa i naprawa o 30% szybsze", cost: { wood: 150, gold: 100 }, time: 45, apply: (m) => {
     m.build *= 1.3;
   } },
-  f_cienie: { epoch: 2, faction: "azja", short: "Szko\u0142a cieni", name: "Szko\u0142a cieni", info: "ninja: +2 ataku i o 15% szybsi", cost: { food: 200, gold: 200 }, time: 60, apply: (m) => {
+  f_cienie: { epoch: 2, faction: "azja", short: "Cienie", name: "Szko\u0142a cieni", info: "ninja: +2 ataku i o 15% szybsi", cost: { food: 200, gold: 200 }, time: 60, apply: (m) => {
     m.uniqAtk += 2;
     m.uniqSpeed *= 1.15;
   } },
@@ -9659,13 +9659,13 @@ var TECHS = {
   plodozmian: { epoch: 1, name: "P\u0142odozmian", info: "farmy daj\u0105 o 20% wi\u0119cej \u017Cywno\u015Bci", cost: { wood: 150, gold: 50 }, time: 40, apply: (m) => {
     m.farmYield *= 1.2;
   } },
-  nawadnianie: { epoch: 2, short: "Nawadnianie", name: "Nawadnianie", info: "farmy daj\u0105 o kolejne 15% wi\u0119cej", cost: { wood: 200, stone: 100, gold: 100 }, time: 55, req: "plodozmian", apply: (m) => {
+  nawadnianie: { epoch: 2, short: "Kana\u0142y", name: "Nawadnianie", info: "farmy daj\u0105 o kolejne 15% wi\u0119cej", cost: { wood: 200, stone: 100, gold: 100 }, time: 55, req: "plodozmian", apply: (m) => {
     m.farmYield *= 1.15;
   } },
   feudalizm: { epoch: 1, name: "Feudalizm", info: "ch\u0142opi o 25% ta\u0144si", cost: { food: 100, gold: 50 }, time: 45, apply: (m) => {
     m.peasantCost *= 0.75;
   } },
-  architektura: { epoch: 1, short: "Architekt.", name: "Architektura", info: "budowa o 20% szybsza; prowadzi do Murarstwa", cost: { wood: 150, stone: 150 }, time: 45, apply: (m) => {
+  architektura: { epoch: 1, short: "Architekt", name: "Architektura", info: "budowa o 20% szybsza; prowadzi do Murarstwa", cost: { wood: 150, stone: 150 }, time: 45, apply: (m) => {
     m.build *= 1.2;
   } },
   musztra: { epoch: 1, name: "Musztra", info: "koszary szkol\u0105 o 25% szybciej", cost: { food: 150, gold: 80 }, time: 40, apply: (m) => {
@@ -9673,7 +9673,7 @@ var TECHS = {
   } },
   sztuka_jazdy: { epoch: 1, short: "Siod\u0142o", name: "Sztuka jazdy konnej", info: "pozwala szkoli\u0107 konnych \u0142ucznik\xF3w", cost: { food: 150, gold: 100 }, time: 40, apply: () => {
   } },
-  hodowla_koni: { epoch: 2, short: "Hodowla k.", name: "Hodowla koni", info: "jazda o 20% ta\u0144sza", cost: { food: 250, gold: 150 }, time: 55, req: "sztuka_jazdy", apply: (m) => {
+  hodowla_koni: { epoch: 2, short: "Stadnina", name: "Hodowla koni", info: "jazda o 20% ta\u0144sza", cost: { food: 250, gold: 150 }, time: 55, req: "sztuka_jazdy", apply: (m) => {
     m.cavCost *= 0.8;
   } },
   inzynieria: { epoch: 2, name: "In\u017Cynieria", info: "tarany i katapulty zadaj\u0105 o 25% wi\u0119cej obra\u017Ce\u0144; pozwala budowa\u0107 katapulty", cost: { wood: 250, gold: 150 }, time: 55, apply: (m) => {
@@ -9700,7 +9700,7 @@ var TECHS = {
   hart_ciala: { epoch: 2, short: "Hart cia\u0142a", name: "Hartowanie cia\u0142a", info: "ka\u017Cdy stopie\u0144 daje dodatkowo +10% zdrowia", cost: { food: 250, gold: 150 }, time: 55, apply: (m) => {
     m.rankHp += 0.1;
   } },
-  bohaterstwo: { epoch: 3, short: "Bohaterstwo", name: "Bohaterstwo", info: "wojsko z awansem (weteran, elita, bohater): +1 ataku", cost: { food: 300, gold: 300 }, time: 70, req: "nauka", apply: (m) => {
+  bohaterstwo: { epoch: 3, short: "M\u0119stwo", name: "Bohaterstwo", info: "wojsko z awansem (weteran, elita, bohater): +1 ataku", cost: { food: 300, gold: 300 }, time: 70, req: "nauka", apply: (m) => {
     m.rankAtk += 1;
   } },
   epoka4: { era: 4, short: "Korona", name: "Epoka: Korona", info: "szczyt pot\u0119gi: +10% ataku i zbierania, \u015Bcie\u017Cki do 5. poziomu; +2 punkty \u015Bcie\u017Cek", cost: { food: 2500, gold: 1500, stone: 600, iron: 500, ksiegi: 85 }, time: 300, apply: (m) => {
@@ -9715,7 +9715,7 @@ var TECHS = {
   gosciniec: { epoch: 3, name: "Go\u015Bci\u0144ce", info: "wszystkie jednostki o 8% szybsze", cost: { stone: 250, wood: 150 }, time: 55, needs: { bld: { house: 8 } }, apply: (m) => {
     m.speed *= 1.08;
   } },
-  narzedzia2: { epoch: 2, short: "Narz. II", name: "Stalowe narz\u0119dzia", info: "zbieranie o kolejne 10% szybsze", cost: { wood: 250, iron: 150 }, time: 55, req: "narzedzia", apply: (m) => {
+  narzedzia2: { epoch: 2, short: "Stalowe", name: "Stalowe narz\u0119dzia", info: "zbieranie o kolejne 10% szybsze", cost: { wood: 250, iron: 150 }, time: 55, req: "narzedzia", apply: (m) => {
     m.gather *= 1.1;
   } },
   wozy: { epoch: 2, short: "Wozy", name: "Wozy drabiniaste", info: "ch\u0142op niesie 20 zamiast 15", cost: { wood: 300, gold: 100 }, time: 50, req: "taczki", needs: { pop: 40 }, apply: (m) => {
@@ -9757,7 +9757,7 @@ var TECHS = {
   kusze_korba: { epoch: 3, short: "Korba", name: "Kusze z korb\u0105", info: "kusznicy: +2 ataku", cost: { wood: 350, iron: 200, ksiegi: 3 }, time: 60, needs: { techs: ["mechanika"] }, apply: (m) => {
     addU(m.uAtk, "crossbowman", 2);
   } },
-  gwardia_krol: { epoch: 4, short: "Gw. kr\xF3lew", name: "Gwardia kr\xF3lewska", info: "miecznicy: +1 pancerza i +15% zdrowia", cost: { food: 600, gold: 500, ksiegi: 3 }, time: 80, req: "gwardia", apply: (m) => {
+  gwardia_krol: { epoch: 4, short: "Kr\xF3lewska", name: "Gwardia kr\xF3lewska", info: "miecznicy: +1 pancerza i +15% zdrowia", cost: { food: 600, gold: 500, ksiegi: 3 }, time: 80, req: "gwardia", apply: (m) => {
     addU(m.uArmor, "swordsman", 1);
     mulU(m.uHp, "swordsman", 1.15);
   } },
@@ -9822,11 +9822,11 @@ var TECHS = {
   prawo: { epoch: 2, short: "Prawo", name: "Prawo spisane", info: "+10 ludno\u015Bci", cost: { gold: 300, food: 200, ksiegi: 3 }, time: 55, req: "kronika", apply: (m) => {
     m.pop += 10;
   } },
-  f_astrolabium: { epoch: 2, faction: "arabia", short: "Astrolab.", name: "Astrolabium", info: "badania o 15% szybsze, statki o 10% szybsze", cost: { gold: 250, wood: 100 }, time: 45, req: "pismo", apply: (m) => {
+  f_astrolabium: { epoch: 2, faction: "arabia", short: "Astrolab", name: "Astrolabium", info: "badania o 15% szybsze, statki o 10% szybsze", cost: { gold: 250, wood: 100 }, time: 45, req: "pismo", apply: (m) => {
     m.research *= 1.15;
     m.shipSpeed *= 1.1;
   } },
-  uniwersytet: { epoch: 3, short: "Uniwersyt.", name: "Uniwersytet", info: "Biblioteka staje si\u0119 Uniwersytetem: 4 miejsca dla skryb\xF3w, ksi\u0119gi o 25% szybciej, badania o 10% szybsze; potrzebny do epoki Korona", cost: { gold: 600, stone: 500, wood: 300, ksiegi: 25 }, time: 120, req: "geometria", needs: { pop: 60 }, apply: (m) => {
+  uniwersytet: { epoch: 3, short: "Uczelnia", name: "Uniwersytet", info: "Biblioteka staje si\u0119 Uniwersytetem: 4 miejsca dla skryb\xF3w, ksi\u0119gi o 25% szybciej, badania o 10% szybsze; potrzebny do epoki Korona", cost: { gold: 600, stone: 500, wood: 300, ksiegi: 25 }, time: 120, req: "geometria", needs: { pop: 60 }, apply: (m) => {
     m.scribes += 2;
     m.books *= 1.25;
     m.research *= 1.1;
