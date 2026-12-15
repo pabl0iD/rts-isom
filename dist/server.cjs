@@ -9703,6 +9703,7 @@ var TECHS = {
   bohaterstwo: { epoch: 3, short: "M\u0119stwo", name: "Bohaterstwo", info: "wojsko z awansem (weteran, elita, bohater): +1 ataku", cost: { food: 300, gold: 300 }, time: 70, req: "nauka", apply: (m) => {
     m.rankAtk += 1;
   } },
+  // runda 12 (decyzja): w 0.62 Korona zostaje przy 85 księgach (trudny czeka na nie 9–19,5 min); w 0.63 część kosztu przejdzie na sól
   epoka4: { era: 4, short: "Korona", name: "Epoka: Korona", info: "szczyt pot\u0119gi: +10% ataku i zbierania, \u015Bcie\u017Cki do 5. poziomu; +2 punkty \u015Bcie\u017Cek", cost: { food: 2500, gold: 1500, stone: 600, iron: 500, ksiegi: 85 }, time: 300, apply: (m) => {
     m.atkMul *= 1.1;
     m.gather *= 1.1;
@@ -9737,8 +9738,9 @@ var TECHS = {
     addU(m.uArmor, "archer", 1);
     addU(m.uArmor, "crossbowman", 1);
   } },
-  dlugi_luk: { epoch: 2, group: "w_luk", name: "D\u0142ugi \u0142uk", info: "\u0142ucznicy strzelaj\u0105 o 1 kafelek dalej. Albo Paw\u0119\u017Ce", cost: { wood: 250, gold: 120 }, time: 50, apply: (m) => {
+  dlugi_luk: { epoch: 2, group: "w_luk", name: "D\u0142ugi \u0142uk", info: "\u0142ucznicy: +1 ataku i strzelaj\u0105 o 1 kafelek dalej. Albo Paw\u0119\u017Ce", cost: { wood: 250, gold: 120 }, time: 50, apply: (m) => {
     addU(m.uRange, "archer", 1);
+    addU(m.uAtk, "archer", 1);
   } },
   zaciag: { epoch: 2, group: "w_lud", name: "Zaci\u0105g", info: "miecznicy, w\u0142\xF3cznicy, \u0142ucznicy i kusznicy o 15% ta\u0144si. Albo Pospolite ruszenie", cost: { food: 300, gold: 150 }, time: 50, apply: (m) => {
     mulU(m.uCost, "swordsman", 0.85);
@@ -9831,8 +9833,8 @@ var TECHS = {
     m.books *= 1.25;
     m.research *= 1.1;
   } },
-  metalurgia: { epoch: 3, name: "Metalurgia", info: "\u017Celazo w koszcie jednostek o 10% mniejsze; potrzebna do Stali tyglowej i Zbroi gotyckich", cost: { iron: 300, gold: 300, ksiegi: 5 }, time: 70, req: "uniwersytet", apply: (m) => {
-    m.ironCost *= 0.9;
+  metalurgia: { epoch: 3, name: "Metalurgia", info: "\u017Celazo w koszcie jednostek o 20% mniejsze; potrzebna do Stali tyglowej i Zbroi gotyckich", cost: { iron: 300, gold: 300, ksiegi: 5 }, time: 70, req: "uniwersytet", apply: (m) => {
+    m.ironCost *= 0.8;
   } },
   mechanika: { epoch: 3, name: "Mechanika", info: "budowa i naprawa o 15% szybsze; potrzebna do Szyb\xF3w, Tartaku wodnego i Kusz z korb\u0105", cost: { wood: 400, gold: 300, ksiegi: 5 }, time: 70, req: "uniwersytet", apply: (m) => {
     m.build *= 1.15;
@@ -10999,7 +11001,7 @@ var Nations = class {
         } else if (N.kind === "arabowie") give.gold = (give.gold ?? 0) + 50;
         else if (N.kind === "klasztor") give.food = (give.food ?? 0) + 40;
       }
-      const book = N.kind === "klasztor" && N.rep[team] >= REP_ALLY && Math.floor(g.time / 60) % 3 === 0 ? 1 : 0;
+      const book = N.kind === "klasztor" && N.rep[team] >= REP_ALLY && Math.floor(g.time / 60) % (3 * g.rareEvery()) === 0 ? 1 : 0;
       const keys = Object.keys(give);
       if (!keys.length && !book) continue;
       for (const r of keys) P.res[r] += give[r];
@@ -13347,7 +13349,7 @@ var CAMPAIGN = [
     title: "Osada",
     tutorial: true,
     intro: "Pierwsza lekcja: osada. Ch\u0142opi zbieraj\u0105 surowce i stawiaj\u0105 budynki. Zaznacz ch\u0142opa (kliknij albo stuknij go; kilku obrysujesz mysz\u0105 albo przytrzymaniem palca), wybierz budynek na dolnym pasku i wska\u017C miejsce na mapie. Rozkaz pracy: prawy przycisk myszy na drzewo, krzak albo ska\u0142\u0119 (na telefonie: stuknij je przy zaznaczonych ch\u0142opach). Nikt ci\u0119 tu nie napadnie.",
-    outro: "Osada stoi na mocnych nogach: masz dom, farm\u0119, drewno i nowych ch\u0142op\xF3w. Czas pomy\u015Ble\u0107 o obronie.",
+    outro: "Osada stoi na mocnych nogach: masz dom, farm\u0119, drewno i nowych ch\u0142op\xF3w. Czas pomy\u015Ble\u0107 o obronie. Gdy w zamku zbadasz epok\u0119 Gr\xF3d, postaw Bibliotek\u0119: pisze ksi\u0119gi potrzebne do kolejnych epok, a ch\u0142opi w \u015Brodku (skrybowie) pisz\u0105 szybciej.",
     seed: "nauka-osada",
     size: 128,
     type: "kontynent",
@@ -13752,7 +13754,7 @@ var Places = class {
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner, (per.get(s.owner) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t]) g.deed(t, "wiara", Math.min(SHRINE_MAX, n));
     }
-    if (g.steps % 9e3 === 0) {
+    if (g.steps % (9e3 * g.rareEvery()) === 0) {
       const per = /* @__PURE__ */ new Map();
       for (const s of this.s.sites) if (isShrine(s.kind) && (s.owner ?? -1) >= 0) per.set(s.owner, (per.get(s.owner) ?? 0) + 1);
       for (const [t, n] of per) if (!g.defeated[t] && g.players[t]) g.players[t].rare.ksiegi += Math.min(SHRINE_MAX, n);
@@ -14332,7 +14334,7 @@ TECH_ORDER.push(
   "gwardia_krol",
   "husaria"
 );
-var CHOICE = { w_lud: "zaciag", w_luk: "pawezy" };
+var CHOICE = {};
 var MAX_ERA = { latwy: 1, sredni: 3, trudny: 4 };
 var MARSHAL_CAP = 0.15;
 var SkirmishAI = class {
@@ -14721,12 +14723,12 @@ var SkirmishAI = class {
     for (const r of RES_LIST) if (c[r]) o[r] = c[r];
     return o;
   }
-  /** 0.62: skrybowie w Bibliotece: łatwy 1, średni i trudny 2 (po Uniwersytecie 3 i 4); namiestnik 1 (w Koronie 2). */
+  /** 0.62: skrybowie w Bibliotece: łatwy 1, średni i trudny 2 (po Uniwersytecie 3 i 4); namiestnik 1 (w Koronie 2, po Uniwersytecie 4). */
   scribes(g, blds, peasants2) {
     const lib = blds.find((b) => b.kind === "biblioteka" && b.done && b.hp > 0);
     if (!lib) return;
     const P = g.players[this.team], uni = P.techs.includes("uniwersytet");
-    const want = Math.min(g.crewCap(lib), this.keeper ? this.grow ? 2 : 1 : this.diff === "latwy" ? 1 : uni ? this.diff === "trudny" ? 4 : 3 : 2);
+    const want = Math.min(g.crewCap(lib), this.keeper ? this.grow ? uni ? 4 : 2 : 1 : this.diff === "latwy" ? 1 : uni ? this.diff === "trudny" ? 4 : 3 : 2);
     const coming = peasants2.filter((u) => u.order.k === "garrison" && u.order.bld === lib.id).length;
     if ((lib.crew?.length ?? 0) + coming >= want || peasants2.length <= 8 || g.underAttack(this.team)) return;
     g.command(this.team, { t: "scribe", bld: lib.id });
@@ -14739,7 +14741,9 @@ var SkirmishAI = class {
     const building = blds.filter((b) => !b.done && !BUILDINGS[b.kind].wall);
     const nextEra = epochOf(P) + 1;
     const popGap = (!this.keeper || this.grow) && nextEra <= this.maxEra && NEEDS[nextEra] ? Math.max(0, Math.min(15, NEEDS[nextEra].pop - P.pop)) : 0;
-    if (th?.done && peasants2.length + th.queue.filter((q) => q === "peasant").length < this.p.workers + popGap && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
+    const queuedP = th ? th.queue.filter((q) => q === "peasant").length : 0;
+    const keeperGap = this.keeper && this.grow && popGap > 0 && P.pop + queuedP < NEEDS[nextEra].pop && peasants2.length + queuedP < this.p.workers + 50;
+    if (th?.done && (peasants2.length + queuedP < this.p.workers + popGap || keeperGap) && th.queue.length < 2 && this.afford(g, UNITS.peasant.cost))
       g.command(me, { t: "train", bld: th.id, unit: "peasant" });
     if (!th && peasants2.length && this.afford(g, BUILDINGS.townhall.cost)) {
       const sp = g.spawns[me], at = sp && this.findSpot(g, "townhall", [Math.round(sp[0]), Math.round(sp[1])], 4) ? [Math.round(sp[0]), Math.round(sp[1])] : home;
@@ -14808,7 +14812,7 @@ var SkirmishAI = class {
       if (growing && next <= this.maxEra) {
         const miss = eraNeeds(g, me, next).filter((n) => !n.ok);
         const counts = miss.filter((n) => n.k === "techs" || n.k === "from");
-        if (counts.length && miss.every((n) => n.k === "techs" || n.k === "from" || n.k === "books" || n.k === "pop")) {
+        if (counts.length && miss.every((n) => n.k === "techs" || n.k === "from" || n.k === "books" || n.k === "pop" || n.k === "has" && this.keeper)) {
           filler = true;
           const from = counts.some((n) => n.k === "from") ? NEEDS[next].fromEra?.[0] : void 0;
           const price = (x) => RES_LIST.reduce((a, r) => a + (TECHS[x].cost[r] ?? 0), 0) + 50 * (TECHS[x].cost.ksiegi ?? 0);
@@ -14847,11 +14851,11 @@ var SkirmishAI = class {
       const poor = TRADE_RES.filter((r) => P.res[r] < (flush ? 250 : 60)).sort((a, b) => P.res[a] - P.res[b])[0];
       const lack = Object.keys(saving).find((r) => r !== "gold" && TRADE_RES.includes(r) && P.res[r] < (saving[r] ?? 0));
       if (lack && P.res.gold >= buyPrice(g.market[lack]) + (saving.gold ?? 0) + 100) g.command(me, { t: "trade", bld: market.id, res: lack, buy: true });
-      else if (rich && P.res.gold < 400) g.command(me, { t: "trade", bld: market.id, res: rich, buy: false });
+      else if (rich && P.res.gold < 400 + (saving.gold ?? 0)) g.command(me, { t: "trade", bld: market.id, res: rich, buy: false });
       else if (poor && P.res.gold >= buyPrice(g.market[poor]) + 150) g.command(me, { t: "trade", bld: market.id, res: poor, buy: true });
       else if (rich && sellPrice(g.market[rich]) > 60 && (P.res.gold < 900 || flush)) g.command(me, { t: "trade", bld: market.id, res: rich, buy: false });
     }
-    this.assignWorkers(g, home, peasants2, blds);
+    this.assignWorkers(g, home, peasants2, blds, saving);
     return saving;
   }
   woodFar(g, home) {
@@ -14954,12 +14958,13 @@ var SkirmishAI = class {
     if (t < 540) return { food: 0.35, wood: 0.27, gold: 0.13, stone: 0.07, iron: 0.18 };
     return { food: 0.3, wood: 0.25, gold: 0.18, stone: 0.05, iron: 0.22 };
   }
-  assignWorkers(g, home, peasants2, blds) {
+  assignWorkers(g, home, peasants2, blds, saving = {}) {
     const P = g.players[this.team];
     const counts = { food: 0, wood: 0, gold: 0, stone: 0, iron: 0 };
     for (const u of peasants2) if (u.order.k === "gather") counts[u.order.res]++;
     const want = this.shares(g), N = peasants2.length;
-    const deficit = (r) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0);
+    const short = (r) => this.keeper && (saving[r] ?? 0) > P.res[r] ? Math.min(8, 2 + ((saving[r] ?? 0) - P.res[r]) / 100) : 0;
+    const deficit = (r) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0) + short(r);
     const idle = peasants2.filter((u) => u.order.k === "idle");
     if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
       this.s.balanceAt = g.time + 8;
@@ -14986,7 +14991,7 @@ var SkirmishAI = class {
             break;
           }
         }
-        const spot = this.findRes(g, r, home[0], home[1], 34);
+        const spot = this.findRes(g, r, home[0], home[1], 34) ?? this.findRes(g, r, home[0], home[1], 60);
         if (!spot) continue;
         g.command(this.team, { t: "gather", ids: [u.id], x: spot[0], y: spot[1] });
         counts[r]++;
@@ -15110,6 +15115,15 @@ var SkirmishAI = class {
     const ch = CHOICE[group];
     if (ch) return ch;
     const army2 = g.units.filter((u) => u.team === this.team && u.hp > 0 && soldierLike(u.type));
+    const odd = (this.team + FACTION_LIST.indexOf(g.players[this.team].faction)) % 2 === 1;
+    if (group === "w_luk") {
+      const arch = army2.filter((u) => u.type === "archer").length, xbow = army2.filter((u) => u.type === "crossbowman").length;
+      return arch >= xbow + 3 ? "dlugi_luk" : xbow >= arch + 3 ? "pawezy" : odd ? "dlugi_luk" : "pawezy";
+    }
+    if (group === "w_lud") {
+      if (this.keeper || army2.length < 6) return "pospolite";
+      return army2.length >= 25 ? "zaciag" : odd ? "pospolite" : "zaciag";
+    }
     if (group === "dok2") {
       const cav = army2.filter((u) => UNITS[u.type].mounted).length, rng = army2.filter((u) => UNITS[u.type].ranged && !UNITS[u.type].mounted).length, inf = army2.length - cav - rng;
       return cav >= Math.max(inf, rng) && cav > 0 ? "d_rycerska" : rng > inf ? "d_strzelcy" : "d_piechota";
@@ -18300,27 +18314,17 @@ var Game = class _Game {
         const b = this.bldById.get(c.bld);
         if (!b || b.team !== team || !b.done || b.kind !== "biblioteka") break;
         const cap = this.crewCap(b);
-        const taken = (b.crew?.length ?? 0) + this.units.filter((u) => u.team === team && u.order.k === "garrison" && u.order.bld === b.id).length;
-        if (taken >= cap) {
+        if (this.scribesTaken(b) >= cap) {
           this.msg(team, `Biblioteka: wszystkie miejsca dla skryb\xF3w zaj\u0119te (${cap})`, "warn");
           break;
         }
-        const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
-        let best = null, bd = Infinity;
-        for (const u of this.units) {
-          if (u.team !== team || u.type !== "peasant" || u.hp <= 0 || u.life > 0 || u.order.k === "build" || u.order.k === "garrison") continue;
-          if (u.flee && u.flee > this.time) continue;
-          const d = (u.x - cx) ** 2 + (u.y - cy) ** 2;
-          if (d < bd || d === bd && best && u.id < best.id) {
-            bd = d;
-            best = u;
-          }
-        }
-        if (!best) {
-          this.msg(team, "Biblioteka: nie ma wolnego ch\u0142opa, kt\xF3ry m\xF3g\u0142by zosta\u0107 skryb\u0105", "warn");
-          break;
-        }
-        this.setOrder(best, { k: "garrison", bld: b.id });
+        if (!this.sendScribe(b)) this.msg(team, "Biblioteka: nie ma wolnego ch\u0142opa, kt\xF3ry m\xF3g\u0142by zosta\u0107 skryb\u0105", "warn");
+        break;
+      }
+      case "unscribe": {
+        const b = this.bldById.get(c.bld);
+        if (!b || b.team !== team || b.kind !== "biblioteka" || !b.crew?.length) break;
+        this.releaseCrew(b, 1);
         break;
       }
       case "ungarrison": {
@@ -19732,6 +19736,27 @@ var Game = class _Game {
     const def = BUILDINGS[b.kind];
     return def.crew ?? (def.scribes ? def.scribes + (this.players[b.team]?.mods.scribes ?? 0) : 0);
   }
+  /** 0.62: skrybowie w Bibliotece i chłopi, którzy już do niej idą. */
+  scribesTaken(b) {
+    return (b.crew?.length ?? 0) + this.units.filter((u) => u.team === b.team && u.order.k === "garrison" && u.order.bld === b.id).length;
+  }
+  /** 0.62: najbliższy wolny chłop (nie buduje, nie idzie do załogi, nie ucieka) idzie do Biblioteki pisać księgi. */
+  sendScribe(b) {
+    const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
+    let best = null, bd = Infinity;
+    for (const u of this.units) {
+      if (u.team !== b.team || u.type !== "peasant" || u.hp <= 0 || u.life > 0 || u.order.k === "build" || u.order.k === "garrison") continue;
+      if (u.flee && u.flee > this.time) continue;
+      const d = (u.x - cx) ** 2 + (u.y - cy) ** 2;
+      if (d < bd || d === bd && best && u.id < best.id) {
+        bd = d;
+        best = u;
+      }
+    }
+    if (!best) return false;
+    this.setOrder(best, { k: "garrison", bld: b.id });
+    return true;
+  }
   /** Jednostka wchodzi do środka budynku (załoga albo skryba): znika z mapy, ale liczy się do ludności. */
   enterCrew(u, b) {
     (b.crew ??= []).push(u);
@@ -19836,7 +19861,7 @@ var Game = class _Game {
         if (this.rnd() < RARE_CHANCE) o.item = TRADE_GOODS[who.kind].item;
         const N = this.nations?.of(port.team);
         if (N && (N.rep[u.team] ?? 0) < TRADE_REP_CAP) this.nations.change(this, N, u.team, 1, "udany kurs kupiecki", true);
-        o.rk = TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0;
+        o.rk = o.trips % this.rareEvery() === 0 ? TRADE_GOODS[who.kind]?.rare?.ksiegi ?? 0 : 0;
         o.leg = 1;
         const d = this.dockFor(home, u);
         if (!d) {
@@ -20051,13 +20076,26 @@ var Game = class _Game {
     }
   }
   /** Załoga wychodzi na wolne kafelki wokół umocnienia (przy zburzeniu i przejęciu też). */
-  releaseCrew(b) {
+  /**
+   * Załoga albo skrybowie wychodzą na wolne pola przy budynku. max: najwyżej tylu (0.62: „Wypuść” po jednym, ostatni,
+   * który wszedł). force (budynek zburzony): szukają dalej, a w ostateczności wychodzą na miejscu budynku — nikt nie znika.
+   */
+  releaseCrew(b, max = Infinity, force = false) {
     const crew = b.crew ?? [];
     if (!crew.length) return;
-    const spots = freeTilesAround(this.world, b.x + Math.floor(b.size / 2), b.y + b.size, crew.length, 6, this.passMask(b.team));
+    const want = Math.min(crew.length, max), mask = this.passMask(b.team);
+    const ox = b.x + Math.floor(b.size / 2), oy = b.y + b.size;
+    let spots = freeTilesAround(this.world, ox, oy, want, 6, mask);
+    if (force && spots.length < want) spots = freeTilesAround(this.world, ox, oy, want, 40, mask);
+    const out = want >= crew.length ? crew.splice(0) : crew.splice(crew.length - want, want).reverse();
     let n = 0;
-    while (crew.length && n < spots.length) {
-      const u = crew.shift(), [x, y] = spots[n++];
+    for (const u of out) {
+      const at = spots[n++] ?? (force ? [b.x + Math.floor(b.size / 2), b.y + Math.floor(b.size / 2)] : null);
+      if (!at) {
+        crew.push(u);
+        continue;
+      }
+      const [x, y] = at;
       u.x = x + 0.5;
       u.y = y + 0.5;
       u.z = this.world.surface(u.x, u.y);
@@ -20427,6 +20465,8 @@ var Game = class _Game {
             this.story(b.team, `Nastaje nowa epoka: ${EPOCHS[era2].name}! Odblokowano: ${EPOCHS[era2].info}. Masz ${p.dev.pts} punkty \u015Bcie\u017Cek do rozdania (okno \u201ERozw\xF3j\u201D).`, -1);
             this.chronicle.posting = false;
             for (const t of this.contenders()) if (t !== b.team && !this.players[t].bot) this.msg(t, `${this.names[b.team]} wchodzi w epok\u0119: ${EPOCHS[era2].name}`, "info");
+            if (era2 === 1 && !p.ai && !this.buildings.some((o) => o.team === b.team && o.kind === "biblioteka"))
+              this.msg(b.team, "Postaw Bibliotek\u0119 (menu ch\u0142opa): pisze ksi\u0119gi, bez kt\xF3rych nie wejdziesz do Ksi\u0119stwa. Dw\xF3ch ch\u0142op\xF3w od razu zostanie w niej skrybami", "info");
           }
         } else {
           this.msg(b.team, `Zbadano: ${TECHS[id].name}`);
@@ -20494,7 +20534,24 @@ var Game = class _Game {
     const b = this.libraryOf(team);
     return b ? this.bookRateOf(b) : 0;
   }
+  /**
+   * 0.62 (runda 12): okresowe źródła ksiąg z mapy (miejsca mocy, klasztor, kursy kogi) w tempie rozwoju: co ile okresów
+   * przychodzi księga (rare 0,25 w Koronie: co czwarty; to samo co mnożenie przez techPace.rare, ale w całych księgach).
+   * Jednorazowe łupy (ruiny, wyprawy, krypty, nekropolia) bez zmian.
+   */
+  rareEvery() {
+    return Math.max(1, Math.round(1 / this.techPace.rare));
+  }
   updateLibrary(b, dt) {
+    const cap = this.crewCap(b);
+    if ((b.crew?.length ?? 0) >= cap) {
+      b.fr = void 0;
+      b.frm = void 0;
+    } else if (b.fr === void 0) b.fr = this.time;
+    else if (!b.frm && this.time - b.fr >= 120) {
+      b.frm = true;
+      if (!this.players[b.team].ai) this.msg(b.team, `Biblioteka ma wolne miejsca dla skryb\xF3w (${b.crew?.length ?? 0}/${cap}): ka\u017Cdy skryba to szybsze ksi\u0119gi (Skryba + w Bibliotece)`, "info", [b.x, b.y]);
+    }
     b.bk = (b.bk ?? 0) + dt * this.bookRateOf(b);
     if (b.bk >= 1) {
       const n = Math.floor(b.bk);
@@ -21428,10 +21485,11 @@ var Game = class _Game {
         if (b.kind === "biblioteka") {
           const P = this.players[b.team];
           P.libs = (P.libs ?? 0) + 1;
-          if (!b.crew?.length && u.team === b.team && this.canCrew(u, b)) {
-            this.enterCrew(u, b);
-            if (!P.ai) this.msg(b.team, "Biblioteka gotowa. Jeden z budowniczych zosta\u0142 skryb\u0105 (Skryba +: kolejni)");
-          }
+          if (!b.crew?.length && u.team === b.team && this.canCrew(u, b)) this.enterCrew(u, b);
+          const want = Math.min(2, this.crewCap(b));
+          let n = this.scribesTaken(b);
+          while (n < want && this.sendScribe(b)) n++;
+          if (!P.ai && n) this.msg(b.team, n >= 2 ? "Biblioteka gotowa. Dw\xF3ch ch\u0142op\xF3w zosta\u0142o skrybami i pisze ksi\u0119gi (Skryba +: kolejni, Wypu\u015B\u0107: po jednym)" : "Biblioteka gotowa. Jeden ch\u0142op zosta\u0142 skryb\u0105 (Skryba +: kolejni)", "info", [b.x, b.y]);
         }
       }
     } else {
@@ -21534,9 +21592,18 @@ var Game = class _Game {
     }
     this.capturers.clear();
   }
+  /** 0.62 (runda 12): utracony budynek z badaniem w toku: księgi z kosztu badania wracają do skarbca (surowce przepadają jak dotąd). */
+  refundBooks(b) {
+    const books = b.research ? TECHS[b.research].cost.ksiegi ?? 0 : 0;
+    const P = this.players[b.team];
+    if (!books || !P || this.defeated[b.team]) return;
+    P.rare.ksiegi += books;
+    if (!P.ai) this.msg(b.team, `${BUILDINGS[b.kind].name}: przerwane badanie ${TECHS[b.research].name} (zwrot: ${booksText(books)})`, "warn", [b.x, b.y]);
+  }
   /** Budynek przechodzi na drużynę zdobywców. */
   captureBuilding(b, team) {
     const old = b.team, def = BUILDINGS[b.kind];
+    this.refundBooks(b);
     b.queue = [];
     b.qt = 0;
     b.research = null;
@@ -21810,9 +21877,10 @@ var Game = class _Game {
     }
     if (this.buildings.some((b) => b.hp <= 0)) {
       for (const b of this.buildings) if (b.hp <= 0) {
-        if (b.crew?.length) this.releaseCrew(b);
         this.chronicle.buildingDown(this, b, b.by ?? -1);
         this.removeBuilding(b);
+        if (b.crew?.length) this.releaseCrew(b, Infinity, true);
+        this.refundBooks(b);
         this.nations?.buildingDestroyed(this, b);
         this.legends?.buildingDestroyed(this, b);
         this.nawia?.buildingDestroyed(this, b);
@@ -23011,7 +23079,7 @@ var DEFAULT_KORONA = {
   }
 };
 var ELDER_ONLY = /* @__PURE__ */ new Set(["diplo", "tribute", "war", "trade", "dropitem", "pilgrim", "faith", "marry", "heir", "path", "buymap", "crusade", "tournament", "steward", "assign", "choose", "decide", "patron", "pray"]);
-var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance", "volley"]);
+var ACTIVE_CMDS = /* @__PURE__ */ new Set(["stop", "move", "amove", "attack", "capture", "gather", "build", "wall", "help", "train", "research", "rally", "patrol", "guard", "garrison", "ungarrison", "scribe", "unscribe", "sortie", "board", "unload", "seatrade", "cast", "expedition", "retreat", "stance", "volley"]);
 var WINDOWS_PER_DAY = 36;
 var MEMBER_TTL = 48 * 36e5;
 var memberTtl = (m) => m.active < 900 ? 2 * 36e5 : m.active < 3600 ? 24 * 36e5 : m.active >= 3 * 3600 ? 96 * 36e5 : MEMBER_TTL;
