@@ -288,6 +288,8 @@ export interface Projectile {
   splash?: number;
   /** Czar bohatera: pełne obrażenia obszarowe i wybuch. */
   spell?: boolean;
+  /** 0.63: mnożnik oblężniczy strzelca (głaz: odłamki bez niego) i pocisk tylko na budowle (trebusz: odłamki nie ranią ludzi). */
+  sg?: number; bo?: true;
 }
 
 export interface Corpse { x: number; y: number; z: number; type: UnitType; team: number; dir: number; t: number; }
@@ -1430,13 +1432,15 @@ export class Game {
           && !UNITS[u.type].caster && u.life <= 0 && Math.hypot(u.x - cx, u.y - cy) <= RUNE_RADIUS);
         if (!us.length) { this.msg(team, `${rn.name}: przyprowadź żołnierzy pod wieżę (do ${RUNE_RADIUS} kafelków)`, 'warn'); break; }
         let n = 0;
+        // 0.63: Runy mistrzowskie: koszt × runeCost
+        const rc: Cost = Object.fromEntries(Object.entries(rn.cost).map(([r, v]) => [r, Math.ceil(v! * P.mods.runeCost)]));
         for (const u of us) {
-          if (!this.afford(team, rn.cost, true)) break;
-          this.pay(team, rn.cost); u.rune = c.rune; n++;
+          if (!this.afford(team, rc, true)) break;
+          this.pay(team, rc); u.rune = c.rune; n++;
           this.fx(EFFECT.runa, u.x, u.y, 0.6);
         }
-        if (n) this.msg(team, `${rn.name} na broni: ${n} ${n === 1 ? 'żołnierz' : 'żołnierzy'}${n < us.length ? ` (na resztę zabrakło surowców: ${costText(rn.cost)} za każdego)` : ''}`, 'info');
-        else this.msg(team, `${rn.name}: za mało surowców (${costText(rn.cost)} za każdego żołnierza)`, 'warn');
+        if (n) this.msg(team, `${rn.name} na broni: ${n} ${n === 1 ? 'żołnierz' : 'żołnierzy'}${n < us.length ? ` (na resztę zabrakło surowców: ${costText(rc)} za każdego)` : ''}`, 'info');
+        else this.msg(team, `${rn.name}: za mało surowców (${costText(rc)} za każdego żołnierza)`, 'warn');
         break;
       }
       case 'useitem': {
@@ -1793,6 +1797,7 @@ export class Game {
     const P = this.players[team];
     if (!P || !this.contender(team)) return;
     if (path === 'wiara' && P.dyn?.ruler.traits.includes('pobozny')) amount *= 1.5;
+    amount *= P.mods.deeds ?? 1;
     if (addDeed(P.dev, path, amount) && !P.bot) this.msg(team, `Czyny: ${PATHS[path].name} daje punkt rozwoju (do rozdania: ${P.dev.pts}). Okno „Rozwój”.`, 'info');
   }
   /** Epoka drużyny. */
@@ -2153,7 +2158,7 @@ export class Game {
     u.dir = screenDir(tx - u.x, ty - u.y); u.working = true; u.cd = Math.max(u.cd, 0.6);
     const lv = Math.max(0, u.lvl - 1);
     // czarodzieje z wieży rzucają te same czary co bohater, ale słabsze (bohater jeden, czarodziejów wielu)
-    const pw = UNITS[u.type].hero ? 1 : 0.5;
+    const pw = UNITS[u.type].hero ? 1 : 0.5 * (this.players[u.team]?.mods.spell ?? 1);
     const enemiesAt = (x: number, y: number, r: number) => this.unitsNear(x, y, r + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, u.team) && !UNITS[v.type].animal && Math.hypot(v.x - x, v.y - y) <= r).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     const bolt = (t: Unit, dmg: number, kind = 0, delay = 0) => {
       const d = Math.hypot(t.x - u.x, t.y - u.y);
@@ -2438,13 +2443,14 @@ export class Game {
     const d = UNITS[u.type];
     // 0.62: Biblioteka: skrybami są chłopi, kapłani i mnisi
     if (b?.kind === 'biblioteka') return (u.type === 'peasant' || u.type === 'kaplan' || u.type === 'mnich') && u.life <= 0;
-    return !d.gatherer && !d.civil && !d.animal && !d.ship && !d.siegeOnly && !d.hero && !d.boss && !d.beast && u.type !== 'katapulta' && u.life <= 0;
+    return !d.gatherer && !d.civil && !d.animal && !d.ship && !d.siegeOnly && !d.hero && !d.boss && !d.beast && u.type !== 'katapulta' && u.type !== 'trebusz' && u.life <= 0;
   }
 
   /** Miejsca załogi (umocnienia) albo skrybów (Biblioteka: 2, Uniwersytet 4). */
   crewCap(b: Building): number {
     const def = BUILDINGS[b.kind];
-    return def.crew ?? (def.scribes ? def.scribes + (this.players[b.team]?.mods.scribes ?? 0) : 0);
+    if (def.crew) return def.crew + (def.fort ? this.players[b.team]?.mods.crew ?? 0 : 0);
+    return def.scribes ? def.scribes + (this.players[b.team]?.mods.scribes ?? 0) : 0;
   }
   /** 0.62: skrybowie w Bibliotece i chłopi, którzy już do niej idą. */
   scribesTaken(b: Building): number {
@@ -2529,6 +2535,7 @@ export class Game {
       if (o.leg === 0) {
         // w porcie: sprzedaż za złoto (im dalej, tym więcej) i towar ludu na drogę powrotną
         const pay = tradeLoad(who.kind, Math.hypot(port.x - home.x, port.y - home.y));
+        if (pay.gold) pay.gold = Math.round(pay.gold * (this.players[u.team]?.mods.tradeGold ?? 1));
         o.pay = pay;
         if (this.rnd() < RARE_CHANCE) o.item = TRADE_GOODS[who.kind].item;
         const N = this.nations?.of(port.team);
@@ -2639,7 +2646,7 @@ export class Game {
         if (u.team !== b.team || u.hp <= 0 || u.order.k !== 'build' || u.order.bld !== b.id || !u.working) continue;
         crew++;
       }
-      b.fire += (0.05 * fl - 0.08 * crew - 0.06 * rain) * dt * 2;
+      b.fire += (0.05 * fl * (this.players[b.team]?.mods.fireRes ?? 1) - 0.08 * crew - 0.06 * rain) * dt * 2;
       if (b.fire <= 0) {
         b.fire = undefined;
         if (!this.players[b.team]?.ai) this.msg(b.team, `Ugaszono pożar: ${BUILDINGS[b.kind].name.toLowerCase()}`, 'info', [b.x + 1, b.y + 1]);
@@ -2737,7 +2744,7 @@ export class Game {
       if (b.crew && this.steps % 30 === b.id % 30) for (const u of b.crew) u.hp = Math.min(u.maxHp, u.hp + 2);
       b.fcd = (b.fcd ?? 0) - dt;
       if (b.fcd > 0) continue;
-      const cx = b.x + b.size / 2, cy = b.y + b.size / 2, R = f.range + b.size / 2;
+      const cx = b.x + b.size / 2, cy = b.y + b.size / 2, R = f.range + (this.players[b.team]?.mods.fortRange ?? 0) + b.size / 2;
       const foes = this.unitsNear(cx, cy, R + 1).filter(v => v.hp > 0 && this.isEnemy(v.team, b.team) && !this.truce(v.team, b.team) && !UNITS[v.type].animal && Math.hypot(v.x - cx, v.y - cy) <= R && (!this.fog || !this.visions[b.team] || this.visions[b.team]!.visible(v.x, v.y)));
       if (!foes.length) { b.fcd = 0.5; continue; }
       b.fcd = f.cd;
@@ -2971,6 +2978,7 @@ export class Game {
     for (let t = 0; t < this.players.length; t++) { const st = this.players[t]?.strike; if (st && this.time >= st[2]) this.thunder(t); }
     if (this.steps % 60 === 41) this.chronicle.update(this);
     if (this.steps % 15 === 4) this.updateFires(0.5);
+    if (this.steps % 30 === 17) this.updateWallRegen();
     if (this.steps % 30 === 19) this.updateSorties();
     if (this.war && this.steps % 300 === 77) this.war.update(this);
     if (this.seasons && this.steps % 30 === 23) this.updateSeason();
@@ -3005,7 +3013,7 @@ export class Game {
     this.visions.forEach((v, team) => {
       if (!v) return;
       const src: SightSource[] = [];
-      for (const u of this.units) if (this.friends(team, u.team)) src.push({ x: u.x, y: u.y, r: Math.max(2, UNITS[u.type].sight * night) });
+      for (const u of this.units) if (this.friends(team, u.team)) src.push({ x: u.x, y: u.y, r: Math.max(2, (UNITS[u.type].sight + (this.players[u.team]?.mods.uSight[u.type] ?? 0)) * night) });
       for (const b of this.buildings) if (this.friends(team, b.team)) src.push({ x: b.x + b.size / 2, y: b.y + b.size / 2, r: b.done ? 4 + b.size : 2 });
       // turniej: widzowie i rycerze widzą szranki
       for (const t of this.places?.s.tourneys ?? []) if (t.x !== undefined && this.friends(team, t.team)) { src.push({ x: t.x - 4, y: t.y!, r: 6 }); src.push({ x: t.x + 4, y: t.y!, r: 6 }); }
@@ -3056,8 +3064,9 @@ export class Game {
     if (!b.queue.length) return;
     // zwierzęta nie wliczają się do ludności, ale zagroda ma ograniczone miejsce
     if (isAnimal(b.queue[0])) {
-      if (this.units.filter(u => u.home === b.id).length >= PEN_CAPACITY) {
-        if (!b.stalled) this.msg(b.team, `Zagroda jest pełna (${PEN_CAPACITY} zwierząt)`, 'warn');
+      const penCap = PEN_CAPACITY + p.mods.penCap;
+      if (this.units.filter(u => u.home === b.id).length >= penCap) {
+        if (!b.stalled) this.msg(b.team, `Zagroda jest pełna (${penCap} zwierząt)`, 'warn');
         b.stalled = true;
         return;
       }
@@ -3072,7 +3081,7 @@ export class Game {
       return;
     }
     b.stalled = false;
-    b.qt += dt * FACTION_MUL[p.faction].train * p.mods.work * (b.kind === 'barracks' ? p.mods.drill : 1);
+    b.qt += dt * FACTION_MUL[p.faction].train * p.mods.work * (b.kind === 'barracks' ? p.mods.drill : b.kind === 'stable' ? p.mods.stableDrill : 1);
     const type = b.queue[0];
     if (b.qt < UNITS[type].time) return;
     if (b.qc && b.qc.length === b.queue.length) b.qc.shift();
@@ -3085,6 +3094,11 @@ export class Game {
     const u = this.createUnit(type, b.team, spot[0], spot[1]);
     if (animal) { u.home = b.id; return; }
     p.pop++;
+    // 0.63: Szkoła weteranów: nowi żołnierze z koszar, stajni i fortecy od razu ze stopniem
+    if (p.mods.startRank > u.rank && (b.kind === 'barracks' || b.kind === 'stable' || b.kind === 'forteca') && soldierLike(type)) {
+      u.rank = Math.min(RANKS.length - 1, p.mods.startRank);
+      u.maxHp = this.maxHpOf(u); u.hp = u.maxHp;
+    }
     if (b.rally) {
       const [rx, ry] = b.rally;
       if (UNITS[type].fisher && this.world.obj(rx, ry) === O.FISH) this.command(b.team, { t: 'gather', ids: [u.id], x: rx, y: ry });
@@ -3151,7 +3165,7 @@ export class Game {
       return;
     }
     if (def.caster) {
-      u.mana = Math.min(100, u.mana + dt * 1.2);
+      u.mana = Math.min(100, u.mana + dt * 1.2 * this.players[u.team].mods.mana);
       for (let i = 0; i < u.scd.length; i++) if (u.scd[i] > 0) u.scd[i] = Math.max(0, u.scd[i] - dt);
       if ((this.steps + u.id) % 15 === 0) this.autoCast(u);
     }
@@ -3161,7 +3175,7 @@ export class Game {
     }
     if (u.lvl) {
       const regen = 1 + u.items.reduce((s, i) => s + (ITEMS[i].regen ?? 0), 0);
-      u.mana = Math.min(this.maxManaOf(u), u.mana + dt * regen);
+      u.mana = Math.min(this.maxManaOf(u), u.mana + dt * regen * this.players[u.team].mods.mana);
       for (let i = 0; i < u.scd.length; i++) if (u.scd[i] > 0) u.scd[i] = Math.max(0, u.scd[i] - dt);
     }
     if (u.life > 0) {
@@ -3356,7 +3370,9 @@ export class Game {
         if (def.ranged) {
           this.projectiles.push({
             sx: u.x, sy: u.y, sz: u.z, unit: t?.id, bld: b?.id, tx, ty, tz: t ? t.z : this.world.footprint(b!.x, b!.y, b!.size).h,
-            dmg, t: 0, dur: 0.12 + dist / (def.proj === 3 ? 5 : def.splash ? 7 : 10), team: u.team, from: u.id, kind: def.proj ?? (def.splash ? 1 : 0), splash: def.splash,
+            dmg, t: 0, dur: 0.12 + dist / (def.proj === 3 ? 5 : def.splash ? 7 : 10), team: u.team, from: u.id, kind: def.proj ?? (def.splash ? 1 : 0),
+            splash: def.splash && def.proj === 3 ? def.splash * (this.players[u.team]?.mods.siegeSplash ?? 1) : def.splash,
+            ...(def.proj === 3 ? { sg: def.siege, bo: def.siegeOnly || undefined } : {}),
           });
         } else if (t) this.hitUnit(t, dmg, u);
         else this.hitBuilding(b!, dmg, u);
@@ -3415,7 +3431,7 @@ export class Game {
       side = dot > 0.5 ? 0 : dot < -0.5 ? 2 : 1;
     }
     if (side && tf !== 'czworobok' && !td.boss) {
-      const k = side === 2 ? REAR_MUL : FLANK_MUL;
+      const k = (side === 2 ? REAR_MUL : FLANK_MUL) + (this.players[from.team]?.mods.flank ?? 0);
       this.shake(t, side === 2 ? 6 : 3);
       mul *= ranged ? 1 + (k - 1) / 2 : k;
       if (this.time - (t.fl ?? -9) > 1.2) { t.fl = this.time; this.fx(EFFECT.flanka, t.x, t.y, side); }
@@ -3438,12 +3454,12 @@ export class Game {
   /** Czy jednostka ma morale (wojsko z krwi i kości; nieumarli, bestie, machiny, statki, bohaterowie i król nie). */
   hasMorale(u: Unit): boolean {
     const d = UNITS[u.type];
-    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== 'king' && u.type !== 'katapulta' && u.type !== 'berserker' && u.life <= 0;
+    return !d.gatherer && !d.civil && !d.animal && !d.beast && !d.horde && !d.boss && !d.ship && !d.siegeOnly && !d.flier && !d.hero && u.lvl === 0 && u.type !== 'king' && u.type !== 'katapulta' && u.type !== 'trebusz' && u.type !== 'berserker' && u.life <= 0;
   }
   /** Spadek morale (w zasięgu chorągwi o połowę mniejszy). */
   shake(u: Unit, amt: number) {
     if (!this.hasMorale(u) || u.flee) return;
-    u.mor = Math.max(0, (u.mor ?? 100) - amt * (u.insp ? 0.5 : 1));
+    u.mor = Math.max(0, (u.mor ?? 100) - amt * (u.insp ? 0.5 : 1) * (this.players[u.team]?.mods.morale ?? 1));
   }
   private lastRout: number[] = [];
   /** Co pół sekundy: chorągwie, odzyskiwanie ducha, przewaga wroga i rozsypka (ucieczka na 6 s). */
@@ -3464,7 +3480,7 @@ export class Game {
     const enemy = this.players.map((_, a) => this.players.map((__, b) => a !== b && this.isEnemy(a, b) && !this.truce(a, b)));
     // kto podtrzymuje ducha: chorążowie, król, bohaterowie (7 kafelków), umocnienia i ratusz (6 od murów)
     const aura: [number, number, number, number, number][][] = this.players.map(() => []);
-    for (const v of this.units) if (v.hp > 0 && v.team < n && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) aura[v.team].push([v.x, v.y, v.x, v.y, 7]);
+    for (const v of this.units) if (v.hp > 0 && v.team < n && (UNITS[v.type].banner || v.type === 'king' || v.lvl > 0)) aura[v.team].push([v.x, v.y, v.x, v.y, 7 + (UNITS[v.type].banner ? this.players[v.team].mods.bannerR : 0)]);
     for (const b of this.buildings) if (b.done && b.team < n && (BUILDINGS[b.kind].fort || b.kind === 'townhall')) aura[b.team].push([b.x, b.y, b.x + b.size, b.y + b.size, 6]);
     for (const u of this.units) {
       if (!this.hasMorale(u)) continue;
@@ -3584,7 +3600,7 @@ export class Game {
     // podpalenie: kula ognia, runa ognia, płonące strzały, głazy z machin
     if (from && b.hp > 0 && b.done) {
       const d = UNITS[from.type];
-      const chance = fire ? 0.7 : from.rune === 'ogien' ? 0.25 : d.range > 2 && !d.siegeOnly && this.players[from.team]?.techs.includes('plonace') ? 0.12 : d.siege || d.siegeOnly ? 0.06 : 0;
+      const chance = fire ? 0.7 : d.proj === 3 && this.players[from.team]?.mods.siegeFire ? 1 : from.rune === 'ogien' ? 0.25 : d.range > 2 && !d.siegeOnly && this.players[from.team]?.techs.includes('plonace') ? 0.12 : d.siege || d.siegeOnly ? 0.06 : 0;
       if (chance && this.rnd() < chance * flammable(b.kind) * (ward ? WARD_MUL : 1)) this.ignite(b, from.team);
     }
     // przejmujący nie burzą: zbijają życie najwyżej do progu przejęcia
@@ -3655,7 +3671,7 @@ export class Game {
         u.timer = 0;
         if (!farm) {
           const key = o.y * w.size + o.x;
-          const left = (this.resLeft.get(key) ?? def!.amount) - 1;
+          const left = (this.resLeft.get(key) ?? def!.amount) - P.mods.deplete;
           if (left <= 0) { this.resLeft.delete(key); w.setObj(o.x, o.y, O.NONE); }
           else this.resLeft.set(key, left);
         }
@@ -3751,7 +3767,7 @@ export class Game {
     const md = this.players[u.team].mods;
     // hartowanie ciała: każdy stopień daje dodatkowo zdrowia
     let hp = modHp(u.type, this.players[u.team].faction, md) * (RANKS[u.rank].mul + u.rank * md.rankHp);
-    if (u.lvl) hp = hp * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
+    if (u.lvl) hp = hp * heroMul(u.lvl) * (md.heroHp ?? 1) + u.items.reduce((s, i) => s + (ITEMS[i].hp ?? 0), 0);
     return Math.round(hp);
   }
 
@@ -3760,7 +3776,7 @@ export class Game {
     const d = UNITS[u.type], m = this.players[u.team].mods;
     let a = modAtk(u.type, this.players[u.team].faction, m);
     if (u.rank >= 1) a += m.rankAtk; // bohaterstwo
-    if (u.type === 'taran' || u.type === 'katapulta') a *= m.siegeAtk; // inżynieria
+    if (u.type === 'taran' || u.type === 'katapulta' || u.type === 'trebusz') a *= m.siegeAtk; // inżynieria
     a *= RANKS[u.rank].mul;
     if (u.lvl) a = a * heroMul(u.lvl) + u.items.reduce((s, i) => s + (ITEMS[i].atk ?? 0), 0);
     if (u.bAtk > 0) a *= 1.3;
@@ -3795,6 +3811,7 @@ export class Game {
     if (u.lvl) s *= 1 + u.items.reduce((a, i) => a + (ITEMS[i].speed ?? 0), 0);
     if (d.ship) s *= (FACTION_MUL[this.players[u.team]?.faction]?.ship ?? 1) * m.shipSpeed;
     if (u.type === FACTION_UNIQUE[this.players[u.team].faction]) s *= m.uniqSpeed;
+    s *= m.uSpeed?.[u.type] ?? 1;
     // zimowy śnieg: marsz wolniejszy poza traktami (statki i latające bez zmian)
     if (this.snow > 0 && !d.ship && !d.flier && !(d.mounted && m.shod) && this.world.terrain(Math.floor(u.x), Math.floor(u.y)) !== T.ROAD) s *= 1 - 0.15 * this.snow;
     return s;
@@ -3807,7 +3824,7 @@ export class Game {
     if (d.gatherer || d.animal || UNITS[victim.type].animal) return;
     if (victim.team !== u.team) { u.kl = (u.kl ?? 0) + 1; if (UNITS[victim.type].beast || UNITS[victim.type].boss) u.bk = (u.bk ?? 0) + 1; }
     if (u.lvl) {
-      u.xp += UNITS[victim.type].beast ? 4 : UNITS[victim.type].hero ? 6 : 1;
+      u.xp += (UNITS[victim.type].beast ? 4 : UNITS[victim.type].hero ? 6 : 1) * this.players[u.team].mods.heroXp;
       let up = false;
       while (u.lvl < HERO_MAX_LEVEL && u.xp >= HERO_XP[u.lvl]) { u.lvl++; up = true; }
       if (!up) return;
@@ -4046,17 +4063,22 @@ export class Game {
         const tb = p.bld !== undefined ? this.bldById.get(p.bld) : undefined;
         if (tb && tb.hp > 0) this.hitBuilding(tb, p.dmg, from, !!p.spell);
         if (p.splash) {
-          // czar rani też innych wrogów wokół celu (kula ognia bohatera: pełne obrażenia)
-          for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
+          // czar rani też innych wrogów wokół celu (kula ognia bohatera: pełne obrażenia); trebusz: tylko budowle
+          if (!p.bo) for (const v of this.unitsNear(p.tx, p.ty, p.splash + 1).slice()) {
             if (v === tu || v.hp <= 0 || !this.isEnemy(v.team, p.team) || this.truce(v.team, p.team) || UNITS[v.type].animal) continue;
             // głaz z katapulty wymierzony w budynek: odłamki ranią jak zwykły cios (bez mnożnika oblężniczego)
-            const base = p.kind === 3 && tb ? p.dmg / (UNITS.katapulta.siege ?? 1) : p.dmg;
+            const base = p.kind === 3 && tb ? p.dmg / (p.sg ?? UNITS.katapulta.siege ?? 1) : p.dmg;
             if (Math.hypot(v.x - p.tx, v.y - p.ty) <= p.splash) {
               let dm = p.spell ? damage(p.dmg, this.armorOf(v)) : Math.max(1, Math.round(base * 0.6));
               // rozproszony szyk: odłamki o połowę słabsze (także bez sprawcy)
               if (!p.spell && v.fok && v.form === 'luzem') dm = Math.max(1, Math.round(dm * 0.5));
               this.hitUnit(v, dm, p.spell ? from : null, true);
             }
+          }
+          // trebusz: odłamki kruszą sąsiednie budowle (rozprysk tylko na budynki)
+          if (p.bo && tb) for (const ob of this.buildingsNear(p.tx, p.ty, p.splash + 2)) {
+            if (ob === tb || ob.hp <= 0 || !this.isEnemy(ob.team, p.team) || distRect(p.tx, p.ty, ob.x, ob.y, ob.x + ob.size, ob.y + ob.size) > p.splash) continue;
+            this.hitBuilding(ob, Math.max(1, Math.round(p.dmg * 0.4)), from);
           }
           if (p.spell || p.kind === 3) this.fx(EFFECT.wybuch, p.tx, p.ty, p.kind === 3 ? 0.8 : p.splash);
         }
@@ -4191,6 +4213,8 @@ export class Game {
         if (this.vanished.delete(u.id)) continue;
         this.corpses.push({ x: u.x, y: u.y, z: u.z, type: u.type, team: u.team, dir: u.dir, t: this.time });
         this.dropLoot(u);
+        // 0.63: Sagi skaldów: złoto za każdego zabitego żołnierza wroga
+        if (u.by !== undefined && u.by !== u.team && soldierLike(u.type) && this.contender(u.by) && this.players[u.by].mods.bounty) this.players[u.by].res.gold += this.players[u.by].mods.bounty;
         this.nations?.unitDied(this, u);
         this.director?.unitDied(this, u);
         this.wilds?.unitDied(this, u, u.by ?? -1);
@@ -4277,7 +4301,7 @@ export class Game {
       // zapowiedź: cień chmury, a piorun sekundę później (przeciwnik ma chwilę na rozbicie szyku)
       if (P.strike) return;
       P.strike = [x, y, this.time + PERUN_DELAY];
-      P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
+      P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1) * P.mods.patronCd;
       this.fx(EFFECT.chmura, cx, cy, R);
       this.deed(team, 'wiara', 3);
       return;
@@ -4301,7 +4325,7 @@ export class Game {
     // moc wskazująca miejsce, która nikogo nie dosięgła, nie przepada (pomyłka palcem nie kosztuje 12 minut)
     if (d.target && !hit) return say(`${d.power}: nikogo tam nie ma; moc czeka`);
     if (d.dur) P.bless = [id, this.time + d.dur];
-    P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1);
+    P.patronAt = this.time + PATRON_CD * (this.places?.cdMul(this, team) ?? 1) * P.mods.patronCd;
     this.deed(team, 'wiara', 3);
     if (!P.ai) this.msg(team, `${d.power}${d.target ? ` (trafionych: ${hit})` : ''}. Następna za ${PATRON_CD / 60} minut.`, 'info', d.target ? [x, y] : undefined);
   }
@@ -4452,10 +4476,30 @@ export class Game {
     }
   }
 
+  /** 0.63 (Mury Olbrzymów): mury, bramy i umocnienia same się odbudowują (co sekundę, ukończone i niepłonące). */
+  private updateWallRegen() {
+    if (!this.players.some(p => p.mods.wallRegen)) return;
+    for (const b of this.buildings) {
+      if (!b.done || b.fire || b.hp <= 0 || b.hp >= b.maxHp) continue;
+      const r = this.players[b.team]?.mods.wallRegen;
+      if (!r) continue;
+      const d = BUILDINGS[b.kind];
+      if (d.wall || d.gate || FORTS.has(b.kind)) b.hp = Math.min(b.maxHp, b.hp + r);
+    }
+  }
+
   /** Dochód z artefaktów (co sekundę). */
   private updateIncome() {
     if (this.steps % 30) return;
     for (const p of this.players) for (const r of RES_LIST) { const v = p.mods.income[r]; if (v) p.res[r] += v; }
+    // 0.63: Podymne (złoto od domów) i Młyn wodny (żywność od farm), na sekundę za ukończony budynek
+    if (this.players.some(p => p.mods.houseTax || p.mods.farmIncome)) for (const b of this.buildings) {
+      if (!b.done || (b.kind !== 'house' && b.kind !== 'farm')) continue;
+      const m = this.players[b.team]?.mods;
+      if (!m) continue;
+      if (b.kind === 'house' && m.houseTax) this.players[b.team].res.gold += m.houseTax;
+      if (b.kind === 'farm' && m.farmIncome) this.players[b.team].res.food += m.farmIncome;
+    }
     // odpoczynek: stojący przy zamku, koszarach i stajni powoli wracają do zdrowia
     for (const b of this.buildings) {
       if (!b.done || (b.kind !== 'townhall' && b.kind !== 'barracks' && b.kind !== 'stable')) continue;

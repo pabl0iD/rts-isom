@@ -2,7 +2,7 @@
 // zapis i migracja, źródła ksiąg i tempo trybu Korona, komputer stawiający Bibliotekę.
 // Uruchom: npm run test:drzewo
 import { Building, Game, Unit, loadGame, techPaceFor } from '../src/sim/game';
-import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, TECHS, TechId, TrophyId, UNITS, modArmor, modAtk, unitCost } from '../src/sim/rules';
+import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, OBJECT_RES, TECHS, TechId, TrophyId, UNITS, bldMaxHp, modArmor, modAtk, scribeWeight, unitCost } from '../src/sim/rules';
 import { DESTS } from '../src/sim/places';
 import { findPath } from '../src/sim/pathfinding';
 import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
@@ -802,6 +802,174 @@ block('T31 badanie zwieńczające', () => {
   check(P.techs.includes('zbroje_smocze'), 'zbadane');
   check(g.armorOf(sw) === ar0 + 1, `pancerz ${ar0} → ${g.armorOf(sw)}`);
   check(!!P.trophies?.includes('luska'), 'trofeum zostaje');
+});
+
+block('T32 pola Mods 0.63', () => {
+  // Bastei: forty strzelają o kafelek dalej (bez mgły: fort widzi tylko na 8 kafelków)
+  const g = new Game({ seed: 'drzewo-1', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, fog: false, beasts: false, events: false, nations: false }) as G;
+  const P = g.players[0]; P.res = { ...RICH };
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  const fo = at(g, 'forteca'), cx = fo.x + fo.size / 2, cy = fo.y + fo.size / 2;
+  const R0 = BUILDINGS.forteca.fort!.range + fo.size / 2;
+  let foe: Unit | null = null;
+  for (let a = 0; a < 64 && !foe; a++) {
+    const x = Math.floor(cx + Math.cos(a / 10) * (R0 + 0.6)), y = Math.floor(cy + Math.sin(a / 10) * (R0 + 0.6));
+    const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+    if (d > R0 + 0.05 && d < R0 + 0.95 && g.world.walkCost(x, y) > 0 && !g.world.blockAt(x, y)) { foe = g.createUnit('swordsman', 1, x, y); foe.stance = 2; }
+  }
+  check(!!foe, 'wróg tuż za zasięgiem fortu');
+  if (foe) {
+    const hp0 = foe.hp;
+    steps(g, 4);
+    check(foe.hp === hp0, `bez Bastei fort nie sięga (${hp0} → ${foe.hp})`);
+    P.techs.push('bastei'); g.applyMods(0);
+    steps(g, 6);
+    check(foe.hp < hp0, `z Bastei sięga (${hp0} → ${foe.hp})`);
+    foe.hp = 0; steps(g, 0.1);
+  }
+  // Kasztelanie: załoga fortu +4, Biblioteka bez zmian
+  const lib = at(g, 'biblioteka');
+  const c0 = g.crewCap(fo), l0 = g.crewCap(lib);
+  P.techs.push('kasztelanie'); g.applyMods(0);
+  check(g.crewCap(fo) === c0 + 4 && g.crewCap(lib) === l0, `załoga ${c0}→${g.crewCap(fo)}, Biblioteka ${l0}→${g.crewCap(lib)}`);
+  // Mury Olbrzymów: 3 pkt/s
+  const wall = at(g, 'wall');
+  wall.maxHp = 1000; wall.hp = 500;
+  P.techs.push('mury_olbrz'); g.applyMods(0);
+  steps(g, 10);
+  check(Math.abs(wall.hp - 530) <= 3, `mur po 10 s: ${wall.hp}`);
+  // Szkoła weteranów: nowi miecznicy z 1. stopniem
+  P.techs.push('weterani'); g.applyMods(0);
+  const bar = at(g, 'barracks');
+  g.command(0, { t: 'train', bld: bar.id, unit: 'swordsman' });
+  const before = new Set(g.units.map(u => u.id));
+  steps(g, UNITS.swordsman.time / (P.mods.work * P.mods.drill) + 1);
+  const nu = g.units.find(u => !before.has(u.id) && u.type === 'swordsman');
+  check(nu?.rank === 1, `nowy miecznik: stopień ${nu?.rank}`);
+  // Podymne i Młyn: złoto od domów i żywność od farm
+  const h = fresh(), Q = h.players[0];
+  Q.techs.push('epoka1', 'epoka2'); h.applyMods(0);
+  for (let i = 0; i < 6; i++) at(h, 'house');
+  for (let i = 0; i < 2; i++) at(h, 'farm');
+  const gold = () => Q.res.gold, food = () => Q.res.food;
+  let g0 = gold(), f0 = food(); steps(h, 60); const dg0 = gold() - g0, df0 = food() - f0;
+  Q.techs.push('podatki', 'mlyn'); h.applyMods(0);
+  g0 = gold(); f0 = food(); steps(h, 60); const dg1 = gold() - g0, df1 = food() - f0;
+  check(Math.abs(dg1 - dg0 - 7.2) < 0.05, `Podymne: +${(dg1 - dg0).toFixed(2)} złota/min (6 domów)`);
+  check(Math.abs(df1 - df0 - 6) < 0.05, `Młyn: +${(df1 - df0).toFixed(2)} żywności/min (2 farmy)`);
+  // Psy pasterskie: 9 zwierząt w zagrodzie
+  const pen = at(h, 'pen');
+  for (let i = 0; i < 8; i++) { const a = h.createUnit('pig', 0, pen.x + 1, pen.y + 1); a.home = pen.id; }
+  h.command(0, { t: 'train', bld: pen.id, unit: 'pig' });
+  steps(h, UNITS.pig.time + 2);
+  check(pen.stalled && pen.queue.length === 1, `bez psów: zagroda pełna przy 8 (stalled ${pen.stalled})`);
+  Q.techs.push('pasterze'); h.applyMods(0);
+  steps(h, UNITS.pig.time / Q.mods.work + 2);
+  check(h.units.filter(u => u.home === pen.id).length === 9, `z psami: ${h.units.filter(u => u.home === pen.id).length} zwierząt`);
+  // Prawo górnicze: złoża wyczerpują się o 25% wolniej
+  Q.techs.push('prawo_gornicze'); h.applyMods(0);
+  const pe = h.units.find(u => u.team === 0 && u.type === 'peasant')!;
+  let tree: [number, number] | null = null;
+  for (let r = 2; r < 20 && !tree; r++) for (let dy = -r; dy <= r && !tree; dy++) for (let dx = -r; dx <= r && !tree; dx++) {
+    const x = Math.floor(pe.x) + dx, y = Math.floor(pe.y) + dy;
+    if (h.world.inBounds(x, y) && h.resourceLeft(x, y) > 0 && OBJECT_RES[h.world.obj(x, y)]?.res === 'wood') tree = [x, y];
+  }
+  if (tree) {
+    const full = h.resourceLeft(tree[0], tree[1]);
+    h.command(0, { t: 'gather', ids: [pe.id], x: tree[0], y: tree[1] });
+    for (let i = 0; i < 30 * 120 && pe.carryN < 4; i++) h.step(1 / 30);
+    check(pe.carryN === 4 && Math.abs(h.resourceLeft(tree[0], tree[1]) - (full - 3)) < 1e-9, `drzewo po 4 zbiorach: ${full} → ${h.resourceLeft(tree[0], tree[1])}`);
+  } else check(false, 'brak drzewa');
+  // Sejm: +2 punkty ścieżek raz; Wielka kartografia: mapa odkryta
+  const th = h.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  const pts0 = Q.dev.pts;
+  th.research = 'sejm'; th.rt = TECHS.sejm.time - 0.01;
+  steps(h, 0.2);
+  check(Q.techs.includes('sejm') && Q.dev.pts === pts0 + 2, `Sejm: punkty ${pts0} → ${Q.dev.pts}`);
+  h.applyMods(0);
+  check(Q.dev.pts === pts0 + 2, 'ponowne applyMods nie dodaje punktów');
+  const lb = at(h, 'biblioteka');
+  lb.research = 'kartografia2'; lb.rt = TECHS.kartografia2.time - 0.01;
+  steps(h, 0.2);
+  const ex = h.visionFor(0)!.explored;
+  check(Q.techs.includes('kartografia2') && ex.every(v => v === 1), `Wielka kartografia: odkryte ${ex.filter(v => v).length}/${ex.length}`);
+  const sv = loadGame(JSON.parse(JSON.stringify(h.toSave())));
+  check(sv.visionFor(0)!.explored.every(v => v === 1), 'po wczytaniu mapa dalej odkryta');
+});
+
+block('T33 Katedra', () => {
+  check(scribeWeight('kaplan', ['katedra']) === 2 && scribeWeight('mnich', ['katedra']) === 2 && scribeWeight('kaplan', []) === 1.5, 'kapłan i mnich piszą za dwóch');
+});
+
+block('T34 trebusz', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3'); g.applyMods(0);
+  const ws = at(g, 'warsztat');
+  g.command(0, { t: 'train', bld: ws.id, unit: 'trebusz' });
+  check(!ws.queue.length && lastMsg(g).includes('Przeciwwaga'), `bez Przeciwwagi odmowa (${lastMsg(g)})`);
+  P.techs.push('przeciwwaga'); g.applyMods(0);
+  g.command(0, { t: 'train', bld: ws.id, unit: 'trebusz' });
+  check(ws.queue[0] === 'trebusz', 'z Przeciwwagą szkolenie rusza');
+  g.command(0, { t: 'cancel', bld: ws.id });
+  // cel: wrogi dom 12,5 kafelka od trebusza
+  const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
+  let house: Building | null = null, tb: Unit | null = null;
+  for (let r = 16; r < 40 && !tb; r++) for (let a = 0; a < 24 && !tb; a++) {
+    const hx = Math.round(th.x + Math.cos(a / 4) * r), hy = Math.round(th.y + Math.sin(a / 4) * r);
+    if (!g.canPlace('house', hx, hy, 1)) continue;
+    for (let k = 0; k < 16 && !tb; k++) {
+      const x = Math.floor(hx + 1 + Math.cos(k / 2.5) * 13.5), y = Math.floor(hy + 1 + Math.sin(k / 2.5) * 13.5);
+      const d = Math.hypot(Math.max(hx - x - 0.5, 0, x + 0.5 - hx - 2), Math.max(hy - y - 0.5, 0, y + 0.5 - hy - 2));
+      if (d > 12.3 && d < 12.9 && g.world.inBounds(x, y) && g.world.walkCost(x, y) > 0 && !g.world.blockAt(x, y)) {
+        house = g.addBuilding('house', 1, hx, hy, true);
+        tb = g.createUnit('trebusz', 0, x, y);
+      }
+    }
+  }
+  check(!!tb && !!house, 'trebusz i cel ustawione');
+  if (!tb || !house) return;
+  const foe = g.createUnit('swordsman', 1, Math.floor(house.x + 2), Math.floor(house.y + 2)); foe.stance = 2;
+  const near = g.createUnit('swordsman', 1, Math.floor(tb.x + 3), Math.floor(tb.y)); near.stance = 2;
+  const x0 = tb.x, y0 = tb.y, hp0 = house.hp, f0 = foe.hp;
+  P.techs.push('ogien_grecki'); g.applyMods(0);
+  g.command(0, { t: 'attack', ids: [tb.id], bld: house.id });
+  let toUnit = false;
+  for (let i = 0; i < 30 * 12; i++) { g.step(1 / 30); if (g.projectiles.some(p => p.from === tb!.id && p.unit !== undefined)) toUnit = true; if (house.hp < hp0) break; }
+  check(house.hp < hp0, `trebusz trafia dom z 12,5 kafelka (${hp0} → ${house.hp})`);
+  check(Math.hypot(tb.x - x0, tb.y - y0) < 0.3, `strzela z miejsca (przesunięcie ${Math.hypot(tb.x - x0, tb.y - y0).toFixed(2)})`);
+  check((house.fire ?? 0) > 0, `Ogień grecki: dom płonie (${house.fire})`);
+  check(foe.hp === f0, `odłamki nie ranią ludzi (${f0} → ${foe.hp})`);
+  check(!toUnit, 'nie strzela do wojska obok');
+  // bez rozkazu: wróg 3 kafelki obok, trebusz go nie ostrzeliwuje
+  g.command(0, { t: 'stop', ids: [tb.id] });
+  let shotUnit = false;
+  for (let i = 0; i < 30 * 8; i++) { g.step(1 / 30); if (g.projectiles.some(p => p.from === tb!.id && p.unit !== undefined)) shotUnit = true; }
+  check(!shotUnit && near.hp > 0, 'wróg obok: trebusz nie strzela do ludzi');
+  const sp0 = g.speedOf(tb);
+  P.techs.push('lawety'); g.applyMods(0);
+  check(Math.abs(g.speedOf(tb) / sp0 - 1.2) < 1e-9, `Lawety: ×${(g.speedOf(tb) / sp0).toFixed(3)}`);
+});
+
+block('T35 Uniwersytet: model i wytrzymałość', () => {
+  const g = fresh(), P = g.players[0];
+  P.techs.push('epoka1', 'epoka2', 'epoka3', 'pismo', 'geometria'); g.applyMods(0);
+  const lib = at(g, 'biblioteka'), base = bldMaxHp('biblioteka', P.faction);
+  check(lib.maxHp === base && !lib.lv, `Biblioteka ${lib.maxHp}`);
+  lib.research = 'uniwersytet'; lib.rt = TECHS.uniwersytet.time - 0.01;
+  steps(g, 0.2);
+  check(lib.lv === 1 && lib.maxHp === 2 * base && lib.hp === 2 * base, `Uniwersytet: lv ${lib.lv}, ${lib.hp}/${lib.maxHp}`);
+  const sv = loadGame(JSON.parse(JSON.stringify(g.toSave())));
+  const l2 = sv.buildings.find(b => b.kind === 'biblioteka')!;
+  check(l2.lv === 1 && l2.maxHp === 2 * base, `po wczytaniu: lv ${l2.lv}, ${l2.maxHp}`);
+  lib.hp = 0; steps(g, 0.1);
+  const [x, y] = spot(g, 'biblioteka');
+  const nb = g.addBuilding('biblioteka', 0, x, y, false);
+  check(nb.lv === 1 && nb.maxHp === 2 * base, `odbudowa: od razu ${nb.maxHp}`);
+  // stary zapis z Uniwersytetem bez poziomu Biblioteki
+  const old = JSON.parse(JSON.stringify(sv.toSave()));
+  for (const b of old.buildings) if (b.kind === 'biblioteka') { delete b.lv; b.maxHp = base; b.hp = base / 2; }
+  const g3 = loadGame(old), l3 = g3.buildings.find(b => b.kind === 'biblioteka')!;
+  check(l3.lv === 1 && l3.maxHp === 2 * base && l3.hp === base, `migracja: ${l3.hp}/${l3.maxHp}`);
 });
 
 void BUILDINGS;
