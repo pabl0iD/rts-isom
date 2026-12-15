@@ -332,6 +332,19 @@ export interface GameOptions {
   war?: boolean;
   /** Pory roku: zimą zamarzają rzeki, śnieg spowalnia marsz (domyślnie włączone poza Bitwą i kampanią). */
   seasons?: boolean;
+  /** 0.62: tempo rozwoju (brak: z rozmiaru mapy, techPaceFor); serwer Korony ustawia własne. */
+  techPace?: TechPace;
+}
+/** 0.62: tempo rozwoju: mnożniki czasu badań epok (era) i zwykłych badań od Księstwa (time) oraz mnożnik pisania ksiąg (rare). */
+export interface TechPace { era: number; time: number; rare: number; }
+/**
+ * Domyślne tempo rozwoju z rozmiaru mapy: do 512 bez zmian; ultra 1024 wolniej (Korona ok. 2,5 h),
+ * 2048 jak w trybie Korona (ok. 4 h). Deterministyczne (zależy tylko od rozmiaru).
+ */
+export function techPaceFor(size: number): TechPace {
+  if (size <= 512) return { era: 1, time: 1, rare: 1 };
+  if (size <= 1024) return { era: 1.8, time: 1.25, rare: 0.5 };
+  return { era: 3, time: 1.5, rare: 0.25 };
 }
 export const MAX_PLAYERS = 8;
 /** Tarcza nieobecnych: taka część obrażeń trafia w budowle (i tak rzadziej wybucha pożar). */
@@ -579,8 +592,12 @@ export class Game {
   /** Tempo najazdów i koniec czasu pokoju na start (s): wcześniej nikt nie atakuje. */
   readonly pace: Pace;
   readonly peaceUntil: number;
-  /** 0.62: tempo rozwoju (tryb Korona ustawia je na serwerze; nie zapisywane): czas badań epok ×era, zwykłych od Księstwa ×time, księgi ×rare. */
-  techPace = { era: 1, time: 1, rare: 1 };
+  /**
+   * 0.62: tempo rozwoju: czas badań epok ×era, zwykłych od Księstwa ×time, księgi z Biblioteki ×rare.
+   * Domyślnie z rozmiaru mapy (mapy ultra rozwijają się wolniej, techPaceFor), opcja `techPace` nadpisuje (serwer Korony);
+   * zapisywane w zapisie gry.
+   */
+  techPace: TechPace = { era: 1, time: 1, rare: 1 };
   private rng: Rng;
   rnd = () => this.rng.next();
   steps = 0;
@@ -615,6 +632,7 @@ export class Game {
     this.pace = PACE_LIST.includes(opts.pace as Pace) ? opts.pace! : 'spokojne';
     const campPeace = opts.campaign !== undefined && opts.campaign >= 0 ? CAMPAIGN[opts.campaign]?.peace : undefined;
     this.peaceUntil = campPeace ?? peaceTime(opts.mode, this.pace);
+    this.techPace = { ...(opts.techPace ?? techPaceFor(params.size)) };
     const match = opts.mode === 'podboj' || opts.mode === 'bitwa';
     const sides = maxSides(params.size);
     let humans = opts.mode === 'obrona' ? 1 : Math.max(1, Math.min(MAX_PLAYERS, opts.players));
@@ -4379,7 +4397,7 @@ export class Game {
     return {
       v: SAVE_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
-      time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state,
+      time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state, techPace: { ...this.techPace },
       players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined })),
       unity: this.unity ? { ...this.unity } : null,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
@@ -4450,6 +4468,7 @@ export class Game {
 
   private restore(d: SaveData) {
     this.time = d.time; this.steps = d.steps; this.nextId = d.nextId; this.rng.state = d.rng >>> 0;
+    if (d.techPace) this.techPace = { ...d.techPace };
     d.players.forEach((p, t) => {
       if (!this.players[t]) return;
       // 0.62: stare zapisy bez ksiąg; kto miał Stal damasceńską (dawniej Ostrza II), dostaje Stal kutą (nowe Ostrza II)
@@ -4524,6 +4543,8 @@ export interface SaveData {
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
+  /** 0.62: tempo rozwoju (brak w starszych zapisach: z rozmiaru mapy). */
+  techPace?: TechPace;
   players: { res: Record<Res, number>; rare?: Record<Rare, number>; libs?: number; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number] }[];
   unity?: UnityState | null;
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;

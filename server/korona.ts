@@ -206,7 +206,7 @@ export class KoronaServer {
     const o = this.worldOpts();
     return new Game({ seed, size: this.cfg.size, type: this.cfg.type }, {
       mode: 'podboj', players: HOUSES.length, names: [...HOUSES], factions: this.factions(no),
-      regicide: false, fog: true, waves: o.waves, beasts: true, nations: true, events: true, pace: 'spokojne', missions: true, nawia: true, war: true, seasons: true, bots: 0,
+      regicide: false, fog: true, techPace: { ...KORONA_TECH_PACE }, waves: o.waves, beasts: true, nations: true, events: true, pace: 'spokojne', missions: true, nawia: true, war: true, seasons: true, bots: 0,
     });
   }
   private async resume(cur: SeasonRow) {

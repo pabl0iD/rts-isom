@@ -39,6 +39,7 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   await k.start(false);
   const g = () => k.game!;
   check(!!k.game && k.season?.id === 1, `nowy sezon 1 (${Date.now() - t0} ms)`);
+  check(g().techPace.era === 3 && g().techPace.time === 1.5 && g().techPace.rare === 0.25, `Korona: techPace ${JSON.stringify(g().techPace)}`);
   let info = await k.info();
   check(info.houses.length === 8 && info.houses.every(h => h.lord === 'komputer' && h.alive), 'osiem rodów, bez graczy rządzi komputer');
   check(info.total > 0 && info.need > 0 && info.hold === 12 * 3600, `ziemie: ${info.total}, potrzeba ${info.need}, korona po 12 h`);
@@ -245,6 +246,7 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   await enter(k, a3, 'Ala', key);
   check(last(a3, 'kwelcome')?.house === team, 'Ala wraca po restarcie do swojego rodu');
   check(g().war?.hold === 12 * 3600, 'po wczytaniu: korona nadal po 12 h');
+  check(g().techPace.rare === 0.25 && g().techPace.era === 3, `po wczytaniu migawki: techPace ${JSON.stringify(g().techPace)}`);
   check(last(a3, 'kme')?.me.invite === code, 'kod zaproszenia przetrwał restart');
   // starsza wyrzuca Bolka: miejsce zwolnione, nowy kod
   k.handle(a3, { t: 'khouse', kick: 'Bolek' });

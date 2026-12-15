@@ -52,6 +52,9 @@ for (const mode of ['najazd', 'podboj'] as const) {
   if (mode === 'najazd') check(st.allies[0] === st.allies[1] && st.ai[2] === true && st.ai[3] === true, 'najazd: gracze w sojuszu, Horda i bestie jako drużyny komputera');
   else check(st.allies[0] !== st.allies[1], 'podbój: gracze wrogami');
   check(a.snaps.length >= 10, `migawki: ${a.snaps.length} w 1,5 s`);
+  // 0.62 (T17): migawka niesie rzadkie surowce gracza [księgi, sól] i liczbę Bibliotek
+  const rk = a.snaps.at(-1)!.info.rk;
+  check(Array.isArray(rk) && rk.length === 2 && rk[0] === 0 && rk[1] === 0 && a.snaps.at(-1)!.info.lb === 0, `migawka: księgi ${JSON.stringify(rk)}, Biblioteki ${a.snaps.at(-1)!.info.lb}`);
   const known = new Map<number, number>();
   for (const s of a.snaps) { for (let i = 0; i < s.units.length; i += SNAP_UNIT_FIELDS) known.set(s.units[i], s.units[i + 2]); for (const id of s.gone) known.delete(id); }
   const teams = new Set(known.values());

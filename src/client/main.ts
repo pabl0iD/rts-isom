@@ -2052,6 +2052,17 @@ import { GameAudio } from './audio';
       chip.dataset.act = 'pop';
       parts.push(chip);
     }
+    {
+      // 0.62 (prowizorycznie, do przebudowy przez interfejs): żeton ksiąg obok ludności; stuknięcie otwiera Rozwój
+      const kb = Math.floor(game.player.rare?.ksiegi ?? 0), lib = game.dev.lib;
+      if (game.mode !== 'bitwa' && (game.dev.era >= 1 || kb > 0)) {
+        const rk = el('span', { className: 'popchip', title: lib ? `Księgi: ${kb}. Biblioteka pisze ${String(lib.rate).replace('.', ',')}/min, skrybowie ${lib.crew}/${lib.cap}. Kliknij: Rozwój` : `Księgi: ${kb}. Postaw Bibliotekę (epoka Gród), żeby pisała księgi. Kliknij: Rozwój`, tabIndex: 0 },
+          el('span', { className: 'lbl', textContent: 'Księgi' }), el('b', { textContent: `${kb}` }));
+        rk.dataset.act = 'rare';
+        rk.addEventListener('click', () => { renderDev(true); modal(devBox, true); });
+        parts.push(rk);
+      }
+    }
     const ns = netStatus();
     if (ns) parts.push(el('span', { className: `netstat ${ns.cls}`, title: ns.tip }, el('i'), ns.text));
     // bez odliczania do ataku: w Najeździe tylko postęp fal, a na początku czas pokoju

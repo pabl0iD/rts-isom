@@ -1,7 +1,7 @@
 // Testy drzewa badań 0.62: wymagania krzyżowe, albo–albo, epoki z księgami, Biblioteka i skrybowie, mapy premii,
 // zapis i migracja, źródła ksiąg i tempo trybu Korona, komputer stawiający Bibliotekę.
 // Uruchom: npm run test:drzewo
-import { Building, Game, Unit, loadGame } from '../src/sim/game';
+import { Building, Game, Unit, loadGame, techPaceFor } from '../src/sim/game';
 import { BUILDINGS, BuildingKind, LIB_BASE, LIB_SCRIBE, TECHS, TechId, UNITS, modArmor, modAtk, unitCost } from '../src/sim/rules';
 import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
 import { SkirmishAI } from '../src/sim/skirmish';
@@ -114,7 +114,7 @@ block('T5 Królestwo: 5 badań z Księstwa', () => {
   const g = fresh(), P = g.players[0];
   const e1: TechId[] = ['narzedzia', 'pila', 'sieci', 'hodowla', 'blanki', 'feudalizm', 'pismo', 'kronika', 'piki', 'strzemiona', 'wedzarnie', 'stocznia'];
   P.techs.push('epoka1', 'epoka2', ...e1, 'kuta_stal', 'cieciwy', 'narzedzia2', 'wozy'); g.applyMods(0);
-  P.rare.ksiegi = 35;
+  P.rare.ksiegi = TECHS.epoka3.cost.ksiegi!;
   at(g, 'wieza'); at(g, 'warsztat');
   for (let i = 0; i < 4; i++) at(g, 'house');
   addPeasants(g, 50 - P.pop);
@@ -322,6 +322,21 @@ block('T16 źródła ksiąg i techPace', () => {
   check(P.techs.includes('epoka1'), `epoka1 trwa 180 s (×3) (k ${k})`);
   steps(h, 360 - 181 + 0.2);
   check(P.rare.ksiegi === 1, `pusta Biblioteka po 360 s przy rare 0,25: ${P.rare.ksiegi}`);
+});
+
+block('T20 mapy ultra: wolniejsze tempo rozwoju', () => {
+  check(JSON.stringify(techPaceFor(256)) === JSON.stringify({ era: 1, time: 1, rare: 1 }) && techPaceFor(512).era === 1, `256/512: ${JSON.stringify(techPaceFor(256))}`);
+  const p1 = techPaceFor(1024), p2 = techPaceFor(2048);
+  check(p1.era > 1 && p1.time > 1 && p1.rare < 1, `1024 wolniej: ${JSON.stringify(p1)}`);
+  check(p2.era > p1.era && p2.time >= p1.time && p2.rare < p1.rare, `2048 jeszcze wolniej: ${JSON.stringify(p2)}`);
+  const g = fresh('drzewo-1', 128);
+  check(g.techPace.era === 1 && g.techPace.rare === 1, `gra 128: ${JSON.stringify(g.techPace)}`);
+  const big = new Game({ seed: 'ultra-1', size: 1024, type: 'kontynent' }, { mode: 'podboj', players: 1, beasts: false, nations: false, events: false, missions: false, nawia: false });
+  check(JSON.stringify(big.techPace) === JSON.stringify(p1), `gra 1024: ${JSON.stringify(big.techPace)}`);
+  const save = JSON.parse(JSON.stringify(big.toSave()));
+  check(JSON.stringify(save.techPace) === JSON.stringify(p1) && JSON.stringify(loadGame(save).techPace) === JSON.stringify(p1), 'tempo w zapisie gry');
+  const over = new Game({ seed: 'drzewo-1', size: 128, type: 'kontynent' }, { mode: 'obrona', players: 1, techPace: { era: 3, time: 1.5, rare: 0.25 } });
+  check(over.techPace.era === 3 && over.techPace.rare === 0.25, `opcja nadpisuje: ${JSON.stringify(over.techPace)}`);
 });
 
 block('T19 komputer stawia Bibliotekę', () => {
