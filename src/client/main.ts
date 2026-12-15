@@ -4669,7 +4669,8 @@ import { GameAudio } from './audio';
     const netSave = saves.find(m => m.slot.startsWith('net'));
     const nc = $('netContinue');
     nc.classList.toggle('hidden', !netSave);
-    if (netSave) nc.textContent = `Kontynuuj grę sieciową: ${netSave.title.replace(/^Przez sieć · /, '')}, ${fmtTime(netSave.time)} (${new Date(netSave.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })})`;
+    // dwie linie: krótki napis i szczegóły drobniej (na telefonie pełny napis w jednej linii się ucinał)
+    if (netSave) nc.replaceChildren(el('span', { textContent: 'Kontynuuj grę sieciową' }), el('small', { className: 'ncd', textContent: `${netSave.title.replace(/^Przez sieć · /, '')} · ${fmtTime(netSave.time)} gry · ${new Date(netSave.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` }));
     nc.onclick = async () => { if (!netSave) return; const d = await readSave(netSave.slot).catch(() => null); if (d) continueOnline(d); };
     $('saveList').replaceChildren(...saves.map(m => {
       const isNet = m.slot.startsWith('net');

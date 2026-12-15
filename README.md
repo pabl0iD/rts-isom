@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.63)
+# Korona: izometryczny RTS (wersja 0.63.1)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
