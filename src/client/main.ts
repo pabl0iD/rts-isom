@@ -1102,12 +1102,37 @@ import { GameAudio } from './audio';
 
   // ---------- ikony ----------
   /** Portret jednostki albo budynku narysowany ze sprite'a gry. */
+  /** 0.63: prostokąt nieprzezroczystych pikseli obrazu [x, y, w, h] (w pikselach obrazu), zapamiętany. */
+  const boxCache = new WeakMap<object, [number, number, number, number] | null>();
+  function opaqueBox(img: HTMLCanvasElement | HTMLImageElement): [number, number, number, number] | null {
+    if (boxCache.has(img)) return boxCache.get(img)!;
+    let out: [number, number, number, number] | null = null;
+    try {
+      const W = img.width, H = img.height, c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, W, H).data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= x0) out = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+    } catch { out = null; }
+    boxCache.set(img, out);
+    return out;
+  }
   function icon(kind: 'unit' | 'bld', id: string, w = 34, h = 34, color = myColor()): HTMLCanvasElement {
     const c = el('canvas'); c.width = w * 2; c.height = h * 2;
     const g = c.getContext('2d')!;
     if (kind === 'unit') {
       const set = game ? renderer.unitSet(id, game.me) : renderer.unitSprites[id as UnitType] ?? renderer.unitSprites.swordsman;
       const sp = (set[color] ?? set[0])[2 * UNIT_FRAMES + 4];
+      if (UNITS[id as UnitType]?.siegeOnly) {
+        // 0.63: trebusz (wysoka machina w dużej klatce): cała sylwetka przycięta do nieprzezroczystych pikseli
+        const bb = opaqueBox(sp.img as HTMLCanvasElement | HTMLImageElement);
+        if (bb) {
+          const k = Math.min((w * 2 * 0.94) / bb[2], (h * 2 * 0.94) / bb[3]), dw = bb[2] * k, dh = bb[3] * k;
+          g.drawImage(sp.img, bb[0], bb[1], bb[2], bb[3], (c.width - dw) / 2, c.height - dh - 1, dw, dh);
+          return c;
+        }
+      }
       // kadr: górna część postaci (popiersie), wyśrodkowana
       const k = Math.min((w * 2) / (sp.w * 0.8), (h * 2) / (sp.h * 0.75));
       g.drawImage(sp.img, c.width / 2 - sp.ax * k, c.height - (sp.ay - sp.h * 0.08) * k * 0.98, sp.w * k, sp.h * k);
@@ -2220,9 +2245,9 @@ import { GameAudio } from './audio';
         const zi = svgIcon('sol', SALT_COLOR); zi.classList.add('zic');
         kids[kids.length - 1] = el('h2', {}, zi, s.rich ? ' Bogata żupa solna' : ' Żupa solna');
         kids.push(el('div', { className: `rel ${z.cls === 'mine' || z.cls === 'ally' ? 'ally' : z.cls === 'foe' ? 'foe' : 'neutral'}`, textContent: `${s.rich ? 'bogata (2× soli)' : s.home === game.me ? 'bliska żupa twojego grodu' : s.home !== undefined && s.home >= 0 ? `bliska żupa: ${game.names[s.home] ?? '?'}` : 'żupa'} · ${z.who}` }));
-        kids.push(meta(`Sól: <b>${fmtN(r, 2)}</b> na minutę dla właściciela${s.owner === game.me ? ' (twoja)' : ''} · od twojego grodu <b>${distTo(s.x, s.y)}</b> kafelków`));
-        if (z.cap) { const bar = el('div', { className: 'hp' }), f = el('b'); f.style.width = `${Math.round((s.cap ?? 0) * 100)}%`; f.style.background = s.capTeam === game.me ? '#9be28a' : '#d6402e'; bar.append(f); kids.push(meta(`Zajmowanie: <b>${s.capTeam === game.me ? 'ty' : game.names[s.capTeam!] ?? '?'}</b> ${Math.round((s.cap ?? 0) * 100)}%`), bar); }
-        kids.push(el('div', { className: 'hint', textContent: SITE_INFO.zupa + (s.owner === game.me ? '' : ' Podprowadź oddział (np. 3 miecznicy) i trzymaj go przy żupie; wrogowie w pobliżu wstrzymują zajmowanie.') }));
+        if (z.cap) { const bar = el('div', { className: 'hp' }), f = el('b'); f.style.width = `${Math.round((s.cap ?? 0) * 100)}%`; f.style.background = s.capTeam === game.me ? '#9be28a' : '#d6402e'; bar.append(f); kids.push(bar); }
+        kids.push(meta(`Sól: <b>${fmtN(r, 2)}</b>/min dla właściciela · <b>${distTo(s.x, s.y)}</b> kaf. od twojego grodu${z.cap ? ` · zajmuje: <b>${s.capTeam === game.me ? 'ty' : game.names[s.capTeam!] ?? '?'}</b> ${Math.round((s.cap ?? 0) * 100)}%` : ''}`));
+        kids.push(el('div', { className: 'hint', textContent: `${s.owner === game.me ? 'Twoja żupa: pilnuj jej, wróg zajmie ją w 2,5 min.' : 'Zajmij: co najmniej 2 jednostki o wadze 3 (w tym wojownik, np. 3 miecznicy) przy żupie przez 1,5 min (cudzą 2,5 min), bez wrogów i bestii obok.'} Sól idzie na epoki Królestwo i Korona oraz późne badania; nie ma jej na targu.` }));
       } else {
       kids.push(el('div', { className: 'rel neutral', textContent: shrine ? ((s.owner ?? -1) >= 0 ? `miejsce mocy: ${s.owner === game.me ? 'twoje' : game.names[s.owner!]}` : 'miejsce mocy: niczyje') + ((s.capTeam ?? -1) >= 0 && (s.cap ?? 0) > 0 ? ` (zajmuje: ${game.names[s.capTeam!]}, ${Math.round(s.cap! * 100)}%)` : '') : s.looted ? 'już splądrowane' : 'nie zdobyte' }));
       kids.push(el('div', { className: 'hint', textContent: SITE_INFO[s.kind] + (!shrine && !s.looted ? ' Pokonaj strażników i podejdź jednostką do wejścia.' : '') }));
@@ -2570,7 +2595,8 @@ import { GameAudio } from './audio';
       if (b) {
         const def = BUILDINGS[b.kind];
         const enemy = !game.friendly(b.team, game.me);
-        kids.push(el('h2', {}, icon('bld', b.kind, 40, 44, game.color(b.team)), `${def.name}${enemy ? ` (${game.names[b.team]})` : b.team !== game.me ? ` (sojusznik)` : ''}`));
+        // 0.63: Biblioteka po badaniu Uniwersytetu (poziom 1) nazywa się Uniwersytet
+        kids.push(el('h2', {}, icon('bld', b.kind, 40, 44, game.color(b.team)), `${b.kind === 'biblioteka' && (b.lv ?? 0) >= 1 ? 'Uniwersytet' : def.name}${enemy ? ` (${game.names[b.team]})` : b.team !== game.me ? ` (sojusznik)` : ''}`));
         const hp = el('div', { className: 'hp' }); hpFill = el('b'); hp.append(hpFill); kids.push(hp);
         metaLine = el('div', { className: 'meta' }); kids.push(metaLine);
         if (!enemy && b.team === game.me) {

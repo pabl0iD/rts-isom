@@ -166,7 +166,7 @@ export class Renderer {
   }
 
   setGame(game: RenderState) {
-    this.game = game; this.world = game.world;
+    this.game = game; this.world = game.world; this.siteSig = ''; this.siteTiles.clear();
     this.terrain.setWorld(game.world);
     this.cache.clear(); this.cachePx = 0;
     this.particles = []; this.lastHp.clear(); this.smokeT.clear();
@@ -331,7 +331,7 @@ export class Renderer {
     for (let s = 0; s <= 2 * CHUNK - 2; s++) {
       for (let lx = Math.max(0, s - (CHUNK - 1)); lx <= Math.min(CHUNK - 1, s); lx++) {
         const x = x0 + lx, y = y0 + s - lx;
-        if (w.inBounds(x, y) && w.obj(x, y)) this.drawObject(g, x, y, 0, false);
+        if (w.inBounds(x, y) && w.obj(x, y) && !this.underSite(x, y)) this.drawObject(g, x, y, 0, false);
       }
     }
     const px = c.width * c.height;
@@ -429,7 +429,22 @@ export class Renderer {
 
   // ---------- klatka ----------
 
+  /** 0.63: kafelki pod modelem żupy (3×3 wokół miejsca): drzewa stojące tu nie są rysowane, żeby nie przenikały
+   *  modelu (bogata żupa karczuje tylko swój kafelek, żeby las nie łączył wysp; obiekty zostają w symulacji). */
+  private siteTiles = new Set<number>();
+  private siteSig = '';
+  private underSite(x: number, y: number) { return this.siteTiles.size > 0 && this.siteTiles.has(y * this.world.size + x) && isTree(this.world.obj(x, y)); }
+  private updateSiteTiles() {
+    const zs = (this.game.dev?.pl?.sites ?? []).filter(s => s.kind === 'zupa');
+    const sig = zs.map(s => `${s.x},${s.y}`).join(';');
+    if (sig === this.siteSig) return;
+    this.siteSig = sig; this.siteTiles.clear();
+    for (const s of zs) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (this.world.inBounds(s.x + dx, s.y + dy)) this.siteTiles.add((s.y + dy) * this.world.size + s.x + dx);
+    // obrazy chunków z drzewami pod żupą trzeba narysować od nowa
+    this.cache.clear(); this.cachePx = 0;
+  }
   render(time: number, sel: Selection, hover: [number, number] | null, markers: Marker[], ghost: Ghost | null) {
+    this.updateSiteTiles();
     const selected = sel.units;
     this.frame++;
     this.eraNow = this.game.eras ?? [];
@@ -467,7 +482,7 @@ export class Renderer {
           const cx = Math.floor(x / CHUNK), cy = Math.floor(y / CHUNK);
           if (!w.hasChunk(cx, cy)) continue; // teren jeszcze się generuje
           if (fog && !fog.isExplored(x, y)) continue;
-          if (w.obj(x, y)) entities.push({ d: x + y + 0.6, k: 0, x, y });
+          if (w.obj(x, y) && !this.underSite(x, y)) entities.push({ d: x + y + 0.6, k: 0, x, y });
           else if (fx) this.drawDecor(g, x, y);
         }
       }
