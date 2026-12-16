@@ -29,6 +29,8 @@ export interface Side {
   trained: Record<string, number>; lostVal: number; killedVal: number;
   /** Fale ataku wysłane przez komputer i chwila utraty pierwszego budynku. */
   waves: number; firstLoss: number | null; defeated: boolean;
+  /** Punkty co 10 minut od 20. minuty (siła w połowie partii, zanim ktoś padnie). */
+  snap?: number[];
 }
 export interface Match {
   key: string; seed: string; a: FactionId; b: FactionId; size: number; typ: string; mins: number;
@@ -37,6 +39,19 @@ export interface Match {
 }
 
 const unitWorth = (t: UnitType) => value(UNITS[t].cost);
+
+/** Punkty drużyny: wojsko (wartość × zdrowie), chłopi po 50, połowa wartości budowli, skarbca i badań. */
+function scoreOf(g: Game, t: number, W: Record<string, number>) {
+  const P = g.players[t];
+  const us = g.units.filter(u => u.team === t && u.hp > 0 && !UNITS[u.type].animal);
+  const army = us.filter(u => !UNITS[u.type].gatherer).reduce((s, u) => s + unitWorth(u.type) * (u.hp / u.maxHp), 0);
+  const peasants = us.filter(u => UNITS[u.type].gatherer).length;
+  const blds = g.buildings.filter(x => x.team === t && x.hp > 0 && x.done).reduce((s, x) => s + value(BUILDINGS[x.kind].cost) * (x.hp / x.maxHp), 0);
+  const bank = RES_LIST.reduce((s, r) => s + P.res[r] * (W[r] ?? 1), 0);
+  const techs = P.techs.reduce((s, x) => s + value(TECHS[x].cost as Cost), 0);
+  const score = g.defeated[t] ? 0 : Math.round(army + peasants * 50 + blds * 0.5 + bank * 0.5 + techs * 0.5);
+  return { army, peasants, blds, score };
+}
 
 /** Jedna partia: drużyna 0 frakcja a, drużyna 1 frakcja b. */
 export function play(seed: string, a: FactionId, b: FactionId, mins: number, size: number, typ: string): Match {
@@ -58,6 +73,7 @@ export function play(seed: string, a: FactionId, b: FactionId, mins: number, siz
   const eras: number[][] = [[], []];
   const firstLoss: (number | null)[] = [null, null];
   const bldIds: Set<number>[] = [new Set(), new Set()];
+  const snaps: number[][] = [[], []];
   const T = mins * 60;
   for (let s = 0; g.time < T && g.winners === null; s++) {
     g.step(1 / 30);
@@ -81,20 +97,15 @@ export function play(seed: string, a: FactionId, b: FactionId, mins: number, siz
       if (firstLoss[t] === null && g.time > g.peaceUntil) for (const id of bldIds[t]) if (!now.has(id)) { firstLoss[t] = +(g.time / 60).toFixed(1); break; }
       bldIds[t] = now;
     }
+    if (g.time >= 1200 && Math.round(g.time) % 600 === 0 && snaps[0].length < Math.round(g.time / 600) - 1) for (const t of teams) snaps[t].push(scoreOf(g, t, W).score);
   }
   const sides = teams.map(t => {
     const P = g.players[t];
-    const us = g.units.filter(u => u.team === t && u.hp > 0 && !UNITS[u.type].animal);
-    const army = us.filter(u => !UNITS[u.type].gatherer).reduce((s, u) => s + unitWorth(u.type) * (u.hp / u.maxHp), 0);
-    const peasants = us.filter(u => UNITS[u.type].gatherer).length;
-    const blds = g.buildings.filter(x => x.team === t && x.hp > 0 && x.done).reduce((s, x) => s + value(BUILDINGS[x.kind].cost) * (x.hp / x.maxHp), 0);
-    const bank = RES_LIST.reduce((s, r) => s + P.res[r] * (W[r] ?? 1), 0);
-    const techs = P.techs.reduce((s, x) => s + value(TECHS[x].cost as Cost), 0);
-    const score = g.defeated[t] ? 0 : Math.round(army + peasants * 50 + blds * 0.5 + bank * 0.5 + techs * 0.5);
+    const { army, peasants, blds, score } = scoreOf(g, t, W);
     const st = (g.bots.find(x => x.team === t) as any)?.save?.() ?? {};
     return {
       faction: P.faction, score, army: Math.round(army), peasants, blds: Math.round(blds), eras: eras[t],
-      trained: trained[t], lostVal: Math.round(lostVal[t]), killedVal: 0, waves: st.waves ?? 0, firstLoss: firstLoss[t], defeated: !!g.defeated[t],
+      trained: trained[t], lostVal: Math.round(lostVal[t]), killedVal: 0, waves: st.waves ?? 0, firstLoss: firstLoss[t], defeated: !!g.defeated[t], snap: snaps[t],
     } as Side;
   }) as [Side, Side];
   sides[0].killedVal = sides[1].lostVal; sides[1].killedVal = sides[0].lostVal;
@@ -155,12 +166,40 @@ export function report(ms: Match[]) {
     });
   }
   const pct = (x: [number, number]) => x[1] ? Math.round((x[0] / x[1]) * 100) : NaN;
+  // skorygowany wynik: ziarno z wyraźną przewagą jednej strony mapy daje remis 1:1 (każda frakcja wygrywa z „dobrego” miejsca);
+  // wtedy rozstrzyga tempo: kto z dobrego miejsca wygrał szybciej (i dłużej bronił się ze złego), jest silniejszy.
+  // Wynik pary na ziarnie: 1 albo 0 (dwie wygrane), przy 1:1 0,5 ± 0,25 za każde 10 min różnicy (najwyżej ±0,25).
+  const adj: Record<string, Record<string, [number, number]>> = {};
+  for (const a of F) { adj[a] = {}; for (const b of F) adj[a][b] = [0, 0]; }
+  const byKey = new Map(ms.map(m => [`${m.seed}|${m.a}|${m.b}|${m.size}|${m.mins}`, m]));
+  const tOf = (m: Match) => (m.how === 'podboj' ? m.t : m.mins * 1.2);
+  for (const m of ms) {
+    if (FACTION_LIST.indexOf(m.a) > FACTION_LIST.indexOf(m.b)) continue;
+    const r = byKey.get(`${m.seed}|${m.b}|${m.a}|${m.size}|${m.mins}`);
+    if (!r) continue;
+    const A = m.a, B = m.b;
+    const sA = (m.win === 0 ? 1 : m.win === 1 ? 0 : 0.5) + (r.win === 1 ? 1 : r.win === 0 ? 0 : 0.5);
+    let v = sA / 2;
+    if (sA === 1 && m.win !== 0.5 && r.win !== 0.5) {
+      // A wygrało jedną partię, B drugą: porównanie czasów zwycięstw
+      const tA = m.win === 0 ? tOf(m) : tOf(r), tB = m.win === 0 ? tOf(r) : tOf(m);
+      v = 0.5 + 0.25 * Math.max(-1, Math.min(1, (tB - tA) / 10));
+    }
+    adj[A][B][0] += v; adj[A][B][1]++; adj[B][A][0] += 1 - v; adj[B][A][1]++;
+  }
+  const adjM = Object.fromEntries(F.map(a => [a, Object.fromEntries(F.filter(b => b !== a).map(b => [b, pct(adj[a][b])]))]));
+  const adjAll = Object.fromEntries(F.map(f => { const x = F.filter(b => b !== f).reduce((s, b) => [s[0] + adj[f][b][0], s[1] + adj[f][b][1]], [0, 0]); return [f, pct(x as [number, number])]; }));
+  // udział punktów w 30. minucie (siła w połowie partii, średnio z obu stron mapy)
+  const share: Record<string, number[]> = Object.fromEntries(F.map(f => [f, []]));
+  for (const m of ms) { const a = m.sides[0].snap?.[1], b = m.sides[1].snap?.[1]; if (a !== undefined && b !== undefined && a + b > 0) { share[m.a].push(a / (a + b)); share[m.b].push(b / (a + b)); } }
   const avg = (a: number[]) => a.length ? +(a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : null;
   const matrix = Object.fromEntries(F.map(a => [a, Object.fromEntries(F.filter(b => b !== a).map(b => [b, pct(pts[a][b])]))]));
   const overall = Object.fromEntries(F.map(f => [f, pct(tot[f])]));
   const out = {
     partie: ms.length, ziarna: [...new Set(ms.map(m => m.seed))], mapa: [...new Set(ms.map(m => `${m.typ} ${m.size}`))], limit: [...new Set(ms.map(m => m.mins))],
-    matrix, overall, rozstrzygniecia: how, sredniCzas: avg(ms.map(m => m.t)), sredniCzasPodboju: avg(decTimes),
+    matrix, overall, skorygowana: adjM, skorygowanyOgolny: adjAll,
+    udzial30: Object.fromEntries(F.map(f => [f, share[f].length ? Math.round(share[f].reduce((x, y) => x + y, 0) / share[f].length * 100) : null])),
+    rozstrzygniecia: how, sredniCzas: avg(ms.map(m => m.t)), sredniCzasPodboju: avg(decTimes),
     strona0: pct(spot as [number, number]),
     padaWPierwszymAtaku: firstWaveFall,
     epoki: Object.fromEntries(F.map(f => [f, eraT[f].map(avg)])),
@@ -177,9 +216,12 @@ export function report(ms: Match[]) {
     '', 'Wiersz przeciw kolumnie: % zwycięstw (remis = pół). „!”: poza 35–65%.', '',
     `| | ${F.map(f => SHORT[f]).join(' | ')} | **ogółem** |`, `|---|${F.map(() => '---').join('|')}|---|`,
     ...F.map(a => `| **${SHORT[a]}** | ${F.map(b => (a === b ? '·' : cell(matrix[a][b]))).join(' | ')} | **${overall[a]}%**${overall[a] < 45 || overall[a] > 55 ? ' !' : ''} |`),
+    '', 'Skorygowana (przy 1:1 na ziarnie rozstrzyga tempo zwycięstw, patrz tools/turniej.ts):', '',
+    `| | ${F.map(f => SHORT[f]).join(' | ')} | **ogółem** |`, `|---|${F.map(() => '---').join('|')}|---|`,
+    ...F.map(a => `| **${SHORT[a]}** | ${F.map(b => (a === b ? '·' : cell(adjM[a][b]))).join(' | ')} | **${adjAll[a]}%** |`),
     '', `Rozstrzygnięcia: podbój ${how.podboj}, punkty ${how.punkty}, remis ${how.remis}. Średni czas partii ${out.sredniCzas} min (podbój: ${out.sredniCzasPodboju} min). Strona 0 wygrywa ${out.strona0}%.`,
-    '', '| frakcja | ogółem | epoki (min) | zabite/stracone | pada w 1. ataku | najczęściej szkoli (na partię) |', '|---|---|---|---|---|---|',
-    ...F.map(f => `| ${FACTIONS[f].name} | ${overall[f]}% | ${out.epoki[f].map(x => x ?? '-').join(' / ')} | ${out.zabiteDoStraconych[f]} | ${firstWaveFall[f]} | ${Object.entries(out.szkolenie[f]).map(([k, v]) => `${UNITS[k as UnitType].name} ${v}`).join(', ')} |`),
+    '', '| frakcja | ogółem | punkty w 30. min | epoki (min) | zabite/stracone | pada w 1. ataku | najczęściej szkoli (na partię) |', '|---|---|---|---|---|---|---|',
+    ...F.map(f => `| ${FACTIONS[f].name} | ${overall[f]}% | ${out.udzial30[f] ?? '—'}% | ${out.epoki[f].map(x => x ?? '-').join(' / ')} | ${out.zabiteDoStraconych[f]} | ${firstWaveFall[f]} | ${Object.entries(out.szkolenie[f]).map(([k, v]) => `${UNITS[k as UnitType].name} ${v}`).join(', ')} |`),
     '', `Poza celem: frakcje ${out.poza.frakcje.join(', ') || '—'}; pary ${out.poza.pary.join(', ') || '—'}.`,
   ].join('\n');
   return { out, md };
