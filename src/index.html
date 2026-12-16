@@ -32,6 +32,21 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .row{display:flex;gap:6px;align-items:center}
 .row input{flex:1}
 .hidden{display:none!important}
+.endlat{margin:10px auto 4px;cursor:zoom-in;width:min(100%,360px);box-shadow:0 8px 24px rgba(0,0,0,.55);border-radius:4px;overflow:hidden}
+.endlat canvas,.lat canvas{display:block;width:100%;height:auto}
+.end .frame{width:min(480px,100%)}
+.end .row{display:flex;gap:8px;margin-top:8px}.end .row button{flex:1}
+.latopis .frame{width:min(760px,100%);text-align:center}
+.lat{margin:2px auto 10px;width:min(100%,560px);box-shadow:0 10px 30px rgba(0,0,0,.6);border-radius:4px;overflow:hidden}
+.lat.poziom{width:100%}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0 0 10px}
+.shots figure{margin:0;cursor:pointer;background:var(--wood3);border:1px solid var(--brass2);border-radius:4px;overflow:hidden}
+.shots canvas{display:block;width:100%;height:auto}.shots figcaption{font-size:12px;color:var(--muted);padding:3px 4px}
+.latopis .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.latopis .row button{flex:1 1 130px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;max-height:64vh;overflow:auto;padding:4px}
+.acard{display:flex;flex-direction:column;gap:3px;padding:6px;text-align:left;min-height:0;background:var(--wood3)}
+.acard img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:3px;box-shadow:0 3px 10px rgba(0,0,0,.5)}
+.acard b{font-family:Cinzel,Georgia,serif;font-size:12px;color:#f4dfa8;line-height:1.2}.acard small{font-size:11px;color:var(--muted)}
 .herocard .frame,.poczet .frame{max-width:min(96vw,520px);text-align:center}
 .hc{position:relative;display:inline-block;margin:4px auto 10px;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .hc canvas{display:block;width:min(86vw,400px);height:auto}
@@ -848,6 +863,7 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
       <button type="button" data-go="map">Mapa</button>
       <button type="button" data-go="camp" id="campNav">Samouczek i kampania</button>
       <button type="button" data-go="saves">Zapisy</button>
+      <button type="button" id="menuAlbum" title="Album partii: latopisy, ryciny i kadry z twoich skończonych gier">Album</button>
       <button type="button" id="menuHelp">Pomoc</button>
       <button type="button" id="menuSfx">Dźwięk</button>
       <button type="button" id="menuMusic">Muzyka</button>
@@ -1007,7 +1023,7 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
   <div class="frame pick">
     <h2 id="reportTitle">List od namiestnika</h2>
     <ul id="reportList" class="report"></ul>
-    <div class="row"><button class="primary" id="reportOk" type="button">Do dzieła</button></div>
+    <div class="row"><button class="primary hidden" id="reportLat" type="button" style="background:var(--wood3)" title="Latopis tego wieczoru: rycina, zdarzenia, pieśń gęślarza, kadry">Latopis wieczoru</button><button class="primary" id="reportOk" type="button">Do dzieła</button></div>
   </div>
 </div>
 
@@ -1077,7 +1093,7 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
     <div class="chronBar" id="chronBar">
       <button type="button" data-f="all" class="on">Wszystko</button><button type="button" data-f="big">Wielkie chwile</button><button type="button" data-f="battle">Bitwy</button>
       <span class="sp"></span>
-      <button type="button" id="chronPoczet" title="Poczet bohaterów: karty poległych i zasłużonych bohaterów i weteranów">Poczet</button><button type="button" id="chronShare" title="Wyślij kronikę znajomym albo skopiuj ją jako tekst">Udostępnij</button><button type="button" id="chronSave" title="Zapisz kronikę jako plik tekstowy">Pobierz</button>
+      <button type="button" id="chronAlbum" title="Album partii: latopisy, ryciny i kadry z twoich skończonych gier">Album</button><button type="button" id="chronPoczet" title="Poczet bohaterów: karty poległych i zasłużonych bohaterów i weteranów">Poczet</button><button type="button" id="chronShare" title="Wyślij kronikę znajomym albo skopiuj ją jako tekst">Udostępnij</button><button type="button" id="chronSave" title="Zapisz kronikę jako plik tekstowy">Pobierz</button>
     </div>
     <ul id="chronList" class="chron"></ul>
     <button class="primary" id="kronikaClose" type="button">Zamknij</button>
@@ -1086,7 +1102,9 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
 
 <div class="modal hidden herocard" id="heroCardBox"><div class="frame"><div id="heroCardImg" class="hc"></div><div class="row"><button type="button" id="hcShare" title="Wyślij kartę znajomym albo pobierz ją jako obrazek PNG">Udostępnij</button><button type="button" id="hcSave">Zachowaj w Poczcie</button><button type="button" id="hcDel" hidden>Usuń z Pocztu</button><button class="primary" id="hcClose" type="button">Zamknij</button></div></div></div>
 <div class="modal hidden poczet" id="poczetBox"><div class="frame"><h2>Poczet bohaterów</h2><p class="sub">Karty bohaterów i weteranów z twoich gier. Ramka zależy od czynów: lniana, srebrna (5. poziom albo artefakt), złota (8. poziom), legendarna (pogromca bestii), żałobna (poległ).</p><div id="poczetList" class="pgrid"></div><button class="primary" id="poczetClose" type="button">Zamknij</button></div></div>
-<div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><button class="primary" id="endGoOn" type="button" hidden title="Bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo">Graj dalej</button><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button><button class="primary" id="endChron" type="button" style="background:var(--wood3)" title="Cała kronika tej wojny, także bitwy innych stron">Kronika</button><button class="primary" id="endReplay" type="button" style="background:var(--wood3)" title="Plik powtórki tej gry: obejrzysz ją od początku (Menu → Zapisy → Wczytaj z pliku)">Powtórka</button></div></div>
+<div class="modal hidden poczet" id="albumBox"><div class="frame"><h2>Album partii</h2><p class="sub" id="albumInfo">Latopisy skończonych gier: rycina świata, najważniejsze zdarzenia, pieśń gęślarza i kadry wielkich chwil.</p><div id="albumList" class="agrid"></div><button class="primary" id="albumClose" type="button">Zamknij</button></div></div>
+<div class="modal hidden latopis" id="latBox"><div class="frame"><div id="latImg" class="lat"></div><div id="latShots" class="shots" hidden></div><div class="row"><button type="button" id="latShare" title="Wyślij latopis znajomym albo zapisz go jako obrazek PNG">Udostępnij</button><button type="button" id="latFmt" title="Pionowa stronica (1080×1350) albo pozioma (1200×630, do linków)">Wersja pozioma</button><button type="button" id="latDel">Usuń z Albumu</button><button class="primary" id="latClose" type="button">Zamknij</button></div></div></div>
+<div class="modal hidden end" id="end"><div class="frame"><h2 id="endTitle"></h2><p id="endText"></p><div id="endLat" class="endlat" hidden title="Latopis tej wojny: stuknij, by go powiększyć"></div><div class="row" id="endLatRow" hidden><button type="button" id="endShare" title="Wyślij latopis znajomym albo zapisz go jako obrazek PNG">Udostępnij latopis</button><button type="button" id="endAlbum" title="Album partii: latopisy i kadry z twoich gier">Album</button></div><button class="primary" id="endGoOn" type="button" hidden title="Bez rywali: zwiedzaj krainy, oczyść Nawię, poluj na bestie i potwory, rozbudowuj królestwo">Graj dalej</button><button class="primary" id="endBtn" type="button">Nowa gra</button><button class="primary" id="endWatch" type="button" style="background:var(--wood3)">Zostań na mapie</button><button class="primary" id="endChron" type="button" style="background:var(--wood3)" title="Cała kronika tej wojny, także bitwy innych stron">Kronika</button><button class="primary" id="endReplay" type="button" style="background:var(--wood3)" title="Plik powtórki tej gry: obejrzysz ją od początku (Menu → Zapisy → Wczytaj z pliku)">Powtórka</button></div></div>
 <div class="modal hidden camp" id="crusadeBox"><div class="frame"><h2>Krucjata</h2><p>Ochotnicy ciągną pod świątynię, a twoje wojsko przez 5 minut walczy z zapałem (+20% ataku). Koszt: 300 złota i 200 żywności. Za zwycięstwo: 500 złota oraz czyny Wiary i Wojny. Przeciw komu?</p><div class="cards modes" id="crusadeList"></div><button class="primary" id="crusadeClose" type="button" style="margin-top:10px">Nie teraz</button></div></div>
 <div class="modal hidden camp" id="pilgBox"><div class="frame"><h2>Pielgrzymka</h2><p>Czterech pielgrzymów i mnich wyruszą ze świątyni (150 złota i 150 żywności). Dojść musi co najmniej trzech: daj im eskortę, bo na szlaku czyhają bestie i wrogowie. Dokąd?</p><div class="cards modes" id="pilgList"></div><button class="primary" id="pilgClose" type="button" style="margin-top:10px">Nie teraz</button></div></div>
 <div class="modal hidden camp" id="campBox"><div class="frame"><h2 id="campTitle"></h2><p id="campText"></p><ol id="campGoals"></ol><button class="primary" id="campOk" type="button">Do dzieła</button><button class="primary hidden" id="campNext" type="button" style="background:var(--wood3)">Następny scenariusz</button></div></div>

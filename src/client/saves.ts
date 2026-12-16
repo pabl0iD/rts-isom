@@ -15,17 +15,20 @@ export interface SaveMeta {
 }
 interface Row { slot: string; meta: SaveMeta; data: SaveData; }
 
-const DB = 'korona-zapisy', STORE = 'zapisy', META = 'meta', POCZET = 'poczet';
+const DB = 'korona-zapisy', STORE = 'zapisy', META = 'meta', POCZET = 'poczet', ALBUM = 'album', KADRY = 'kadry';
 
 let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   // jedno połączenie na całą sesję (wcześniej osobne przy każdym zapisie)
   return dbp ??= new Promise<IDBDatabase>((res, rej) => {
-    const r = indexedDB.open(DB, 2);
+    // v3 (0.67): Album partii i kadry trwającej gry
+    const r = indexedDB.open(DB, 3);
     r.onupgradeneeded = e => {
       const db = r.result, t = r.transaction!;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'slot' });
       if (!db.objectStoreNames.contains(POCZET)) db.createObjectStore(POCZET, { keyPath: 'key' });
+      if (!db.objectStoreNames.contains(ALBUM)) db.createObjectStore(ALBUM, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(KADRY)) db.createObjectStore(KADRY, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(META)) {
         const meta = db.createObjectStore(META, { keyPath: 'slot' });
         // baza z 0.65 i starszych: opisy z istniejących zapisów; jedyny dawny autozapis ('auto') staje się pierwszym z trzech
@@ -151,4 +154,56 @@ export async function writePoczet<T extends { d: { key: string } }>(cards: T[]):
   for (const c of cards) st.put({ ...c, key: c.d.key });
   await done(t);
   void askPersist();
+}
+
+// ---------- 0.67: Album partii i kadry trwającej gry ----------
+
+/** Wpis Albumu: dane latopisu (tekst), rycina, miniatura stronicy i kadry (WebP). */
+export interface AlbumRow<C = unknown> {
+  id: string; when: number; card: C;
+  map: Blob | null; thumb: Blob | null;
+  shots: { t: number; k: string; w: number; cap: string; img: Blob }[];
+  /** Bajty obrazków (do limitu miejsca). */
+  size: number;
+}
+/** Kadry i trasa wypraw trwającej gry (przetrwają wczytanie autozapisu). */
+export interface KadryRow { key: string; when: number; shots: AlbumRow['shots']; track: [number, number][][]; }
+
+/** Album: najwyżej tyle partii i tyle bajtów obrazków (najstarsze wypadają). */
+export const ALBUM_MAX = 24, ALBUM_BYTES = 8 * 1024 * 1024;
+const KADRY_MAX = 4, KADRY_DAYS = 30;
+
+export async function albumList<C>(): Promise<AlbumRow<C>[]> {
+  const rows = await req((await open()).transaction(ALBUM).objectStore(ALBUM).getAll()) as AlbumRow<C>[];
+  return rows.sort((a, b) => b.when - a.when);
+}
+/** Dodaje (albo zastępuje) wpis i sprząta: ≤ ALBUM_MAX wpisów, ≤ ALBUM_BYTES bajtów obrazków. */
+export async function albumPut<C>(row: AlbumRow<C>): Promise<void> {
+  const db = await open();
+  const all = (await req(db.transaction(ALBUM).objectStore(ALBUM).getAll()) as AlbumRow<C>[]).filter(r => r.id !== row.id).sort((a, b) => b.when - a.when);
+  const keep: AlbumRow<C>[] = [row], drop: string[] = [];
+  let bytes = row.size;
+  for (const r of all) { if (keep.length < ALBUM_MAX && bytes + r.size <= ALBUM_BYTES) { keep.push(r); bytes += r.size; } else drop.push(r.id); }
+  const t = db.transaction(ALBUM, 'readwrite'), st = t.objectStore(ALBUM);
+  st.put(row); for (const id of drop) st.delete(id);
+  await done(t);
+  void askPersist();
+}
+export async function albumDelete(id: string): Promise<void> {
+  const t = (await open()).transaction(ALBUM, 'readwrite'); t.objectStore(ALBUM).delete(id); await done(t);
+}
+export async function kadryGet(key: string): Promise<KadryRow | null> {
+  return (await req((await open()).transaction(KADRY).objectStore(KADRY).get(key)) as KadryRow | undefined) ?? null;
+}
+/** Zapis kadrów trwającej gry; sprząta stare gry (≤ KADRY_MAX, ≤ KADRY_DAYS dni). */
+export async function kadryPut(row: KadryRow): Promise<void> {
+  const db = await open();
+  const all = (await req(db.transaction(KADRY).objectStore(KADRY).getAll()) as KadryRow[]).filter(r => r.key !== row.key).sort((a, b) => b.when - a.when);
+  const t = db.transaction(KADRY, 'readwrite'), st = t.objectStore(KADRY);
+  st.put(row);
+  all.forEach((r, i) => { if (i >= KADRY_MAX - 1 || Date.now() - r.when > KADRY_DAYS * 86400000) st.delete(r.key); });
+  await done(t);
+}
+export async function kadryDelete(key: string): Promise<void> {
+  const t = (await open()).transaction(KADRY, 'readwrite'); t.objectStore(KADRY).delete(key); await done(t);
 }

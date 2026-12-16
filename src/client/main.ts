@@ -50,6 +50,8 @@ import { loadSpriteGroup, loadSpritePack, portraitSprite } from './pack';
 import { PREGEN_FROM, pregenWorld } from './pregen';
 import type { World } from '../sim/world';
 import { GameAudio } from './audio';
+import { Chwile } from './chwile';
+import { AlbumUI, Pamiatka, makePamiatka } from './album';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -190,6 +192,9 @@ import { GameAudio } from './audio';
     box.replaceChildren(...kids);
   }
   let endShown = false;
+  /** 0.67: kadry wielkich chwil i ostatnia pamiątka (latopis końca gry albo wieczoru). */
+  const chwile = new Chwile();
+  let lastPamiatka: Pamiatka | null = null;
 
   const modal = (box: HTMLElement, on: boolean) => {
     // menu zawsze otwiera się na stronie głównej
@@ -388,6 +393,9 @@ import { GameAudio } from './audio';
     // pierwsza karta zadania najwcześniej po chwili (zaraz po wejściu gracz musi się rozejrzeć; karty czekają w Kronice)
     lastCardAt = performance.now();
     showWatchBar(s);
+    // 0.67: kadry wielkich chwil i trasa wypraw (nie w powtórce i nie u widza)
+    if (watching(s)) { chwile.off = true; chwile.key = ''; } else chwile.begin(`${s.world.params.seed}|${s.mode}|${s.names[s.me] ?? s.me}|${s.online ? 'n' : 'l'}`, s.time, s.chronicle);
+    lastPamiatka = null; $('endLat').hidden = true; $('endLatRow').hidden = true;
   }
 
   // ---------- powtórka i widz ----------
@@ -3626,6 +3634,12 @@ import { GameAudio } from './audio';
         else renderer.aim = { x: hover[0] + 0.5, y: hover[1] + 0.5, r: sp.target === 'unit' ? 0.7 : sp.radius, from: [h.x, h.y], range: sp.range };
       }
       renderer.render(clock, sel, hover, markers, ghost());
+      // 0.67: kadr wielkiej chwili: tylko tuż po narysowaniu sceny (obraz WebGL jest ważny tylko w tej klatce)
+      // (środek widoku musi być poznany: kadr samej mgły nic nie pokazuje)
+      if (!preview && chwile.wanted && viewKnown() && chwile.ready((x, y) => {
+        const [px, py] = renderer.worldToScreen(...toScreen(x + 0.5, y + 0.5, game.world.height(Math.floor(x), Math.floor(y))));
+        return px > renderer.cssW * 0.15 && px < renderer.cssW * 0.85 && py > renderer.cssH * 0.15 && py < renderer.cssH * 0.85;
+      })) chwile.capture([ground, canvas]);
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
       const mi = game.dev.mi;
@@ -3669,8 +3683,14 @@ import { GameAudio } from './audio';
         if (game.econ.st.on && !game.outcome && (performance.now() - stewardOff > 3000)) { stewardOff = performance.now(); send({ t: 'steward', on: false, want: game.econ.st.want, rest: null }); }
         updateTop(); updateMessages(); updateGrid(); updateHoverTitle(); renderGroups(); updatePopBox(); updateBookBox(); renderQuest(); renderDev(); renderEcon(); renderArmy(); reinforce();
         if (watching()) updateWatchBar();
+        else if (!preview) {
+          const [wx, wy] = renderer.screenToWorld(renderer.cssW / 2, renderer.cssH / 2), ct = renderer.pickTile(wx, wy);
+          if (ct) chwile.observe({ me: game.me, time: game.time, names: game.names, chronicle: game.chronicle, units: game.units, buildings: game.buildings, outcome: game.outcome },
+            { cx: ct[0], cy: ct[1], r: Math.min(renderer.cssW, renderer.cssH) / 2 / (HW * renderer.cam.zoom) * 0.9 }, u => renderer.seesUnit(u));
+        }
         if (game.outcome && !isOpen(endBox) && !endShown && !watching()) {
           endShown = true;
+          void pamiatkaKonca(game.outcome === 'win');
           clearLive();
           keepHeroCard(false);
           const win = game.outcome === 'win';
@@ -4694,6 +4714,7 @@ import { GameAudio } from './audio';
     $('reportList').replaceChildren(...lines.map(l => el('li', { textContent: l })));
     // „Do dzieła” po liście od namiestnika; po końcu wieczoru albo sezonu gra stoi, więc zwykłe „Zamknij”
     $('reportOk').textContent = /^(Podsumowanie wieczoru|Koniec sezonu)/.test(title) ? 'Zamknij' : 'Do dzieła';
+    $('reportLat').classList.toggle('hidden', !(title === 'Podsumowanie wieczoru' && lastPamiatka?.card.outcome === 'evening'));
     modal($('reportBox'), true);
   }
   armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
@@ -4764,6 +4785,47 @@ import { GameAudio } from './audio';
   });
   $('kronikaBtn').addEventListener('click', () => openKronika());
   $('kronikaClose').addEventListener('click', () => modal(kronikaBox, false));
+  // ---------- 0.67: pamiątki po partii: latopis, rycina, kadry, Album ----------
+  function viewKnown(): boolean {
+    const v = game.vision; if (!v) return true;
+    const [wx, wy] = renderer.screenToWorld(renderer.cssW / 2, renderer.cssH / 2), ct = renderer.pickTile(wx, wy);
+    return !!ct && v.isExplored(Math.floor(ct[0]), Math.floor(ct[1]));
+  }
+  const albumUI = new AlbumUI($, el, modal, t => flashTip(t));
+  /** Koniec gry: kadr zwycięstwa albo porażki, latopis w oknie końca gry i w Albumie. */
+  async function pamiatkaKonca(win: boolean) {
+    const s = game;
+    $('endLat').hidden = true; $('endLatRow').hidden = true;
+    chwile.request(win ? 'win' : 'lose', 5, win ? 'Zwycięstwo' : 'Porażka', s.time, undefined, true);
+    await chwile.flush();
+    if (game !== s) return;
+    try {
+      const p = await makePamiatka(s, chwile, { outcome: win ? 'win' : 'lose', title: s instanceof NetSession && s.opts.kses ? 'Korona w sesjach' : undefined });
+      chwile.finish(false);
+      if (game !== s) return;
+      lastPamiatka = p;
+      albumUI.preview($('endLat'), p);
+      $('endLatRow').hidden = false;
+    } catch (e) { console.warn('Latopis', e); }
+  }
+  /** Koniec wieczoru (Korona w sesjach, Wielka Wojna): latopis wieczoru (rycina tylko z poznanych ziem). */
+  async function pamiatkaWieczoru(ev: { no: number; from: number; to: number }, title: string) {
+    const s = game;
+    if (!s || watching()) return;
+    await chwile.flush(1200);
+    try {
+      const p = await makePamiatka(s, chwile, { outcome: null, evening: ev, title });
+      chwile.finish(true);
+      lastPamiatka = p;
+      if (isOpen($('reportBox')) && $('reportTitle').textContent === 'Podsumowanie wieczoru') $('reportLat').classList.remove('hidden');
+    } catch (e) { console.warn('Latopis wieczoru', e); }
+  }
+  $('endShare').addEventListener('click', () => { if (lastPamiatka) void albumUI.shareRow(lastPamiatka); });
+  $('endAlbum').addEventListener('click', () => void albumUI.openAlbum());
+  $('chronAlbum').addEventListener('click', () => void albumUI.openAlbum());
+  $('menuAlbum').addEventListener('click', () => void albumUI.openAlbum());
+  $('reportLat').addEventListener('click', () => { if (lastPamiatka) { modal($('reportBox'), false); void albumUI.openRow(lastPamiatka.row, lastPamiatka.map); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (isOpen($('latBox'))) { modal($('latBox'), false); e.stopImmediatePropagation(); } else if (isOpen($('albumBox'))) { modal($('albumBox'), false); e.stopImmediatePropagation(); } } }, true);
   // 0.61: karta bohatera i Poczet
   $('hcClose').addEventListener('click', () => modal($('heroCardBox'), false));
   $('hcShare').addEventListener('click', () => { if (cardShown) void shareCard(cardShown.c, `${cardShown.d.name} ${cardShown.d.epithet}`.trim()); });
@@ -4818,7 +4880,9 @@ import { GameAudio } from './audio';
       const top = [...k.members].sort((a, b) => b.glory - a.glory).filter(m => m.glory > 0).slice(0, 5);
       if (top.length) rows.push(`Chwała w sezonie: ${top.map(m => `${m.name} ${m.glory}`).join(', ')}.`);
       rows.push('Następnym razem: Menu → Przez sieć → „Kontynuuj Koronę”. Gospodarzem może być każdy z was.');
+      lastPamiatka = null;
       showReport('Podsumowanie wieczoru', rows);
+      void pamiatkaWieczoru({ no: e.no, from: e.from, to: e.to }, 'Korona w sesjach');
     }
   }
   function hmText(sec: number) { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${m} min`; }
@@ -5024,6 +5088,9 @@ import { GameAudio } from './audio';
     await writeSave('wojna', `Wielka Wojna · wieczór ${ev} · ${lg.params.seed}`, lg.toSave());
     genStat.textContent = `Koniec wieczoru ${ev}: raport w kronice, gra zapisana (miejsce „wojna”).`;
     void refreshSaves();
+    // 0.67: latopis wieczoru: od początku tego wieczoru (wpis kroniki) do teraz
+    const st = game.chronicle.filter(e => e.k === 'session' && e.t < lg.time - 1).sort((a, b) => b.t - a.t)[0];
+    void pamiatkaWieczoru({ no: ev, from: st?.t ?? 0, to: lg.time }, 'Wielka Wojna').then(() => flashTip(`Latopis wieczoru ${ev} trafił do Albumu (Kronika → Album)`));
   });
   $('endReplay').addEventListener('click', () => downloadReplay());
   $<HTMLInputElement>('importFile').addEventListener('change', async e => {
@@ -5106,7 +5173,7 @@ import { GameAudio } from './audio';
   history.pushState({ korona: 1 }, '');
   addEventListener('popstate', () => {
     history.pushState({ korona: 1 }, '');
-    const open = [helpBox, diploBox, endBox].find(isOpen);
+    const open = [$('latBox'), $('albumBox'), helpBox, diploBox, endBox].find(isOpen);
     if (open) { modal(open, false); return; }
     if (isOpen(chatBox)) { closeChat(); return; }
     if (isOpen(menu)) { if (game) modal(menu, false); return; }
@@ -5131,7 +5198,7 @@ import { GameAudio } from './audio';
     select: (ids: number[]) => { sel.units = new Set(ids); sel.building = null; selectionChanged(); },
     selectBuilding: (id: number) => { sel.units.clear(); sel.building = id; selectionChanged(); },
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
-    autosave, loadSlot, notice, showNews: (seen: string | null, ret = true) => showNews(seen, ret), refreshSaves,
+    autosave, loadSlot, notice, chwile, openAlbum: () => albumUI.openAlbum(), pamiatka: (w: boolean) => pamiatkaKonca(w), showNews: (seen: string | null, ret = true) => showNews(seen, ret), refreshSaves,
     /** Punkt na ekranie (px CSS) dla kafelka: do testów dotykiem. */
     screenOf: (x: number, y: number) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
   };

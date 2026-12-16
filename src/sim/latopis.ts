@@ -252,6 +252,8 @@ export function wybierz(entries: ChronEntry[], me: number, max = 8): ChronEntry[
     const n = per.get(e.k) ?? 0;
     if (n >= (PER_KIND[e.k] ?? 2)) continue;
     // ten sam rodzaj i to samo miejsce w krótkim czasie: jedno wystarczy
+    // odpadnięcie zaraz po upadku grodu albo śmierci króla tej samej strony: wynika z poprzedniego wpisu
+    if (e.k === 'defeat' && entries.some(o => (o.k === 'king' || (o.k === 'fall' && o.s === 'townhall')) && o.tm?.[0] === e.tm?.[0] && Math.abs(o.t - e.t) < 180) && out.some(o => (o.k === 'king' || o.k === 'fall') && o.tm?.[0] === e.tm?.[0])) continue;
     if (e.k === 'news' && out.some(o => o.k === 'news' && (o.s ?? '').slice(0, 12) === (e.s ?? '').slice(0, 12))) continue;
     if (out.some(o => o.k === e.k && o.x !== undefined && e.x !== undefined && Math.hypot(o.x - e.x, (o.y ?? 0) - (e.y ?? 0)) < 10 && Math.abs(o.t - e.t) < 120)) continue;
     per.set(e.k, n + 1); out.push(e);
