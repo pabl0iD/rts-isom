@@ -24,6 +24,17 @@ const bitmap = async (b: Blob | null): Promise<CanvasImageSource | null> => {
   try { return await createImageBitmap(b); } catch { /* starsza przeglądarka */ }
   return await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = URL.createObjectURL(b); });
 };
+/** Kolejność kadrów do medalionów: najpierw chwile z miejscem (upadek grodu, król, bitwa, bohater, potwór), bo kadr
+ *  zwycięstwa czy epoki bywa widokiem na pusty gród; drugi medalion innego rodzaju niż pierwszy. Reszta wg czasu. */
+const PLACED = new Set(['fall', 'king', 'bitwa', 'hero', 'boss']);
+function medalFirst(list: Shot[]): Shot[] {
+  const rank = (s: Shot) => s.w + (PLACED.has(s.k) ? 2.5 : 0);
+  const by = list.slice().sort((a, b) => rank(b) - rank(a) || a.t - b.t);
+  const first = by[0]; if (!first) return [];
+  const second = by.find(s => s !== first && s.k !== first.k) ?? by[1];
+  const rest = list.filter(s => s !== first && s !== second).sort((a, b) => a.t - b.t);
+  return [first, ...(second ? [second] : []), ...rest];
+}
 function hm(sec: number) { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${Math.max(1, m)} min`; }
 
 /** Składa pamiątkę: latopis z kroniki, rycinę, kadry; zapisuje w Albumie. evening: latopis wieczoru (mgła na rycinie). */
@@ -39,7 +50,7 @@ export async function makePamiatka(s: Session, chw: Chwile, o: { outcome: 'win' 
   const sub = o.evening
     ? `${mode} · ${label} ${s.world.size}×${s.world.size} · ${hm(o.evening.to - o.evening.from)} gry · ${s.names[me] ?? ''}`
     : `${mode} · ${label} ${s.world.size}×${s.world.size} · ${hm(s.time)} gry · ${s.names[me] ?? ''}`;
-  const shots = chw.best(o.evening?.from, o.evening?.to).slice(0, 8);
+  const shots = medalFirst(chw.best(o.evening?.from, o.evening?.to).slice(0, 8));
   const card: LatopisCard = {
     id: `${seed}|${s.mode}|${o.evening ? `w${o.evening.no}` : 'k'}|${Date.now()}`, when: Date.now(), ver: __VERSION__, seed,
     heading: L.heading, sub, outcome: o.evening ? 'evening' : o.outcome, me: s.names[me] ?? '', events: L.events, song: L.song, worthy: L.worthy,
@@ -51,7 +62,23 @@ export async function makePamiatka(s: Session, chw: Chwile, o: { outcome: 'win' 
   const vis = o.evening ? s.vision : null;
   const known = vis ? (x: number, y: number) => vis.isExplored(x, y) : undefined;
   const inRange = (t: number) => !o.evening || (t >= o.evening.from - 1 && t <= o.evening.to + 1);
-  const map = drawRycina({
+  // latopis wieczoru: wycinek świata z poznanymi ziemiami (kwadrat z marginesem), żeby rycina nie była pustym rombem
+  let region: { x0: number; y0: number; L: number } | undefined;
+  if (known) {
+    const S = s.world.size, st = Math.max(2, Math.floor(S / 128));
+    // kwantyle zamiast skrajów: daleki rekonesans (zwiadowca, wieść z mapą) nie zmniejsza całej ryciny; własne grody zawsze w kadrze
+    const xs: number[] = [], ys: number[] = [];
+    for (let y = 0; y < S; y += st) for (let x = 0; x < S; x += st) if (known(x, y)) { xs.push(x); ys.push(y); }
+    if (xs.length) {
+      xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+      const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.floor(v.length * f))];
+      let x1 = q(xs, 0.04), x2 = q(xs, 0.96), y1 = q(ys, 0.04), y2 = q(ys, 0.96);
+      for (const b of s.buildings) if (b.team === me && (b.kind === 'townhall' || b.kind === 'forteca' || b.kind === 'warownia')) { x1 = Math.min(x1, b.x); x2 = Math.max(x2, b.x + b.size); y1 = Math.min(y1, b.y); y2 = Math.max(y2, b.y + b.size); }
+      const L = Math.min(S, Math.max(56, Math.max(x2 - x1, y2 - y1) + 20)), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+      region = { x0: Math.round(Math.max(0, Math.min(S - L, cx - L / 2))), y0: Math.round(Math.max(0, Math.min(S - L, cy - L / 2))), L };
+    }
+  }
+  const map = drawRycina({ region,
     world: s.world, rulers, color: t => TEAM_COLORS[s.color(t)] ?? '#8a6a3a',
     buildings: s.buildings.filter(b => b.done !== false && (!known || known(b.x, b.y))),
     battles: entries.filter(e => e.k === 'battle' && e.x !== undefined && e.w >= 2 && inRange(e.t)).map(e => ({ x: e.x!, y: e.y!, w: e.w })),
@@ -134,6 +161,7 @@ export class AlbumUI {
     const s = this.shown; if (!s) return;
     s.page = drawLatopis(s.row.card, s.map, s.imgs.slice(0, s.fmt === 'pion' ? 2 : 1), s.fmt);
     this.$('latImg').replaceChildren(s.page);
+    this.$('latImg').classList.toggle('poziom', s.fmt === 'poziom');
     this.$('latFmt').textContent = s.fmt === 'pion' ? 'Wersja pozioma' : 'Wersja pionowa';
   }
 

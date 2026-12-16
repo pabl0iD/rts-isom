@@ -203,20 +203,23 @@ export function drawLatopis(d: LatopisCard, map: CanvasImageSource | null, shots
     g.fillStyle = '#2b1a0c'; fitText(g, d.heading, W / 2, 166, W - 200, 58, s => `700 ${s}px Cinzel, Georgia, serif`);
     g.fillStyle = BROWN; fitText(g, d.sub, W / 2, 206, W - 200, 28, s => `italic 400 ${s}px "Alegreya Sans", Georgia, serif`);
     divider(g, W / 2, 228, 560);
+    // najpierw układ zdarzeń: gdy jest ich mało, rycina rośnie, a reszta miejsca rozkłada się nad i pod tekstem
+    const fs = 25, lh = 31, capS = 70, rubW = 170, x = 64, w = W - 2 * 64 - rubW, my = 244, mh0 = 400;
+    g.font = `500 ${fs}px "Alegreya Sans", Georgia, serif`;
+    const songH = Math.min(4, d.song.length) * 30.5 + 56, worthyH = d.worthy.length ? 44 : 0, bottom = H - 96;
+    const laid = layEvents(g, d.events, w, lh, bottom - (my + mh0 + 22) - songH - worthyH - 24, capS, 10, fs, rubW);
+    const evH = laid.length ? laid.reduce((a, l) => a + l.h, 0) : 50;
+    const spare = Math.max(0, bottom - (my + mh0 + 22) - evH - 24 - songH - worthyH);
+    const mh = mh0 + Math.min(60, spare), mw = mh * 2, mx = (W - mw) / 2, pad = (spare - Math.min(60, spare)) * 0.45;
     // rycina z medalionami w rogach
-    const mw = 800, mh = 400, mx = (W - mw) / 2, my = 244;
     if (map) g.drawImage(map, mx, my, mw, mh);
     const mdW = 196, mdH = 147;
     if (shots[0]) medallion(g, shots[0], 82, 262, mdW, mdH, caps[0]);
-    if (shots[1]) medallion(g, shots[1], W - 82 - mdW, 262, mdW, mdH, caps[1]);
+    if (shots[1]) { medallion(g, shots[1], W - 82 - mdW, 262, mdW, mdH, caps[1]); compass(g, W - 128, my + mh - 40, 38); }
     else compass(g, W - 150, 330, 52);
     legend(g, 70, my + mh - 74, 1);
-    if (shots[0] || !shots[1]) { if (shots[1]) compass(g, W - 128, my + mh - 40, 38); }
     // zdarzenia
-    const top = my + mh + 22, fs = 25, lh = 31, capS = 70, rubW = 170, x = 64, w = W - 2 * 64 - rubW;
-    g.font = `500 ${fs}px "Alegreya Sans", Georgia, serif`;
-    const songH = d.song.length > 4 ? 4 * 30 + 50 : d.song.length * 30 + 50, footH = 92;
-    const laid = layEvents(g, d.events, w, lh, H - top - songH - footH - 30, capS, 10, fs, rubW);
+    const top = my + mh + 22 + pad;
     let y = laid.length ? drawEvents(g, laid, x, top, w, lh, fs, capS, rubW) : top + 10;
     if (!laid.length) { g.textAlign = 'center'; g.fillStyle = BROWN; g.font = 'italic 26px "Alegreya Sans", Georgia, serif'; g.fillText('Kronika milczy: ta wojna nie zostawiła wielkich wpisów.', W / 2, y + 30); y += 50; }
     divider(g, W / 2, y + 6, 360);
@@ -276,7 +279,12 @@ export async function shareImage(c: HTMLCanvasElement, fileName: string, title: 
   if (!blob) return null;
   const file = new File([blob], `${fileName}.png`.replace(/[^\p{L}\p{N} ._-]/gu, ''), { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) { try { await nav.share({ files: [file], title, text }); return 'share'; } catch { /* anulowano: zostaje pobranie */ } }
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title, text }); return 'share'; } catch (e) {
+      // gracz zamknął arkusz: nic nie pobieramy; inny błąd (np. brak gestu po długim kodowaniu): zostaje pobranie
+      if ((e as Error)?.name === 'AbortError') return null;
+    }
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return 'file';

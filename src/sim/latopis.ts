@@ -44,7 +44,7 @@ const V = {
   przegral: reg('przegra'), awansowal: reg('awansowa'), otworzyl: reg('otworzy'), rozbil: reg('rozbi'), dowodzil: reg('dowodzi'),
   stanal: ['stanął', 'stanęła', 'stanęło', 'stanęli', 'stanęły'] as Forms, polegl: ['poległ', 'poległa', 'poległo', 'polegli', 'poległy'] as Forms,
   przyszedl: ['przyszedł', 'przyszła', 'przyszło', 'przyszli', 'przyszły'] as Forms, wszedl: ['wszedł', 'weszła', 'weszło', 'weszli', 'weszły'] as Forms,
-  starl: ['starł', 'starła', 'starło', 'starli', 'starły'] as Forms,
+  pokonal: reg('pokona'), starl: ['starł', 'starła', 'starło', 'starli', 'starły'] as Forms,
 };
 const IDX: Record<Rodzaj, number> = { m: 0, f: 1, n: 2, mo: 3, nm: 4 };
 /** Forma czasownika zgodna z imieniem (albo z kilkoma imionami: liczba mnoga). */
@@ -164,12 +164,13 @@ export function latopisZdanie(e: ChronEntry, names: string[]): string {
     case 'hero': {
       const n = e.nm ?? uname(e.s), lvl = e.n?.[0] ?? 0, kl = e.n?.[1] ?? 0;
       const what = `${uname(e.s).toLowerCase()}${lvl ? ` ${lvl}. poziomu` : ''}${kl ? `, pogromca ${wrogow(kl)}` : ''}`;
-      const go = rodzaj(n) === 'f' ? 'ją' : 'go', niemu = rodzaj(n) === 'f' ? 'niej' : 'niemu';
-      const by = B ? (B === 'Bestie' ? ` Dopadły ${go} bestie.` : ` Przeciw ${niemu} ${vb(V.stanal, B)} ${B}.`) : '';
-      return `${cap(vb(V.polegl, n))} ${n}, ${what}, bohater w barwach: ${A}.${by}${e.nm ? ` Usypano ${rodzaj(n) === 'f' ? 'jej' : 'mu'} kurhan.` : ''}`;
+      const go = rodzaj(n) === 'f' ? 'ją' : 'go';
+      // imiona tylko w mianowniku: strona bohatera w nawiasie, zabójca jako podmiot („Pokonał go Baron Bolko”)
+      const by = B ? (B === 'Bestie' ? ` Dopadły ${go} bestie.` : ` ${cap(vb(V.pokonal, B))} ${go} ${B}.`) : '';
+      return `${cap(vb(V.polegl, n))} ${n}${A ? ` (${A})` : ''}, ${what}.${by}${e.nm ? ` Usypano ${rodzaj(n) === 'f' ? 'jej' : 'mu'} kurhan.` : ''}`;
     }
     case 'fallen': return `${cap(vb(V.polegl, e.nm ?? 'weteran'))} weteran ${e.nm ?? ''}, ${uname(e.s).toLowerCase()}, pogromca ${wrogow(e.n?.[0] ?? 0)}. Usypano mu kurhan.`.replace('  ', ' ');
-    case 'vet': return `Na Elitę ${vb(V.awansowal, e.nm ?? 'weteran')} ${e.nm ?? 'weteran'}, ${uname(e.s).toLowerCase()} w barwach: ${A}.`;
+    case 'vet': return `${e.nm ?? 'Weteran'}${A ? ` (${A})` : ''}, ${uname(e.s).toLowerCase()}, ${vb(V.awansowal, e.nm ?? 'weteran')} na Elitę.`;
     case 'king': return `${A} ${vb(V.stracil, A)} króla. ${B ? `Cios ${vb(['zadał', 'zadała', 'zadało', 'zadali', 'zadały'], B)} ${B}.` : 'Nikt nie wie, czyja ręka go dosięgła.'}`;
     case 'boss': return `${A} ${vb(V.ubil, A)} potwora, który trwożył okolicę: ${uname(e.s).toLowerCase()}.`;
     case 'build': return BLD_ACC[e.s ?? ''] ? `${A} ${vb(V.wzniosl, A)} ${BLD_ACC[e.s!]}.` : '';
@@ -202,7 +203,7 @@ export function latopisZdanie(e: ChronEntry, names: string[]): string {
       if (st) return '';
       let best = -1, bl = -1;
       for (let i = 0; i + 4 < r.length + 1; i += 5) if (r[i + 1] > bl) { bl = r[i + 1]; best = r[i]; }
-      return `Skończył się wieczór ${ev}.${best >= 0 && bl > 0 ? ` Najwięcej ziem ${vb(V.utrzymal, nm(best))} ${nm(best)} (${bl}).` : ''}`;
+      return `Skończył się wieczór ${ev}.${best >= 0 && bl > 0 ? ` ${nm(best)} ${vb(V.utrzymal, nm(best))} najwięcej ziem: ${bl}.` : ''}`;
     }
     case 'trade': return `${A} ${vb(V.otworzyl, A)} szlak kupiecki do portu: ${e.pl}.`;
     default: return '';
@@ -285,7 +286,7 @@ const ZAPIEW = [
 ];
 /** Bitwa: {G} miejsce („Pod grodem”), {N} liczba poległych, {A} kto utrzymał pole, {UT} forma „utrzymał”. */
 const BITWA = [
-  ['{G} zagrały rogi,', '{N} wojów nie wróciło w progi.'],
+  ['{G} zagrały rogi,', '{N} nie wróciło w progi.'],
   ['{G} stal o stal dzwoniła,', 'ziemia krwią się napoiła.'],
   ['{G} dym i szczęk żelaza,', 'nim ucichła wojny zaraza.'],
 ];
@@ -294,7 +295,7 @@ const GROD = [
   ['Pękły bramy, padły wały,', 'ogień strawił gród niemały.'],
   ['{B} {PRZ} z ogniem i żelazem,', 'gród i wały runęły razem.'],
 ];
-const KROL = [['Zginął król — i cichnie gród,', 'w czerni płacze cały lud.']];
+const KROL = [['Zginął król — ucichł gród,', 'w czerni płakał cały lud.']];
 const BOHATER_M = ['Poległ {H}, bohater waleczny,', 'niech mu kurhan będzie wieczny.'];
 const BOHATER_F = ['Poległa {H}, dzielna i waleczna,', 'niech jej pamięć będzie wieczna.'];
 const KURHAN = ['Gdzie kurhan, tam {H} śpi,', 'gęśl mu gra przez długie dni.'];
@@ -311,8 +312,8 @@ const PORAZKA = [
   ['Nie płaczcie, ludzie, po dawnej sławie,', 'jutro nowy gród stanie w trawie.'],
 ];
 const WIECZOR = [
-  ['Gasną świece, gasną głosy,', 'jutro znów rozstrzygną losy.'],
-  ['Księżyc wzeszedł nad wałami,', 'jutro gramy — znowu z wami.'],
+  ['Gasną świece, gasną głosy,', 'jutro znów się ważą losy.'],
+  ['Księżyc wzeszedł nad wałami,', 'wrócę jutro z nowymi pieśniami.'],
 ];
 const TRWA = ['Jeszcze wojna nie skończona,', 'jeszcze czeka nas korona.'];
 const NAJAZD_W = ['Horda pękła jak lód na rzece,', 'wolny lud znów rozpala świece.'];
@@ -342,7 +343,7 @@ export function piesn(entries: ChronEntry[], o: LatopisOpts): string[] {
   const bt = battles[0];
   if (bt && bt.w >= 2) {
     const loss = bt.n!.slice(0, bt.tm!.length);
-    const v = { G: gdzieLoc(bt), N: String(sumLoss(bt)) };
+    const v = { G: gdzieLoc(bt), N: ilu(sumLoss(bt)) };
     const c = pick(BITWA, 7);
     motifs.push(fill(c, v));
     if (loss[0] < loss[1] * 0.8 && motifs.length < 3 && (h >>> 9) % 2) { const A = nameOf(names, bt.tm![0]); motifs.push(fill(BITWA_WYGRANA, { A, UT: vb(V.utrzymal, A) })); }
@@ -372,6 +373,8 @@ export function piesn(entries: ChronEntry[], o: LatopisOpts): string[] {
   }
   return lines;
 }
+/** Liczba poległych w pieśni słowami (cyfry w wersie brzmią jak raport): „Kilkudziesięciu wojów”. */
+export const ilu = (n: number) => (n >= 1000 ? 'Wojów bez liku' : `${n < 10 ? 'Kilku' : n < 20 ? 'Kilkunastu' : n < 100 ? 'Kilkudziesięciu' : 'Kilkuset'} wojów`);
 const sumLoss = (e: ChronEntry) => (e.n ?? []).slice(0, e.tm?.length ?? 0).reduce((s, v) => s + v, 0);
 
 /** Tytuł stronicy. */

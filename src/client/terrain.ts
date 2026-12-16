@@ -397,4 +397,76 @@ export class TerrainGL {
     gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, count);
     gl.bindVertexArray(null);
   }
+
+  /** Ile razy kadr przez blit nie wyszedł (próbujemy kolejnego formatu bufora pośredniego, potem zwykły zrzut). */
+  private grabFail = 0;
+
+  /**
+   * 0.67: kadr terenu bez zatrzymania klatki. Wołać tuż po render() (bufor rysunku jest ważny tylko w tej klatce):
+   * blit wycinka (sx, sy, sw, sh w pikselach płótna, od góry) do małego bufora ow×oh na karcie, odczyt do bufora
+   * pikseli (PBO) i płot; dane odbieramy kilka klatek później, gdy karta skończy. Żadnych wywołań, które czekają
+   * na kartę (getError, readPixels do pamięci). Bufor wielopróbkowy (wygładzanie na komputerze) najpierw
+   * rozwiązujemy w buforze tej samej wielkości (RGB8, a gdy to nie działa: RGBA8).
+   * Zwraca null, gdy się nie da: wtedy zwykły zrzut.
+   */
+  grab(sx: number, sy: number, sw: number, sh: number, ow: number, oh: number): Promise<ImageData | null> | null {
+    const gl = this.gl;
+    if (gl.isContextLost()) return null;
+    const ms = (gl.getParameter(gl.SAMPLES) as number) > 0, fmts = ms ? [gl.RGB8, gl.RGBA8] : [0];
+    if (this.grabFail >= fmts.length) return null;
+    const W = this.canvas.width, H = this.canvas.height, y0 = H - sy - sh;
+    const made: { rb: WebGLRenderbuffer; fb: WebGLFramebuffer }[] = [];
+    const target = (fmt: number, w: number, h: number) => {
+      const rb = gl.createRenderbuffer()!, fb = gl.createFramebuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, fmt, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      made.push({ rb, fb }); return fb;
+    };
+    const pbo = gl.createBuffer()!;
+    const free = () => { for (const m of made) { gl.deleteFramebuffer(m.fb); gl.deleteRenderbuffer(m.rb); } gl.deleteBuffer(pbo); };
+    try {
+      let src: WebGLFramebuffer | null = null;
+      if (ms) {
+        // rozwiązanie wielopróbkowego bufora: ten sam prostokąt, bez skalowania
+        const big = target(fmts[this.grabFail], W, H);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.blitFramebuffer(sx, y0, sx + sw, y0 + sh, sx, y0, sx + sw, y0 + sh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        src = big;
+      }
+      const small = target(gl.RGBA8, ow, oh);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src);
+      // odwrócone Y celu: wiersz 0 bufora to góra obrazu, więc odczyt daje od razu kolejność ImageData
+      gl.blitFramebuffer(sx, y0, sx + sw, y0 + sh, 0, oh, ow, 0, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, small);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, ow * oh * 4, gl.STREAM_READ);
+      gl.readPixels(0, 0, ow, oh, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    } catch { free(); return null; } finally {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (!sync) { free(); return null; }
+    // sprawdzamy płot co klatkę (rAF): zegary setTimeout bywają głodzone przy ciężkich klatkach
+    return new Promise(res => {
+      let n = 0;
+      const poll = () => {
+        if (gl.isContextLost()) { res(null); return; }
+        const st = gl.clientWaitSync(sync, 0, 0);
+        if (st === gl.TIMEOUT_EXPIRED && ++n < 240) { requestAnimationFrame(poll); return; }
+        gl.deleteSync(sync);
+        if (st === gl.WAIT_FAILED || st === gl.TIMEOUT_EXPIRED) { free(); res(null); return; }
+        const px = new Uint8ClampedArray(ow * oh * 4);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        free();
+        // pusty odczyt (blit odrzucony przez sterownik): następnym razem inny format albo zwykły zrzut
+        let any = false;
+        for (let i = 0; i < px.length && !any; i += 4 * 97) any = px[i] + px[i + 1] + px[i + 2] > 0;
+        if (!any) { this.grabFail++; res(null); return; }
+        for (let i = 3; i < px.length; i += 4) px[i] = 255;
+        res(new ImageData(px, ow, oh));
+      };
+      requestAnimationFrame(poll);
+    });
+  }
 }

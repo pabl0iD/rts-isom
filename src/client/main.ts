@@ -3639,7 +3639,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
       if (!preview && chwile.wanted && viewKnown() && chwile.ready((x, y) => {
         const [px, py] = renderer.worldToScreen(...toScreen(x + 0.5, y + 0.5, game.world.height(Math.floor(x), Math.floor(y))));
         return px > renderer.cssW * 0.15 && px < renderer.cssW * 0.85 && py > renderer.cssH * 0.15 && py < renderer.cssH * 0.85;
-      })) chwile.capture([ground, canvas]);
+      })) chwile.capture([ground, canvas], (sx, sy, sw, sh, ow, oh) => terrain.grab(sx, sy, sw, sh, ow, oh));
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
       const mi = game.dev.mi;

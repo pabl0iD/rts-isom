@@ -42,8 +42,11 @@ export class Chwile {
   private dirty = false;
   private saveAt = 0;
   private cnv: HTMLCanvasElement | null = null;
+  private cnv2: HTMLCanvasElement | null = null;
   /** Ile ms zajął ostatni zrzut (dla pomiaru w testach). */
   lastMs = 0;
+  /** Pomiar: [ms terenu w klatce, czy teren szedł przez gpu()]. */
+  lastParts: number[] = [];
   /** Wyłączone (powtórka, widz). */
   off = false;
 
@@ -153,23 +156,42 @@ export class Chwile {
     return w.now || w.x === undefined || onScreen(w.x, w.y!);
   }
 
-  /** Zrzut kadru: środek widoku (4:3) z dwóch płócien (teren WebGL i warstwa 2D) do 400×300, WebP w tle. */
-  capture(layers: HTMLCanvasElement[]) {
+  /** Zrzut kadru: środek widoku (4:3) z dwóch płócien (teren WebGL i warstwa 2D) do 400×300, WebP w tle.
+   *  W klatce tylko to, co nie czeka na kartę graficzną: teren idzie przez gpu() (blit i asynchroniczny odczyt,
+   *  terrain.grab), warstwa 2D jednym drawImage do małego płótna. Złożenie i kodowanie dzieją się poza klatką.
+   *  Bez gpu() (komputer z wygładzaniem krawędzi): migawki createImageBitmap, a w ostateczności drawImage w klatce. */
+  capture(layers: HTMLCanvasElement[], gpu?: (sx: number, sy: number, sw: number, sh: number, ow: number, oh: number) => Promise<ImageData | null> | null) {
     const w = this.want; if (!w) return;
     this.want = null;
     const t0 = performance.now();
     const c = this.cnv ??= document.createElement('canvas'); c.width = SHOT_W; c.height = SHOT_H;
     const g = c.getContext('2d')!;
-    for (const l of layers) {
-      if (!l.width || !l.height) continue;
-      // wycinek 4:3 ze środka, lekko przybliżony (85% krótszego boku), w pikselach danego płótna
+    // wycinek 4:3 ze środka, lekko przybliżony (85% krótszego boku), w pikselach danego płótna
+    const crops = layers.filter(l => l.width && l.height).map(l => {
       let sw = l.width * 0.85, sh = sw * 0.75;
       if (sh > l.height * 0.85) { sh = l.height * 0.85; sw = sh / 0.75; }
-      try { g.drawImage(l, (l.width - sw) / 2, (l.height - sh) / 2, sw, sh, 0, 0, SHOT_W, SHOT_H); } catch { /* płótno niedostępne */ }
+      return { l, sx: Math.round((l.width - sw) / 2), sy: Math.round((l.height - sh) / 2), sw: Math.round(sw), sh: Math.round(sh) };
+    });
+    let snap: Promise<unknown> | null = null;
+    const base = crops[0] && gpu ? gpu(crops[0].sx, crops[0].sy, crops[0].sw, crops[0].sh, SHOT_W, SHOT_H) : null;
+    this.lastParts = [performance.now() - t0, base ? 1 : 0];
+    if (base) {
+      // warstwa 2D od razu do osobnego płótna (płótno 2D na karcie: kopia bez odczytu), teren dojdzie później
+      const top = this.cnv2 ??= document.createElement('canvas'); top.width = SHOT_W; top.height = SHOT_H;
+      const tg = top.getContext('2d')!;
+      for (const k of crops.slice(1)) { try { tg.drawImage(k.l, k.sx, k.sy, k.sw, k.sh, 0, 0, SHOT_W, SHOT_H); } catch { /* płótno niedostępne */ } }
+      snap = base.then(img => { if (img) g.putImageData(img, 0, 0); g.drawImage(top, 0, 0); });
+    } else if (typeof createImageBitmap === 'function') {
+      try {
+        const ps = crops.map(k => createImageBitmap(k.l, k.sx, k.sy, k.sw, k.sh, { resizeWidth: SHOT_W, resizeHeight: SHOT_H, resizeQuality: 'medium' }).catch(() => null));
+        snap = Promise.all(ps).then(bms => { for (const bm of bms) if (bm) { g.drawImage(bm, 0, 0, SHOT_W, SHOT_H); bm.close(); } });
+      } catch { snap = null; }
     }
+    if (!snap) for (const k of crops) { try { g.drawImage(k.l, k.sx, k.sy, k.sw, k.sh, 0, 0, SHOT_W, SHOT_H); } catch { /* płótno niedostępne */ } }
     this.lastMs = performance.now() - t0;
     const k = w.k, wt = w.w, cap = w.cap, t = w.t;
-    this.pending = new Promise<Blob | null>(res => c.toBlob(b => res(b), 'image/webp', 0.72))
+    this.pending = (snap ?? Promise.resolve())
+      .then(() => new Promise<Blob | null>(res => c.toBlob(b => res(b), 'image/webp', 0.72)))
       .then(b => (b && b.type === 'image/webp' ? b : new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))))
       .then(b => {
         if (!b) return;

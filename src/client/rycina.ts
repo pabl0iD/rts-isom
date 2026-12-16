@@ -22,6 +22,8 @@ export interface RycinaIn {
   track: [number, number][][];
   /** Mgła: tylko poznane ziemie (latopis wieczoru: nie zdradzamy, gdzie stoją cudze grody). */
   known?: (x: number, y: number) => boolean;
+  /** Wycinek świata (kwadrat w kafelkach): latopis wieczoru pokazuje tylko poznane ziemie, w powiększeniu. */
+  region?: { x0: number; y0: number; L: number };
 }
 
 /** Barwa drużyny przygaszona do sepii (rycina kolorowana ręcznie). */
@@ -144,13 +146,14 @@ export function compass(g: CanvasRenderingContext2D, x: number, y: number, r: nu
  * żeby stronica mogła w nich położyć medaliony z kadrami.
  */
 export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
-  const H = Math.round(W / 2), S = inp.world.size, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const H = Math.round(W / 2), WS = inp.world.size, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!;
+  const x0 = inp.region?.x0 ?? 0, y0 = inp.region?.y0 ?? 0, S = inp.region?.L ?? WS;
   const n = Math.min(S, W >= 700 ? 220 : 160), step = S / n;
   // próbki terenu: 0 ląd, 1 woda; góry, las, wysokość
   const water = new Uint8Array(n * n), mount = new Uint8Array(n * n), forest = new Uint8Array(n * n), known = new Uint8Array(n * n), hgt = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = Math.floor((i + 0.5) * step), y = Math.floor((j + 0.5) * step), b = inp.world.gen.base(x, y), k = j * n + i;
+    const x = Math.min(WS - 1, x0 + Math.floor((i + 0.5) * step)), y = Math.min(WS - 1, y0 + Math.floor((j + 0.5) * step)), b = inp.world.gen.base(x, y), k = j * n + i;
     water[k] = isWaterLevel(b.terrain) ? 1 : 0;
     mount[k] = b.terrain === T.ROCK ? 1 : b.terrain === T.SNOW ? 2 : 0;
     forest[k] = b.terrain === T.FOREST || b.wood ? 1 : 0;
@@ -158,7 +161,9 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
     known[k] = !inp.known || inp.known(x, y) ? 1 : 0;
   }
   const k = W / (2 * S), oy = 0;
-  const P = (x: number, y: number): [number, number] => [W / 2 + (x - y) * k, oy + (x + y) * k / 2];
+  const P = (x: number, y: number): [number, number] => [W / 2 + ((x - x0) - (y - y0)) * k, oy + ((x - x0) + (y - y0)) * k / 2];
+  /** Czy punkt (w pikselach) leży w rombie (wycinek: reszta świata poza kadrem). */
+  const inside = ([px, py]: [number, number]) => Math.abs(px - W / 2) / (W / 2) + Math.abs(py - H / 2) / (H / 2) <= 1.02;
   const iso = (gg: CanvasRenderingContext2D) => gg.setTransform(k * step, k * step / 2, -k * step, k * step / 2, W / 2, oy);
   // maski w siatce próbek
   const mask = (f: (k: number) => string | null) => {
@@ -199,8 +204,8 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
   const m = Math.min(n, 120), ms = S / m, own = new Int16Array(m * m).fill(-1);
   const anchors = inp.buildings.filter(b => inp.rulers.includes(b.team));
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
-    const x = (i + 0.5) * ms, y = (j + 0.5) * ms;
-    const wi = Math.min(n - 1, Math.floor(x / step)), wj = Math.min(n - 1, Math.floor(y / step));
+    const x = x0 + (i + 0.5) * ms, y = y0 + (j + 0.5) * ms;
+    const wi = Math.min(n - 1, Math.floor((x - x0) / step)), wj = Math.min(n - 1, Math.floor((y - y0) / step));
     if (water[wj * n + wi]) continue;
     let best = -1, bd = Infinity;
     for (const b of anchors) {
@@ -214,7 +219,7 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
   g.save(); g.clip(rh);
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     const o = own[j * m + i]; if (o < 0) continue;
-    const [ax, ay] = P(i * ms, j * ms), [bx, by] = P((i + 1) * ms, j * ms), [cx, cy] = P((i + 1) * ms, (j + 1) * ms), [dx, dy] = P(i * ms, (j + 1) * ms);
+    const [ax, ay] = P(x0 + i * ms, y0 + j * ms), [bx, by] = P(x0 + (i + 1) * ms, y0 + j * ms), [cx, cy] = P(x0 + (i + 1) * ms, y0 + (j + 1) * ms), [dx, dy] = P(x0 + i * ms, y0 + (j + 1) * ms);
     g.fillStyle = sepiaTint(inp.color(o), 0.35); g.globalAlpha = 0.22;
     g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.lineTo(dx, dy); g.closePath(); g.fill();
   }
@@ -227,8 +232,8 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
       const [a, b] = P(x1, y1), [c2, d] = P(x2, y2);
       g.strokeStyle = sepiaTint(inp.color(t), 0.2); g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke();
     };
-    if (i + 1 < m) seg(own[j * m + i + 1], (i + 1) * ms, j * ms, (i + 1) * ms, (j + 1) * ms);
-    if (j + 1 < m) seg(own[(j + 1) * m + i], i * ms, (j + 1) * ms, (i + 1) * ms, (j + 1) * ms);
+    if (i + 1 < m) seg(own[j * m + i + 1], x0 + (i + 1) * ms, y0 + j * ms, x0 + (i + 1) * ms, y0 + (j + 1) * ms);
+    if (j + 1 < m) seg(own[(j + 1) * m + i], x0 + i * ms, y0 + (j + 1) * ms, x0 + (i + 1) * ms, y0 + (j + 1) * ms);
   }
   g.setLineDash([]);
   // 4. góry i lasy znakami (rzadka siatka z przesunięciem, od tyłu do przodu)
@@ -241,9 +246,9 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
   }
   glyphs.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
   const gsz = Math.max(0.8, Math.min(1.6, W / 700));
-  for (const [i, j, t] of glyphs) { const [x, y] = P((i + 0.5) * step, (j + 0.5) * step); if (t) peak(g, x, y, gsz * 1.1, t === 2); else tree(g, x, y, gsz); }
+  for (const [i, j, t] of glyphs) { const [x, y] = P(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step); if (t) peak(g, x, y, gsz * 1.1, t === 2); else tree(g, x, y, gsz); }
   // 5. trakty i nazwy krain (wielkie mapy)
-  if (S >= REALM_FROM) {
+  if (WS >= REALM_FROM) {
     const realm = inp.world.gen.realm;
     g.strokeStyle = 'rgba(90,60,25,.7)'; g.lineWidth = 1.2; g.setLineDash([5, 3]);
     for (const line of realm.roads) { g.beginPath(); for (let q = 0; q < line.length; q += 2) { const [x, y] = P(line[q], line[q + 1]); if (q) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); }
@@ -252,9 +257,10 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
     const placed: [number, number][] = [];
     for (const reg of realm.regions) {
       if (!reg.land) continue;
-      const wi = Math.min(n - 1, Math.floor(reg.x / step)), wj = Math.min(n - 1, Math.floor(reg.y / step));
-      if (!known[wj * n + wi]) continue;
       const [x, y] = P(reg.x, reg.y);
+      if (!inside([x, y])) continue;
+      const wi = Math.min(n - 1, Math.max(0, Math.floor((reg.x - x0) / step))), wj = Math.min(n - 1, Math.max(0, Math.floor((reg.y - y0) / step)));
+      if (!known[wj * n + wi]) continue;
       if (placed.some(([a, b]) => Math.abs(a - x) < W / 9 && Math.abs(b - y) < W / 40)) continue;
       placed.push([x, y]); g.fillText(reg.name, x, y + 4);
     }
@@ -270,28 +276,29 @@ export function drawRycina(inp: RycinaIn, W: number): HTMLCanvasElement {
   // 7. trasa wypraw: czerwona kropkowana linia ze strzałką
   g.save(); g.strokeStyle = RED; g.lineWidth = Math.max(1.6, W / 450); g.setLineDash([2, 4]); g.lineCap = 'round';
   for (const seg of inp.track) {
-    if (seg.length < 2) continue;
+    if (seg.length < 2 || !seg.every(p => inside(P(p[0], p[1])))) continue;
     g.beginPath(); seg.forEach(([x, y], q) => { const [a, b] = P(x, y); if (q) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
     const [x1, y1] = P(...seg[seg.length - 2]), [x2, y2] = P(...seg[seg.length - 1]), a = Math.atan2(y2 - y1, x2 - x1);
     g.setLineDash([]); g.fillStyle = RED; g.beginPath(); g.moveTo(x2 + Math.cos(a) * 6, y2 + Math.sin(a) * 6); g.lineTo(x2 + Math.cos(a + 2.5) * 6, y2 + Math.sin(a + 2.5) * 6); g.lineTo(x2 + Math.cos(a - 2.5) * 6, y2 + Math.sin(a - 2.5) * 6); g.closePath(); g.fill(); g.setLineDash([2, 4]);
   }
   g.restore();
   // 8. budowle: grody, warownie, osady ludów
-  const bs = Math.max(0.9, Math.min(1.8, W / 560));
+  const bs = Math.max(0.9, Math.min(2.2, (W / 560) * Math.min(1.5, Math.sqrt(WS / S))));
   const blds = inp.buildings.slice().sort((a, b) => a.x + a.y - b.x - b.y);
   const nearIt = (x: number, y: number, list: [number, number][], d: number) => list.some(([a, b]) => Math.abs(a - x) < d && Math.abs(b - y) < d);
   const huts: [number, number][] = [];
   for (const b of blds) {
     const [x, y] = P(b.x + b.size / 2, b.y + b.size / 2);
+    if (!inside([x, y])) continue;
     if (inp.rulers.includes(b.team)) {
       if (b.kind === 'townhall') castle(g, x, y, bs, sepiaTint(inp.color(b.team), 0.15));
       else if (b.kind === 'forteca' || b.kind === 'warownia') tower(g, x, y, bs * 1.05, sepiaTint(inp.color(b.team), 0.15));
     } else if ((b.kind === 'chata' || b.kind === 'namiot' || b.kind === 'dwor' || b.kind === 'klasztor' || b.kind === 'gontyna' || b.kind === 'namiot_szejka') && !nearIt(x, y, huts, 14 * bs)) { huts.push([x, y]); hut(g, x, y); }
     else if (b.kind === 'nekropolia') castle(g, x, y, bs * 0.9, '#2a2a2a', true);
   }
-  for (const rr of inp.ruins) { const [x, y] = P(rr.x, rr.y); castle(g, x, y, bs * 0.9, null, true); }
-  for (const m2 of inp.barrows.slice(0, 40)) { const [x, y] = P(m2.x, m2.y); mound(g, x, y); }
+  for (const rr of inp.ruins) { const q = P(rr.x, rr.y); if (inside(q)) castle(g, q[0], q[1], bs * 0.9, null, true); }
+  for (const m2 of inp.barrows.slice(0, 40)) { const q = P(m2.x, m2.y); if (inside(q)) mound(g, q[0], q[1]); }
   // 9. bitwy na wierzchu
-  for (const b of inp.battles) { const [x, y] = P(b.x, b.y); swords(g, x, y, bs * (b.w >= 3 ? 1.25 : b.w >= 2 ? 1 : 0.8)); }
+  for (const b of inp.battles) { const q = P(b.x, b.y); if (inside(q)) swords(g, q[0], q[1], bs * (b.w >= 3 ? 1.25 : b.w >= 2 ? 1 : 0.8)); }
   return c;
 }
