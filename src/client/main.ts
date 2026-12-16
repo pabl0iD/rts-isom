@@ -195,6 +195,8 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
   /** 0.67: kadry wielkich chwil i ostatnia pamiątka (latopis końca gry albo wieczoru). */
   const chwile = new Chwile();
   let lastPamiatka: Pamiatka | null = null;
+  /** Najnowszy wpis kroniki, po którym szukamy końca wieczoru Wielkiej Wojny w grze sieciowej. */
+  let netEveSeen = 0;
 
   const modal = (box: HTMLElement, on: boolean) => {
     // menu zawsze otwiera się na stronie głównej
@@ -394,6 +396,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     lastCardAt = performance.now();
     showWatchBar(s);
     // 0.67: kadry wielkich chwil i trasa wypraw (nie w powtórce i nie u widza)
+    netEveSeen = s.chronicle.reduce((m, e) => Math.max(m, e.id), 0);
     if (watching(s)) { chwile.off = true; chwile.key = ''; } else chwile.begin(`${s.world.params.seed}|${s.mode}|${s.names[s.me] ?? s.me}|${s.online ? 'n' : 'l'}`, s.time, s.chronicle);
     lastPamiatka = null; $('endLat').hidden = true; $('endLatRow').hidden = true;
   }
@@ -3687,6 +3690,15 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
           const [wx, wy] = renderer.screenToWorld(renderer.cssW / 2, renderer.cssH / 2), ct = renderer.pickTile(wx, wy);
           if (ct) chwile.observe({ me: game.me, time: game.time, names: game.names, chronicle: game.chronicle, units: game.units, buildings: game.buildings, outcome: game.outcome },
             { cx: ct[0], cy: ct[1], r: Math.min(renderer.cssW, renderer.cssH) / 2 / (HW * renderer.cam.zoom) * 0.9 }, u => renderer.seesUnit(u));
+          // Wielka Wojna przez sieć (bez Korony w sesjach, która ma własne podsumowanie): koniec wieczoru z kroniki serwera
+          if (game instanceof NetSession && !game.opts.kses && game.dev.wr) {
+            const end = game.chronicle.find(e => e.id > netEveSeen && e.k === 'session' && !e.n?.[1]);
+            if (end) {
+              netEveSeen = Math.max(netEveSeen, end.id);
+              const st = game.chronicle.filter(e => e.k === 'session' && e.n?.[1] && e.t <= end.t).sort((a, b) => b.t - a.t)[0];
+              void pamiatkaWieczoru({ no: end.n?.[0] ?? game.dev.wr.evening, from: st?.t ?? 0, to: end.t }, 'Wielka Wojna').then(() => flashTip(`Latopis wieczoru ${end.n?.[0] ?? ''} trafił do Albumu (Kronika → Album)`));
+            }
+          }
         }
         if (game.outcome && !isOpen(endBox) && !endShown && !watching()) {
           endShown = true;
