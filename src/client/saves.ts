@@ -28,10 +28,19 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(POCZET)) db.createObjectStore(POCZET, { keyPath: 'key' });
       if (!db.objectStoreNames.contains(META)) {
         const meta = db.createObjectStore(META, { keyPath: 'slot' });
-        // baza z 0.65 i starszych: opisy z istniejących zapisów
+        // baza z 0.65 i starszych: opisy z istniejących zapisów; jedyny dawny autozapis ('auto') staje się pierwszym z trzech
         if (e.oldVersion >= 1) {
-          const c = t.objectStore(STORE).openCursor();
-          c.onsuccess = () => { const cur = c.result; if (!cur) return; meta.put((cur.value as Row).meta); cur.continue(); };
+          const st = t.objectStore(STORE), c = st.openCursor();
+          c.onsuccess = () => {
+            const cur = c.result;
+            if (!cur) return;
+            const row = cur.value as Row;
+            if (row.slot === 'auto') {
+              const moved: Row = { ...row, slot: AUTO_SLOTS[0], meta: { ...row.meta, slot: AUTO_SLOTS[0] } };
+              st.put(moved); meta.put(moved.meta); cur.delete();
+            } else meta.put(row.meta);
+            cur.continue();
+          };
         }
       }
     };

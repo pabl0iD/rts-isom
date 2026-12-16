@@ -304,6 +304,8 @@ block('T15 zapis: księgi, skrybowie i migracja Ostrzy', () => {
   g3.players[0].techs.push('ostrza2');
   const old = JSON.parse(JSON.stringify(g3.toSave()));
   for (const p of old.players) { delete p.rare; delete p.libs; }
+  // zapis sprzed 0.66 nie ma rewizji (rev) ani wersji gry (gv): przechodzi cały łańcuch migracji
+  delete old.rev; delete old.gv;
   const g4 = loadGame(old);
   check(g4.players[0].techs.includes('kuta_stal'), 'migracja: Stal kuta dopisana');
   check(g4.players[0].rare.ksiegi === 0 && g4.players[0].rare.sol === 0, `stary zapis: ${JSON.stringify(g4.players[0].rare)}`);

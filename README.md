@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.65.0)
+# Korona: izometryczny RTS (wersja 0.66.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,31 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.66: **Powrót i zapisy.**
+- **Migracje zapisów zamiast odrzucania** (`src/sim/migrate.ts`): zapis ma rewizję układu (`rev`, teraz 5) i wersję gry (`gv`);
+  stary zapis przechodzi łańcuch kroków 1→2 (0.6: pola bohaterów) → 3 (0.62: księgi, Stal kuta) → 4 (0.63: sól, trofea) → 5 (0.66).
+  Kroki są idempotentne, więc zapis bez `rev` (sprzed 0.66) bezpiecznie przechodzi wszystkie. Pole `v` bez zmian (1/2/3):
+  gra 0.65 i starszy serwer meczowy dalej czytają zapisy z 0.66. Zapis z **nowszej** gry i powtórka z **inną symulacją**
+  (inny `REPLAY_VERSION`) dają okno z jasnym komunikatem i wersją (powtórki od 0.66 pamiętają wersję gry, `ver`), zamiast
+  cichego odrzucenia; poczekalnia gry sieciowej oddaje ten sam tekst. Symulacja i `REPLAY_VERSION` (4) bez zmian.
+- **Prawdziwe stare zapisy w testach:** `test/stare` (zapisy z 0.5.0, 0.55, 0.60, 0.63.1, 0.64.0, 0.65.0: podbój z komputerem,
+  najazd, obrona, Wielka Wojna 512, gra dwojga, Korona w sesjach v3; powtórki v1, v3, v4), zrobione z historycznych commitów
+  narzędziem `tools/stare-zapisy` (`git worktree`). `npm run test:zapisy` (także w `npm test`): każdy zapis migruje się,
+  wczytuje, gra liczy się dalej 2 minuty bez błędów; powtórki v4 z 0.64.0 i 0.65.0 odtwarzają się identycznie.
+- **Zapisy w przeglądarce:** trzy **rotacyjne autozapisy** (nowe miejsce co ok. 10 minut gry albo dla innej gry, każdy z opisem:
+  epoka, ludność, wojsko; dawny jedyny autozapis staje się pierwszym z trzech). **„Kontynuuj”** na górze menu wczytuje najnowszy
+  zapis albo autozapis jednym kliknięciem (dwie linie jak „Kontynuuj grę sieciową”). Po pierwszym zapisie gra prosi o **trwałe
+  miejsce** (`navigator.storage.persist()`), a w Zapisach widać zajęte miejsce i czy zapisy są bezpieczne. Baza IndexedDB v2:
+  osobny magazyn opisów (lista bez czytania całych zapisów) i **Poczet bohaterów** przeniesiony z localStorage (ok. 5 MB na
+  stronę, 40 kart z portretami potrafiło go zapełnić; portrety teraz w WebP).
+- **„Wróciliśmy!” / „Co nowego”:** przy pierwszym uruchomieniu nowej wersji okno z najważniejszymi nowościami od ostatnio
+  widzianej (najwyżej 6 punktów); nowy gracz go nie widzi. Treści w `src/client/nowosci.ts` (nowa wersja = wpis na górze listy).
+- **Strona przerwy i aplikacja na telefonie:** service worker bierze stronę z sieci z pominięciem pamięci HTTP (`no-cache`;
+  Pages trzyma HTML 10 minut) i nigdy nie zapisuje strony przerwy (znacznik `korona-przerwa`) jako kopii gry na czas bez sieci.
+  Strona przerwy co 3 minuty i po powrocie do karty sprawdza (HEAD, potem pierwsze 8 KB), czy pod adresem jest już gra, i sama
+  się przeładowuje. Test: `python3 tools/przerwa-pwa-test.py` (serwer jak Pages; SW 0.65 → przerwa → 0.66: 25 sprawdzeń).
+  Najpewniej: wypchnąć 0.66 jeszcze przy `PRZERWA: '1'`, a w dniu powrotu tylko przełączyć na `'0'`.
 
 W wersji 0.65: **Korona w sesjach, część 2.**
 - **Zjednoczenie ludów w Koronie nie kończy sezonu** (serwer i sesje, wspólna zasada w `korona-rules.ts`): ród, który

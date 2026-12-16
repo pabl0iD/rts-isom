@@ -3444,7 +3444,7 @@ var require_websocket_server = __commonJS({
         socket.on("error", socketOnError);
         const key = req.headers["sec-websocket-key"];
         const upgrade = req.headers.upgrade;
-        const version = +req.headers["sec-websocket-version"];
+        const version2 = +req.headers["sec-websocket-version"];
         if (req.method !== "GET") {
           const message = "Invalid HTTP method";
           abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
@@ -3460,7 +3460,7 @@ var require_websocket_server = __commonJS({
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
           return;
         }
-        if (version !== 8 && version !== 13) {
+        if (version2 !== 8 && version2 !== 13) {
           const message = "Missing or invalid Sec-WebSocket-Version header";
           abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
           return;
@@ -3502,7 +3502,7 @@ var require_websocket_server = __commonJS({
         }
         if (this.options.verifyClient) {
           const info = {
-            origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
+            origin: req.headers[`${version2 === 8 ? "sec-websocket-origin" : "origin"}`],
             secure: !!(req.socket.authorized || req.socket.encrypted),
             req
           };
@@ -18117,6 +18117,88 @@ function veteranName(seed, id, faction2, type) {
   return `${personName(seed, id, faction2)} ${all[(h >>> 3) % all.length]}`;
 }
 
+// package.json
+var version = "0.66.0";
+
+// src/version.ts
+var GAME_VERSION = version;
+
+// src/sim/migrate.ts
+var SAVE_REV = 5;
+var KNOWN_V = [1, 2, 3];
+var SaveError = class extends Error {
+  constructor(message, kind, ver) {
+    super(message);
+    this.kind = kind;
+    this.ver = ver;
+    this.name = "SaveError";
+  }
+};
+var STEPS = [
+  {
+    to: 2,
+    since: "0.6",
+    what: "bohaterowie i czary: nowe pola jednostek",
+    run: (d) => {
+      for (const u of d.units) {
+        const fresh = { lvl: 0, mana: 0, items: [], scd: [0, 0, 0], bAtk: 0, bSlow: 0, bHaste: 0, life: 0, charge: false };
+        Object.assign(u, { ...fresh, ...u });
+      }
+    }
+  },
+  {
+    to: 3,
+    since: "0.62",
+    what: "ksi\u0119gi i Biblioteka; kto mia\u0142 Stal damasce\u0144sk\u0105 (dawne Ostrza II), dostaje Stal kut\u0105 (nowe Ostrza II)",
+    run: (d) => {
+      for (const p of d.players) {
+        p.rare = { ksiegi: 0, sol: 0, ...p.rare };
+        if (p.techs.includes("ostrza2") && !p.techs.includes("kuta_stal")) p.techs.push("kuta_stal");
+      }
+    }
+  },
+  {
+    to: 4,
+    since: "0.63",
+    what: "s\xF3l z \u017Cup i trofea (\u017Cupy dok\u0142ada przy wczytaniu Places, Uniwersytet jako poziom Biblioteki: Game.restore)",
+    run: (d) => {
+      for (const p of d.players) {
+        p.rare = { ksiegi: 0, sol: 0, ...p.rare };
+        if (!Array.isArray(p.trophies ?? [])) p.trophies = void 0;
+      }
+    }
+  },
+  {
+    to: 5,
+    since: "0.66",
+    what: "rewizja (`rev`) i wersja gry (`gv`) w zapisie; uk\u0142ad danych bez zmian",
+    run: () => {
+    }
+  }
+];
+function saveRev(d) {
+  if (typeof d.rev === "number") return d.rev;
+  return d.v === 1 ? 1 : 2;
+}
+function checkSave(d) {
+  const s = d;
+  if (!s || typeof s !== "object" || typeof s.v !== "number" || !s.params || !s.opts || !Array.isArray(s.players)) {
+    throw new SaveError("To nie jest zapis gry Korona (plik jest uszkodzony albo pochodzi z innego programu).", "zly");
+  }
+  const newer = !KNOWN_V.includes(s.v) && s.v > Math.max(...KNOWN_V) || typeof s.rev === "number" && s.rev > SAVE_REV;
+  if (newer) {
+    throw new SaveError(`Ten zapis pochodzi z nowszej wersji gry${s.gv ? ` (${s.gv})` : ""}, a ty masz ${GAME_VERSION}. Od\u015Bwie\u017C stron\u0119 albo zamknij i otw\xF3rz aplikacj\u0119: pobierze si\u0119 nowa wersja i zapis da si\u0119 wczyta\u0107.`, "nowszy", s.gv);
+  }
+  if (!KNOWN_V.includes(s.v)) throw new SaveError(`Nieznany rodzaj zapisu (v${s.v}): tej wersji gry (${GAME_VERSION}) nie da si\u0119 go wczyta\u0107.`, "zly", s.gv);
+}
+function migrateSave(d) {
+  checkSave(d);
+  const from = saveRev(d);
+  for (const s of STEPS) if (s.to > from) s.run(d);
+  if (from < SAVE_REV) d.rev = SAVE_REV;
+  return d;
+}
+
 // src/sim/game.ts
 var HUMAN = 0;
 var ENEMY = 1;
@@ -23180,6 +23262,8 @@ var Game = class _Game {
     const w = this.world;
     return {
       v: SAVE_VERSION,
+      rev: SAVE_REV,
+      gv: GAME_VERSION,
       params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map((p) => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : void 0, war: this.war ? true : void 0, seasons: this.seasons ? void 0 : false },
       time: this.time,
@@ -23243,7 +23327,7 @@ var Game = class _Game {
   }
   /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
   toReplay() {
-    return { kind: "korona-powtorka", v: REPLAY_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
+    return { kind: "korona-powtorka", v: REPLAY_VERSION, ver: GAME_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
   }
   /** Kronika królestwa: ważne chwile gry jako dane (zapisywana razem z grą). */
   chronicle = new Chronicle();
@@ -23287,7 +23371,6 @@ var Game = class _Game {
       this.players[t].libs = p.libs;
       this.players[t].trophies = [...p.trophies ?? []];
       if (p.saltDole) this.players[t].saltDole = true;
-      if (p.techs.includes("ostrza2") && !p.techs.includes("kuta_stal")) p.techs.push("kuta_stal");
       this.players[t].res = { ...START_RES, ...p.res };
       this.players[t].techs = p.techs;
       this.players[t].relics = p.relics;
@@ -23365,7 +23448,7 @@ function peaceTime(mode, pace) {
   return pace === "umiarkowane" ? 480 : pace === "brak" ? 1200 : 900;
 }
 function loadGame(d, world) {
-  if (d.v !== SAVE_VERSION && d.v !== 1 && d.v !== KORONA_SAVE_VERSION) throw new Error("Ten zapis pochodzi z innej wersji gry.");
+  migrateSave(d);
   return new Game(d.params, d.opts, d, world);
 }
 
@@ -25031,7 +25114,7 @@ var RoomServer = class {
           }
         } catch (e) {
           this.log("z\u0142y zapis", e);
-          return this.send(conn, { t: "error", text: "Nie uda\u0142o si\u0119 wczyta\u0107 zapisu" });
+          return this.send(conn, { t: "error", text: e instanceof SaveError ? e.message : "Nie uda\u0142o si\u0119 wczyta\u0107 zapisu" });
         }
         this.broadcastLobby(room);
         break;
