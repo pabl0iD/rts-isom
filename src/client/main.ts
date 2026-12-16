@@ -682,7 +682,7 @@ import { GameAudio } from './audio';
     if (peer) u.searchParams.set('peer', peer);
     return u.toString();
   }
-  let startConfirm = false, lobbyHumans = 0, lobbyLoaded = false;
+  let startConfirm = false, lobbyHumans = 0, lobbyLoaded = false, lobbyKses = false;
   /** Poczekalnia: kontynuacja z zapisu (informacja dla wszystkich, wybór zapisu dla gospodarza). */
   function renderLobbyLoad(l: LobbyState, isHost: boolean) {
     const box = $('lobbyLoad');
@@ -737,8 +737,8 @@ import { GameAudio } from './audio';
     const max = k.max ?? 4;
     const rows = k.rows.map(r => {
       const sw = el('i'); sw.style.background = TEAM_COLORS[playerColor(r.team)];
-      const lords = r.lord ? `${r.lord}${l.load ? (r.present ? ' ✓' : ' · nieobecny') : ''}` : r.pick ? `obejmuje: ${r.pick}` : 'komputer';
-      const co = (r.co ?? []).map(c => `${c.name}${l.load ? (c.present ? ' ✓' : ' · nieobecny') : ''}`);
+      const lords = r.lord ? `${r.lord}${l.load ? (r.present ? ' ✓' : ' · poza grą') : ''}` : r.pick ? `obejmuje: ${r.pick}` : 'komputer';
+      const co = (r.co ?? []).map(c => `${c.name}${l.load ? (c.present ? ' ✓' : ' · poza grą') : ''}`);
       const who = [lords, ...co].join(', ') + (l.load && r.lord && !r.present && !(r.co ?? []).some(c => c.present) ? ' (namiestnik)' : '');
       const info = el('span', {}, el('b', { textContent: r.name }), ' ', el('small', { textContent: `${FACTIONS[r.faction]?.name ?? r.faction} · ${who}${l.load ? ` · ${landsPl(r.lands)}${r.glory ? ` · chwała ${r.glory}` : ''}${r.alive ? '' : ' · pokonany'}` : ''}` }));
       const kids: Node[] = [sw, info, el('span')];
@@ -787,6 +787,7 @@ import { GameAudio } from './audio';
     if (pendingLoad && isHost && !l.load) { net.sendSave(pendingLoad); pendingLoad = null; }
     renderLobbyLoad(l, isHost);
     lobbyLoaded = !!l.load;
+    lobbyKses = !!l.opts.kses;
     lobbyHumans = l.players.length;
     $('lobbyCode').textContent = l.code;
     $('lobbyInfo').textContent = l.kor
@@ -805,7 +806,9 @@ import { GameAudio } from './audio';
         s.addEventListener('change', () => { faction = s.value as FactionId; savePrefs(); net.send({ t: 'faction', faction }); });
         return el('li', {}, dot, name, s);
       }
-      return el('li', {}, dot, name, el('small', { textContent: l.load ? 'z zapisu' : FACTIONS[p.faction].name, style: 'color:var(--muted)' }));
+      // Korona w sesjach: kto wraca na swój ród, a kto jest nowy w sezonie (frakcja i tak pochodzi z rodu)
+      const back = !!l.kor?.rows.some(r => r.lord === p.name || r.co?.some(c => c.name === p.name && !c.pick));
+      return el('li', {}, dot, name, el('small', { textContent: l.load ? (l.kor ? (back ? 'wraca na ród' : 'nowy w sezonie') : 'z zapisu') : FACTIONS[p.faction].name, style: 'color:var(--muted)' }));
     }));
     const host = l.you === l.host;
     const setup = (patch: Partial<{ mode: Mode; opts: MatchOptions; params: MapParams }>) => net.send({ t: 'setup', mode: patch.mode ?? l.mode, opts: patch.opts ?? l.opts, ...(patch.params ? { params: patch.params } : {}) });
@@ -863,6 +866,10 @@ import { GameAudio } from './audio';
     const p2p = viaNow === 'p2p';
     $('lobbyInviteBox').classList.toggle('hidden', !p2p);
     $<HTMLInputElement>('lobbyLink').value = inviteLink(l.code);
+    // 0.65: do Korony w sesjach można wejść w trakcie wieczoru
+    $('lobbyInviteSub').textContent = l.opts.kses
+      ? 'Link działa też w trakcie wieczoru: spóźniony obejmie ród komputera albo dołączy do rodu kolegi.'
+      : 'Wyślij link koledze, zanim zaczniesz: po starcie nikt już nie dołączy.';
     // sam w pokoju przez przeglądarkę: start dopiero po potwierdzeniu, bo potem nikt już nie dołączy
     const humans = l.players.length;
     startBtn.textContent = l.load ? 'Wznów grę' : p2p && humans < 2 && startConfirm ? 'Zacznij bez kolegi' : 'Rozpocznij grę';
@@ -1152,7 +1159,9 @@ import { GameAudio } from './audio';
     if (viaNow === 'p2p' && lobbyHumans < 2 && !startConfirm && !lobbyLoaded) {
       startConfirm = true;
       $('lobbyStart').textContent = 'Zacznij bez kolegi';
-      $('lobbyHint').textContent = 'Nikt jeszcze nie dołączył. Po starcie kolega już nie wejdzie do tej gry. Wyślij mu link („Zaproś kolegę”) i poczekaj, aż pojawi się na liście, albo kliknij jeszcze raz, by grać z komputerem.';
+      $('lobbyHint').textContent = lobbyKses
+        ? 'Nikt jeszcze nie dołączył. Kolega może wejść tym samym linkiem także w trakcie wieczoru i objąć ród komputera. Kliknij jeszcze raz, by zacząć.'
+        : 'Nikt jeszcze nie dołączył. Po starcie kolega już nie wejdzie do tej gry. Wyślij mu link („Zaproś kolegę”) i poczekaj, aż pojawi się na liście, albo kliknij jeszcze raz, by grać z komputerem.';
       return;
     }
     startConfirm = false;
@@ -4800,7 +4809,7 @@ import { GameAudio } from './audio';
       const rows: string[] = [`Wieczór ${e.no}: ${hmText(e.to - e.from)} gry · grali: ${e.who.join(', ') || 'nikt'}.`];
       const rep: [number, number, number, number][] = [];
       for (let i = 0; i + 4 < e.rep.length; i += 5) if (e.rep[i] < k.rules.houses) rep.push([e.rep[i], e.rep[i + 1], e.rep[i + 2], e.rep[i + 3]]);
-      for (const [t, lands, blds, army] of rep.sort((a, b) => b[1] - a[1])) rows.push(`${(d.opts.names ?? [])[t] ?? t}: ${landsPl(lands)}, ${blds} ${blds === 1 ? 'budowla' : blds % 10 >= 2 && blds % 10 <= 4 && (blds % 100 < 12 || blds % 100 > 14) ? 'budowle' : 'budowli'}, wojsko ${army}${k.members.find(m => m.team === t) ? ` · ${k.members.find(m => m.team === t)!.name}` : ''}`);
+      for (const [t, lands, blds, army] of rep.sort((a, b) => b[1] - a[1])) rows.push(`${(d.opts.names ?? [])[t] ?? t}: ${landsPl(lands)}, ${blds} ${blds === 1 ? 'budowla' : blds % 10 >= 2 && blds % 10 <= 4 && (blds % 100 < 12 || blds % 100 > 14) ? 'budowle' : 'budowli'}, wojsko ${army}${k.members.some(m => m.team === t) ? ` · ${k.members.filter(m => m.team === t).map(m => m.name).join(', ')}` : ''}`);
       const top = [...k.members].sort((a, b) => b.glory - a.glory).filter(m => m.glory > 0).slice(0, 5);
       if (top.length) rows.push(`Chwała w sezonie: ${top.map(m => `${m.name} ${m.glory}`).join(', ')}.`);
       rows.push('Następnym razem: Menu → Przez sieć → „Kontynuuj Koronę”. Gospodarzem może być każdy z was.');

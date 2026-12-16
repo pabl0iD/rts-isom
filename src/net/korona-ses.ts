@@ -219,7 +219,7 @@ export class KoronaSes {
     const taker = [...this.picks].find(([n, p]) => p.t === want && !p.join && n !== name && present.includes(n));
     if (join) {
       if (!lord && !taker) return `${HOUSES[want]} nie ma władcy: obejmij go („Obejmij”).`;
-      if (!ms.some(m => present.includes(m.name)) && !taker) return `Nikogo z rodu ${HOUSES[want]} nie ma w pokoju: do rodu dołączasz, gdy ktoś z niego jest (${lord?.name ?? '?'}).`;
+      if (!ms.some(m => present.includes(m.name)) && !taker) return `${HOUSES[want]}: nikogo z tego rodu nie ma w pokoju, a do rodu dołączasz, gdy ktoś z niego jest (${lord?.name ?? '?'}).`;
       const joining = [...this.picks].filter(([n, p]) => p.t === want && n !== name && present.includes(n)).length;
       if (ms.length + joining >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pełny (najwyżej ${SES_HOUSE_MAX} władców).`;
       this.picks.set(name, { t: want, join: true });
@@ -281,6 +281,9 @@ export class KoronaSes {
       for (const m of ms.slice(1)) extras.push({ name: m.name, team: t });
     }
     const lords: { name: string; team: number; text: string; report: string[]; title: string }[] = [], rejected: string[] = [];
+    // zasady świata (próg korony w liście „Witaj w rodzie”) już przed adopt: assign woła się zaraz po wczytaniu zapisu
+    const R = this.rules;
+    applyKoronaRules(g, { hold: R.hold, share: R.share, reach: SESJE_RULES.reach, decay: SESJE_RULES.decay, claim: R.claim, pace: SESJE_TECH_PACE }, false);
     const fresh = people.filter(n => this.seatOf(n) < 0);
     if (this.over) { this.picks.clear(); return { seats, extras, lords, rejected: fresh }; }
     const take = (name: string, want: number) => {
@@ -347,12 +350,12 @@ export class KoronaSes {
    */
   late(g: Game, name: string, want: number, join: boolean): { team: number; text: string; report: string[]; title: string } | string {
     if (this.over || g.over) return 'Sezon jest rozstrzygnięty: nowy sezon zaczniecie na nowej mapie.';
-    if (this.seatOf(name) >= 0) return `Należysz już do rodu ${HOUSES[this.seatOf(name)]}: wyjdź i wejdź ponownie pod imieniem „${name}”.`;
+    if (this.seatOf(name) >= 0) return `Należysz już do rodu (${HOUSES[this.seatOf(name)]}): wyjdź i wejdź ponownie pod imieniem „${name}”.`;
     if (!Number.isInteger(want) || want < 0 || want >= this.houses) return 'Nie ma takiego rodu.';
     const ms = this.membersOf(want);
     if (join) {
       if (!ms.length) return `${HOUSES[want]} nie ma władcy: obejmij go („Obejmij”).`;
-      if (!ms.some(m => this.present(m.name))) return `Nikogo z rodu ${HOUSES[want]} nie ma w grze: do rodu dołączasz, gdy ktoś z niego jest.`;
+      if (!ms.some(m => this.present(m.name))) return `${HOUSES[want]}: nikogo z tego rodu nie ma w grze, a do rodu dołączasz, gdy ktoś z niego jest.`;
       if (ms.length >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pełny (najwyżej ${SES_HOUSE_MAX} władców).`;
     } else {
       if (ms.length) return `${HOUSES[want]} ma władcę (${ms[0].name}). Obejmij ród komputera albo dołącz do rodu, z którego ktoś jest w grze.`;

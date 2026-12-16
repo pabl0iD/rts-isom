@@ -227,7 +227,14 @@ export class RoomServer {
     room.game = game;
     room.kwel = new Map(room.players.map((p, i) => [p, i] as const).filter(([p]) => !p.cpu).map(([p, i]) => {
       const t = teamOf(room, i), co = ses.membersOf(t).filter(m => m.name !== p.name).map(m => m.name);
-      return [i, { text: `Sezon Korony w sesjach: twój ród to ${HOUSES[t]}${co.length ? ` (rządzisz wspólnie z: ${co.join(', ')})` : ''}. Rodów: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane łącznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }];
+      return [i, { text: `Sezon Korony w sesjach: twój ród to ${HOUSES[t]}${co.length ? ` (rządzisz wspólnie z: ${co.join(', ')}; wojsko i budowle są wspólne, skarbiec i dyplomację prowadzi starszy rodu: ${ses.membersOf(t)[0]?.name ?? '?'})` : ''}. Rodów: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane łącznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.`,
+        // 0.65: kto dołączył do rodu kolegi, dostaje list „Witaj w rodzie” (zasady wspólnych rządów), założyciel tylko powitanie
+        ...(co.length && ses.membersOf(t)[0]?.name !== p.name ? { title: `Witaj w rodzie: ${HOUSES[t]}`, report: [
+          `${HOUSES[t]}: rządzisz wspólnie z: ${co.join(', ')}. Wojsko, budowle i skarbiec są wspólne — rozkazujesz wszystkim jednostkom rodu.`,
+          `Skarbiec, dyplomację, wiarę i doktrynę prowadzi starszy rodu (najdawniejszy członek w grze): teraz ${ses.membersOf(t)[0]?.name ?? '?'}.`,
+          'Chwałę zdobywasz za własne rozkazy (co 5 minut: 1 + ziemie rodu + wygrane bitwy); premie za miejsce i za zjednoczenie ludów dostaje każdy grający członek rodu.',
+          `Gdy wyjdziesz, rodem rządzą dalej pozostali, a gdy nie ma nikogo — namiestnik. Wracasz po dokładnie tym samym imieniu: „${p.name}”.`,
+        ] } : {}) }];
     }));
   }
   private cpuSeat(team?: number): Player { return { name: '', conn: null, faction: 'europa', view: new ClientView(), lastChat: 0, cpu: true, ...(team !== undefined ? { team } : {}) }; }
@@ -251,6 +258,8 @@ export class RoomServer {
   private startKoronaSave(room: Room, save: SaveData) {
     const g = loadGame(save);
     const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
+    // obecność już teraz (imiona z poczekalni): starszy rodu w liście „Witaj w rodzie” to ktoś, kto jest, a nie nieobecny założyciel
+    this.bindKor(room, ses);
     const { seats, extras, lords, rejected } = ses.assign(g, room.players.map(p => p.name));
     for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: 'error', text: ses.over ? 'Ten sezon Korony jest już rozstrzygnięty.' : 'Wszystkie rody mają już władców: zostajesz poza grą (dołącz jako widz albo poczekaj na nowy sezon).' });
     const old = room.players, hostConn = old[room.host]?.conn ?? null;
@@ -400,7 +409,7 @@ export class RoomServer {
     if (i >= 0) room.players[i] = this.cpuSeat(teamOf(room, i));
     const left = room.kor?.membersOf(team).map(m => m.name) ?? [];
     this.system(room, left.length
-      ? `${name} nie grał przez dwa wieczory z rzędu i wypada z rodu ${HOUSES[team]}; rządzą nim dalej: ${left.join(', ')}.`
+      ? `${name} nie grał przez dwa wieczory z rzędu i wypada z rodu (${HOUSES[team]}); rządzą nim dalej: ${left.join(', ')}.`
       : `${name} nie grał przez dwa wieczory z rzędu: ${HOUSES[team]} jest wolny (obejmie go nowy gracz).`);
   }
 
@@ -450,10 +459,12 @@ export class RoomServer {
         if (!co.length) room.game.setKeeper(t, true);
         room.kor?.onLeave(room.game, t, p.name);
         this.system(room, room.kor
-          ? co.length ? `${p.name} rozłączony: rodem (${HOUSES[t]}) rządzą dalej: ${co.join(', ')}. Gdy wróci z tym samym imieniem, rządzi znowu razem z nimi.`
-            : `${p.name} rozłączony: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wróci z tym samym imieniem, przejmie ród z powrotem.`
+          ? co.length ? `${p.name} traci połączenie: rodem (${HOUSES[t]}) rządzą dalej: ${co.join(', ')}. Gdy wróci z tym samym imieniem, rządzi znowu razem z nimi.`
+            : `${p.name} traci połączenie: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wróci z tym samym imieniem, przejmie ród z powrotem.`
           : `${p.name} rozłączony: jego osadą zarządza namiestnik (zbiera, buduje, broni się, nie atakuje). Gdy wróci z tym samym imieniem, przejmie ją z powrotem.`);
         this.sendSave(room, null, true);
+        // okno Korony od razu: kto jest w grze i kto teraz jest starszym rodu (bez czekania na okresowe odświeżenie)
+        if (room.kor && room.players.some(q => q.conn)) this.sendKinfo(room);
       }
     }
     if (!room.players.some(q => q.conn)) { this.closeRoom(room); return; }

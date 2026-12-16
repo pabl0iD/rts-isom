@@ -169,6 +169,8 @@ function nowe() {
     const rm2 = r2.rooms.get(c2)!, g2 = rm2.game!, k2 = rm2.kor!;
     check(last(A, 'start')?.team === 0 && last(C, 'start')?.team === 0 && last(B, 'start')?.team === 1 && last(G, 'start')?.team === 1, `po powrocie: Ala ${last(A, 'start')?.team}, Celina ${last(C, 'start')?.team}, Bolek ${last(B, 'start')?.team}, Gosia ${last(G, 'start')?.team}`);
     check(last(G, 'kwelcome')?.title?.startsWith('Witaj w rodzie') === true && (last(G, 'kwelcome')?.report?.length ?? 0) >= 4, `list „${last(G, 'kwelcome')?.title}” (${last(G, 'kwelcome')?.report?.length} linii)`);
+    const need2 = g2.war!.view(g2).need;
+    check(last(G, 'kwelcome')?.report?.some(l => l.includes(`korona: ${need2} ziem`)) === true, `list: próg korony ${need2} ziem jak w oknie Korony (${last(G, 'kwelcome')?.report?.find(l => l.startsWith('Stan rodu'))})`);
     check(k2.membersOf(0).length === 2 && mem(k2, 'Celina').glory === s17.korona!.members.find(m => m.name === 'Celina')!.glory && rm2.players[rm2.host].name === 'Bolek', 'chwała z zapisu, gospodarzem zostaje Bolek');
     r2.leave(A);
     r2.advance(c2, 2);

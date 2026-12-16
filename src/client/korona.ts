@@ -145,12 +145,12 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
 }
 
 /**
- * Korona w sesjach: władcy rodu i kto z nich jest w grze — „Ala ✓ i Darek ✓ (starszy: Ala)”, „Ala nieobecna: namiestnik”.
+ * Korona w sesjach: władcy rodu i kto z nich jest w grze — „Ala ✓ i Darek ✓ (starszy: Ala)”, „Ala poza grą: namiestnik”.
  * Jeden władca jak w 0.64: „Ala w grze”.
  */
 function sesLords(x: KoronaInfo['houses'][number]): string {
   const who = x.who ?? [{ name: x.elder, on: x.online > 0 }];
-  if (who.length < 2) return x.online ? `${who[0]?.name ?? x.elder} w grze` : `${who[0]?.name ?? x.elder} nieobecny: namiestnik`;
+  if (who.length < 2) return x.online ? `${who[0]?.name ?? x.elder} w grze` : `${who[0]?.name ?? x.elder} poza grą: namiestnik`;
   const list = who.map(w => `${w.name}${w.on ? ' ✓' : ''}`).join(', ');
   return x.online ? `wspólne rządy: ${list} · starszy rodu: ${x.elder}${x.glory ? ` · chwała rodu ${x.glory}` : ''}` : `${list}: nikogo w grze, rządzi namiestnik`;
 }
