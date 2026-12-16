@@ -35,6 +35,8 @@ import { GreatWar, WarState } from './war';
 import { FREEZE_LAG, seasonAt } from './seasons';
 import { RARE_CHANCE, TRADE_GOODS, TRADE_REP_CAP, marketTarget, tradeLoad, tradePartner } from './trade';
 import { personName, veteranName } from './names';
+import { SAVE_REV, checkReplay, migrateSave } from './migrate';
+import { GAME_VERSION } from '../version';
 
 export const HUMAN = 0;
 export const ENEMY = 1;
@@ -4675,7 +4677,7 @@ export class Game {
   toSave(): SaveData {
     const w = this.world;
     return {
-      v: SAVE_VERSION, params: this.params,
+      v: SAVE_VERSION, rev: SAVE_REV, gv: GAME_VERSION, params: this.params,
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state, techPace: { ...this.techPace },
       players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined, trophies: p.trophies?.length ? [...p.trophies] : undefined, saltDole: p.saltDole || undefined })),
@@ -4719,7 +4721,7 @@ export class Game {
   }
   /** Powtórka do pliku: odtworzenie daje tę samą grę, bo symulacja jest deterministyczna. */
   toReplay(): ReplayData {
-    return { kind: 'korona-powtorka', v: REPLAY_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
+    return { kind: 'korona-powtorka', v: REPLAY_VERSION, ver: GAME_VERSION, base: this.replayBase, cmds: this.replayCmds, end: this.steps, names: [...this.names], time: Math.round(this.time) };
   }
   /** Kronika królestwa: ważne chwile gry jako dane (zapisywana razem z grą). */
   readonly chronicle = new Chronicle();
@@ -4752,10 +4754,9 @@ export class Game {
     if (d.techPace) this.techPace = { ...d.techPace };
     d.players.forEach((p, t) => {
       if (!this.players[t]) return;
-      // 0.62: stare zapisy bez ksiąg; kto miał Stal damasceńską (dawniej Ostrza II), dostaje Stal kutą (nowe Ostrza II)
+      // stare zapisy przechodzą najpierw łańcuch migracji (migrate.ts); tu tylko siatka bezpieczeństwa dla brakujących pól
       this.players[t].rare = { ksiegi: 0, sol: 0, ...p.rare }; this.players[t].libs = p.libs;
       this.players[t].trophies = [...(p.trophies ?? [])]; if (p.saltDole) this.players[t].saltDole = true;
-      if (p.techs.includes('ostrza2') && !p.techs.includes('kuta_stal')) p.techs.push('kuta_stal');
       this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; }
     });
     this.unity = d.unity ?? null; this.unified = [...(d.unified ?? [])];
@@ -4804,6 +4805,8 @@ export const REPLAY_VERSION = 4;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
+  /** 0.66: wersja gry, która nagrała powtórkę (do komunikatu, gdy symulacja się zmieni). */
+  ver?: string;
   base: { save: SaveData } | { params: MapParams; opts: GameOptions };
   cmds: [number, number, Command][];
   /** Ostatni krok i czas gry w chwili zapisu powtórki. */
@@ -4813,7 +4816,8 @@ export interface ReplayData {
 }
 /** Gra z powtórki (stan z kroku 0; komendy podaje odtwarzacz). */
 export function replayGame(r: ReplayData, world?: World): Game {
-  if (r.kind !== 'korona-powtorka' || r.v !== REPLAY_VERSION) throw new Error('To nie jest powtórka z tej wersji gry.');
+  // 0.66: powtórka z inną symulacją (inny REPLAY_VERSION) daje jasny komunikat z wersją, z której pochodzi
+  checkReplay(r);
   return 'save' in r.base ? loadGame(r.base.save, world) : new Game(r.base.params, r.base.opts, undefined, world);
 }
 
@@ -4830,6 +4834,10 @@ export function peaceTime(mode: Mode, pace: Pace): number {
 /** Zapis gry: wszystko, czego potrzeba, by wznowić ją w tym samym miejscu (także na innym urządzeniu). */
 export interface SaveData {
   v: number;
+  /** 0.66: rewizja układu danych (łańcuch migracji w migrate.ts; brak: zapis sprzed 0.66). */
+  rev?: number;
+  /** 0.66: wersja gry, która zrobiła zapis. */
+  gv?: string;
   params: MapParams;
   opts: GameOptions;
   time: number; steps: number; nextId: number; rng: number;
@@ -4879,6 +4887,7 @@ export interface SaveData {
 /** Wczytanie zapisu: ta sama mapa z seeda, potem stan z zapisu. */
 export function loadGame(d: SaveData, world?: World): Game {
   // v3: Korona w sesjach (0.64): zwykły zapis gry z polem `korona` (starsze wersje gry go odmówią, zamiast zgubić pole)
-  if (d.v !== SAVE_VERSION && d.v !== 1 && d.v !== KORONA_SAVE_VERSION) throw new Error('Ten zapis pochodzi z innej wersji gry.');
+  // 0.66: zapis z dowolnej starszej wersji przechodzi łańcuch migracji; zapis z nowszej gry: SaveError z jasnym komunikatem
+  migrateSave(d);
   return new Game(d.params, d.opts, d, world);
 }

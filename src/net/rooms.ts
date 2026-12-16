@@ -2,6 +2,7 @@
 // Serwer jest autorytatywny: liczy symulację, przyjmuje od graczy tylko komendy i rozsyła migawki 15 razy na sekundę.
 import { ClientMsg, ClientView, DEFAULT_OPTIONS, LoadInfo, MatchOptions, ServerMsg, CHUNK, chunks, encodeSnapshot } from './protocol';
 import { Game, MAX_PLAYERS, MODE_NAMES, Mode, PACE_LIST, Pace, SaveData, loadGame } from '../sim/game';
+import { SaveError } from '../sim/migrate';
 import { FACTION_LIST, FactionId } from '../sim/rules';
 import { DIFFICULTY_LIST, Difficulty } from '../sim/skirmish';
 import { MAP_SIZES, MapParams } from '../sim/mapgen';
@@ -642,7 +643,7 @@ export class RoomServer {
             room.kor = undefined;
             if (room.opts.kses) { const { kses: _k, ...rest } = room.opts; room.opts = rest; }
           }
-        } catch (e) { this.log('zły zapis', e); return this.send(conn, { t: 'error', text: 'Nie udało się wczytać zapisu' }); }
+        } catch (e) { this.log('zły zapis', e); return this.send(conn, { t: 'error', text: e instanceof SaveError ? e.message : 'Nie udało się wczytać zapisu' }); }
         this.broadcastLobby(room);
         break;
       }

@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "node build.mjs --watch",
-    "test": "esbuild test/sim.test.ts --bundle --platform=node --format=esm --outfile=test/.out.mjs --log-level=warning && node test/.out.mjs",
+    "test": "esbuild test/sim.test.ts --bundle --platform=node --format=esm --outfile=test/.out.mjs --log-level=warning && node test/.out.mjs && npm run test:zapisy",
     "start": "node dist/server.cjs",
     "sprites": "node tools/sprites/run.mjs",
     "sprites:kaykit": "node tools/sprites/run.mjs assets/models/kaykit assets/sprites",
@@ -22,7 +22,8 @@
     "test:sesje": "esbuild test/korona-ses.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.sesje.mjs --log-level=warning && node test/.sesje.mjs",
     "keeper": "esbuild tools/keeper.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/keeper.mjs --log-level=warning && node /tmp/keeper.mjs",
     "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs",
-    "sesje:perf": "esbuild tools/sesje-perf.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sesje-perf.mjs --log-level=warning && node /tmp/sesje-perf.mjs"
+    "sesje:perf": "esbuild tools/sesje-perf.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sesje-perf.mjs --log-level=warning && node /tmp/sesje-perf.mjs",
+    "test:zapisy": "esbuild test/zapisy.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.zapisy.mjs --log-level=warning && node test/.zapisy.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
