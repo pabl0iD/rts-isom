@@ -47,7 +47,7 @@ export type Order =
   /** fail: kolejne próby bez drogi (0.64); skip: złoża, do których chłop nie doszedł (klucze y·size+x; szuka innych). */
   | { k: 'gather'; x: number; y: number; res: Res; farm?: number; animal?: number; phase: 'go' | 'work' | 'return'; fail?: number; skip?: number[] }
   /** Budowa; rep: naprawa gotowego budynku. */
-  | { k: 'build'; bld: number; rep?: boolean }
+  | { k: 'build'; bld: number; rep?: boolean; /** 0.64: kolejne próby bez drogi do budowy. */ fail?: number }
   /** Bohater idzie w zasięg czaru i go rzuca. */
   | { k: 'cast'; spell: SpellId; x: number; y: number; unit?: number }
   /** Patrol: atak w marszu do (x, y), potem z powrotem do (bx, by) i tak w kółko. */
@@ -2452,7 +2452,8 @@ export class Game {
     let nodes = gx === tx && gy === ty ? budget : Math.min(budget, 12000);
     // 0.64: jedno wyszukiwanie nie przekracza reszty budżetu kroku o 30 tys. węzłów (najmniej 2000)
     this.pathCut = false;
-    if (!force && nodes > Math.max(2000, this.pathBudget)) { nodes = Math.max(2000, this.pathBudget); this.pathCut = true; }
+    // (także wymuszone: pierwszy przywódca grupy; dalszy odcinek policzy `arrived`, gdy ścieżka skończy się przed celem)
+    if (nodes > Math.max(2000, this.pathBudget)) { nodes = Math.max(2000, this.pathBudget); this.pathCut = true; }
     u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
@@ -3974,7 +3975,23 @@ export class Game {
     } else {
       if (u.pathIndex >= u.path.length && !u.pathWait) {
         if (distRect(u.x, u.y, b.x, b.y, b.x + b.size, b.y + b.size) < 2.5) this.approach(u, b.x, b.y, b.x + b.size, b.y + b.size, dt);
-        else if (u.think <= 0) { u.think = 0.4; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size); }
+        else if (u.think <= 0) {
+          u.think = 0.4; u.goal = -1; this.pathNear(u, b.x, b.y, b.x + b.size, b.y + b.size);
+          // 0.64: bez drogi do budowy (plac za murem, na innym lądzie): po pierwszej próbie 2 s przerwy, po trzeciej chłop
+          // odchodzi od budowy (wcześniej A* co 0,4 s bez końca, jak przy złożach)
+          if (!u.pathWait && !u.path.length && !this.pathCut) {
+            o.fail = (o.fail ?? 0) + 1;
+            u.think = 2;
+            if (o.fail >= 3) {
+              if (!this.players[u.team].ai && this.time - (this.noPathMsg[u.team] ?? -1e9) > 30) {
+                this.noPathMsg[u.team] = this.time;
+                this.msg(u.team, `Chłopi nie dojdą do budowy (${BUILDINGS[b.kind].name}): droga zamknięta.`, 'warn', [b.x, b.y]);
+              }
+              this.setOrder(u, IDLE);
+              return;
+            }
+          } else if (u.path.length) o.fail = undefined;
+        }
       }
       this.follow(u, dt);
     }
