@@ -195,6 +195,7 @@ export class Chwile {
     // odstęp liczymy od chwili zrzutu (kodowanie trwa kilka klatek)
     this.lastShot = t; this.lastW = wt;
     this.pending = (snap ?? Promise.resolve())
+      .then(() => { if (flat(g)) throw new Error('pusty kadr'); })
       .then(() => new Promise<Blob | null>(res => c.toBlob(b => res(b), 'image/webp', 0.72)))
       .then(b => (b && b.type === 'image/webp' ? b : new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))))
       .then(b => {
@@ -241,4 +242,18 @@ export class Chwile {
     void kadryDelete(key).catch(() => { /* bez IndexedDB */ });
     this.shots = []; this.track = []; this.want = null; this.off = true;
   }
+}
+
+/** Kadr bez treści (pusty śnieg, morze, czerń przed wczytaniem terenu): mała wariancja jasności na siatce próbek. */
+function flat(g: CanvasRenderingContext2D): boolean {
+  try {
+    const { data } = g.getImageData(0, 0, SHOT_W, SHOT_H);
+    let n = 0, s = 0, s2 = 0;
+    for (let y = 4; y < SHOT_H; y += 8) for (let x = 4; x < SHOT_W; x += 8) {
+      const i = (y * SHOT_W + x) * 4, l = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+      n++; s += l; s2 += l * l;
+    }
+    const m = s / n;
+    return Math.sqrt(Math.max(0, s2 / n - m * m)) < 16;
+  } catch { return false; }
 }
