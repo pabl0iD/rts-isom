@@ -24324,7 +24324,7 @@ var RoomServer = class {
       bots: room.opts.bots,
       difficulty: room.opts.difficulty
     });
-    room.saveAt = room.game.time + AUTOSAVE_EVERY;
+    room.saveAt = room.game.time + (room.kor ? 5 : AUTOSAVE_EVERY);
     room.game.world.dirty = [];
     room.since = room.game.time;
     if (room.kwel) {

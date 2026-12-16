@@ -712,6 +712,15 @@ import { GameAudio } from './audio';
     box.classList.toggle('hidden', !kids.length);
   }
   /** 0.64: Korona w sesjach w poczekalni: liczba rodów, tabela rodów (władcy, obecni, wolne do objęcia), ostrzeżenia, pierwsze kroki. */
+  /** Odległość edycyjna (krótkie imiona). */
+  function editDist(a: string, b: string): number {
+    const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = d[0]; d[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return d[b.length];
+  }
   function renderLobbyKor(l: LobbyState, host: boolean) {
     const k = l.kor;
     $('lKses').classList.toggle('hidden', !k);
@@ -743,11 +752,18 @@ import { GameAudio } from './audio';
     if (odd.length) notes.push(el('p', { className: 'warn', textContent: `Inna wersja gry: ${odd.map(p => `${p.name} (${p.ver})`).join(', ')}; ty masz ${__VERSION__}. Odświeżcie stronę, żeby wszyscy mieli tę samą.` }));
     if (!l.load && k.houses === 8 && host && matchMedia('(pointer: coarse)').matches) notes.push(el('p', { className: 'warn', textContent: '8 rodów to sporo pracy dla telefonu gospodarza: świat liczy się u ciebie. Lepiej 6 rodów albo gospodarz na komputerze.' }));
     if (!l.load && k.houses === 4) notes.push(el('p', { className: 'sub', textContent: '4 rody: szybki sezon (45% ziem przy trzech rywalach bywa w zasięgu już w drugim wieczorze).' }));
-    if (l.load && !member && !k.over) notes.push(el('p', { className: 'sub', textContent: 'Jesteś tu nowy: wybierz wolny ród („Obejmij”). Bez wyboru dostaniesz najsłabszy wolny ród.' }));
+    if (l.load && !member && !k.over) {
+      // literówka w imieniu = nowa osoba: podpowiedź, jeśli imię jest bliskie nieobecnemu członkowi
+      const norm = (x: string) => x.trim().toLowerCase();
+      const near = k.rows.find(r => r.lord && !r.present && (norm(r.lord) === norm(me) || editDist(norm(r.lord), norm(me)) <= 1));
+      if (near) notes.push(el('p', { className: 'warn', textContent: `Czy jesteś ${near.lord}? Imię to klucz do rodu: wyjdź z pokoju i dołącz jeszcze raz dokładnie jako „${near.lord}”, żeby wrócić do ${near.name}.` }));
+      notes.push(el('p', { className: 'sub', textContent: 'Jesteś tu nowy: wybierz wolny ród („Obejmij”). Bez wyboru dostaniesz najsłabszy wolny ród.' }));
+    }
+    if (!l.load) notes.push(el('p', { className: 'sub', textContent: 'Zapamiętajcie swoje imiona: na kolejnych wieczorach wracacie na ród po dokładnie tym samym imieniu.' }));
     $('lobbyKor').replaceChildren(el('div', { className: 'krows' }, ...rows), ...notes);
     $('lKsesInfo').textContent = l.load
       ? `Wieczór ${k.evening} · sezon ${dur(k.played)} z ${dur(k.length)} gry. Członkowie wracają na swoje rody po imieniu.`
-      : `Mapa 512, ${k.houses} ${k.houses === 4 ? 'rody' : 'rodów'} (bez ludzi prowadzi je komputer). Sezon: ${Math.round(k.length / 3600)} h gry, czyli 6–7 wieczorów. Rada: gospodarz na Wi-Fi i najlepiej z komputera — świat liczy się w jego przeglądarce.`;
+      : `Mapa 512, ${k.houses} ${k.houses === 4 ? 'rody' : 'rodów'} (bez ludzi prowadzi je komputer). Sezon: do ${Math.round(k.length / 3600)} h gry (6–7 wieczorów), chyba że ktoś wcześniej zdobędzie koronę. Rada: gospodarz na Wi-Fi i najlepiej z komputera — świat liczy się w jego przeglądarce.`;
   }
   function renderLobby(l: LobbyState) {
     // pokój i nasze imię w nim: do automatycznego powrotu po zerwaniu łącza
@@ -1070,7 +1086,7 @@ import { GameAudio } from './audio';
     if (koronaInfo?.ses) $('eveningBtn').classList.toggle('hidden', !game?.dev.wr || !eveningMine());
     if (isOpen($('koronaBox'))) {
       const acc = loadAccount(lastJoin?.url ?? koronaWs());
-      renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession ? game.me : -1, pick: -1, me: acc?.name, colors: TEAM_COLORS, onPick: null });
+      renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession ? game.me : -1, pick: -1, me: acc?.name, colors: TEAM_COLORS, onPick: null, onEvening: koronaInfo?.ses && game?.dev.wr && eveningMine() ? () => { modal($('koronaBox'), false); $('eveningBtn').click(); } : undefined });
       renderMe($('koronaMe'), inKoronaNow() ? koronaMe : null, {
         invite: () => net.send({ t: 'khouse', newInvite: true }),
         kick: name => { if (confirm(`Wyrzucić ${name} z rodu? Stary kod zaproszenia przestanie działać.`)) net.send({ t: 'khouse', kick: name }); },

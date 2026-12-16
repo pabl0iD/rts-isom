@@ -177,7 +177,8 @@ export class RoomServer {
       mode: room.mode, players: room.players.length, names: room.players.map(p => p.name), factions: room.players.map(p => p.faction),
       regicide: room.opts.regicide, fog: room.opts.fog, waves: room.opts.waves, beasts: room.opts.beasts, nations: room.opts.nations, events: room.opts.events, pace: room.opts.pace, missions: room.opts.missions !== false, nawia: room.opts.nawia !== false, war: !!room.opts.war, seasons: room.opts.seasons !== false, bots: room.opts.bots, difficulty: room.opts.difficulty,
     });
-    room.saveAt = room.game!.time + AUTOSAVE_EVERY;
+    // Korona w sesjach: pierwszy zapis zaraz po starcie wieczoru — awaria gospodarza w 1.–2. min nie zostawia gości bez zapisu
+    room.saveAt = room.game!.time + (room.kor ? 5 : AUTOSAVE_EVERY);
     room.game!.world.dirty = [];
     room.since = room.game!.time;
     // Korona w sesjach: powitanie (i list od namiestnika) przed startem, potem stan Korony

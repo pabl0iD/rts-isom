@@ -63,7 +63,7 @@ export function koronaChip(i: KoronaInfo): string {
  * Panel stanu Korony. pick: wybrany ród (pierwsze wejście w sezonie), mine: mój ród w tym sezonie (−1: jeszcze żaden).
  * onPick: kliknięcie rodu (null: wybór niemożliwy, np. w grze).
  */
-export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: number; pick: number; me?: string; colors: string[]; onPick: ((t: number) => void) | null }) {
+export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: number; pick: number; me?: string; colors: string[]; onPick: ((t: number) => void) | null; onEvening?: () => void }) {
   if (!i) { box.replaceChildren(h('p', { className: 'kstat', textContent: 'Łączę z serwerem Korony…' })); return; }
   const kids: Node[] = [];
   if (i.note) kids.push(h('p', { className: 'kstat', innerHTML: `<b>${i.note}</b>` }));
@@ -74,7 +74,11 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
       const s = i.ses;
       kids.push(h('p', { className: 'kstat', innerHTML: `<b>Korona w sesjach</b> · wieczór ${s.evening} · sezon ${dur(s.played)} z ${dur(s.length)} (do końca <b>${dur(s.length - s.played)}</b> gry) · mapa ${i.size}×${i.size}` }));
       if (s.over) kids.push(h('p', { className: 'kstat', innerHTML: `<b>Sezon rozstrzygnięty:</b> ${s.over.winner} (${s.over.why}).` }));
-      kids.push(h('p', { className: 'sub', textContent: `Wieczór kończy gospodarz: ${s.host || '?'} (Menu → Zapisy → „Zakończ wieczór”). Zapis jest wtedy u wszystkich; następnym razem pokój z „Kontynuuj Koronę” założy dowolny z was.` }));
+      if (o.onEvening) {
+        const eb = h('button', { type: 'button', className: 'kevening', textContent: 'Zakończ wieczór' });
+        eb.addEventListener('click', o.onEvening);
+        kids.push(eb, h('p', { className: 'sub', textContent: 'Ty jesteś gospodarzem: ten przycisk (albo Menu → Zapisy) zapisuje grę u wszystkich. Następnym razem pokój z „Kontynuuj Koronę” założy dowolny z was.' }));
+      } else kids.push(h('p', { className: 'sub', textContent: `Wieczór kończy gospodarz: ${s.host || '?'} (Menu → Zapisy → „Zakończ wieczór”). Zapis jest wtedy u wszystkich; następnym razem pokój z „Kontynuuj Koronę” założy dowolny z was.` }));
     } else {
       const day = Math.floor((i.now - i.started) / 86400e3) + 1, days = Math.round((i.ends - i.started) / 86400e3);
       kids.push(h('p', { className: 'kstat', innerHTML: `<b>Sezon ${i.season}</b> · dzień ${day} z ${days} · do końca <b>${dur((i.ends - i.now) / 1000)}</b> · mapa ${i.size}×${i.size}` }));
