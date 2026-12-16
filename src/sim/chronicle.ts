@@ -8,7 +8,7 @@ import { MAP_TYPES } from './mapgen';
 
 export const CHRONICLE_VERSION = 1;
 
-export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'session' | 'news' | 'vet' | 'fallen';
+export type ChronKind = 'start' | 'epoch' | 'battle' | 'hero' | 'king' | 'boss' | 'build' | 'fall' | 'defeat' | 'win' | 'trade' | 'session' | 'news' | 'vet' | 'fallen' | 'unity';
 
 /** Miejsce: kraina (r), gród drużyny pv (c), osada ludu (n), strona mapy pv 0–7 albo środek 8 (d). */
 export type PlaceKind = 'r' | 'c' | 'n' | 'd';
@@ -161,6 +161,10 @@ export class Chronicle {
   }
 
   /** Wieczór Wielkiej Wojny: początek albo koniec z raportem [drużyna, krainy, budowle, wojsko, złoto]×n. */
+  /** 0.65, Korona: ród zjednoczył ludy krainy (n: który z kolei w sezonie). */
+  unity(g: Game, team: number, nth: number) {
+    this.add(g, { t: g.time, k: 'unity', w: 3, tm: [team], n: [nth] });
+  }
   session(g: Game, evening: number, start: boolean, report: number[]) {
     this.add(g, { t: g.time, k: 'session', w: start ? 2 : 3, n: [evening, start ? 1 : 0, ...report] });
   }
@@ -254,6 +258,7 @@ export function chronText(e: ChronEntry, names: string[]): string {
       return `Koniec wieczoru ${ev}. ${rows.join('; ')}.`;
     }
     case 'trade': return `${nm(e.tm![0])}: otwarto szlak kupiecki do portu (${e.pl}).`;
+    case 'unity': return `${nm(e.tm![0])} jednoczy ludy krainy${(e.n?.[0] ?? 1) > 1 ? ` (${e.n![0]}. zjednoczenie w sezonie)` : ''}: ludy stają za rodem, a ród zdobywa chwałę zjednoczyciela.`;
     case 'win': return `Koniec wojny. Zwycięstwo: ${e.tm!.map(nm).join(', ')}.`;
     case 'news': return e.s ?? '';
   }

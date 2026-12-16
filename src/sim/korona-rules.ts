@@ -31,6 +31,17 @@ export const GLORY_EVERY = 300, GLORY_WINDOWS = 36;
 /** Nagroda na koniec sezonu za miejsce rodu (dla członków, którzy grali co najmniej pół godziny). */
 export const PLACE_BONUS = [300, 150, 75];
 export const MIN_ACTIVE = 1800;
+/**
+ * 0.65: zjednoczenie ludów w Koronie (serwer i sesje) nie kończy sezonu: ród dostaje wpis w kronice, a każdy jego członek,
+ * który w sezonie grał (choć jeden okres chwały), tyle chwały. Każdy ród raz na sezon (`g.unified`); korona bez zmian.
+ */
+export const UNITY_GLORY = 150;
+/** Zdanie zasady do okna Korony. */
+export const UNITY_RULE = `Zjednoczenie ludów nie kończy sezonu: ród, który utrzyma poparcie większości ludów i przewagę ziem przez 4 minuty, dostaje wpis w kronice i ${UNITY_GLORY} chwały dla każdego grającego członka (raz w sezonie).`;
+/** Danina (i handel na targu) starszego, który nie jest założycielem rodu: najwyżej tyle na godzinę. */
+export const TRIBUTE_CAP = 200;
+/** Najwięcej członków jednego rodu w Koronie w sesjach (wspólne rządy). */
+export const SES_HOUSE_MAX = 4;
 
 /** Zasady wojny o koronę (`war.hold`, `war.rules`) i tempo nowego świata. */
 export interface WorldRules { hold: number; share: number; reach: number; decay: number; claim: number; pace: TechPace; }
@@ -88,6 +99,7 @@ export function koronaGameOptions(names: string[], factions: FactionId[], pace: 
 /** Nowa albo wczytana gra: zasady Korony, których nie ma w zapisie (powtórki wyłączone, korona, tempo). */
 export function applyKoronaRules(g: Game, r: WorldRules, pace = true) {
   g.recordReplay = false; g.replayCmds = [];
+  g.unityGlory = true;
   if (pace) g.techPace = { ...r.pace };
   if (g.war) { g.war.hold = r.hold; g.war.rules = { solo: true, share: r.share, reach: r.reach, decay: r.decay, claim: r.claim }; }
 }
@@ -123,20 +135,26 @@ export function landsOf(g: Game): (t: number) => number {
   return (t: number) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
 }
 
-/** Wygrane bitwy z kroniki od wpisu `chronSeen`: strona rodu z mniejszymi stratami niż każdy przeciwnik (n: liczba rodów). */
-export function battleWins(g: Game, chronSeen: number, n: number): { won: number[]; seen: number } {
-  const won = new Array(n).fill(0);
+/**
+ * Wygrane bitwy z kroniki od wpisu `chronSeen`: strona rodu z mniejszymi stratami niż każdy przeciwnik (n: liczba rodów).
+ * 0.65: także rody, które od tego wpisu zjednoczyły ludy (`unified`, chwała `UNITY_GLORY`).
+ */
+export function battleWins(g: Game, chronSeen: number, n: number): { won: number[]; seen: number; unified: number[] } {
+  const won = new Array(n).fill(0), unified: number[] = [];
   let seen = chronSeen;
   for (const e of g.chronicle.entries) {
     if (e.id <= seen) continue;
     seen = Math.max(seen, e.id);
+    if (e.k === 'unity' && e.tm && e.tm[0] >= 0 && e.tm[0] < n) unified.push(e.tm[0]);
     if (e.k !== 'battle' || !e.tm || !e.n) continue;
     const side = e.tm.map((t, i) => [t, e.n![i]] as const).filter(([t]) => t >= 0 && t < n);
     // tylko bitwy z innym rodem (bestie, Nawia i ludy się nie liczą: inaczej chwała z polowań)
     for (const [t, lost] of side) if (e.tm.some((u, i) => u !== t && u >= 0 && u < n && !g.friends(t, u) && e.n![i] > lost)) won[t] += BATTLE_GLORY * e.w;
   }
-  return { won, seen };
+  return { won, seen, unified };
 }
+/** Chwała zjednoczyciela dla członka rodu: tylko dla tych, którzy w sezonie grali (choć jeden okres chwały). */
+export const unityGloryFor = (active: number) => (active > 0 ? UNITY_GLORY : 0);
 
 /** Czy rozkaz liczy się jako aktywność (chwała): znany rodzaj i, gdy wskazuje jednostki, choć jedna własna. */
 export function isActiveCmd(g: Game, team: number, cmd: Command): boolean {

@@ -23,8 +23,11 @@ export type ClientMsg =
   | { t: 'create'; name: string; params: MapParams; mode: Mode; opts: MatchOptions; faction: FactionId; /** 0.64: wersja gry (ostrzeżenie w poczekalni przy różnicy). */ ver?: string }
   /** have (0.64): najnowszy zapis Korony w sesjach u gracza (ostrzeżenie, gdy jest nowszy niż wczytany). */
   | { t: 'join'; name: string; code: string; faction: FactionId; ver?: string; have?: { seed: string; time: number; evening?: number } }
-  /** 0.64, Korona w sesjach: wybór wolnego rodu w poczekalni (−1: bez wyboru). */
-  | { t: 'kpick'; house: number }
+  /**
+   * 0.64, Korona w sesjach: wybór wolnego rodu w poczekalni (−1: bez wyboru). 0.65: join — „Dołącz do rodu” (wspólne rządy);
+   * także w trakcie wieczoru od widza (spóźniony gracz obejmuje ród komputera albo dołącza do rodu znajomego).
+   */
+  | { t: 'kpick'; house: number; join?: boolean }
   | { t: 'setup'; params?: MapParams; mode?: Mode; opts?: MatchOptions }
   | { t: 'faction'; faction: FactionId }
   | { t: 'start' }
@@ -64,6 +67,9 @@ export interface KoronaHouse {
   siege: boolean;
   /** Starszy rodu w grze (prowadzi skarbiec i dyplomację); pusty: nikt. */
   elder: string;
+  /** 0.65, Korona w sesjach: władcy rodu (wspólne rządy) i kto z nich jest w grze; chwała rodu (suma członków). */
+  who?: { name: string; on: boolean }[];
+  glory?: number;
 }
 /** Stan Korony: sezon, rody, ranking (HTTP /api/korona i wiadomość kinfo w grze). */
 export interface KoronaInfo {
@@ -95,11 +101,19 @@ export interface KoronaSesInfo {
   evenings: { no: number; at: number; who: string[]; lead: string; leadLands: number }[];
   /** Ród, który kończy wieczory (gospodarz); podsumowanie zakończonego sezonu. */
   over?: { winner: string; why: string };
+  /** 0.65: rody, które w tym sezonie zjednoczyły ludy (kolejno). */
+  unified?: number[];
 }
 /** 0.64: Korona w sesjach w poczekalni: rody, ich władcy i obecność, wolne rody do objęcia. */
 export interface KoronaLobby {
   evening: number; played: number; length: number; houses: number;
-  rows: { team: number; name: string; faction: FactionId; lord: string; present: boolean; cpu: boolean; lands: number; glory: number; free: boolean; alive: boolean; pick?: string }[];
+  rows: {
+    team: number; name: string; faction: FactionId; lord: string; present: boolean; cpu: boolean; lands: number; glory: number; free: boolean; alive: boolean; pick?: string;
+    /** 0.65: współwładcy (poza pierwszym władcą) i chętni z „Dołącz do rodu”; czy są w pokoju. */
+    co?: { name: string; present: boolean; /** wybór w poczekalni („Dołącz do rodu”), jeszcze nie członek */ pick?: boolean }[];
+  }[];
+  /** 0.65: najwięcej członków jednego rodu. */
+  max?: number;
   /** Ktoś w pokoju ma nowszy zapis tego sezonu. */
   newer?: { name: string; evening: number; time: number };
   /** Sezon rozstrzygnięty (wczytany zapis po końcu). */
@@ -151,7 +165,7 @@ export type ServerMsg =
   /** Obecność graczy w trwającej grze: połączony i ile sekund temu był ostatni sygnał. */
   | { t: 'presence'; players: { name: string; on: boolean; ago: number }[] }
   /** Korona: wejście przyjęte (nowe konto dostaje klucz do zapamiętania w przeglądarce) i stan świata. */
-  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string; /** List od namiestnika: co się działo pod nieobecność. */ report?: string[]; /** 0.64: Korona w sesjach (bez konta serwera). */ ses?: true }
+  | { t: 'kwelcome'; name: string; key?: string; house: number; glory: number; text: string; /** List od namiestnika: co się działo pod nieobecność. */ report?: string[]; /** 0.64: Korona w sesjach (bez konta serwera). */ ses?: true; /** 0.65: tytuł listu (domyślnie „List od namiestnika”; nowy władca: „Witaj w rodzie”). */ title?: string }
   | { t: 'kinfo'; info: KoronaInfo }
   | { t: 'kme'; me: KoronaMe };
 

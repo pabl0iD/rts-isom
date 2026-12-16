@@ -161,14 +161,19 @@ async function suite(label: string, makeStore: () => KoronaStore) {
   check(!!rep && rep.length >= 3 && rep[0].includes('20 min') && rep.some(l => l.startsWith('Skarbiec')), `list od namiestnika po 20 min nieobecności (${rep?.length ?? 0} linii)`);
 
   // chwała za wygraną bitwę (wpis kroniki z mniejszymi stratami rodu)
+  // 0.65: w tym samym okresie zjednoczenie ludów (wpis kroniki): chwała dla grających członków rodu, sezon trwa
+  check(g().unityGlory === true, 'serwer: zjednoczenie ludów w trybie chwały (applyKoronaRules)');
+  g().unified.push(team);
+  g().chronicle.unity(g(), team, 1);
   const enemy = HOUSES.findIndex((_, t) => t !== team && !g().friends(t, team));
   g().chronicle.entries.push({ id: 1e6, t: g().time, k: 'battle', w: 2, tm: [team, enemy], n: [2, 9] });
-  const before = k.memberList().find(m => m.name === 'Ala')!.glory;
+  const before = k.memberList().find(m => m.name === 'Ala')!.glory, cBefore = k.memberList().find(m => m.name === 'Celina')!.glory;
   k.handle(a2, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
   k.advance(300);
   await settle(); await settle();
   const after = k.memberList().find(m => m.name === 'Ala')!.glory;
-  check(after - before >= 8, `chwała za wygraną bitwę: +${after - before}`);
+  check(after - before >= 8 + 150, `chwała za wygraną bitwę i zjednoczenie: +${after - before}`);
+  check(!g().over && k.memberList().find(m => m.name === 'Celina')!.glory - cBefore < 150, 'zjednoczenie nie kończy sezonu; inny ród bez premii');
   const news = (await k.info()).news;
   check(news.length >= 1 && news[0].text.length > 10, `wieści z ostatniej doby: „${news[0]?.text}”`);
 

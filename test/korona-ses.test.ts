@@ -10,6 +10,7 @@ import { Game, SaveData, loadGame } from '../src/sim/game';
 import { KoronaSes } from '../src/net/korona-ses';
 import { HOUSES, SESJE_RULES, SESJE_TECH_PACE } from '../src/sim/korona-rules';
 import { UNITS } from '../src/sim/rules';
+import { chronText } from '../src/sim/chronicle';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else console.log('  ok:', msg); };
@@ -68,6 +69,154 @@ function play(r: RoomServer, code: string, sec: number, guard = [0, 1]) {
 }
 const sha = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 
+
+// ---------- 16–18 (0.65): zjednoczenie ludów, wspólne rządy, wejście w trakcie wieczoru ----------
+function nowe() {
+  console.log('16. Zjednoczenie ludów daje chwałę i nie kończy sezonu');
+  {
+    const r = server(), x = conn(), y = conn();
+    const c16 = create(r, x, 'Ala', 'sesja-t16', 4);
+    join(r, y, 'Bolek', c16);
+    r.handle(x, { t: 'start' });
+    const rm = r.rooms.get(c16)!, gu = rm.game!, k = rm.kor!;
+    gu.shield(0, 6 * 3600); gu.shield(1, 6 * 3600);
+    k.rules.hold = 1e7; gu.war!.hold = 1e7;
+    mem(k, 'Ala').active = 300;
+    const g0 = mem(k, 'Ala').glory, gB = mem(k, 'Bolek').glory;
+    // ludy krainy po stronie rodu Ali (wasale): poparcie i przewaga ziem; po 4 min zjednoczenie
+    const won = () => { for (const N of gu.nations!.list) if (!N.gone) N.lord = 0; };
+    for (let s = 0; s < 330 && !gu.unified.includes(0); s += 10) { won(); play(r, c16, 10); }
+    const ue = gu.chronicle.entries.filter(e => e.k === 'unity');
+    check(gu.unified.includes(0) && !gu.over && gu.winners === null && ue.length === 1 && ue[0].tm![0] === 0, `zjednoczenie: rody ${JSON.stringify(gu.unified)}, gra trwa (${gu.over ? 'koniec!' : 'bez końca'}), wpis kroniki „${ue[0] ? chronLine(gu, ue[0]) : '—'}”`);
+    play(r, c16, 305);
+    check(mem(k, 'Ala').glory - g0 >= 150 && mem(k, 'Bolek').glory - gB < 150 && !k.over, `chwała zjednoczyciela: Ala +${mem(k, 'Ala').glory - g0}, Bolek (inny ród) +${mem(k, 'Bolek').glory - gB}`);
+    check(rm.players.some(p => p.conn && last(p.conn as FakeConn, 'chat')?.text.includes('jednoczy ludy')) || x.msgs.some(m => m.t === 'chat' && m.text.includes('jednoczy ludy')), 'ogłoszenie zjednoczenia w czacie');
+    // raz na ród w sezonie: ludy dalej za Alą, ale drugiego zjednoczenia nie ma
+    for (let s = 0; s < 300; s += 10) { won(); play(r, c16, 10); }
+    check(gu.unified.filter(t => t === 0).length === 1 && gu.unity?.team !== 0 && gu.chronicle.entries.filter(e => e.k === 'unity').length === 1, `drugie zjednoczenie tego samego rodu nie zachodzi (unity: ${JSON.stringify(gu.unity)})`);
+    const sv = k.saveGame(gu, clock), back = loadGame(JSON.parse(JSON.stringify(sv)));
+    check(JSON.stringify(back.unified) === '[0]', 'lista zjednoczonych rodów w zapisie');
+    // kronika: okno Korony (wieści) pokazuje zjednoczenie
+    const inf = k.info(gu, clock, 'Ala');
+    check(inf.ses?.unified?.[0] === 0 && inf.news.some(n => n.text.includes('jednoczy ludy')), `okno Korony: zjednoczone ${JSON.stringify(inf.ses?.unified)}, wieść „${inf.news.find(n => n.text.includes('jednoczy'))?.text}”`);
+    // zwykła gra: zjednoczenie dalej wygrywa
+    const gz = new Game({ seed: 'zwykla-u', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 1, names: ['Ala'], factions: ['europa'], regicide: false, fog: false, waves: 12, beasts: false, nations: true, events: false, pace: 'spokojne', missions: false, bots: 1 } as never);
+    check(gz.unityGlory === false, 'zwykła gra: zjednoczenie ludów wygrywa jak dotąd (bez trybu chwały)');
+  }
+
+  console.log('17. Wspólne rządy: dwoje ludzi w jednym rodzie, zapis i powrót');
+  {
+    const r = server(), x = conn(), y = conn(), z = conn();
+    const c17 = create(r, x, 'Ala', 'sesja-t17', 4);
+    join(r, y, 'Bolek', c17); join(r, z, 'Celina', c17);
+    r.handle(z, { t: 'kpick', house: 0, join: true });
+    let lb = last(x, 'lobby')!.kor!;
+    check(lb.rows[0].lord === 'Ala' && lb.rows[0].co?.[0]?.name === 'Celina' && lb.rows[1].lord === 'Bolek' && lb.rows.filter(rw => rw.lord).length === 2 && lb.houses === 4, `poczekalnia: Celina dołącza do rodu Ali (${lb.rows.map(rw => rw.lord + (rw.co ? '+' + rw.co.map(c => c.name).join('+') : '')).join(', ')})`);
+    r.handle(z, { t: 'kpick', house: 0, join: true });
+    r.handle(x, { t: 'start' });
+    const rm = r.rooms.get(c17)!, gc = rm.game!, k = rm.kor!;
+    gc.shield(0, 6 * 3600); gc.shield(1, 6 * 3600);
+    k.rules.hold = 1e7; gc.war!.hold = 1e7;
+    check(last(x, 'start')?.team === 0 && last(z, 'start')?.team === 0 && last(y, 'start')?.team === 1 && k.membersOf(0).map(m => m.name).join() === 'Ala,Celina', `start: Ala i Celina w ${HOUSES[0]}, Bolek w ${HOUSES[1]}`);
+    check(last(z, 'kwelcome')?.text.includes('wspólnie z: Ala') === true, `powitanie współwładczyni: „${last(z, 'kwelcome')?.text.slice(0, 80)}…”`);
+    // wspólne wojsko: rozkaz Celiny rusza żołnierza rodu
+    const sw = soldier(gc, 0);
+    r.handle(z, { t: 'cmd', c: { t: 'move', ids: [sw.id], x: Math.floor(sw.x) + 4, y: Math.floor(sw.y) + 2 } });
+    r.advance(c17, 1);
+    check(sw.order.k === 'move' || sw.path.length > 0, `rozkaz współwładczyni wykonany (wspólne wojsko): rozkaz ${sw.order.k}`);
+    // skarbiec: danina tylko u starszego (Ala w grze)
+    const gold = gc.players[0].res.gold;
+    r.handle(z, { t: 'cmd', c: { t: 'tribute', to: 1, res: 'gold', amount: 100 } as never });
+    r.advance(c17, 1);
+    check(gc.players[0].res.gold >= gold - 1 && last(z, 'chat')?.text.includes('starszy rodu') === true, 'danina Celiny odrzucona: skarbiec prowadzi starszy (Ala)');
+    r.handle(x, { t: 'cmd', c: { t: 'stop', ids: [soldier(gc, 0).id] } });
+    r.handle(z, { t: 'cmd', c: { t: 'stop', ids: [sw.id] } });
+    play(r, c17, 301);
+    check(mem(k, 'Celina').glory > 0 && mem(k, 'Ala').glory > 0, `chwała osobno: Ala ${mem(k, 'Ala').glory}, Celina ${mem(k, 'Celina').glory}`);
+    r.leave(x);
+    r.advance(c17, 2);
+    check(!gc.keepers.has(0), 'Ala wychodzi, Celina w grze: bez namiestnika');
+    const inf = k.info(gc, clock, 'Ala');
+    check(inf.houses[0].who?.length === 2 && inf.houses[0].online === 1 && inf.houses[0].elder === 'Celina' && inf.houses[0].lord === 'gracze', `okno Korony: władcy ${JSON.stringify(inf.houses[0].who)}, starsza w grze: ${inf.houses[0].elder}`);
+    // Celina jako starsza w grze (nie założycielka): danina z limitem 200 na godzinę gry
+    gc.players[0].res.gold = 1000;
+    r.handle(z, { t: 'cmd', c: { t: 'tribute', to: 1, res: 'gold', amount: 500 } as never });
+    r.advance(c17, 1);
+    check(gc.players[0].res.gold >= 799 && gc.players[0].res.gold <= 801, `starsza bez założycielki: danina z limitem (zostało ${Math.round(gc.players[0].res.gold)} z 1000)`);
+    r.leave(z);
+    r.advance(c17, 2);
+    check(gc.keepers.get(0)?.keeper === true, 'nikogo z rodu w grze: namiestnik');
+    const x2 = conn();
+    join(r, x2, 'Ala', c17);
+    r.advance(c17, 2);
+    check(last(x2, 'start')?.team === 0 && !gc.keepers.has(0), 'Ala wraca na swój ród');
+    r.handle(x2, { t: 'cmd', c: { t: 'evening' } });
+    const s17 = x2.saves.filter(q => !q.auto).at(-1)!.d;
+    check(s17.korona!.members.filter(m => m.team === 0).map(m => m.name).join() === 'Ala,Celina', `zapis: członkowie rodu ${HOUSES[0]}: ${s17.korona!.members.filter(m => m.team === 0).map(m => m.name).join(', ')}`);
+    // następny wieczór u Bolka: Ala i Celina wracają na wspólny ród, Gosia dołącza do rodu Bolka w poczekalni
+    clock += 20 * 3600e3;
+    const r2 = server(), B = conn(), A = conn(), C = conn(), G = conn();
+    const c2 = create(r2, B, 'Bolek', 'x');
+    loadInto(r2, B, s17);
+    join(r2, C, 'Celina', c2); join(r2, A, 'Ala', c2); join(r2, G, 'Gosia', c2);
+    r2.handle(G, { t: 'kpick', house: 2, join: true });
+    check(last(G, 'error')?.text.includes('nie ma władcy') === true, `dołączenie do rodu komputera: „${last(G, 'error')?.text}”`);
+    r2.handle(G, { t: 'kpick', house: 1, join: true });
+    lb = last(B, 'lobby')!.kor!;
+    check(lb.rows[0].lord === 'Ala' && lb.rows[0].present && lb.rows[0].co?.[0]?.name === 'Celina' && lb.rows[1].co?.[0]?.name === 'Gosia', `poczekalnia z zapisu: ${lb.rows.map(rw => (rw.lord || 'komputer') + (rw.co ? '+' + rw.co.map(c => c.name).join('+') : '')).join(', ')}`);
+    r2.handle(B, { t: 'start' });
+    const rm2 = r2.rooms.get(c2)!, g2 = rm2.game!, k2 = rm2.kor!;
+    check(last(A, 'start')?.team === 0 && last(C, 'start')?.team === 0 && last(B, 'start')?.team === 1 && last(G, 'start')?.team === 1, `po powrocie: Ala ${last(A, 'start')?.team}, Celina ${last(C, 'start')?.team}, Bolek ${last(B, 'start')?.team}, Gosia ${last(G, 'start')?.team}`);
+    check(last(G, 'kwelcome')?.title?.startsWith('Witaj w rodzie') === true && (last(G, 'kwelcome')?.report?.length ?? 0) >= 4, `list „${last(G, 'kwelcome')?.title}” (${last(G, 'kwelcome')?.report?.length} linii)`);
+    check(k2.membersOf(0).length === 2 && mem(k2, 'Celina').glory === s17.korona!.members.find(m => m.name === 'Celina')!.glory && rm2.players[rm2.host].name === 'Bolek', 'chwała z zapisu, gospodarzem zostaje Bolek');
+    r2.leave(A);
+    r2.advance(c2, 2);
+    check(!g2.keepers.has(0) && !g2.keepers.has(1), 'Ala wychodzi: ród prowadzi Celina (bez namiestnika)');
+    nowe18(r2, c2, rm2, C);
+  }
+}
+type RoomT = NonNullable<ReturnType<RoomServer['rooms']['get']>>;
+function nowe18(r: RoomServer, code: string, rm: RoomT, C: FakeConn) {
+  console.log('18. Wejście w trakcie wieczoru: objęcie rodu komputera i dołączenie do rodu');
+  const g = rm.game!, k = rm.kor!;
+  const D = conn();
+  join(r, D, 'Darek', code);
+  check(last(D, 'start')?.watch === true && !!last(D, 'kinfo')?.info.ses && D.msgs.some(m => m.t === 'chat' && m.text.includes('Obejmij')), 'spóźniony Darek: widz ze stanem Korony i podpowiedzią');
+  const free = [2, 3].find(t => !g.defeated[t])!;
+  const units = g.units.filter(u => u.team === free).length, blds = g.buildings.filter(b => b.team === free).length, res = Math.round(g.players[free].res.wood);
+  r.handle(D, { t: 'kpick', house: 0 });
+  check(last(D, 'error')?.text.includes('ma władcę') === true, `objęcie rodu z władcą: „${last(D, 'error')?.text}”`);
+  r.handle(D, { t: 'kpick', house: free });
+  const st = last(D, 'start');
+  check(st?.team === free && !st.watch && k.seatOf('Darek') === free, `Darek obejmuje ${HOUSES[free]} w trakcie wieczoru`);
+  check(g.units.filter(u => u.team === free).length === units && g.buildings.filter(b => b.team === free).length === blds && g.players[free].res.wood >= res && g.shieldOf(free) > g.time + 100, `stan rodu bez zmian (jednostek ${units}, budowli ${blds}), rozejm ${Math.round(g.shieldOf(free) - g.time)} s`);
+  r.advance(code, 2);
+  check(!g.keepers.has(free), 'komputer oddaje ród Darkowi');
+  const kw = last(D, 'kwelcome');
+  check(!!kw?.title?.startsWith('Witaj w rodzie') && (kw.report?.length ?? 0) >= 4, `list „${kw?.title}”: ${kw?.report?.[0]}`);
+  const E = conn();
+  join(r, E, 'Ewa', code);
+  const cpuLeft = [2, 3].find(t => t !== free && k.membersOf(t).length === 0);
+  if (cpuLeft !== undefined) { r.handle(E, { t: 'kpick', house: cpuLeft, join: true }); check(last(E, 'error')?.text.includes('nie ma władcy') === true, 'dołączenie do rodu komputera: odmowa'); }
+  r.handle(E, { t: 'kpick', house: 0, join: true });
+  check(last(E, 'start')?.team === 0 && k.membersOf(0).map(m => m.name).join() === 'Ala,Celina,Ewa', `Ewa dołącza w trakcie do rodu ${HOUSES[0]} (Celina w grze): ${k.membersOf(0).map(m => m.name).join(', ')}`);
+  check(C.msgs.some(m => m.t === 'chat' && m.text.includes('Ewa dołącza do rodu')), 'ród widzi w czacie nową współwładczynię');
+  r.handle(E, { t: 'cmd', c: { t: 'stop', ids: [soldier(g, 0).id] } });
+  r.leave(C);
+  r.advance(code, 2);
+  check(!g.keepers.has(0), 'Celina wychodzi, Ewa w grze: bez namiestnika');
+  r.handle(D, { t: 'save' });
+  const sv = D.saves.filter(q => !q.auto).at(-1)!.d;
+  check(sv.korona!.members.some(m => m.name === 'Darek' && m.team === free) && sv.korona!.members.some(m => m.name === 'Ewa' && m.team === 0), 'zapis: Darek i Ewa w swoich rodach');
+  r.leave(D);
+  const D2 = conn();
+  join(r, D2, 'Darek', code);
+  check(last(D2, 'start')?.team === free && !last(D2, 'start')?.watch, 'Darek wraca po imieniu na objęty ród');
+}
+const chronLine = (g: Game, e: Game['chronicle']['entries'][number]) => chronText(e, g.names);
+
+if (process.env.SESJE_NOWE) { nowe(); console.log(failures ? `Błędy: ${failures} (${took()})` : `0.65 w porządku (${took()})`); process.exit(failures ? 1 : 0); }
+
 // ---------- 1. nowy sezon ----------
 console.log('1. Nowy sezon');
 const rs = server();
@@ -89,7 +238,7 @@ check(g.names.slice(0, 6).join() === HOUSES.slice(0, 6).join() && room.players.l
 check([2, 3, 4, 5].every(t => g.keepers.get(t)?.keeper === false && g.keepers.get(t)?.grow === true) && !g.keepers.has(0) && !g.keepers.has(1), 'rody komputera: pełny komputer z grow; rody ludzi bez namiestnika');
 const wr = g.war!.rules!;
 check(wr.solo && wr.share === 0.45 && wr.reach === 24 && wr.decay === 0.25 && wr.claim === 300 && holdReal === 3600, `korona: ${JSON.stringify(wr)}, hold ${holdReal}`);
-check(JSON.stringify(g.techPace) === JSON.stringify(SESJE_TECH_PACE) && !g.recordReplay && g.noUnity, `tempo ${JSON.stringify(g.techPace)}, bez powtórki, bez zwycięstwa przez zjednoczenie ludów`);
+check(JSON.stringify(g.techPace) === JSON.stringify(SESJE_TECH_PACE) && !g.recordReplay && g.unityGlory, `tempo ${JSON.stringify(g.techPace)}, bez powtórki, zjednoczenie ludów daje chwałę`);
 check(last(a, 'start')?.opts.kses?.houses === 6 && last(a, 'start')?.team === 0 && last(b, 'start')?.team === 1, 'start: opts.kses, drużyna = ród');
 check(last(a, 'kwelcome')?.ses === true && !!last(a, 'kinfo')?.info.ses, 'powitanie i stan Korony (ses) od startu');
 check(g.params.size === 512, 'mapa 512');
@@ -268,7 +417,7 @@ console.log('11. Determinizm');
     kd.adopt(gd);
     const sw = soldier(gd, 1), th = gd.buildings.find(x => x.team === 1 && x.kind === 'townhall');
     for (let i = 0; i < 20 * 60 * 30; i++) {
-      if (i === 30 && sw) { gd.external(1, { t: 'move', ids: [sw.id], x: Math.floor(sw.x) + 5, y: Math.floor(sw.y) + 3 }); kd.onCmd(gd, 1, { t: 'move', ids: [sw.id], x: 0, y: 0 }); }
+      if (i === 30 && sw) { gd.external(1, { t: 'move', ids: [sw.id], x: Math.floor(sw.x) + 5, y: Math.floor(sw.y) + 3 }); kd.onCmd(gd, 1, 'Bolek', { t: 'move', ids: [sw.id], x: 0, y: 0 }); }
       if (i === 900 && th) gd.external(1, { t: 'train', bld: th.id, unit: 'peasant' });
       gd.step(1 / 30); kd.step(gd);
     }
@@ -300,6 +449,8 @@ console.log('12. Zgodność zapisów');
   check(!err && !!gw && !!gw.war && !gw.war.rules && !r2.rooms.get(c2)!.kor, `zapis bez pola korona: zwykła Wielka Wojna${err ? ` (${err})` : ''}`);
 }
 
+nowe();
+
 // ---------- 13–14. świat żyje 2 h, rozmiar zapisu ----------
 console.log('13–14. Świat 512/6 przez 2 h gry (sami komputerowi władcy, z odrodzeniami)');
 {
@@ -315,7 +466,9 @@ console.log('13–14. Świat 512/6 przez 2 h gry (sami komputerowi władcy, z od
   }
   const alive = HOUSES.slice(0, 6).filter((_, t) => !gl.defeated[t]).length, avg = standing / Math.max(1, samples);
   // rody komputera wybijają się nawzajem; odrodzenia (20 min) trzymają świat przy życiu: średnio co najmniej 4 rody na mapie
-  check(!gl.over && avg >= 4, `po ${Math.round(gl.time / 60)} min: gra ${gl.over ? 'rozstrzygnięta' : 'trwa'}, rodów na mapie średnio ${avg.toFixed(1)} z 6 (teraz ${alive}), odrodzeń ${revived} (${took()})`);
+  // 0.65: w 0.64 zjednoczenie ludów kończyło ten świat w ok. 69. minucie; teraz daje tylko chwałę (wpis kroniki), świat trwa
+  const uni = gl.chronicle.entries.filter(e => e.k === 'unity');
+  check(!gl.over && avg >= 4, `po ${Math.round(gl.time / 60)} min: gra ${gl.over ? 'rozstrzygnięta' : 'trwa'}, rodów na mapie średnio ${avg.toFixed(1)} z 6 (teraz ${alive}), odrodzeń ${revived}, zjednoczeń ludów ${uni.length}${uni.length ? ` (${uni.map(e => `${HOUSES[e.tm![0]]} w ${Math.round(e.t / 60)}. min`).join(', ')})` : ''} (${took()})`);
   const size = JSON.stringify(kl2.saveGame(gl, clock)).length;
   check(size < 400 * CHUNK / 2, `zapis po 2 h: ${(size / 1e6).toFixed(2)} MB (limit pokoju ${(400 * CHUNK / 1e6).toFixed(1)} MB; z zapasem na 8 rodów)`);
 }

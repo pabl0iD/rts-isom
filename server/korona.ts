@@ -12,7 +12,7 @@ import type { Conn } from '../src/net/rooms';
 import { MapType } from '../src/sim/mapgen';
 import { KoronaStore, SeasonRow, SeasonSummary } from './store';
 import {
-  ELDER_ONLY, GLORY_EVERY, GLORY_WINDOWS, HOUSES, KORONA_TECH_PACE, MIN_ACTIVE, NEW_LORD_SHIELD, PLACE_BONUS, SIEGE_LORD_SHIELD, WorldRules,
+  ELDER_ONLY, TRIBUTE_CAP, unityGloryFor, GLORY_EVERY, GLORY_WINDOWS, HOUSES, KORONA_TECH_PACE, MIN_ACTIVE, NEW_LORD_SHIELD, PLACE_BONUS, SIEGE_LORD_SHIELD, WorldRules,
   absenceReport, applyKoronaRules, battleWins, controlHouse, doctrineCmd, grantNewLord, houseFactions, isActiveCmd, koronaGameOptions,
   koronaMatchOptions, landsOf, pickFreeHouse, seasonOrder, worldNews,
 } from '../src/sim/korona-rules';
@@ -92,8 +92,6 @@ export function ipKey(ip: string): string {
   return q.map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/56';
 }
 const CODE_FAILS_PER_HOUR = 30;
-/** Danina na godzinę, gdy rodem rządzi starszy, który nie jest założycielem. */
-const TRIBUTE_CAP = 200;
 /** Zakładanie kont: najwyżej tyle z jednego adresu na godzinę; wejść z jednego łącza na minutę. */
 /** Nowe konta na godzinę: z adresu IPv4 (wspólny adres sieci komórkowej: kilku znajomych) i z podsieci IPv6 /56. */
 const ACCOUNTS_PER_HOUR = 5, ACCOUNTS_PER_HOUR_V6 = 6, ENTERS_PER_MIN = 6;
@@ -369,6 +367,13 @@ export class KoronaServer {
       const gain = 1 + lands(m.team) + won[m.team];
       m.glory += gain; m.active += GLORY_EVERY;
       list.push({ account: m.account, glory: gain, active: GLORY_EVERY });
+    }
+    // 0.65: zjednoczenie ludów nie kończy sezonu: chwała zjednoczyciela dla grających członków rodu (raz na ród w sezonie)
+    for (const t of bw.unified) for (const m of this.members.values()) {
+      const gain = m.team === t ? unityGloryFor(m.active) : 0;
+      if (!gain) continue;
+      m.glory += gain;
+      list.push({ account: m.account, glory: gain, active: 0 });
     }
     try { await this.store.award(s.id, list); this.rank = await this.store.ranking(10); } catch (e) { this.cfg.log('Korona: chwała nie zapisana', e); }
   }

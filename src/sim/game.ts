@@ -637,10 +637,13 @@ export class Game {
    */
   unreach = new Map<number, Map<number, number>>();
   /**
-   * 0.64: bez zwycięstwa przez zjednoczenie ludów (Korona w sesjach: sezon 16 h rozstrzyga korona albo czas; zjednoczenie
-   * kończyło świat w ok. 70. minucie). Nie w zapisie: ustawia je Korona w sesjach przy każdym starcie.
+   * 0.65: Korona (serwer i sesje): zjednoczenie ludów nie kończy gry, tylko daje rodowi chwałę (wpis `unity` w kronice;
+   * chwałę liczy korona-rules). Każdy ród raz na sezon (`unified`). Nie w zapisie: ustawia je `applyKoronaRules` przy starcie.
+   * Zwykłe gry: zjednoczenie wygrywa jak dotąd.
    */
-  noUnity = false;
+  unityGlory = false;
+  /** 0.65, Korona: rody, które w tym sezonie już zjednoczyły ludy (kolejność zjednoczeń). */
+  unified: number[] = [];
   private ugrid = new Map<number, Unit[]>();
   private bgrid = new Map<number, Building[]>();
   private gridCols: number;
@@ -4628,9 +4631,10 @@ export class Game {
 
   /** Zwycięstwo przez zjednoczenie: większość ludów po twojej stronie i przewaga ziem, utrzymane przez UNITY_TIME. */
   private updateUnity() {
-    if (this.mode !== 'podboj' || !this.nations || this.winners !== null || this.steps % 60 || this.noUnity) return;
+    if (this.mode !== 'podboj' || !this.nations || this.winners !== null || this.steps % 60) return;
+    const glory = this.unityGlory;
     let cand = -1;
-    for (const t of this.contenders()) if (!this.defeated[t] && unityFor(this, t).ok) { cand = t; break; }
+    for (const t of this.contenders()) if (!this.defeated[t] && !(glory && this.unified.includes(t)) && unityFor(this, t).ok) { cand = t; break; }
     const u = this.unity;
     if (cand < 0) {
       if (u) { for (const t of this.humanTeams()) this.msg(t, `${this.names[u.team]} traci poparcie ludów: zjednoczenie przerwane`, 'info'); this.unity = null; }
@@ -4639,10 +4643,24 @@ export class Game {
     if (!u || u.team !== cand) {
       this.unity = { team: cand, since: this.time };
       for (const t of this.contenders()) if (!this.players[t].bot) {
-        this.story(t, t === cand
-          ? `Ludy krainy stają po twojej stronie! Utrzymaj ich poparcie i przewagę ziem przez ${UNITY_TIME / 60} minuty, a zjednoczysz krainę pod swoją koroną.`
-          : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zwycięży, chyba że odbierzesz mu poparcie ludów albo przewagę ziem.`, -1);
+        this.story(t, glory
+          ? (t === cand
+            ? `Ludy krainy stają po twojej stronie! Utrzymaj ich poparcie i przewagę ziem przez ${UNITY_TIME / 60} minuty, a ród zdobędzie chwałę zjednoczyciela (sezonu to nie kończy).`
+            : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zdobędzie chwałę zjednoczyciela, chyba że odbierzesz mu poparcie ludów albo przewagę ziem.`)
+          : (t === cand
+            ? `Ludy krainy stają po twojej stronie! Utrzymaj ich poparcie i przewagę ziem przez ${UNITY_TIME / 60} minuty, a zjednoczysz krainę pod swoją koroną.`
+            : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zwycięży, chyba że odbierzesz mu poparcie ludów albo przewagę ziem.`), -1);
       }
+      return;
+    }
+    if (this.time - u.since >= UNITY_TIME && glory) {
+      // Korona: chwała zamiast końca gry; ród już nie kandyduje w tym sezonie, inne rody mogą zjednoczyć ludy po nim
+      this.unified.push(u.team);
+      this.unity = null;
+      this.chronicle.unity(this, u.team, this.unified.length);
+      for (const t of this.humanTeams()) this.story(t, t === u.team
+        ? `Twój ród jednoczy ludy krainy! Kronika zapisze to imię, a ród zdobywa chwałę zjednoczyciela. O koronie dalej rozstrzygają ziemie.`
+        : `${this.names[u.team]} jednoczy ludy krainy i zdobywa chwałę zjednoczyciela. O koronie dalej rozstrzygają ziemie.`, -1);
       return;
     }
     if (this.time - u.since >= UNITY_TIME) {
@@ -4661,7 +4679,7 @@ export class Game {
       opts: { mode: this.mode, players: this.humanTeamsAll().length, names: this.names, factions: this.players.map(p => p.faction), regicide: this.regicide, fog: this.fog, waves: this.waves, beasts: this.beasts, bots: this.bots.length, difficulty: this.bots[0]?.diff, nations: !!this.nations, events: !!this.director, pace: this.pace, missions: !!this.missions, campaign: this.missions?.mission ? this.missions.s.camp : undefined, war: this.war ? true : undefined, seasons: this.seasons ? undefined : false },
       time: this.time, steps: this.steps, nextId: this.nextId, rng: this.rng.state, techPace: { ...this.techPace },
       players: this.players.map(p => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : undefined, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : undefined, retreat: p.retreat || undefined, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] as [PatronId, number] : undefined, strike: p.strike ? [...p.strike] as [number, number, number] : undefined, trophies: p.trophies?.length ? [...p.trophies] : undefined, saltDole: p.saltDole || undefined })),
-      unity: this.unity ? { ...this.unity } : null,
+      unity: this.unity ? { ...this.unity } : null, unified: this.unified.length ? [...this.unified] : undefined,
       allied: this.allied.map(r => [...r]), active: [...this.active], defeated: [...this.defeated], winners: this.winners, endless: this.endless || undefined,
       unreach: this.unreach.size ? [...this.unreach].flatMap(([t, m]) => [...m].map(([k, until]) => [t, k, until] as [number, number, number])) : undefined,
       hurtAt: this.hurtAt.length ? [...this.hurtAt] : undefined, press: this.press.length ? this.press.map(p => p ? [...p] as [number, number] : null) : undefined, shieldUntil: this.shieldUntil.length ? [...this.shieldUntil] : undefined,
@@ -4740,7 +4758,7 @@ export class Game {
       if (p.techs.includes('ostrza2') && !p.techs.includes('kuta_stal')) p.techs.push('kuta_stal');
       this.players[t].res = { ...START_RES, ...p.res }; this.players[t].techs = p.techs; this.players[t].relics = p.relics; this.players[t].dev = p.dev ?? newDev(); this.players[t].faith = p.faith ?? null; if (p.dyn) this.players[t].dyn = p.dyn; if (p.steward) this.players[t].steward = p.steward; if (p.retreat) this.players[t].retreat = true; if (p.volleyAt) this.players[t].volleyAt = p.volleyAt; if (p.patron) { this.players[t].patron = p.patron; this.players[t].patronAt = p.patronAt; this.players[t].bless = p.bless; this.players[t].strike = p.strike; }
     });
-    this.unity = d.unity ?? null;
+    this.unity = d.unity ?? null; this.unified = [...(d.unified ?? [])];
     this.allied = d.allied; this.active = d.active; this.defeated = d.defeated; this.winners = d.winners; this.endless = !!d.endless;
     for (const [t, k, until] of d.unreach ?? []) { let m = this.unreach.get(t); if (!m) this.unreach.set(t, m = new Map()); m.set(k, until); }
     this.hurtAt = (d.hurtAt ?? []).map(v => v ?? -1e9); this.press = (d.press ?? []).map(p => p ?? [0, 0]); this.shieldUntil = (d.shieldUntil ?? []).map(v => v ?? -1);
@@ -4819,6 +4837,8 @@ export interface SaveData {
   techPace?: TechPace;
   players: { res: Record<Res, number>; rare?: Record<Rare, number>; libs?: number; techs: TechId[]; relics: ArtifactId[]; dev?: DevState; faith?: FaithId | null; dyn?: DynState; steward?: Steward; retreat?: boolean; patron?: PatronId; patronAt?: number; volleyAt?: number; bless?: [PatronId, number]; strike?: [number, number, number]; /** 0.63 */ trophies?: TrophyId[]; saltDole?: boolean }[];
   unity?: UnityState | null;
+  /** 0.65, Korona: rody, które zjednoczyły ludy (zjednoczenie daje chwałę, nie kończy gry). */
+  unified?: number[];
   allied: boolean[][]; active: boolean[]; defeated: boolean[]; winners: number[] | null; endless?: boolean;
   /** Korona: kiedy wróg ostatnio uderzył w budowle drużyny; do kiedy nowy władca rodu ma rozejm ze wszystkimi. */
   hurtAt?: (number | null)[]; press?: ([number, number] | null)[]; shieldUntil?: (number | null)[];

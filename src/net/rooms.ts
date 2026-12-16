@@ -29,7 +29,14 @@ interface Player {
   name: string; conn: Conn | null; faction: FactionId; view: ClientView; lastChat: number; /** Ostatni sygnał od gracza (ms). */ heard?: number;
   /** 0.64: wersja gry gracza; Korona w sesjach: miejsce rodu komputera (nikt go nie zajmie po imieniu), najnowszy zapis Korony gracza. */
   ver?: string; cpu?: boolean; have?: { seed: string; time: number; evening?: number };
+  /**
+   * 0.65, Korona w sesjach: drużyna (ród) gracza. Miejsca 0..rody−1 to rody (pierwszy władca albo komputer), dalsze wpisy to
+   * współwładcy (wspólne rządy). Zwykłe gry: brak, drużyna = indeks gracza.
+   */
+  team?: number;
 }
+/** Drużyna gracza o indeksie `i` (Korona w sesjach: ród; zwykłe gry: indeks). */
+const teamOf = (room: { players: Player[] }, i: number) => room.players[i]?.team ?? i;
 /** Po tylu ms ciszy łącze gracza uznajemy za martwe (telefon uśpiony, a kanał się nie zamknął). */
 const SILENT_MS = 20000;
 interface Room {
@@ -41,7 +48,9 @@ interface Room {
   /** Widzowie: oglądają grę bez rozkazów i bez mgły. */
   watchers: Watcher[];
   /** 0.64: Korona w sesjach (rody, chwała, wieczory); powitania do wysłania przed startem; kiedy następny stan Korony. */
-  kor?: KoronaSes; kwel?: Map<number, { text: string; report?: string[] }>; kinfoAt?: number;
+  kor?: KoronaSes; kwel?: Map<number, { text: string; report?: string[]; title?: string }>; kinfoAt?: number;
+  /** 0.65: poczekalnia nowego sezonu Korony: „Dołącz do rodu” (imię → imię władcy). */
+  kjoin?: Map<string, string>;
 }
 interface Watcher { name: string; conn: Conn; view: ClientView; team: number; }
 
@@ -114,7 +123,7 @@ export class RoomServer {
   private sendSnapshot(room: Room, i: number, keys: number[]) {
     const p = room.players[i];
     if (!p.conn || !p.conn.isOpen() || p.conn.buffered() > 2_000_000) return;
-    p.conn.send(encodeSnapshot(room.game!, i, room.since, keys, p.view));
+    p.conn.send(encodeSnapshot(room.game!, teamOf(room, i), room.since, keys, p.view));
   }
 
   private broadcastLobby(room: Room) {
@@ -127,7 +136,7 @@ export class RoomServer {
   /** Korona w sesjach w poczekalni: rody z zapisu (kontynuacja) albo podgląd nowego sezonu. */
   private lobbyKor(room: Room) {
     if (room.kor) return room.kor.lobby(room.players.map(p => p.name), room.players.filter(p => p.have).map(p => ({ name: p.name, ...p.have! })), room.info?.time ?? 0);
-    if (room.opts.kses && !room.load) return KoronaSes.previewLobby(room.players, room.opts.kses.houses);
+    if (room.opts.kses && !room.load) return KoronaSes.previewLobby(room.players, room.opts.kses.houses, room.kjoin);
     return undefined;
   }
   private wall() { return this.o.now?.() ?? Date.now(); }
@@ -137,12 +146,14 @@ export class RoomServer {
     if (!g || !k) return;
     const info = k.info(g, this.wall(), room.players[room.host]?.name ?? '');
     for (const p of room.players) this.send(p.conn, { t: 'kinfo', info });
+    // widzowie też: spóźniony gracz wybiera w oknie Korony ród do objęcia albo do dołączenia
+    for (const w of room.watchers) this.send(w.conn, { t: 'kinfo', info });
   }
 
   private sendStart(room: Room, i: number) {
     const g = room.game!;
     this.send(room.players[i].conn, {
-      t: 'start', params: g.params, mode: room.mode, opts: room.opts, team: i, names: g.names, spawns: g.spawns, objs: g.objectChanges(),
+      t: 'start', params: g.params, mode: room.mode, opts: room.opts, team: teamOf(room, i), names: g.names, spawns: g.spawns, objs: g.objectChanges(),
       factions: g.players.map(p => p.faction), allies: g.players.map(p => p.ally), ai: g.players.map(p => p.ai), colors: g.players.map((_, t) => g.colorOf(t)),
     });
     // pełna migawka od razu, żeby klient nie czekał
@@ -183,7 +194,7 @@ export class RoomServer {
     room.since = room.game!.time;
     // Korona w sesjach: powitanie (i list od namiestnika) przed startem, potem stan Korony
     if (room.kwel) {
-      for (const [i, w] of room.kwel) this.send(room.players[i]?.conn ?? null, { t: 'kwelcome', ses: true, name: room.players[i].name, house: i, glory: room.kor?.memberList().find(m => m.team === i)?.glory ?? 0, text: w.text, report: w.report });
+      for (const [i, w] of room.kwel) this.send(room.players[i]?.conn ?? null, { t: 'kwelcome', ses: true, name: room.players[i].name, house: teamOf(room, i), glory: room.kor?.memberList().find(m => m.name === room.players[i].name)?.glory ?? 0, text: w.text, report: w.report, title: w.title });
       room.kwel = undefined;
     }
     room.players.forEach((p, i) => { if (!p.cpu) this.sendStart(room, i); });
@@ -197,50 +208,68 @@ export class RoomServer {
   private startKorona(room: Room) {
     const people = room.players.slice(0, 8);
     for (const p of room.players.slice(8)) this.send(p.conn, { t: 'error', text: 'Korona w sesjach ma najwyżej 8 rodów' });
-    const { game, ses } = KoronaSes.newSeason(room.params, people, room.opts.kses!.houses, this.wall());
-    room.players = [...people, ...HOUSES.slice(people.length, ses.houses).map(() => this.cpuSeat())];
-    for (const [conn, c] of this.clients) if (c.room === room && c.index >= people.length) this.clients.delete(conn);
+    const hostConn = room.players[room.host]?.conn ?? null;
+    const { game, ses } = KoronaSes.newSeason(room.params, people, room.opts.kses!.houses, this.wall(), room.kjoin);
+    room.kjoin = undefined;
+    // miejsca rodów: pierwszy władca albo komputer; współwładcy (wspólne rządy) jako dalsze wpisy z drużyną
+    const seats = HOUSES.slice(0, ses.houses).map((_, t) => {
+      const lord = ses.membersOf(t)[0];
+      const p = lord && people.find(q => q.name === lord.name);
+      return p ? Object.assign(p, { team: t }) : this.cpuSeat(t);
+    });
+    const extras = people.filter(p => !seats.includes(p) && ses.seatOf(p.name) >= 0).map(p => Object.assign(p, { team: ses.seatOf(p.name) }));
+    this.seat(room, [...seats, ...extras], hostConn);
     room.kor = ses;
-    ses.online = t => !!room.players[t]?.conn;
+    this.bindKor(room, ses);
     ses.control(game);
     room.params = game.params;
     room.opts = sanitizeOpts({ ...room.opts, war: true, regicide: false, bots: 0, kses: { houses: ses.houses } });
     room.game = game;
-    room.kwel = new Map(people.map((p, t) => [t, { text: `Sezon Korony w sesjach: twój ród to ${HOUSES[t]}. Rodów: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane łącznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }]));
+    room.kwel = new Map(room.players.map((p, i) => [p, i] as const).filter(([p]) => !p.cpu).map(([p, i]) => {
+      const t = teamOf(room, i), co = ses.membersOf(t).filter(m => m.name !== p.name).map(m => m.name);
+      return [i, { text: `Sezon Korony w sesjach: twój ród to ${HOUSES[t]}${co.length ? ` (rządzisz wspólnie z: ${co.join(', ')})` : ''}. Rodów: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane łącznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }];
+    }));
   }
-  private cpuSeat(): Player { return { name: '', conn: null, faction: 'europa', view: new ClientView(), lastChat: 0, cpu: true }; }
+  private cpuSeat(team?: number): Player { return { name: '', conn: null, faction: 'europa', view: new ClientView(), lastChat: 0, cpu: true, ...(team !== undefined ? { team } : {}) }; }
+  /** Nowy układ miejsc pokoju: indeksy łączy i gospodarz (ten sam człowiek, a gdy go nie ma — pierwszy w grze). */
+  private seat(room: Room, players: Player[], hostConn: Conn | null) {
+    room.players = players;
+    for (const [conn, c] of this.clients) if (c.room === room) {
+      const i = room.players.findIndex(p => p.conn === conn);
+      if (i < 0) this.clients.delete(conn); else c.index = i;
+    }
+    const h = hostConn ? room.players.findIndex(p => p.conn === hostConn) : -1;
+    room.host = h >= 0 ? h : Math.max(0, room.players.findIndex(p => !!p.conn));
+  }
+  /** Korona w sesjach: obecność rodów i osób z miejsc pokoju. */
+  private bindKor(room: Room, ses: KoronaSes) {
+    ses.online = t => room.players.some((p, i) => !!p.conn && !p.cpu && teamOf(room, i) === t);
+    ses.present = n => room.players.some(p => !!p.conn && !p.cpu && p.name === n);
+  }
 
   /** Korona w sesjach z zapisu: członkowie na swoje rody, nowi obejmują wolne, reszta to komputer albo namiestnik. */
   private startKoronaSave(room: Room, save: SaveData) {
     const g = loadGame(save);
     const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
-    const { seats, lords, rejected } = ses.assign(g, room.players.map(p => p.name));
+    const { seats, extras, lords, rejected } = ses.assign(g, room.players.map(p => p.name));
     for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: 'error', text: ses.over ? 'Ten sezon Korony jest już rozstrzygnięty.' : 'Wszystkie rody mają już władców: zostajesz poza grą (dołącz jako widz albo poczekaj na nowy sezon).' });
-    const old = room.players;
-    room.players = seats.map((name, t) => {
-      if (name === null) return this.cpuSeat();
-      return old.find(p => p.name === name) ?? { name, conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 };
-    });
-    for (const [conn, c] of this.clients) if (c.room === room) {
-      const i = room.players.findIndex(p => p.conn === conn);
-      if (i < 0) this.clients.delete(conn); else c.index = i;
-    }
-    room.host = Math.max(0, room.players.findIndex(p => !!p.conn));
-    room.players.forEach((p, t) => { p.faction = g.players[t].faction; });
+    const old = room.players, hostConn = old[room.host]?.conn ?? null;
+    const person = (name: string, t: number): Player => Object.assign(old.find(p => p.name === name) ?? { name, conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 }, { team: t, faction: g.players[t].faction });
+    this.seat(room, [...seats.map((name, t) => name === null ? this.cpuSeat(t) : person(name, t)), ...extras.map(e => person(e.name, e.team))], hostConn);
     room.kor = ses;
-    ses.online = t => !!room.players[t]?.conn;
+    this.bindKor(room, ses);
     ses.adopt(g);
     room.params = save.params; room.mode = save.opts.mode;
     room.opts = sanitizeOpts({ ...room.opts, ...save.opts, war: true, regicide: false, bots: 0, kses: { houses: ses.houses } } as Partial<MatchOptions>);
     room.game = g;
     room.load = undefined; room.info = undefined;
     room.kwel = new Map();
-    room.players.forEach((p, t) => {
-      if (!p.conn) return;
-      const lord = lords.find(l => l.team === t);
-      room.kwel!.set(t, lord ? { text: lord.text } : ses.onReturn(g, t));
+    room.players.forEach((p, i) => {
+      if (!p.conn || p.cpu) return;
+      const lord = lords.find(l => l.name === p.name);
+      room.kwel!.set(i, lord ? { text: lord.text, report: lord.report, title: lord.title } : ses.onReturn(g, teamOf(room, i), p.name));
     });
-    for (const l of lords) this.system(room, `${l.name} obejmuje władzę: ${HOUSES[l.team]}`);
+    for (const l of lords) this.system(room, ses.membersOf(l.team)[0]?.name === l.name ? `${l.name} obejmuje władzę: ${HOUSES[l.team]}` : `${l.name} dołącza do rodu: ${HOUSES[l.team]} (wspólne rządy)`);
   }
 
   /**
@@ -336,6 +365,7 @@ export class RoomServer {
       const done = k.over;
       k.step(g);
       for (const d of k.dropped.splice(0)) this.dropSeat(room, d.name, d.team);
+      for (const u of k.unityNews.splice(0)) this.system(room, `${HOUSES[u.team]} jednoczy ludy krainy: wpis w kronice${u.who.length ? ` i ${u.glory} chwały dla: ${u.who.join(', ')}` : ''}. Sezon trwa — o koronie rozstrzygają ziemie.`);
       if (room.kinfoAt !== undefined && g.time >= room.kinfoAt) { room.kinfoAt = g.time + KINFO_EVERY; this.sendKinfo(room); }
       if (!done && k.over) {
         // koniec sezonu: podsumowanie i zapis końcowy u wszystkich
@@ -365,9 +395,35 @@ export class RoomServer {
   }
   /** Korona w sesjach: członek stracił ród (wygasanie) — miejsce wraca do komputera. */
   private dropSeat(room: Room, name: string, team: number) {
-    const p = room.players[team];
-    if (p && !p.conn && p.name === name) room.players[team] = this.cpuSeat();
-    this.system(room, `${name} nie grał przez dwa wieczory z rzędu: ${HOUSES[team]} jest wolny (obejmie go nowy gracz w poczekalni).`);
+    // miejsce zostaje (indeksy łączy się nie przesuwają), ale bez imienia: nikt nie wróci na nie po imieniu
+    const i = room.players.findIndex(p => !p.conn && !p.cpu && p.name === name);
+    if (i >= 0) room.players[i] = this.cpuSeat(teamOf(room, i));
+    const left = room.kor?.membersOf(team).map(m => m.name) ?? [];
+    this.system(room, left.length
+      ? `${name} nie grał przez dwa wieczory z rzędu i wypada z rodu ${HOUSES[team]}; rządzą nim dalej: ${left.join(', ')}.`
+      : `${name} nie grał przez dwa wieczory z rzędu: ${HOUSES[team]} jest wolny (obejmie go nowy gracz).`);
+  }
+
+  /** 0.65: spóźniony gracz (widz) obejmuje ród komputera albo dołącza do rodu znajomego w trakcie wieczoru. */
+  private lateJoin(room: Room, w: Watcher, house: number, join: boolean) {
+    const g = room.game, k = room.kor;
+    if (!g || !k) return;
+    const r = k.late(g, w.name, house, join);
+    if (typeof r === 'string') return this.send(w.conn, { t: 'error', text: r });
+    this.watchers.delete(w.conn);
+    room.watchers = room.watchers.filter(x => x !== w);
+    const t = r.team;
+    const seat = room.players[t];
+    const p: Player = { name: w.name, conn: w.conn, faction: g.players[t].faction, view: new ClientView(), lastChat: 0, heard: Date.now(), team: t };
+    let i: number;
+    if (!join && seat?.cpu) { room.players[t] = p; i = t; } else { room.players.push(p); i = room.players.length - 1; }
+    this.clients.set(w.conn, { room, index: i });
+    k.control(g);
+    this.log(`pokój ${room.code}: ${w.name} ${join ? 'dołącza do rodu' : 'obejmuje'} ${HOUSES[t]}`);
+    this.send(w.conn, { t: 'kwelcome', ses: true, name: w.name, house: t, glory: 0, text: r.text, report: r.report, title: r.title });
+    this.system(room, join ? `${w.name} dołącza do rodu: ${HOUSES[t]} (wspólne rządy z: ${k.membersOf(t).filter(m => m.name !== w.name).map(m => m.name).join(', ')})` : `${w.name} obejmuje władzę: ${HOUSES[t]} (dotąd komputer)`);
+    this.sendStart(room, i);
+    this.sendKinfo(room);
   }
 
   leave(conn: Conn) {
@@ -380,6 +436,7 @@ export class RoomServer {
     const p = room.players[index];
     if (!p || p.conn !== conn) return;
     if (!room.game) {
+      room.kjoin?.delete(p.name);
       room.players.splice(index, 1);
       for (const cc of this.clients.values()) if (cc.room === room && cc.index > index) cc.index--;
       if (room.host >= room.players.length || room.host === index) room.host = 0;
@@ -387,10 +444,14 @@ export class RoomServer {
       p.conn = null;
       this.log(`pokój ${room.code}: ${p.name} rozłączony`);
       if (!room.game.over) {
-        room.game.setKeeper(index, true);
-        room.kor?.onLeave(room.game, index);
+        const t = teamOf(room, index);
+        // wspólne rządy: namiestnik dopiero, gdy z rodu nie ma w grze nikogo
+        const co = room.players.filter((q, j) => q.conn && !q.cpu && teamOf(room, j) === t).map(q => q.name);
+        if (!co.length) room.game.setKeeper(t, true);
+        room.kor?.onLeave(room.game, t, p.name);
         this.system(room, room.kor
-          ? `${p.name} rozłączony: rodem (${HOUSES[index]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wróci z tym samym imieniem, przejmie ród z powrotem.`
+          ? co.length ? `${p.name} rozłączony: rodem (${HOUSES[t]}) rządzą dalej: ${co.join(', ')}. Gdy wróci z tym samym imieniem, rządzi znowu razem z nimi.`
+            : `${p.name} rozłączony: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wróci z tym samym imieniem, przejmie ród z powrotem.`
           : `${p.name} rozłączony: jego osadą zarządza namiestnik (zbiera, buduje, broni się, nie atakuje). Gdy wróci z tym samym imieniem, przejmie ją z powrotem.`);
         this.sendSave(room, null, true);
       }
@@ -417,6 +478,7 @@ export class RoomServer {
     const wc = this.watchers.get(conn);
     if (wc) {
       if (m.t === 'watch' && wc.room.game) { wc.w.team = Number(m.team) | 0; this.sendWatchStart(wc.room, wc.w); }
+      else if (m.t === 'kpick' && wc.room.game && wc.room.kor) this.lateJoin(wc.room, wc.w, Math.round(Number(m.house)), !!m.join);
       else if (m.t === 'replay') this.sendReplay(wc.room, conn);
       else if (m.t === 'leave') this.leave(conn);
       else if (m.t === 'chat') {
@@ -455,19 +517,27 @@ export class RoomServer {
             room.watchers.push(w);
             this.watchers.set(conn, { room, w });
             this.log(`pokój ${room.code}: ${name} ogląda`);
+            if (room.kor && !room.kor.over && !room.game.over) {
+              // 0.65: Korona w sesjach: spóźniony gracz wybiera ród w oknie Korony (obejmij ród komputera albo dołącz do rodu znajomego)
+              this.system(room, `${name} dołącza w trakcie wieczoru: wybiera ród (wolny ród komputera albo dołączenie do rodu kogoś z was).`);
+              this.sendWatchStart(room, w);
+              this.send(conn, { t: 'kinfo', info: room.kor.info(room.game, this.wall(), room.players[room.host]?.name ?? '') });
+              return this.send(conn, { t: 'chat', from: 'Korona', team: -1, text: `Wieczór już trwa. Otwórz okno Korony (przycisk na górze) i wybierz: „Obejmij” ród prowadzony przez komputer albo „Dołącz do rodu” znajomego. Na razie oglądasz grę jako widz.`, allies: false });
+            }
             this.system(room, `${name} ogląda grę jako widz`);
             return this.sendWatchStart(room, w);
           }
           room.players[i].conn = conn; room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
           this.log(`pokój ${room.code}: ${name} wrócił`);
-          room.game.setKeeper(i, false);
+          const t = teamOf(room, i);
+          room.game.setKeeper(t, false);
           room.players[i].ver = verOf(m.ver);
           if (room.kor) {
-            const w = room.kor.onReturn(room.game, i);
-            this.send(conn, { t: 'kwelcome', ses: true, name, house: i, glory: room.kor.memberList().find(x => x.team === i)?.glory ?? 0, text: w.text, report: w.report });
+            const w = room.kor.onReturn(room.game, t, name);
+            this.send(conn, { t: 'kwelcome', ses: true, name, house: t, glory: room.kor.memberList().find(x => x.name === name)?.glory ?? 0, text: w.text, report: w.report });
             room.kor.control(room.game);
-            this.system(room, `${name} wraca i przejmuje ród: ${HOUSES[i]}`);
+            this.system(room, `${name} wraca i przejmuje ród: ${HOUSES[t]}`);
             this.sendStart(room, i);
             return this.sendKinfo(room);
           }
@@ -510,12 +580,13 @@ export class RoomServer {
         const g = c.room.game;
         // do sojuszników: tylko drużyny w sojuszu (w lobby: do wszystkich)
         const allies = !!m.allies && !!g;
-        const from = c.room.kor && g ? KoronaSes.label(p.name, c.index) : p.name;
+        const team = teamOf(c.room, c.index);
+        const from = c.room.kor && g ? KoronaSes.label(p.name, team) : p.name;
         c.room.players.forEach((q, i) => {
-          if (allies && !g!.friends(i, c.index)) return;
-          this.send(q.conn, { t: 'chat', from, team: c.index, text, allies });
+          if (allies && !g!.friends(teamOf(c.room, i), team)) return;
+          this.send(q.conn, { t: 'chat', from, team, text, allies });
         });
-        if (!allies) c.room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from, team: c.index, text, allies }));
+        if (!allies) c.room.watchers.forEach(w => this.send(w.conn, { t: 'chat', from, team, text, allies }));
         break;
       }
       case 'leave': this.leave(conn); break;
@@ -567,10 +638,22 @@ export class RoomServer {
       case 'unload': if (c && !c.room.game && c.index === c.room.host) { c.room.load = undefined; c.room.info = undefined; c.room.kor = undefined; this.broadcastLobby(c.room); } break;
       case 'kpick': {
         // Korona w sesjach, kolejny wieczór: wybór wolnego rodu w poczekalni
-        if (!c || c.room.game || !c.room.kor) return;
-        const r = c.room.kor.pick(c.room.players[c.index].name, Math.round(Number(m.house)));
+        if (!c || c.room.game) return;
+        const room = c.room, me = room.players[c.index].name, want = Math.round(Number(m.house));
+        if (!room.kor) {
+          // nowy sezon: „Dołącz do rodu” innego gracza z poczekalni (−1: cofnięcie)
+          if (!room.opts.kses || room.load) return;
+          if (want < 0 || !m.join) room.kjoin?.delete(me);
+          else {
+            const lord = KoronaSes.previewLobby(room.players, room.opts.kses.houses, room.kjoin).rows[want]?.lord;
+            if (!lord || lord === me) return this.send(conn, { t: 'error', text: 'Ten ród nie ma władcy w poczekalni: w nowym sezonie dołączasz do rodu innego gracza.' });
+            (room.kjoin ??= new Map()).set(me, lord);
+          }
+          return this.broadcastLobby(room);
+        }
+        const r = room.kor.pick(me, want, !!m.join, room.players.filter(p => p.conn).map(p => p.name));
         if (typeof r === 'string') this.send(conn, { t: 'error', text: r });
-        this.broadcastLobby(c.room);
+        this.broadcastLobby(room);
         break;
       }
       case 'replay': if (c?.room.game) this.sendReplay(c.room, conn); break;
@@ -596,7 +679,14 @@ export class RoomServer {
           } else this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u każdego gracza: następnym razem gospodarz wczyta go w poczekalni (Menu → Zapisy), a każdy dołączy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
           return;
         }
-        try { c.room.game.external(c.index, m.c); c.room.kor?.onCmd(c.room.game, c.index, m.c); } catch (e) { this.log('zła komenda', e); }
+        const team = teamOf(c.room, c.index), who = c.room.players[c.index].name, k = c.room.kor;
+        if (k) {
+          // wspólne rządy: skarbiec, dyplomacja, wiara, doktryna — starszy rodu (niezałożyciel z limitem daniny)
+          const gt = k.gate(c.room.game, team, who, m.c);
+          if (gt.deny) return this.send(conn, { t: 'chat', from: 'Korona', team: -1, text: gt.deny, allies: false });
+          if (gt.note) c.room.players.forEach((q, i) => { if (teamOf(c.room, i) === team) this.send(q.conn, { t: 'chat', from: 'Korona', team: -1, text: gt.note!, allies: false }); });
+        }
+        try { c.room.game.external(team, m.c); k?.onCmd(c.room.game, team, who, m.c); } catch (e) { this.log('zła komenda', e); }
         break;
       }
     }
