@@ -15,6 +15,13 @@ export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
 /** Najnowsza wersja na górze. */
 export const NOWOSCI: Wersja[] = [
   {
+    v: '0.67', nazwa: 'Pamiątki po partii',
+    punkty: [
+      { ikona: '✎', tytul: 'Latopis po każdej wojnie', opis: 'Po skończonej grze (i po każdym wieczorze Korony w sesjach albo Wielkiej Wojny) dostajesz iluminowaną stronicę: najważniejsze zdarzenia z kroniki, rycinę świata z bitwami i wyprawami, pieśń gęślarza i imiona godnych pamięci.', waga: 3 },
+      { ikona: '▣', tytul: 'Kadry wielkich chwil i Album', opis: 'Gra sama zapamiętuje kadry z upadku grodów, wielkich bitew i zwycięstwa. Latopisy i kadry trafiają do Albumu (Menu albo Kronika → Album), a „Udostępnij” wysyła stronicę jako obrazek.', waga: 2 },
+    ],
+  },
+  {
     v: '0.66', nazwa: 'Powrót i zapisy',
     punkty: [
       { ikona: '▶', tytul: 'Kontynuuj jednym stuknięciem', opis: 'Menu od razu proponuje ostatnią grę. Autozapisy są trzy, co ok. 10 minut gry, z opisem, więc łatwo cofnąć się o kawałek.', waga: 2 },

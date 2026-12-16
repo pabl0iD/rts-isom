@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.66.0)
+# Korona: izometryczny RTS (wersja 0.67.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,27 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.67: **Pamiątki po partii.** Bez zmian symulacji i balansu (`REPLAY_VERSION` i format zapisu bez zmian).
+- **Latopis** (`src/sim/latopis.ts`, czysty tekst, test `npm run test:latopis`): z kroniki 6–9 najważniejszych zdarzeń
+  (zwycięstwo, upadek grodu, śmierć króla, wielkie bitwy, polegli bohaterowie, epoki; limity na rodzaj, własne wyżej),
+  zdania z rodzajem gramatycznym imion (imiona tylko w mianowniku), godni pamięci (bohaterowie i weterani, † poległych)
+  i **pieśń gęślarza**: 4–8 wersów z dwuwierszy rymowanych na stałych słowach, wybór stały dla ziarna, liczby słowami.
+- **Stronica** (`pamiatki.ts`): pion 1080×1350 i poziom 1200×630, ramka, rubryki dni, inicjał iluminowany, rycina
+  z medalionami (kadry z miejscem zdarzenia przed kadrem zwycięstwa), pieśń, stopka. „Udostępnij”: Web Share z plikiem
+  PNG, inaczej pobranie (zamknięcie arkusza nic nie pobiera).
+- **Rycina** (`rycina.ts`): pergamin, kreskowane morze, brzeg, lasy i góry znakami, granice wpływów, grody, ruiny, bitwy,
+  trasa wypraw, kurhany, nazwy krain (wielkie mapy). Latopis wieczoru: tylko poznane ziemie, w powiększonym wycinku.
+- **Kadry wielkich chwil** (`chwile.ts`): po wpisie kroniki (upadek grodu, król, bitwa w kadrze, epoka, zwycięstwo,
+  koniec wieczoru) zrzut środka widoku 400×300, ≤8 na partię, ≥45 s odstępu, wielka bitwa zastępuje zwykłą sprzed chwili.
+  Teren (WebGL) idzie przez `TerrainGL.grab`: blit do małego bufora i odczyt do PBO z płotem, odbierany klatkę–dwie
+  później, więc klatka nie czeka na kartę; warstwa 2D jednym `drawImage`. Pomiar (Chrome + SwiftShader, czyli bez GPU):
+  dawny zrzut `drawImage` z płótna WebGL podwajał klatkę (880 ms zamiast 420), nowy kosztuje 8–15 ms w klatce,
+  a klatka z kadrem jest jak inne (256: 440 → 530 ms med., 512: 497 → 491). Trasa wypraw: co 20 s środek własnego wojska
+  daleko od grodu. Kadry i trasa trwającej gry w IndexedDB (magazyn `kadry`, ≤4 gry, ≤30 dni).
+- **Album partii** (baza `korona-zapisy` v3, magazyn `album`): ≤24 partie i ≤8 MB obrazków (najstarsze wypadają);
+  Menu → Album, Kronika → Album, okno końca gry. Latopis wieczoru: Korona w sesjach (przycisk w podsumowaniu wieczoru),
+  Wielka Wojna lokalnie i przez sieć (koniec wieczoru z kroniki serwera). Powtórki i widz: bez albumu.
 
 W wersji 0.66: **Powrót i zapisy.**
 - **Migracje zapisów zamiast odrzucania** (`src/sim/migrate.ts`): zapis ma rewizję układu (`rev`, teraz 5) i wersję gry (`gv`);
