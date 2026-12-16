@@ -218,7 +218,8 @@ export class Chwile {
   /** Czeka na trwający zrzut (koniec gry: kadr zwycięstwa trafia do latopisu). */
   async flush(ms = 1500) {
     const t0 = performance.now();
-    while ((this.want || this.pending) && performance.now() - t0 < ms) await new Promise(r => setTimeout(r, 60));
+    // czekamy klatkami (rAF), nie zegarem: przy ciężkich klatkach setTimeout bywa głodzony
+    while ((this.want || this.pending) && performance.now() - t0 < ms) await new Promise(r => requestAnimationFrame(r));
   }
 
   /** Najlepsze kadry: najważniejsze pierwsze (do medalionów), potem w kolejności czasu. */

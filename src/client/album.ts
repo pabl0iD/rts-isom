@@ -74,7 +74,7 @@ export async function makePamiatka(s: Session, chw: Chwile, o: { outcome: 'win' 
       const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.floor(v.length * f))];
       let x1 = q(xs, 0.04), x2 = q(xs, 0.96), y1 = q(ys, 0.04), y2 = q(ys, 0.96);
       for (const b of s.buildings) if (b.team === me && (b.kind === 'townhall' || b.kind === 'forteca' || b.kind === 'warownia')) { x1 = Math.min(x1, b.x); x2 = Math.max(x2, b.x + b.size); y1 = Math.min(y1, b.y); y2 = Math.max(y2, b.y + b.size); }
-      const L = Math.min(S, Math.max(56, Math.max(x2 - x1, y2 - y1) + 20)), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+      const L = Math.min(S, Math.max(40, Math.max(x2 - x1, y2 - y1) + 20)), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
       region = { x0: Math.round(Math.max(0, Math.min(S - L, cx - L / 2))), y0: Math.round(Math.max(0, Math.min(S - L, cy - L / 2))), L };
     }
   }
