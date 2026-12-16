@@ -2,6 +2,8 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
+<!-- znacznik strony przerwy: service worker gry nie zapisze jej jako kopii gry (build.mjs, sw.js) -->
+<meta name="korona-przerwa" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Korona · przerwa zimowa, wracamy 19 grudnia</title>
 <meta name="description" content="Korona, izometryczna strategia w przeglądarce, przechodzi przebudowę. Wracamy w sobotę 19 grudnia 2026.">
@@ -171,6 +173,55 @@
       var d = Math.round((Date.UTC(2026, 11, 19) - Date.parse(today + 'T00:00:00Z')) / 864e5);
       el.textContent = d > 1 ? 'zostało ' + d + ' dni' : d === 1 ? 'już jutro' : d === 0 ? 'wracamy dziś' : 'gra wraca lada chwila';
     } catch (e) { /* zostaje napis domyślny */ }
+  })();
+
+  // koniec przerwy: strona sama sprawdza, czy pod tym adresem jest już gra, i wtedy się przeładowuje
+  // (zainstalowana aplikacja na telefonie, otwarta w tle, nie zostaje na przerwie). Najpierw tani HEAD (ETag albo
+  // Last-Modified), a przy zmianie albo przy pierwszym sprawdzeniu pierwsze 8 KB strony: gra nie ma znacznika korona-przerwa.
+  // Zapytania z ?przerwa service worker gry przepuszcza do sieci (bez pamięci).
+  (function () {
+    if (!window.fetch || !window.TextDecoder) return;
+    var base = null, busy = false, EVERY = 180000;
+    function url() { return './?przerwa=' + Date.now(); }
+    function sig(r) { return r.headers.get('etag') || r.headers.get('last-modified') || r.headers.get('content-length') || ''; }
+    function isGame() {
+      return fetch(url(), { cache: 'no-store', headers: { Range: 'bytes=0-8191' } }).then(function (r) {
+        if (!r.ok || !r.body) return false;
+        var rd = r.body.getReader(), dec = new TextDecoder(), s = '';
+        function pump() {
+          return rd.read().then(function (x) {
+            if (x.done || s.length >= 8192) { rd.cancel().catch(function () {}); return; }
+            s += dec.decode(x.value, { stream: true }); return pump();
+          });
+        }
+        return pump().then(function () { return /<html/i.test(s) && !/name="korona-przerwa"/.test(s); });
+      });
+    }
+    function reload() {
+      // bez pętli przeładowań, gdyby coś po drodze oddawało jeszcze starą stronę: najwyżej 3 razy na 10 minut
+      var log = [];
+      try { log = JSON.parse(sessionStorage.getItem('korona-powrot') || '[]').filter(function (t) { return Date.now() - t < 600000; }); } catch (e) { /* prywatne okno */ }
+      if (log.length >= 3) return;
+      log.push(Date.now());
+      try { sessionStorage.setItem('korona-powrot', JSON.stringify(log)); } catch (e) { /* prywatne okno */ }
+      var el = document.getElementById('left');
+      if (el) el.textContent = 'gra wróciła, wczytuję…';
+      location.reload();
+    }
+    function check() {
+      if (busy || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      busy = true;
+      fetch(url(), { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+        var s = r.ok ? sig(r) : '';
+        if (!r.ok || (base !== null && s && s === base)) return;
+        return isGame().then(function (game) { if (game) reload(); else base = s; });
+      }).catch(function () { /* bez sieci: spróbujemy później */ }).then(function () { busy = false; });
+    }
+    setTimeout(check, 20000);
+    setInterval(check, EVERY);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    addEventListener('online', check);
+    addEventListener('pageshow', function (e) { if (e.persisted) check(); });
   })();
 
   // padający śnieg
