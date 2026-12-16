@@ -17773,7 +17773,7 @@ function chronText(e, names) {
       return `${nm(e.tm[0])} odpada z gry: ${e.s}.`;
     case "session": {
       const [ev, st, ...r] = e.n;
-      if (st) return `Wiecz\xF3r ${ev} Wielkiej Wojny: gra toczy si\u0119 dalej.`;
+      if (st) return `Wiecz\xF3r ${ev}: gra toczy si\u0119 dalej.`;
       const rows = [];
       for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: ziemie ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, z\u0142oto ${r[i + 4]}`);
       return `Koniec wieczoru ${ev}. ${rows.join("; ")}.`;
@@ -23953,7 +23953,7 @@ var KoronaSes = class _KoronaSes {
     const taker = [...this.picks].find(([n, p]) => p.t === want && !p.join && n !== name && present.includes(n));
     if (join3) {
       if (!lord && !taker) return `${HOUSES[want]} nie ma w\u0142adcy: obejmij go (\u201EObejmij\u201D).`;
-      if (!ms2.some((m) => present.includes(m.name)) && !taker) return `Nikogo z rodu ${HOUSES[want]} nie ma w pokoju: do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest (${lord?.name ?? "?"}).`;
+      if (!ms2.some((m) => present.includes(m.name)) && !taker) return `${HOUSES[want]}: nikogo z tego rodu nie ma w pokoju, a do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest (${lord?.name ?? "?"}).`;
       const joining = [...this.picks].filter(([n, p]) => p.t === want && n !== name && present.includes(n)).length;
       if (ms2.length + joining >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pe\u0142ny (najwy\u017Cej ${SES_HOUSE_MAX} w\u0142adc\xF3w).`;
       this.picks.set(name, { t: want, join: true });
@@ -24029,6 +24029,8 @@ var KoronaSes = class _KoronaSes {
       for (const m of ms2.slice(1)) extras.push({ name: m.name, team: t });
     }
     const lords = [], rejected = [];
+    const R = this.rules;
+    applyKoronaRules(g, { hold: R.hold, share: R.share, reach: SESJE_RULES.reach, decay: SESJE_RULES.decay, claim: R.claim, pace: SESJE_TECH_PACE }, false);
     const fresh = people.filter((n) => this.seatOf(n) < 0);
     if (this.over) {
       this.picks.clear();
@@ -24098,12 +24100,12 @@ var KoronaSes = class _KoronaSes {
    */
   late(g, name, want, join3) {
     if (this.over || g.over) return "Sezon jest rozstrzygni\u0119ty: nowy sezon zaczniecie na nowej mapie.";
-    if (this.seatOf(name) >= 0) return `Nale\u017Cysz ju\u017C do rodu ${HOUSES[this.seatOf(name)]}: wyjd\u017A i wejd\u017A ponownie pod imieniem \u201E${name}\u201D.`;
+    if (this.seatOf(name) >= 0) return `Nale\u017Cysz ju\u017C do rodu (${HOUSES[this.seatOf(name)]}): wyjd\u017A i wejd\u017A ponownie pod imieniem \u201E${name}\u201D.`;
     if (!Number.isInteger(want) || want < 0 || want >= this.houses) return "Nie ma takiego rodu.";
     const ms2 = this.membersOf(want);
     if (join3) {
       if (!ms2.length) return `${HOUSES[want]} nie ma w\u0142adcy: obejmij go (\u201EObejmij\u201D).`;
-      if (!ms2.some((m) => this.present(m.name))) return `Nikogo z rodu ${HOUSES[want]} nie ma w grze: do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest.`;
+      if (!ms2.some((m) => this.present(m.name))) return `${HOUSES[want]}: nikogo z tego rodu nie ma w grze, a do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest.`;
       if (ms2.length >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pe\u0142ny (najwy\u017Cej ${SES_HOUSE_MAX} w\u0142adc\xF3w).`;
     } else {
       if (ms2.length) return `${HOUSES[want]} ma w\u0142adc\u0119 (${ms2[0].name}). Obejmij r\xF3d komputera albo do\u0142\u0105cz do rodu, z kt\xF3rego kto\u015B jest w grze.`;
@@ -24562,7 +24564,16 @@ var RoomServer = class {
     room.game = game;
     room.kwel = new Map(room.players.map((p, i) => [p, i]).filter(([p]) => !p.cpu).map(([p, i]) => {
       const t = teamOf(room, i), co = ses.membersOf(t).filter((m) => m.name !== p.name).map((m) => m.name);
-      return [i, { text: `Sezon Korony w sesjach: tw\xF3j r\xF3d to ${HOUSES[t]}${co.length ? ` (rz\u0105dzisz wsp\xF3lnie z: ${co.join(", ")})` : ""}. Rod\xF3w: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane \u0142\u0105cznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }];
+      return [i, {
+        text: `Sezon Korony w sesjach: tw\xF3j r\xF3d to ${HOUSES[t]}${co.length ? ` (rz\u0105dzisz wsp\xF3lnie z: ${co.join(", ")}; wojsko i budowle s\u0105 wsp\xF3lne, skarbiec i dyplomacj\u0119 prowadzi starszy rodu: ${ses.membersOf(t)[0]?.name ?? "?"})` : ""}. Rod\xF3w: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane \u0142\u0105cznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.`,
+        // 0.65: kto dołączył do rodu kolegi, dostaje list „Witaj w rodzie” (zasady wspólnych rządów), założyciel tylko powitanie
+        ...co.length && ses.membersOf(t)[0]?.name !== p.name ? { title: `Witaj w rodzie: ${HOUSES[t]}`, report: [
+          `${HOUSES[t]}: rz\u0105dzisz wsp\xF3lnie z: ${co.join(", ")}. Wojsko, budowle i skarbiec s\u0105 wsp\xF3lne \u2014 rozkazujesz wszystkim jednostkom rodu.`,
+          `Skarbiec, dyplomacj\u0119, wiar\u0119 i doktryn\u0119 prowadzi starszy rodu (najdawniejszy cz\u0142onek w grze): teraz ${ses.membersOf(t)[0]?.name ?? "?"}.`,
+          "Chwa\u0142\u0119 zdobywasz za w\u0142asne rozkazy (co 5 minut: 1 + ziemie rodu + wygrane bitwy); premie za miejsce i za zjednoczenie lud\xF3w dostaje ka\u017Cdy graj\u0105cy cz\u0142onek rodu.",
+          `Gdy wyjdziesz, rodem rz\u0105dz\u0105 dalej pozostali, a gdy nie ma nikogo \u2014 namiestnik. Wracasz po dok\u0142adnie tym samym imieniu: \u201E${p.name}\u201D.`
+        ] } : {}
+      }];
     }));
   }
   cpuSeat(team) {
@@ -24588,6 +24599,7 @@ var RoomServer = class {
   startKoronaSave(room, save) {
     const g = loadGame(save);
     const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
+    this.bindKor(room, ses);
     const { seats, extras, lords, rejected } = ses.assign(g, room.players.map((p) => p.name));
     for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: "error", text: ses.over ? "Ten sezon Korony jest ju\u017C rozstrzygni\u0119ty." : "Wszystkie rody maj\u0105 ju\u017C w\u0142adc\xF3w: zostajesz poza gr\u0105 (do\u0142\u0105cz jako widz albo poczekaj na nowy sezon)." });
     const old = room.players, hostConn = old[room.host]?.conn ?? null;
@@ -24754,7 +24766,7 @@ var RoomServer = class {
     const i = room.players.findIndex((p) => !p.conn && !p.cpu && p.name === name);
     if (i >= 0) room.players[i] = this.cpuSeat(teamOf(room, i));
     const left = room.kor?.membersOf(team).map((m) => m.name) ?? [];
-    this.system(room, left.length ? `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du i wypada z rodu ${HOUSES[team]}; rz\u0105dz\u0105 nim dalej: ${left.join(", ")}.` : `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du: ${HOUSES[team]} jest wolny (obejmie go nowy gracz).`);
+    this.system(room, left.length ? `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du i wypada z rodu (${HOUSES[team]}); rz\u0105dz\u0105 nim dalej: ${left.join(", ")}.` : `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du: ${HOUSES[team]} jest wolny (obejmie go nowy gracz).`);
   }
   /** 0.65: spóźniony gracz (widz) obejmuje ród komputera albo dołącza do rodu znajomego w trakcie wieczoru. */
   lateJoin(room, w, house, join3) {
@@ -24809,8 +24821,9 @@ var RoomServer = class {
         const co = room.players.filter((q, j) => q.conn && !q.cpu && teamOf(room, j) === t).map((q) => q.name);
         if (!co.length) room.game.setKeeper(t, true);
         room.kor?.onLeave(room.game, t, p.name);
-        this.system(room, room.kor ? co.length ? `${p.name} roz\u0142\u0105czony: rodem (${HOUSES[t]}) rz\u0105dz\u0105 dalej: ${co.join(", ")}. Gdy wr\xF3ci z tym samym imieniem, rz\u0105dzi znowu razem z nimi.` : `${p.name} roz\u0142\u0105czony: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wr\xF3ci z tym samym imieniem, przejmie r\xF3d z powrotem.` : `${p.name} roz\u0142\u0105czony: jego osad\u0105 zarz\u0105dza namiestnik (zbiera, buduje, broni si\u0119, nie atakuje). Gdy wr\xF3ci z tym samym imieniem, przejmie j\u0105 z powrotem.`);
+        this.system(room, room.kor ? co.length ? `${p.name} traci po\u0142\u0105czenie: rodem (${HOUSES[t]}) rz\u0105dz\u0105 dalej: ${co.join(", ")}. Gdy wr\xF3ci z tym samym imieniem, rz\u0105dzi znowu razem z nimi.` : `${p.name} traci po\u0142\u0105czenie: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wr\xF3ci z tym samym imieniem, przejmie r\xF3d z powrotem.` : `${p.name} roz\u0142\u0105czony: jego osad\u0105 zarz\u0105dza namiestnik (zbiera, buduje, broni si\u0119, nie atakuje). Gdy wr\xF3ci z tym samym imieniem, przejmie j\u0105 z powrotem.`);
         this.sendSave(room, null, true);
+        if (room.kor && room.players.some((q) => q.conn)) this.sendKinfo(room);
       }
     }
     if (!room.players.some((q) => q.conn)) {
