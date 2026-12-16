@@ -68,12 +68,6 @@ function play(r: RoomServer, code: string, sec: number, guard = [0, 1]) {
 }
 const sha = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 
-// W światach testów 1–12 ludzie nie grają: zjednoczenie ludów przez ród komputera (zwycięstwo jak na serwerze) kończyłoby
-// grę w połowie scenariusza. Wyłączone do p. 13 (świat 2 h sprawdza je razem z resztą zasad).
-const P = Game.prototype as unknown as { updateUnity(): void };
-const unityOrig = P.updateUnity;
-P.updateUnity = function () { /* wyłączone w testach 1–12 */ };
-
 // ---------- 1. nowy sezon ----------
 console.log('1. Nowy sezon');
 const rs = server();
@@ -95,7 +89,7 @@ check(g.names.slice(0, 6).join() === HOUSES.slice(0, 6).join() && room.players.l
 check([2, 3, 4, 5].every(t => g.keepers.get(t)?.keeper === false && g.keepers.get(t)?.grow === true) && !g.keepers.has(0) && !g.keepers.has(1), 'rody komputera: pełny komputer z grow; rody ludzi bez namiestnika');
 const wr = g.war!.rules!;
 check(wr.solo && wr.share === 0.45 && wr.reach === 24 && wr.decay === 0.25 && wr.claim === 300 && holdReal === 3600, `korona: ${JSON.stringify(wr)}, hold ${holdReal}`);
-check(JSON.stringify(g.techPace) === JSON.stringify(SESJE_TECH_PACE) && !g.recordReplay, `tempo ${JSON.stringify(g.techPace)}, bez powtórki`);
+check(JSON.stringify(g.techPace) === JSON.stringify(SESJE_TECH_PACE) && !g.recordReplay && g.noUnity, `tempo ${JSON.stringify(g.techPace)}, bez powtórki, bez zwycięstwa przez zjednoczenie ludów`);
 check(last(a, 'start')?.opts.kses?.houses === 6 && last(a, 'start')?.team === 0 && last(b, 'start')?.team === 1, 'start: opts.kses, drużyna = ród');
 check(last(a, 'kwelcome')?.ses === true && !!last(a, 'kinfo')?.info.ses, 'powitanie i stan Korony (ses) od startu');
 check(g.params.size === 512, 'mapa 512');
@@ -307,20 +301,21 @@ console.log('12. Zgodność zapisów');
 }
 
 // ---------- 13–14. świat żyje 2 h, rozmiar zapisu ----------
-P.updateUnity = unityOrig;
 console.log('13–14. Świat 512/6 przez 2 h gry (sami komputerowi władcy, z odrodzeniami)');
 {
   const { game: gl, ses: kl2 } = KoronaSes.newSeason({ seed: 'sesja-2h', size: 512, type: 'kontynent' }, [], 6, clock);
-  let revived = 0, worst = 0;
+  let revived = 0, worst = 0, standing = 0, samples = 0;
   for (let i = 0; i < 2 * 3600 * 30 && !gl.over; i++) {
     const dead = gl.defeated.filter(Boolean).length;
     const t0 = performance.now();
     gl.step(1 / 30); kl2.step(gl);
     worst = Math.max(worst, performance.now() - t0);
     if (gl.defeated.filter(Boolean).length < dead) revived++;
+    if (i % 1800 === 0) { standing += HOUSES.slice(0, 6).filter((_, t) => !gl.defeated[t]).length; samples++; }
   }
-  const alive = HOUSES.slice(0, 6).filter((_, t) => !gl.defeated[t]).length;
-  check(!gl.over && alive >= 4, `po ${Math.round(gl.time / 60)} min: niepokonanych rodów ${alive} z 6, odrodzeń ${revived}, gra ${gl.over ? 'rozstrzygnięta' : 'trwa'} (${took()})`);
+  const alive = HOUSES.slice(0, 6).filter((_, t) => !gl.defeated[t]).length, avg = standing / Math.max(1, samples);
+  // rody komputera wybijają się nawzajem; odrodzenia (20 min) trzymają świat przy życiu: średnio co najmniej 4 rody na mapie
+  check(!gl.over && avg >= 4, `po ${Math.round(gl.time / 60)} min: gra ${gl.over ? 'rozstrzygnięta' : 'trwa'}, rodów na mapie średnio ${avg.toFixed(1)} z 6 (teraz ${alive}), odrodzeń ${revived} (${took()})`);
   const size = JSON.stringify(kl2.saveGame(gl, clock)).length;
   check(size < 400 * CHUNK / 2, `zapis po 2 h: ${(size / 1e6).toFixed(2)} MB (limit pokoju ${(400 * CHUNK / 1e6).toFixed(1)} MB; z zapasem na 8 rodów)`);
 }

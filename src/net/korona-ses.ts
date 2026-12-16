@@ -140,6 +140,8 @@ export class KoronaSes {
   adopt(g: Game, fresh = false) {
     const R = this.rules;
     applyKoronaRules(g, { hold: R.hold, share: R.share, reach: SESJE_RULES.reach, decay: SESJE_RULES.decay, claim: R.claim, pace: SESJE_TECH_PACE }, fresh);
+    // sezon rozstrzyga korona albo czas (zjednoczenie ludów kończyło świat w ok. 70. minucie gry)
+    g.noUnity = true;
     if (fresh) {
       this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);
       this.nextGlory = g.time + GLORY_EVERY;

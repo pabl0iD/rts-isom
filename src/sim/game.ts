@@ -636,6 +636,11 @@ export class Game {
    * ich nie wybierają (wcześniej chłopi co 0,3 s szukali drogi do złota za cudzym murem: 60% czasu symulacji).
    */
   unreach = new Map<number, Map<number, number>>();
+  /**
+   * 0.64: bez zwycięstwa przez zjednoczenie ludów (Korona w sesjach: sezon 16 h rozstrzyga korona albo czas; zjednoczenie
+   * kończyło świat w ok. 70. minucie). Nie w zapisie: ustawia je Korona w sesjach przy każdym starcie.
+   */
+  noUnity = false;
   private ugrid = new Map<number, Unit[]>();
   private bgrid = new Map<number, Building[]>();
   private gridCols: number;
@@ -4623,7 +4628,7 @@ export class Game {
 
   /** Zwycięstwo przez zjednoczenie: większość ludów po twojej stronie i przewaga ziem, utrzymane przez UNITY_TIME. */
   private updateUnity() {
-    if (this.mode !== 'podboj' || !this.nations || this.winners !== null || this.steps % 60) return;
+    if (this.mode !== 'podboj' || !this.nations || this.winners !== null || this.steps % 60 || this.noUnity) return;
     let cand = -1;
     for (const t of this.contenders()) if (!this.defeated[t] && unityFor(this, t).ok) { cand = t; break; }
     const u = this.unity;

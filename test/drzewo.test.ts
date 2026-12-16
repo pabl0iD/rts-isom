@@ -1006,7 +1006,7 @@ block('T36 zapis 0.63 i migracja', () => {
   r.external(0, { t: 'move', ids: [pe.id], x: pe.x + 4, y: pe.y });
   steps(r, 20);
   const rp = JSON.parse(JSON.stringify(r.toReplay()));
-  check(rp.v === 3, `REPLAY_VERSION ${rp.v}`);
+  check(rp.v === 4, `REPLAY_VERSION ${rp.v}`);  // 0.64: 4 (chłopi bez drogi do złoża)
   const q = replayGame(rp);
   let i = 0;
   while (q.steps < r.steps) { while (i < rp.cmds.length && rp.cmds[i][0] === q.steps) { q.command(rp.cmds[i][1], rp.cmds[i][2]); i++; } q.step(1 / 30); }
