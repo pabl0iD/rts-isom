@@ -13,3 +13,4 @@ deploy/.env
 test/.drzewo.mjs
 test/.sesje.mjs
 test/.zapisy.mjs
+test/.latopis.mjs
