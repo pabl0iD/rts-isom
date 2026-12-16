@@ -295,7 +295,7 @@ import { GameAudio } from './audio';
     // „Pierwszy raz?”: kliknięcie prowadzi do samouczka, nie do ustawień
     $('menuSummary').dataset.go = firstTime ? 'camp' : 'opts';
     $('menuSummary').title = firstTime ? 'Otwórz samouczek' : 'Zmień ustawienia gry';
-    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz? Stuknij tutaj:</b> krótkie lekcje samouczka.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · seed <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
+    $('menuSummary').innerHTML = (firstTime ? '<b>Pierwszy raz? Stuknij tutaj:</b> krótkie lekcje samouczka.<br>' : '') + `Mapa: <b>${type} ${sizeIn.value}×${sizeIn.value}</b> · ziarno <b>${seedIn.value}</b>${foes ? ' · ' + foes : ''} · najazdy: <b>${opts.pace ?? 'spokojne'}</b><br>${on || 'bez dodatków'} · grafika: ${gfx}`;
   }
   // podstrony menu: ustawienia, mapa, kampania, zapisy
   $('menu').addEventListener('click', e => {
@@ -732,18 +732,31 @@ import { GameAudio } from './audio';
     $('lHousesL').classList.toggle('hidden', !!l.load);
     hs.onchange = () => net.send({ t: 'setup', mode: 'podboj', opts: { ...l.opts, kses: { houses: Number(hs.value) } } });
     const me = l.players[l.you]?.name ?? '';
-    const member = k.rows.some(r => r.lord === me);
+    // członek rodu z zapisu (wraca po imieniu); w nowym sezonie każdy ma ród (własny albo kolegi)
+    const member = !!l.load && k.rows.some(r => r.lord === me || r.co?.some(c => c.name === me && !c.pick));
+    const max = k.max ?? 4;
     const rows = k.rows.map(r => {
       const sw = el('i'); sw.style.background = TEAM_COLORS[playerColor(r.team)];
-      const who = r.lord ? `${r.lord}${l.load ? (r.present ? ' ✓' : ' · nieobecny: namiestnik') : ''}` : r.pick ? `obejmuje: ${r.pick}` : 'komputer';
+      const lords = r.lord ? `${r.lord}${l.load ? (r.present ? ' ✓' : ' · nieobecny') : ''}` : r.pick ? `obejmuje: ${r.pick}` : 'komputer';
+      const co = (r.co ?? []).map(c => `${c.name}${l.load ? (c.present ? ' ✓' : ' · nieobecny') : ''}`);
+      const who = [lords, ...co].join(', ') + (l.load && r.lord && !r.present && !(r.co ?? []).some(c => c.present) ? ' (namiestnik)' : '');
       const info = el('span', {}, el('b', { textContent: r.name }), ' ', el('small', { textContent: `${FACTIONS[r.faction]?.name ?? r.faction} · ${who}${l.load ? ` · ${landsPl(r.lands)}${r.glory ? ` · chwała ${r.glory}` : ''}${r.alive ? '' : ' · pokonany'}` : ''}` }));
       const kids: Node[] = [sw, info, el('span')];
-      if (l.load && !member && !k.over && (r.free || r.pick === me)) {
-        const b = el('button', { type: 'button', textContent: r.pick === me ? 'Cofnij' : 'Obejmij', title: 'Obejmujesz ród prowadzony dotąd przez komputer: 10 minut rozejmu ze wszystkimi, a w ruinie zapas w skarbcu' });
-        b.addEventListener('click', () => net.send({ t: 'kpick', house: r.pick === me ? -1 : r.team }));
-        kids.push(b);
-      } else kids.push(el('span'));
-      return el('div', { className: 'krow' + (r.free && l.load ? ' free' : '') }, ...kids);
+      const mineCo = !!r.co?.some(c => c.name === me && c.pick);
+      const size = (r.lord || r.pick ? 1 : 0) + (r.co?.length ?? 0);
+      // „Dołącz do rodu”: ród z kimś w pokoju (w nowym sezonie: ród innego gracza), nie pełny; „Obejmij”: wolny ród (z zapisu)
+      const someone = l.load ? r.present || !!r.pick || (r.co ?? []).some(c => c.present) : !!r.lord;
+      const canJoin = !k.over && someone && r.lord !== me && r.pick !== me && size < max && (l.load ? !member : true);
+      const btn = (text: string, title: string, house: number, join: boolean) => {
+        const b = el('button', { type: 'button', textContent: text, title });
+        b.addEventListener('click', () => net.send({ t: 'kpick', house, join }));
+        return b;
+      };
+      if (mineCo && (!l.load || !member)) kids.push(btn('Cofnij', 'Rezygnujesz z dołączenia do tego rodu', -1, false));
+      else if (l.load && !member && !k.over && (r.free || r.pick === me)) kids.push(btn(r.pick === me ? 'Cofnij' : 'Obejmij', 'Obejmujesz ród prowadzony dotąd przez komputer: 10 minut rozejmu ze wszystkimi, a w ruinie zapas w skarbcu', r.pick === me ? -1 : r.team, false));
+      else if (canJoin && !mineCo) kids.push(btn('Dołącz do rodu', `Wspólne rządy: to samo wojsko, budowle i skarbiec co ${r.lord || r.pick}; skarbiec i dyplomację prowadzi starszy rodu (do ${max} władców)`, r.team, true));
+      else kids.push(el('span'));
+      return el('div', { className: 'krow' + (r.free && l.load ? ' free' : '') + (r.lord === me || r.co?.some(c => c.name === me) || r.pick === me ? ' mine' : '') }, ...kids);
     });
     const notes: Node[] = [];
     if (k.over) notes.push(el('p', { className: 'warn', textContent: `Sezon zakończony (${k.over}). Nowy sezon zaczniecie na nowej mapie: „Nowa gra zamiast zapisu” i karta „Korona w sesjach”.` }));
@@ -757,9 +770,9 @@ import { GameAudio } from './audio';
       const norm = (x: string) => x.trim().toLowerCase();
       const near = k.rows.find(r => r.lord && !r.present && (norm(r.lord) === norm(me) || editDist(norm(r.lord), norm(me)) <= 1));
       if (near) notes.push(el('p', { className: 'warn', textContent: `Czy jesteś ${near.lord}? Imię to klucz do rodu: wyjdź z pokoju i dołącz jeszcze raz dokładnie jako „${near.lord}”, żeby wrócić do ${near.name}.` }));
-      notes.push(el('p', { className: 'sub', textContent: 'Jesteś tu nowy: wybierz wolny ród („Obejmij”). Bez wyboru dostaniesz najsłabszy wolny ród.' }));
+      notes.push(el('p', { className: 'sub', textContent: 'Jesteś tu nowy: obejmij wolny ród („Obejmij”) albo rządź razem z kolegą („Dołącz do rodu”, gdy ktoś z jego rodu jest w pokoju). Bez wyboru dostaniesz najsłabszy wolny ród.' }));
     }
-    if (!l.load) notes.push(el('p', { className: 'sub', textContent: 'Zapamiętajcie swoje imiona: na kolejnych wieczorach wracacie na ród po dokładnie tym samym imieniu.' }));
+    if (!l.load) notes.push(el('p', { className: 'sub', textContent: 'Każdy dostaje własny ród, chyba że wybierze „Dołącz do rodu” kolegi (wspólne wojsko, budowle i skarbiec). Zapamiętajcie swoje imiona: na kolejnych wieczorach wracacie na ród po dokładnie tym samym imieniu.' }));
     $('lobbyKor').replaceChildren(el('div', { className: 'krows' }, ...rows), ...notes);
     $('lKsesInfo').textContent = l.load
       ? `Wieczór ${k.evening} · sezon ${dur(k.played)} z ${dur(k.length)} gry. Członkowie wracają na swoje rody po imieniu.`
@@ -777,14 +790,14 @@ import { GameAudio } from './audio';
     lobbyHumans = l.players.length;
     $('lobbyCode').textContent = l.code;
     $('lobbyInfo').textContent = l.kor
-      ? `${l.load ? 'Kontynuacja · ' : ''}Korona w sesjach · ${l.kor.houses} ${l.kor.houses === 4 ? 'rody' : 'rodów'} · mapa 512×512 · wieczór ${l.kor.evening}${l.load ? ` · sezon ${dur(l.kor.played)} z ${dur(l.kor.length)}` : ''} · seed ${l.params.seed}`
-      : `${l.load ? 'Kontynuacja · ' : ''}${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
+      ? `${l.load ? 'Kontynuacja · ' : ''}Korona w sesjach · ${l.kor.houses} ${l.kor.houses === 4 ? 'rody' : 'rodów'} · mapa 512×512 · wieczór ${l.kor.evening}${l.load ? ` · sezon ${dur(l.kor.played)} z ${dur(l.kor.length)}` : ''} · ziarno ${l.params.seed}`
+      : `${l.load ? 'Kontynuacja · ' : ''}${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · ziarno ${l.params.seed}`;
     // przy kontynuacji tryb, ustawienia i frakcje pochodzą z zapisu
     $('lobbyHost').classList.toggle('hidden', !!l.load);
     $('lobbyPlayers').replaceChildren(...l.players.map((p, i) => {
       const dot = el('i'); dot.style.background = TEAM_COLORS[playerColor(i)];
-      const house = l.kor?.rows.find(r => r.lord === p.name || r.pick === p.name);
-      if (house && l.load) dot.style.background = TEAM_COLORS[playerColor(house.team)];
+      const house = l.kor?.rows.find(r => r.lord === p.name || r.pick === p.name || r.co?.some(c => c.name === p.name));
+      if (house) dot.style.background = TEAM_COLORS[playerColor(house.team)];
       const name = el('span', { textContent: p.name + (i === l.host ? ' (gospodarz)' : '') + (i === l.you ? ' – Ty' : '') + (p.connected ? '' : ' · rozłączony') + (house ? ` · ${house.name}` : l.kor && l.load ? ' · wybierz ród' : '') });
       if (i === l.you && !l.load) {
         const s = el('select', { title: 'Twoja frakcja' });
@@ -880,7 +893,9 @@ import { GameAudio } from './audio';
       if (m.ses) {
         // Korona w sesjach: bez konta serwera; powitanie i list od namiestnika
         koronaWelcome = m.text;
-        if (m.report?.length) showReport('List od namiestnika', m.report);
+        // spóźniony gracz właśnie objął ród albo dołączył: okno wyboru rodu znika, a list „Witaj w rodzie” jest na wierzchu
+        if (m.title) modal($('koronaBox'), false);
+        if (m.report?.length) showReport(m.title ?? 'List od namiestnika', m.report);
         return;
       }
       const url = lastJoin?.url ?? koronaWs();
@@ -894,8 +909,10 @@ import { GameAudio } from './audio';
     kme(me) { koronaMe = me; koronaUi(); },
     kinfo(info) {
       if (info.ses) {
-        const was = koronaInfo?.ses?.over;
+        const was = koronaInfo?.ses?.over, first = !koronaInfo?.ses;
         koronaInfo = info;
+        // 0.65: spóźniony gracz trafia do trwającego wieczoru jako widz: od razu okno Korony z wyborem rodu
+        if (first && game instanceof NetSession && game.watch && game.opts.kses && !info.ses.over) modal($('koronaBox'), true);
         if (info.ses.over && !was && game instanceof NetSession) showReport('Koniec sezonu Korony', [`${info.ses.over.winner}: ${info.ses.over.why}.`, ...info.houses.slice().sort((a, b) => b.lands - a.lands).map((h, i) => `${i + 1}. ${h.name}: ${landsPl(h.lands)}${h.elder ? ` · ${h.elder}` : ' · komputer'}`), ...info.seasonTop.slice(0, 5).map(r => `Chwała: ${r.name} ${r.glory}`)]);
         koronaUi();
         return;
@@ -1086,7 +1103,11 @@ import { GameAudio } from './audio';
     if (koronaInfo?.ses) $('eveningBtn').classList.toggle('hidden', !game?.dev.wr || !eveningMine());
     if (isOpen($('koronaBox'))) {
       const acc = loadAccount(lastJoin?.url ?? koronaWs());
-      renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession ? game.me : -1, pick: -1, me: acc?.name, colors: TEAM_COLORS, onPick: null, onEvening: koronaInfo?.ses && game?.dev.wr && eveningMine() ? () => { modal($('koronaBox'), false); $('eveningBtn').click(); } : undefined });
+      const late = koronaInfo?.ses && game instanceof NetSession && game.watch && game.opts.kses;
+      renderKorona($('koronaBoxInfo'), koronaInfo, { mine: game instanceof NetSession && !game.watch ? game.me : -1, pick: -1, me: late ? lastJoin?.name : acc?.name, colors: TEAM_COLORS, onPick: null,
+        onEvening: koronaInfo?.ses && game?.dev.wr && eveningMine() && !late ? () => { modal($('koronaBox'), false); $('eveningBtn').click(); } : undefined,
+        // 0.65: spóźniony gracz (widz) obejmuje ród komputera albo dołącza do rodu kolegi w trakcie wieczoru
+        onLate: late ? (t, join) => net.send({ t: 'kpick', house: t, join }) : undefined });
       renderMe($('koronaMe'), inKoronaNow() ? koronaMe : null, {
         invite: () => net.send({ t: 'khouse', newInvite: true }),
         kick: name => { if (confirm(`Wyrzucić ${name} z rodu? Stary kod zaproszenia przestanie działać.`)) net.send({ t: 'khouse', kick: name }); },
@@ -2913,7 +2934,7 @@ import { GameAudio } from './audio';
     {
       const d = game.dev;
       if (game.mode !== 'bitwa') { const ec = chip(`Epoka ${d.era + 1} z 5: ${EPOCHS[d.era].name}`, '♜', EPOCHS[d.era].name, ''); ec.classList.add('era'); parts.push(ec); }
-      if (d.uni) parts.push(el('span', { className: 'wave', title: 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, wygrywa', textContent: `${d.uni.team === game.me ? 'Jednoczysz krainę' : `${game.names[d.uni.team]} jednoczy`} ${Math.floor(d.uni.left / 60)}:${String(d.uni.left % 60).padStart(2, '0')}` }));
+      if (d.uni) parts.push(el('span', { className: 'wave', title: d.ug ? 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, zdobywa chwałę zjednoczyciela (Korona: sezonu to nie kończy)' : 'Zjednoczenie ludów: kto utrzyma poparcie ludów i przewagę ziem, wygrywa', textContent: `${d.uni.team === game.me ? 'Jednoczysz krainę' : `${game.names[d.uni.team]} jednoczy`} ${Math.floor(d.uni.left / 60)}:${String(d.uni.left % 60).padStart(2, '0')}` }));
       const btn = $('devBtn');
       // runda 12: na telefonie przycisk stoi zaraz po Menu i niesie nazwę epoki (chip epoki w pasku surowców był poza ekranem)
       const bl = `${d.pts > 0 ? `Rozwój ★${d.pts}` : 'Rozwój'}|${game.mode !== 'bitwa' ? EPOCHS[d.era].name : ''}`;
@@ -4638,7 +4659,9 @@ import { GameAudio } from './audio';
       const lines: Node[] = [el('b', { textContent: 'Zjednoczenie ludów' }), el('br'),
         el('span', { className: me.majority ? 'ok' : 'no', textContent: `${me.majority ? '✓' : '✗'} Ludy po twojej stronie: ${me.friends} z ${me.total} (potrzeba więcej niż połowy; sojusznik albo wasal)` }), el('br'),
         el('span', { className: me.ahead ? 'ok' : 'no', textContent: `${me.ahead ? '✓' : '✗'} Ziemie: ${me.land}, najsilniejszy rywal: ${me.rival} (potrzeba o 25% więcej)` }), el('br'),
-        el('span', { className: 'sub', textContent: u ? `${u.team === game.me ? 'Jednoczysz krainę' : `${game.names[u.team]} jednoczy krainę`}: zostało ${Math.floor(u.left / 60)}:${String(u.left % 60).padStart(2, '0')}` : `Gdy oba warunki spełnisz, po ${UNITY_TIME / 60} minutach wygrasz.` })];
+        el('span', { className: 'sub', textContent: u ? `${u.team === game.me ? 'Jednoczysz krainę' : `${game.names[u.team]} jednoczy krainę`}: zostało ${Math.floor(u.left / 60)}:${String(u.left % 60).padStart(2, '0')}`
+          : d.ug ? (d.ug.includes(game.me) ? 'Twój ród zjednoczył już ludy w tym sezonie: chwała zjednoczyciela jest twoja (drugi raz się nie liczy).' : `Korona: gdy oba warunki spełnisz, po ${UNITY_TIME / 60} minutach ród zdobędzie chwałę zjednoczyciela (raz w sezonie; sezonu to nie kończy — o koronie rozstrzygają ziemie).`)
+          : `Gdy oba warunki spełnisz, po ${UNITY_TIME / 60} minutach wygrasz.` })];
       kids.push(el('div', { className: 'uni' }, ...lines));
     }
     $('devBody').replaceChildren(...kids);

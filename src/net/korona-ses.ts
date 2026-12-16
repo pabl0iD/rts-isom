@@ -543,7 +543,10 @@ export class KoronaSes {
       news: worldNews(g, wallNow, this.eveFrom, this.houses),
       ses: {
         evening: this.evening(g), played: Math.round(g.time), length: this.rules.seasonSec, host,
-        evenings: this.evenings.slice(-12).map(e => ({ no: e.no, at: e.at, who: [...e.who], ...lead(e.rep) })),
+        evenings: this.evenings.slice(-12).map(e => {
+          const uni = g.chronicle.entries.filter(c => c.k === 'unity' && c.t >= e.from && c.t <= e.to && c.tm && c.tm[0] < this.houses).map(c => HOUSES[c.tm![0]]);
+          return { no: e.no, at: e.at, who: [...e.who], ...lead(e.rep), ...(uni.length ? { uni } : {}) };
+        }),
         over: this.summary ? { winner: this.summary.winner, why: this.summary.why } : undefined,
         ...(g.unified.length ? { unified: [...g.unified] } : {}),
       },

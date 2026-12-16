@@ -36,6 +36,16 @@ Pełne zasady Korony (rody, ziemie z łańcuchem od stolicy, korona, sezon, chwa
    Nowy gracz w poczekalni klika **Obejmij** przy wolnym rodzie (10 minut rozejmu ze wszystkimi).
 5. Gdy ktoś ma nowszy zapis tego samego sezonu, poczekalnia to pokaże: wtedy niech on założy pokój.
 
+Od 0.65:
+- **Wspólne rządy:** w poczekalni **Dołącz do rodu** przy rodzie kolegi (w nowym sezonie przy dowolnym graczu, w kolejnych
+  wieczorach, gdy ktoś z tego rodu jest w pokoju). Do 4 władców w rodzie: wspólne wojsko, budowle i skarbiec; skarbiec,
+  dyplomację, wiarę i doktrynę prowadzi starszy rodu (najdawniejszy członek w grze). Każdy wraca na swój ród po imieniu;
+  namiestnik przejmuje ród dopiero, gdy nie ma w grze nikogo z jego władców.
+- **Spóźnieni:** kto dołączy kodem do trwającego wieczoru, najpierw ogląda grę, a w oknie Korony wybiera **Obejmij**
+  (ród komputera: wojsko, budowle i skarbiec zostają, 10 minut rozejmu) albo **Dołącz do rodu** kolegi, który jest w grze.
+  Nowy władca dostaje list „Witaj w rodzie”.
+- **Zjednoczenie ludów** nie kończy sezonu: ród dostaje wpis w kronice i 150 chwały dla każdego grającego członka (raz w sezonie).
+
 Test na jednym komputerze z lokalnym pośrednikiem: `npx peerjs --port 9000` i dwie karty z `?peer=localhost:9000`.
 
 ## Plan B: serwer na twoim komputerze i tunel Cloudflare

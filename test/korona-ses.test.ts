@@ -2,6 +2,7 @@
 // Nowy sezon, wyjście i powrót (namiestnik, tarcza, list), chwała, „Zakończ wieczór”, kontynuacja u innego gospodarza,
 // wieczór niedomknięty, odrodzenie, wygasanie członkostwa, korona i koniec sezonu, determinizm, zgodność zapisów,
 // rozmiar zapisu, świat żyje 2 h, wydajność (pętla A* chłopów). Bez sieci: RoomServer i łącza w pamięci.
+// 0.65: 16–18 zjednoczenie ludów (chwała), wspólne rządy rodu, wejście w trakcie wieczoru (same nowe: SESJE_NOWE=1).
 // Uruchom: npm run test:sesje
 import { createHash } from 'node:crypto';
 import { RoomServer, type Conn } from '../src/net/rooms';

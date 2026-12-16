@@ -98,7 +98,7 @@ export interface KoronaInfo {
 /** 0.64: Korona w sesjach — wieczór, czas sezonu i kronika wieczorów (zamiast dni i dat serwera). */
 export interface KoronaSesInfo {
   evening: number; played: number; length: number; host: string;
-  evenings: { no: number; at: number; who: string[]; lead: string; leadLands: number }[];
+  evenings: { no: number; at: number; who: string[]; lead: string; leadLands: number; /** 0.65: rody, które w tym wieczorze zjednoczyły ludy. */ uni?: string[] }[];
   /** Ród, który kończy wieczory (gospodarz); podsumowanie zakończonego sezonu. */
   over?: { winner: string; why: string };
   /** 0.65: rody, które w tym sezonie zjednoczyły ludy (kolejno). */
