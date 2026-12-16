@@ -22,6 +22,22 @@ Grę sieciową można przerwać i dokończyć kiedy indziej, bez serwera i bez V
 
 Nie ma w tym nic do konfigurowania. Ważne jest tylko to samo imię w obu sesjach.
 
+## Korona w sesjach (od 0.64): świat na wiele wieczorów
+
+Pełne zasady Korony (rody, ziemie z łańcuchem od stolicy, korona, sezon, chwała, tarcza, namiestnik z listem) bez serwera:
+świat liczy się w przeglądarce gospodarza i stoi, gdy on wyjdzie.
+
+1. Gospodarz zakłada pokój jak wyżej i w poczekalni wybiera kartę **Korona w sesjach** oraz liczbę rodów (4, 6 albo 8; mapa 512).
+   Ludzie dostają rody po kolei, resztę prowadzi komputer. Przy 8 rodach gospodarz powinien grać z komputera.
+2. **Rozpocznij grę.** Korona: 45% ziem trzymane łącznie przez godzinę gry; sezon trwa 16 h gry (6–7 wieczorów).
+3. Na koniec wieczoru gospodarz klika **Zakończ wieczór**: raport w kronice, zapis u wszystkich, pauza.
+4. Następnym razem **dowolny** z was: Menu → Przez sieć → **Kontynuuj Koronę** (albo plik `.korona` przez **Wczytaj z pliku**).
+   Reszta dołącza kodem pod tym samym imieniem i wraca na swój ród; kto był nieobecny, dostaje list od namiestnika.
+   Nowy gracz w poczekalni klika **Obejmij** przy wolnym rodzie (10 minut rozejmu ze wszystkimi).
+5. Gdy ktoś ma nowszy zapis tego samego sezonu, poczekalnia to pokaże: wtedy niech on założy pokój.
+
+Test na jednym komputerze z lokalnym pośrednikiem: `npx peerjs --port 9000` i dwie karty z `?peer=localhost:9000`.
+
 ## Plan B: serwer na twoim komputerze i tunel Cloudflare
 
 Serwer gry uruchamiasz na swoim komputerze, a darmowy tunel Cloudflare daje mu publiczny adres `https://…trycloudflare.com`. Nie trzeba konta, domeny ani przekierowania portów w routerze. Kolega niczego nie instaluje: otwiera link w przeglądarce, na komputerze albo na telefonie.

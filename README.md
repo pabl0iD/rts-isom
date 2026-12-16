@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.63.1)
+# Korona: izometryczny RTS (wersja 0.64.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,46 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.64: **Korona w sesjach (bez serwera).**
+- **Pełne zasady Korony w grze przez sieć**, liczone w przeglądarce gospodarza (połączenie bezpośrednie) albo na serwerze meczowym:
+  w poczekalni trzecia karta trybu **Korona w sesjach** i wybór liczby rodów (4 / 6 / 8, mapa 512, kontynent).
+  Ludzie dostają rody po kolei, resztę prowadzi komputer (pełny komputer z badaniami epok).
+- **Korona** dla jednego rodu za 45% ziem trzymane łącznie przez **60 min gry** (ziemia zmienia pana po 5 min przewagi);
+  **sezon 16 h gry** (6–7 wieczorów), potem wygrywa ród z największą liczbą ziem. Zjednoczenie ludów w sesjach nie kończy sezonu
+  (w świecie samych rodów komputera kończyło go w ok. 70. minucie). Tempo rozwoju ×5 epoki, ×2 badania od Księstwa,
+  księgi i sól ×0,09 (namiestnik w epoce Korona po ok. 9,6 h gry, aktywny gracz w 3.–4. wieczorze).
+- **Wieczory:** „Zakończ wieczór” (tylko gospodarz, z potwierdzeniem) zapisuje grę u wszystkich (miejsca `kor-<ziarno>`
+  i `kor-<ziarno>-auto`, zapis v3 z polem `korona`) i pokazuje podsumowanie wieczoru. Następnym razem **dowolny** gracz:
+  Menu → Przez sieć → **Kontynuuj Koronę** (także z listy zapisów i z pliku `.korona`). Zapis z niedomkniętym wieczorem
+  sprzed ponad 2 h domyka się sam. Gdy ktoś ma nowszy zapis tego sezonu albo inną wersję gry, poczekalnia ostrzega.
+- **Rody:** członek wraca na swój ród po imieniu; nowy gracz w poczekalni klika **Obejmij** przy wolnym rodzie
+  (10 min rozejmu, zapas w ruinie; oblegany ród tylko 3 min). Kto opuści 2 wieczory z rzędu i grał < 15 min, traci ród.
+  Jedna osoba = jeden ród (wspólne rządy w 0.65).
+- **Nieobecni:** namiestnik (z badaniami epok), tarcza po 10 min nieobecności i 15 min spokoju, odrodzenie pokonanego
+  rodu po 10 min (ród komputera po 20), **list od namiestnika** z linią na każdy opuszczony wieczór.
+- **Chwała** jak na serwerze (co 5 min z rozkazem: 1 + ziemie + bitwy), najwyżej 36 okresów **na wieczór**, premie za miejsce
+  300/150/75; okno **Korona** w grze: wieczór i czas sezonu, rody, postęp korony, wieści wieczoru, chwała, **kronika wieczorów**.
+- **Wspólne zasady** serwera i sesji w `src/sim/korona-rules.ts` (serwer Korony bez zmiany zachowania: ślad przed i po identyczny).
+- **Poprawka wydajności (wszędzie):** chłopi szukali drogi do niedostępnego złota i żelaza co 0,3 s (62% czasu symulacji
+  świata 512 od 15.–20. minuty). Teraz po dwóch próbach bez drogi pomijają złoże (pamięć drużyny 10 min, także dla komputera
+  i namiestnika) i szukają innego; pojedyncze wyszukiwanie nie przekracza reszty budżetu kroku. `REPLAY_VERSION` 4.
+- **Wydajność** (`npm run sesje:perf -- 512 <rody> <min>`, node 22, wszystkie rody pod komputerem z odrodzeniami, migawki 15 Hz;
+  ms na krok symulacji, okno 10 min gry):
+
+  | Świat | 20. min | 30. min | 40.–60. min | p99 (najgorsze okno) | zapis |
+  |---|---|---|---|---|---|
+  | 512 / 6, przed poprawką | 1,46 | 5,29 (A* 5,2 tys. węzłów/krok) | — | 18,5 | 0,53 MB |
+  | **512 / 6, 0.64** | 1,34 | **2,25** | 2,7–3,0 | **19,7** | 0,58 MB |
+  | 512 / 4, przed (pomiar projektanta) | 13,98 | — | — | 30 | — |
+  | 512 / 4, 0.64 | 1,29 | 6,08 | — | 23,9 | 0,46 MB |
+  | 512 / 8, przed (pomiar projektanta) | 12,2–15,1 | 22,95 | — | 39–65 (najdłuższy krok 300 ms) | 0,66 MB |
+  | 512 / 8, 0.64 | 3,11 | 6,36 | — | 30,7 (najdłuższy krok 54 ms) | 0,71 MB |
+
+  Migawki dla wszystkich rodów dokładają 0,5–1,9 ms na krok. Przy 4 i 8 rodach od 30. min zostaje koszt marszów wojska komputera
+  (A* 6–7 tys. węzłów/krok) — 8 rodów nadal tylko z dopiskiem „gospodarz na komputerze”.
+- Testy: `npm run test:sesje` (nowy sezon, powrót i list, chwała, wieczory, kontynuacja u innego gospodarza, odrodzenie,
+  wygasanie, korona i koniec sezonu, determinizm, zgodność zapisów, świat żyje 2 h, wydajność).
 
 W wersji 0.63: **przebudowa drzewa badań (część 2): sól i żupy, trofea, trebusz i reszta drzewa.**
 - **Sól**, drugi rzadki surowiec (nie ma jej na targu):
@@ -825,6 +865,8 @@ załóż pokój i podaj znajomym czteroliterowy kod. W pokoju każdy wybiera fra
 - **Ta sama sieć (LAN):** znajomi otwierają `http://<adres-IP-twojego-komputera>:8080`.
 - **Przez internet:** instrukcja krok po kroku dla VPS (systemd, HTTPS przez Caddy): [docs/serwer-vps.md](docs/serwer-vps.md).
 - **Rozłączenie:** wejdź do tego samego pokoju pod tym samym imieniem, a wrócisz na swoje miejsce.
+- **Korona w sesjach (0.64):** karta trybu w poczekalni; świat Korony na wiele wieczorów, zapis u każdego, gospodarzem
+  kolejnego wieczoru może być każdy (opis: [docs/gra-z-kolega.md](docs/gra-z-kolega.md)). Działa także bez serwera (przez przeglądarkę).
 
 Serwer jest autorytatywny: liczy grę tym samym kodem `src/sim/game.ts`, przyjmuje tylko komendy i 15 razy na sekundę
 wysyła każdemu binarną migawkę. Migawka jest różnicowa (jednostka trafia do niej tylko, gdy się zmieniła), więc
