@@ -252,7 +252,7 @@ export function chronText(e: ChronEntry, names: string[]): string {
     case 'defeat': return `${nm(e.tm![0])} odpada z gry: ${e.s}.`;
     case 'session': {
       const [ev, st, ...r] = e.n!;
-      if (st) return `Wieczór ${ev} Wielkiej Wojny: gra toczy się dalej.`;
+      if (st) return `Wieczór ${ev}: gra toczy się dalej.`;
       const rows: string[] = [];
       for (let i = 0; i + 4 < r.length + 1; i += 5) rows.push(`${nm(r[i])}: ziemie ${r[i + 1]}, budowle ${r[i + 2]}, wojsko ${r[i + 3]}, złoto ${r[i + 4]}`);
       return `Koniec wieczoru ${ev}. ${rows.join('; ')}.`;
