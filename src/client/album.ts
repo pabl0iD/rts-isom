@@ -10,6 +10,7 @@ import { Format, LatopisCard, drawLatopis, fontsReady, shareImage } from './pami
 import { Chwile, Shot } from './chwile';
 import { AlbumRow, albumDelete, albumList, albumPut } from './saves';
 import { TEAM_COLORS } from './sprites';
+import { Powieksz } from './powieksz';
 
 declare const __VERSION__: string;
 
@@ -104,9 +105,12 @@ type El = <K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string,
 
 export class AlbumUI {
   private shown: { row: AlbumRow<LatopisCard>; map: CanvasImageSource | null; imgs: CanvasImageSource[]; fmt: Format; page: HTMLCanvasElement } | null = null;
+  /** 0.68: stronica na pełnym ekranie z powiększaniem palcami (telefon). */
+  readonly zoom = new Powieksz();
   constructor(private $: (id: string) => HTMLElement, private el: El, private modal: (box: HTMLElement, on: boolean) => void, private tip: (t: string) => void) {
+    $('latImg').addEventListener('click', () => { if (this.shown) this.zoom.show(this.shown.page); });
     $('albumClose').addEventListener('click', () => modal($('albumBox'), false));
-    $('latClose').addEventListener('click', () => modal($('latBox'), false));
+    $('latClose').addEventListener('click', () => { this.zoom.close(); modal($('latBox'), false); });
     $('latShare').addEventListener('click', () => void this.share());
     $('latFmt').addEventListener('click', () => { if (this.shown) { this.shown.fmt = this.shown.fmt === 'pion' ? 'poziom' : 'pion'; this.redraw(); } });
     $('latDel').addEventListener('click', async () => {

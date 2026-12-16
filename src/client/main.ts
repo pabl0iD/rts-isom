@@ -4837,7 +4837,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
   $('chronAlbum').addEventListener('click', () => void albumUI.openAlbum());
   $('menuAlbum').addEventListener('click', () => void albumUI.openAlbum());
   $('reportLat').addEventListener('click', () => { if (lastPamiatka) { modal($('reportBox'), false); void albumUI.openRow(lastPamiatka.row, lastPamiatka.map); } });
-  addEventListener('keydown', e => { if (e.key === 'Escape') { if (isOpen($('latBox'))) { modal($('latBox'), false); e.stopImmediatePropagation(); } else if (isOpen($('albumBox'))) { modal($('albumBox'), false); e.stopImmediatePropagation(); } } }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape') { if (albumUI.zoom.open) { albumUI.zoom.close(); e.stopImmediatePropagation(); } else if (isOpen($('latBox'))) { modal($('latBox'), false); e.stopImmediatePropagation(); } else if (isOpen($('albumBox'))) { modal($('albumBox'), false); e.stopImmediatePropagation(); } } }, true);
   // 0.61: karta bohatera i Poczet
   $('hcClose').addEventListener('click', () => modal($('heroCardBox'), false));
   $('hcShare').addEventListener('click', () => { if (cardShown) void shareCard(cardShown.c, `${cardShown.d.name} ${cardShown.d.epithet}`.trim()); });
@@ -5185,6 +5185,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
   history.pushState({ korona: 1 }, '');
   addEventListener('popstate', () => {
     history.pushState({ korona: 1 }, '');
+    if (albumUI.zoom.open) { albumUI.zoom.close(); return; }
     const open = [$('latBox'), $('albumBox'), helpBox, diploBox, endBox].find(isOpen);
     if (open) { modal(open, false); return; }
     if (isOpen(chatBox)) { closeChat(); return; }

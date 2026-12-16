@@ -39,6 +39,11 @@ button.primary{width:100%;margin-top:12px;background:linear-gradient(180deg,#8a5
 .latopis .frame{width:min(760px,100%);text-align:center}
 .lat{margin:2px auto 10px;width:min(100%,560px,calc((100dvh - 120px) * .8));box-shadow:0 10px 30px rgba(0,0,0,.6);border-radius:4px;overflow:hidden}
 .lat.poziom{width:100%}
+.lat{position:relative;cursor:zoom-in}.lat::after{content:'Powiększ';position:absolute;right:8px;bottom:8px;padding:3px 9px;border-radius:12px;background:rgba(30,19,9,.82);border:1px solid #c9a04a;color:#f4dfa8;font:600 12px/1.3 Cinzel,Georgia,serif;pointer-events:none}
+.zoomview{position:fixed;inset:0;z-index:9;background:rgba(6,4,2,.94);overflow:hidden;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}.zoomview[hidden]{display:none}
+.zoomview canvas{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 10px 30px rgba(0,0,0,.7);border-radius:3px;will-change:transform}
+.zoomview .zclose{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));width:46px;height:46px;min-height:0;padding:0;border-radius:50%;font-size:22px;line-height:1;background:rgba(30,19,9,.9);border:1px solid #c9a04a;color:#f4dfa8;z-index:1}
+.zoomview .zhint{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100vw - 24px);padding:6px 14px;border-radius:16px;background:rgba(30,19,9,.9);border:1px solid #c9a04a;color:#f4dfa8;font-size:13px;text-align:center;pointer-events:none;transition:opacity .4s}.zoomview .zhint.off{opacity:0}
 .latopis .row{margin-bottom:10px}
 .shots figcaption{text-align:center}
 @media (min-width:760px) and (min-aspect-ratio:1/1){
