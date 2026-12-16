@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.64.0)
+# Korona: izometryczny RTS (wersja 0.65.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,29 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.65: **Korona w sesjach, część 2.**
+- **Zjednoczenie ludów w Koronie nie kończy sezonu** (serwer i sesje, wspólna zasada w `korona-rules.ts`): ród, który
+  utrzyma poparcie większości ludów i przewagę ziem przez 4 minuty, dostaje wpis w kronice i **150 chwały** dla każdego
+  członka, który w sezonie grał (choć jeden okres chwały). Każdy ród **raz w sezonie** (`unified` w zapisie), inne rody mogą
+  zjednoczyć ludy po nim. Korona bez zmian (45% ziem przez 60 min w sesjach, zasady serwera jak dotąd). Zwykłe gry: zjednoczenie
+  wygrywa jak dawniej.
+- **Wspólne rządy rodu:** w poczekalni **Dołącz do rodu** obok **Obejmij** (nowy sezon: do rodu innego gracza; kolejne
+  wieczory: do rodu, z którego ktoś jest w pokoju). Do 4 władców w rodzie: ta sama drużyna, wspólne wojsko, budowle i skarbiec.
+  Skarbiec, dyplomację, wiarę i doktrynę prowadzi starszy rodu (najdawniejszy członek w grze); starszy, który nie jest
+  założycielem, daje daninę i handluje z limitem na godzinę gry (jak na serwerze). Każdy wraca na swój ród po imieniu, namiestnik
+  przejmuje ród dopiero, gdy nie ma w grze nikogo z jego ludzi. **Chwała** osobno: każdy władca za własne rozkazy (co 5 min:
+  1 + ziemie rodu + bitwy); premie za miejsce i za zjednoczenie dostaje każdy grający członek; okno Korony i poczekalnia pokazują
+  wszystkich władców i chwałę rodu (sumę).
+- **Wejście w trakcie wieczoru:** kto dołączy kodem do trwającego wieczoru, najpierw ogląda grę, a okno Korony otwiera się samo
+  z wyborem: **Obejmij** ród komputera (stan rodu bez zmian, 10 min rozejmu, zapas w ruinie) albo **Dołącz do rodu** kolegi,
+  który jest w grze. Nowy władca dostaje list **„Witaj w rodzie”** (stan rodu, rozejm, kto rządzi, chwała, powrót po imieniu).
+- Drobne: „ziarno” zamiast „seed” w menu i poczekalni. Format zapisu bez zmian (v3; stare zapisy mają jednego członka na ród).
+- **Testy:** `test:sesje` 88 sprawdzeń (nowe 16–18: zjednoczenie daje chwałę i nie kończy sezonu, raz na ród; dwoje ludzi
+  w jednym rodzie po zapisie i powrocie, starszy i limit daniny; wejście w trakcie wieczoru, objęcie rodu komputera bez utraty
+  stanu, dołączenie do rodu; w świecie 512/6 zjednoczenie w 69. minucie nie kończy już gry); `test:korona` (pamięć i PostgreSQL)
+  z chwałą zjednoczyciela na serwerze; zapis v3 z 0.64 wczytuje się z wspólnymi rządami. Ślad A serwera Korony
+  (`9eaa2dbe84fa69ac` na symulacji 0.64) bez zmian: w tym przebiegu zjednoczenie nie zachodzi.
 
 W wersji 0.64: **Korona w sesjach (bez serwera).**
 - **Pełne zasady Korony w grze przez sieć**, liczone w przeglądarce gospodarza (połączenie bezpośrednie) albo na serwerze meczowym:
@@ -25,7 +48,7 @@ W wersji 0.64: **Korona w sesjach (bez serwera).**
   sprzed ponad 2 h domyka się sam. Gdy ktoś ma nowszy zapis tego sezonu albo inną wersję gry, poczekalnia ostrzega.
 - **Rody:** członek wraca na swój ród po imieniu; nowy gracz w poczekalni klika **Obejmij** przy wolnym rodzie
   (10 min rozejmu, zapas w ruinie; oblegany ród tylko 3 min). Kto opuści 2 wieczory z rzędu i grał < 15 min, traci ród.
-  Jedna osoba = jeden ród (wspólne rządy w 0.65).
+  Jedna osoba = jeden ród (wspólne rządy od 0.65).
 - **Nieobecni:** namiestnik (z badaniami epok), tarcza po 10 min nieobecności i 15 min spokoju, odrodzenie pokonanego
   rodu po 10 min (ród komputera po 20), **list od namiestnika** z linią na każdy opuszczony wieczór.
 - **Chwała** jak na serwerze (co 5 min z rozkazem: 1 + ziemie + bitwy), najwyżej 36 okresów **na wieczór**, premie za miejsce

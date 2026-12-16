@@ -14869,6 +14869,7 @@ function devView(g, team) {
     needs: era2 < 4 ? eraNeeds(g, team, era2 + 1) : [],
     uni: u ? { team: u.team, left: Math.max(0, Math.ceil(UNITY_TIME - (g.time - u.since))) } : null,
     me: me ? { friends: me.friends, total: me.total, land: me.land, rival: me.rival, majority: me.majority, ahead: me.ahead } : null,
+    ...g.unityGlory ? { ug: [...g.unified] } : {},
     dyn: dynView(g, team),
     pl: placesView(g, team),
     mi: missionsView(g, team),
@@ -17682,6 +17683,10 @@ var Chronicle = class {
     }
   }
   /** Wieczór Wielkiej Wojny: początek albo koniec z raportem [drużyna, krainy, budowle, wojsko, złoto]×n. */
+  /** 0.65, Korona: ród zjednoczył ludy krainy (n: który z kolei w sezonie). */
+  unity(g, team, nth) {
+    this.add(g, { t: g.time, k: "unity", w: 3, tm: [team], n: [nth] });
+  }
   session(g, evening, start, report) {
     this.add(g, { t: g.time, k: "session", w: start ? 2 : 3, n: [evening, start ? 1 : 0, ...report] });
   }
@@ -17775,6 +17780,8 @@ function chronText(e, names) {
     }
     case "trade":
       return `${nm(e.tm[0])}: otwarto szlak kupiecki do portu (${e.pl}).`;
+    case "unity":
+      return `${nm(e.tm[0])} jednoczy ludy krainy${(e.n?.[0] ?? 1) > 1 ? ` (${e.n[0]}. zjednoczenie w sezonie)` : ""}: ludy staj\u0105 za rodem, a r\xF3d zdobywa chwa\u0142\u0119 zjednoczyciela.`;
     case "win":
       return `Koniec wojny. Zwyci\u0119stwo: ${e.tm.map(nm).join(", ")}.`;
     case "news":
@@ -18292,10 +18299,13 @@ var Game = class _Game {
    */
   unreach = /* @__PURE__ */ new Map();
   /**
-   * 0.64: bez zwycięstwa przez zjednoczenie ludów (Korona w sesjach: sezon 16 h rozstrzyga korona albo czas; zjednoczenie
-   * kończyło świat w ok. 70. minucie). Nie w zapisie: ustawia je Korona w sesjach przy każdym starcie.
+   * 0.65: Korona (serwer i sesje): zjednoczenie ludów nie kończy gry, tylko daje rodowi chwałę (wpis `unity` w kronice;
+   * chwałę liczy korona-rules). Każdy ród raz na sezon (`unified`). Nie w zapisie: ustawia je `applyKoronaRules` przy starcie.
+   * Zwykłe gry: zjednoczenie wygrywa jak dotąd.
    */
-  noUnity = false;
+  unityGlory = false;
+  /** 0.65, Korona: rody, które w tym sezonie już zjednoczyły ludy (kolejność zjednoczeń). */
+  unified = [];
   ugrid = /* @__PURE__ */ new Map();
   bgrid = /* @__PURE__ */ new Map();
   gridCols;
@@ -23130,9 +23140,10 @@ var Game = class _Game {
   }
   /** Zwycięstwo przez zjednoczenie: większość ludów po twojej stronie i przewaga ziem, utrzymane przez UNITY_TIME. */
   updateUnity() {
-    if (this.mode !== "podboj" || !this.nations || this.winners !== null || this.steps % 60 || this.noUnity) return;
+    if (this.mode !== "podboj" || !this.nations || this.winners !== null || this.steps % 60) return;
+    const glory = this.unityGlory;
     let cand = -1;
-    for (const t of this.contenders()) if (!this.defeated[t] && unityFor(this, t).ok) {
+    for (const t of this.contenders()) if (!this.defeated[t] && !(glory && this.unified.includes(t)) && unityFor(this, t).ok) {
       cand = t;
       break;
     }
@@ -23147,8 +23158,15 @@ var Game = class _Game {
     if (!u || u.team !== cand) {
       this.unity = { team: cand, since: this.time };
       for (const t of this.contenders()) if (!this.players[t].bot) {
-        this.story(t, t === cand ? `Ludy krainy staj\u0105 po twojej stronie! Utrzymaj ich poparcie i przewag\u0119 ziem przez ${UNITY_TIME / 60} minuty, a zjednoczysz krain\u0119 pod swoj\u0105 koron\u0105.` : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zwyci\u0119\u017Cy, chyba \u017Ce odbierzesz mu poparcie lud\xF3w albo przewag\u0119 ziem.`, -1);
+        this.story(t, glory ? t === cand ? `Ludy krainy staj\u0105 po twojej stronie! Utrzymaj ich poparcie i przewag\u0119 ziem przez ${UNITY_TIME / 60} minuty, a r\xF3d zdob\u0119dzie chwa\u0142\u0119 zjednoczyciela (sezonu to nie ko\u0144czy).` : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zdob\u0119dzie chwa\u0142\u0119 zjednoczyciela, chyba \u017Ce odbierzesz mu poparcie lud\xF3w albo przewag\u0119 ziem.` : t === cand ? `Ludy krainy staj\u0105 po twojej stronie! Utrzymaj ich poparcie i przewag\u0119 ziem przez ${UNITY_TIME / 60} minuty, a zjednoczysz krain\u0119 pod swoj\u0105 koron\u0105.` : `${this.names[cand]} jednoczy ludy krainy! Za ${UNITY_TIME / 60} minuty zwyci\u0119\u017Cy, chyba \u017Ce odbierzesz mu poparcie lud\xF3w albo przewag\u0119 ziem.`, -1);
       }
+      return;
+    }
+    if (this.time - u.since >= UNITY_TIME && glory) {
+      this.unified.push(u.team);
+      this.unity = null;
+      this.chronicle.unity(this, u.team, this.unified.length);
+      for (const t of this.humanTeams()) this.story(t, t === u.team ? `Tw\xF3j r\xF3d jednoczy ludy krainy! Kronika zapisze to imi\u0119, a r\xF3d zdobywa chwa\u0142\u0119 zjednoczyciela. O koronie dalej rozstrzygaj\u0105 ziemie.` : `${this.names[u.team]} jednoczy ludy krainy i zdobywa chwa\u0142\u0119 zjednoczyciela. O koronie dalej rozstrzygaj\u0105 ziemie.`, -1);
       return;
     }
     if (this.time - u.since >= UNITY_TIME) {
@@ -23171,6 +23189,7 @@ var Game = class _Game {
       techPace: { ...this.techPace },
       players: this.players.map((p) => ({ res: { ...p.res }, rare: { ...p.rare }, libs: p.libs, techs: [...p.techs], relics: [...p.relics], dev: JSON.parse(JSON.stringify(p.dev)), faith: p.faith ?? null, dyn: p.dyn ? JSON.parse(JSON.stringify(p.dyn)) : void 0, steward: p.steward ? JSON.parse(JSON.stringify(p.steward)) : void 0, retreat: p.retreat || void 0, patron: p.patron, patronAt: p.patronAt, volleyAt: p.volleyAt, bless: p.bless ? [...p.bless] : void 0, strike: p.strike ? [...p.strike] : void 0, trophies: p.trophies?.length ? [...p.trophies] : void 0, saltDole: p.saltDole || void 0 })),
       unity: this.unity ? { ...this.unity } : null,
+      unified: this.unified.length ? [...this.unified] : void 0,
       allied: this.allied.map((r) => [...r]),
       active: [...this.active],
       defeated: [...this.defeated],
@@ -23286,6 +23305,7 @@ var Game = class _Game {
       }
     });
     this.unity = d.unity ?? null;
+    this.unified = [...d.unified ?? []];
     this.allied = d.allied;
     this.active = d.active;
     this.defeated = d.defeated;
@@ -23565,6 +23585,10 @@ var GLORY_EVERY = 300;
 var GLORY_WINDOWS = 36;
 var PLACE_BONUS = [300, 150, 75];
 var MIN_ACTIVE = 1800;
+var UNITY_GLORY = 150;
+var UNITY_RULE = `Zjednoczenie lud\xF3w nie ko\u0144czy sezonu: r\xF3d, kt\xF3ry utrzyma poparcie wi\u0119kszo\u015Bci lud\xF3w i przewag\u0119 ziem przez 4 minuty, dostaje wpis w kronice i ${UNITY_GLORY} chwa\u0142y dla ka\u017Cdego graj\u0105cego cz\u0142onka (raz w sezonie).`;
+var TRIBUTE_CAP = 200;
+var SES_HOUSE_MAX = 4;
 var SESJE_RULES = {
   hold: 3600,
   share: 0.45,
@@ -23608,6 +23632,7 @@ function koronaGameOptions(names, factions, pace, waves) {
 function applyKoronaRules(g, r, pace = true) {
   g.recordReplay = false;
   g.replayCmds = [];
+  g.unityGlory = true;
   if (pace) g.techPace = { ...r.pace };
   if (g.war) {
     g.war.hold = r.hold;
@@ -23644,17 +23669,19 @@ function landsOf(g) {
   return (t) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
 }
 function battleWins(g, chronSeen, n) {
-  const won = new Array(n).fill(0);
+  const won = new Array(n).fill(0), unified = [];
   let seen = chronSeen;
   for (const e of g.chronicle.entries) {
     if (e.id <= seen) continue;
     seen = Math.max(seen, e.id);
+    if (e.k === "unity" && e.tm && e.tm[0] >= 0 && e.tm[0] < n) unified.push(e.tm[0]);
     if (e.k !== "battle" || !e.tm || !e.n) continue;
     const side = e.tm.map((t, i) => [t, e.n[i]]).filter(([t]) => t >= 0 && t < n);
     for (const [t, lost] of side) if (e.tm.some((u, i) => u !== t && u >= 0 && u < n && !g.friends(t, u) && e.n[i] > lost)) won[t] += BATTLE_GLORY * e.w;
   }
-  return { won, seen };
+  return { won, seen, unified };
 }
+var unityGloryFor = (active) => active > 0 ? UNITY_GLORY : 0;
 function isActiveCmd(g, team, cmd) {
   const c = cmd;
   const own = Array.isArray(c.ids) ? c.ids.some((id) => typeof id === "number" && g.ownsUnit(team, id)) : typeof c.bld === "number" ? g.building(c.bld)?.team === team : typeof c.id === "number" ? g.ownsUnit(team, c.id) : false;
@@ -23724,6 +23751,7 @@ var OPEN_EVENING_MS = 2 * 36e5;
 var EXPIRE_ACTIVE = 900;
 var KINFO_EVERY = 10;
 var housesFor = (want, people) => [4, 6, 8].find((n) => n >= Math.max(want, people)) ?? 8;
+var FACTION_NAME = (f) => FACTIONS[f]?.name ?? f;
 function hm(sec) {
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
@@ -23756,14 +23784,20 @@ var KoronaSes = class _KoronaSes {
   over = false;
   /** Zapis z otwartym wieczorem sprzed ponad 2 h: domknąć przy starcie (kto grał, kiedy). */
   closePending = null;
-  /** Poczekalnia: wybory wolnych rodów (imię → ród). */
+  /** Poczekalnia: wybory rodów (imię → ród; join: „Dołącz do rodu”, inaczej „Obejmij” wolny ród). */
   picks = /* @__PURE__ */ new Map();
+  /** Danina i targ starszego, który nie jest założycielem: [czas gry, ile] w ostatniej godzinie gry (ród → wpisy). */
+  tributes = /* @__PURE__ */ new Map();
   /** Poczekalnia: rody z zapisu (frakcja, ziemie, czy żyje). */
   view = [];
   /** Czy ktoś z rodu jest w grze (ustawia pokój). */
   online = () => false;
+  /** 0.65: czy ta osoba jest w grze (wspólne rządy: obecność liczy się osobno dla każdego władcy). */
+  present = () => false;
   /** Rody, które wróciły do komputera przy wygasaniu członkostwa (pokój zwalnia ich miejsca). */
   dropped = [];
+  /** 0.65: świeże zjednoczenia ludów z chwałą (pokój ogłasza je w czacie). */
+  unityNews = [];
   constructor(rules, season) {
     this.rules = rules;
     this.season = season;
@@ -23774,16 +23808,43 @@ var KoronaSes = class _KoronaSes {
     return this.rules.houses;
   }
   // ---------- nowy sezon, zapis, wczytanie ----------
-  /** Nowy sezon: świat 512 (kontynent), ludzie dostają rody po kolei, reszta rodów to komputer. */
-  static newSeason(params, people, houses, wallNow) {
-    const n = housesFor(houses, people.length);
+  /**
+   * 0.65: kto z poczekalni nowego sezonu dostaje własny ród (`leaders`, po kolei), a kto dołącza do rodu innego gracza
+   * („Dołącz do rodu”: imię → imię władcy; łańcuch jednego dołączenia się rozwija, do pełnego rodu się nie dołącza).
+   */
+  static seatPeople(names, joins) {
+    const target = (n) => {
+      let t = joins?.get(n);
+      if (t && joins.has(t)) t = joins.get(t);
+      return t && t !== n && names.includes(t) && !joins.has(t) ? t : void 0;
+    };
+    const leaders = names.filter((n) => !target(n));
+    const team = new Map(leaders.map((n, i) => [n, i]));
+    for (const n of names) {
+      const t = target(n);
+      if (t === void 0) continue;
+      const tt = team.get(t);
+      if ([...team.values()].filter((x) => x === tt).length < SES_HOUSE_MAX) team.set(n, tt);
+      else {
+        leaders.push(n);
+        team.set(n, leaders.length - 1);
+      }
+    }
+    return { leaders, team };
+  }
+  /** Nowy sezon: świat 512 (kontynent), ludzie dostają rody po kolei (albo dołączają do rodu kolegi), reszta rodów to komputer. */
+  static newSeason(params, people, houses, wallNow, joins) {
+    const seat = _KoronaSes.seatPeople(people.map((p) => p.name), joins);
+    const lead = seat.leaders.map((n2) => people.find((p) => p.name === n2));
+    const n = housesFor(houses, lead.length);
     const names = HOUSES.slice(0, n);
     const cpu = houseFactions(1, n);
-    const factions = names.map((_, t) => people[t]?.faction ?? cpu[t]);
+    const factions = names.map((_, t) => lead[t]?.faction ?? cpu[t]);
     const g = new Game({ seed: params.seed, size: 512, type: "kontynent" }, koronaGameOptions(names, factions, SESJE_TECH_PACE, DEFAULT_OPTIONS.waves));
     const R = SESJE_RULES;
     const ses = new _KoronaSes({ houses: n, hold: R.hold, share: R.share, claim: R.claim, seasonSec: R.seasonSec, wardMin: R.wardMin, calmMin: R.calmMin, reviveMin: R.reviveMin }, { seed: params.seed, started: wallNow });
-    ses.members = people.slice(0, n).map((p, t) => ({ name: p.name, team: t, glory: 0, active: 0, joined: 0, seen: 0, ev: 1, windows: 0, lastCmd: -1e9 }));
+    const order = [...seat.leaders.slice(0, n), ...people.map((p) => p.name).filter((x) => !seat.leaders.includes(x) && (seat.team.get(x) ?? n) < n)];
+    ses.members = order.map((name) => ({ name, team: seat.team.get(name), glory: 0, active: 0, joined: 0, seen: 0, ev: 1, windows: 0, lastCmd: -1e9 }));
     ses.adopt(g, true);
     return { game: g, ses };
   }
@@ -23841,7 +23902,6 @@ var KoronaSes = class _KoronaSes {
   adopt(g, fresh = false) {
     const R = this.rules;
     applyKoronaRules(g, { hold: R.hold, share: R.share, reach: SESJE_RULES.reach, decay: SESJE_RULES.decay, claim: R.claim, pace: SESJE_TECH_PACE }, fresh);
-    g.noUnity = true;
     if (fresh) {
       this.chronSeen = g.chronicle.entries.reduce((m, e) => Math.max(m, e.id), 0);
       this.nextGlory = g.time + GLORY_EVERY;
@@ -23865,11 +23925,22 @@ var KoronaSes = class _KoronaSes {
   memberNames() {
     return this.members.map((m) => m.name);
   }
-  lordOf(t) {
-    return this.members.find((m) => m.team === t);
+  /** Członkowie rodu w kolejności stażu (pierwszy: założyciel). */
+  membersOf(t) {
+    return this.members.filter((m) => m.team === t);
   }
-  /** Wybór rodu w poczekalni: ród albo powód odmowy (−1: wybór cofnięty). Jedna osoba = jeden ród (0.64). */
-  pick(name, want) {
+  member(name) {
+    return this.members.find((m) => m.name === name);
+  }
+  /** Starszy rodu: najdawniejszy członek w grze (prowadzi skarbiec, dyplomację, wiarę i doktrynę). */
+  elderOf(t) {
+    return this.members.find((m) => m.team === t && this.present(m.name));
+  }
+  /**
+   * Wybór rodu w poczekalni: ród albo powód odmowy (−1: wybór cofnięty). „Obejmij”: ród bez władcy (komputera);
+   * „Dołącz do rodu” (join): ród, z którego ktoś jest teraz w pokoju (`present`) — nikt nie wchodzi do rodu pod nieobecność kolegów.
+   */
+  pick(name, want, join3 = false, present = []) {
     if (this.over) return "Sezon jest rozstrzygni\u0119ty: zacznijcie nowy sezon na nowej mapie.";
     const mine = this.seatOf(name);
     if (mine >= 0) return want === mine || want < 0 ? mine : `Nale\u017Cysz do rodu: ${HOUSES[mine]}. Rodu w trakcie sezonu si\u0119 nie zmienia.`;
@@ -23878,18 +23949,30 @@ var KoronaSes = class _KoronaSes {
       return -1;
     }
     if (!Number.isInteger(want) || want >= this.houses) return "Nie ma takiego rodu.";
-    const lord = this.lordOf(want);
-    if (lord) return `${HOUSES[want]} ma w\u0142adc\u0119 (${lord.name}). Obejmij wolny r\xF3d.`;
-    const other = [...this.picks].find(([n, t]) => t === want && n !== name);
-    if (other) return `${HOUSES[want]} wybra\u0142 ju\u017C ${other[0]}. Obejmij inny wolny r\xF3d.`;
-    this.picks.set(name, want);
+    const ms2 = this.membersOf(want), lord = ms2[0];
+    const taker = [...this.picks].find(([n, p]) => p.t === want && !p.join && n !== name && present.includes(n));
+    if (join3) {
+      if (!lord && !taker) return `${HOUSES[want]} nie ma w\u0142adcy: obejmij go (\u201EObejmij\u201D).`;
+      if (!ms2.some((m) => present.includes(m.name)) && !taker) return `Nikogo z rodu ${HOUSES[want]} nie ma w pokoju: do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest (${lord?.name ?? "?"}).`;
+      const joining = [...this.picks].filter(([n, p]) => p.t === want && n !== name && present.includes(n)).length;
+      if (ms2.length + joining >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pe\u0142ny (najwy\u017Cej ${SES_HOUSE_MAX} w\u0142adc\xF3w).`;
+      this.picks.set(name, { t: want, join: true });
+      return want;
+    }
+    if (lord) return `${HOUSES[want]} ma w\u0142adc\u0119 (${lord.name}). Obejmij wolny r\xF3d albo do\u0142\u0105cz do rodu, gdy kto\u015B z niego jest w pokoju.`;
+    if (taker) return `${HOUSES[want]} wybra\u0142 ju\u017C ${taker[0]}. Obejmij inny wolny r\xF3d albo do\u0142\u0105cz do ${taker[0]}.`;
+    this.picks.set(name, { t: want, join: false });
     return want;
   }
   /** Widok poczekalni: rody, władcy, obecni (imiona w pokoju), wolne rody, nowszy zapis u kogoś. */
   lobby(present, have, played = 0) {
     const rows = HOUSES.slice(0, this.houses).map((name, t) => {
-      const lord = this.lordOf(t), v = this.view[t];
-      const pick2 = [...this.picks].find(([n, x]) => x === t && present.includes(n))?.[0];
+      const ms2 = this.membersOf(t), lord = ms2[0], v = this.view[t];
+      const pick2 = [...this.picks].find(([n, x]) => x.t === t && !x.join && present.includes(n))?.[0];
+      const co = [
+        ...ms2.slice(1).map((m) => ({ name: m.name, present: present.includes(m.name) })),
+        ...[...this.picks].filter(([n, x]) => x.t === t && x.join && present.includes(n)).map(([n]) => ({ name: n, present: true, pick: true }))
+      ];
       return {
         team: t,
         name,
@@ -23898,13 +23981,14 @@ var KoronaSes = class _KoronaSes {
         present: !!lord && present.includes(lord.name),
         cpu: !lord,
         lands: v?.lands ?? 0,
-        glory: lord?.glory ?? 0,
+        glory: ms2.reduce((a, m) => a + m.glory, 0),
         free: !lord && !pick2,
         alive: v?.alive ?? true,
-        pick: pick2
+        pick: pick2,
+        ...co.length ? { co } : {}
       };
     });
-    const out = { evening: this.evening(), played, length: this.rules.seasonSec, houses: this.houses, rows };
+    const out = { evening: this.evening(), played, length: this.rules.seasonSec, houses: this.houses, rows, max: SES_HOUSE_MAX };
     const best = (have ?? []).filter((h) => h.seed === this.season.seed && h.time > played + 30).sort((a, b) => b.time - a.time)[0];
     if (best) out.newer = { name: best.name, evening: best.evening ?? 0, time: best.time };
     if (this.summary) out.over = `${this.summary.winner}: ${this.summary.why}`;
@@ -23917,14 +24001,20 @@ var KoronaSes = class _KoronaSes {
     return Math.max(ev, last + 1) + (this.closePending ? 1 : 0);
   }
   /** Podgląd nowego sezonu w poczekalni: kolejni gracze dostają kolejne rody, reszta to komputer. */
-  static previewLobby(players, houses) {
-    const n = housesFor(houses, players.length), cpu = houseFactions(1, n);
+  static previewLobby(players, houses, joins) {
+    const seat = _KoronaSes.seatPeople(players.map((p) => p.name), joins);
+    const lead = seat.leaders.map((n2) => players.find((p) => p.name === n2));
+    const n = housesFor(houses, lead.length), cpu = houseFactions(1, n);
     return {
       evening: 1,
       played: 0,
       length: SESJE_RULES.seasonSec,
       houses: n,
-      rows: HOUSES.slice(0, n).map((name, t) => ({ team: t, name, faction: players[t]?.faction ?? cpu[t], lord: players[t]?.name ?? "", present: !!players[t], cpu: !players[t], lands: 0, glory: 0, free: !players[t], alive: true }))
+      max: SES_HOUSE_MAX,
+      rows: HOUSES.slice(0, n).map((name, t) => {
+        const co = players.filter((p) => !seat.leaders.includes(p.name) && seat.team.get(p.name) === t).map((p) => ({ name: p.name, present: true, pick: true }));
+        return { team: t, name, faction: lead[t]?.faction ?? cpu[t], lord: lead[t]?.name ?? "", present: !!lead[t], cpu: !lead[t], lands: 0, glory: 0, free: !lead[t], alive: true, ...co.length ? { co } : {} };
+      })
     };
   }
   /**
@@ -23932,31 +24022,94 @@ var KoronaSes = class _KoronaSes {
    * (rozejm nowego władcy i zapas). Zwraca miejsca (imię albo null: ród komputera), powitania nowych władców i odrzuconych.
    */
   assign(g, people) {
-    const seats = Array(this.houses).fill(null);
-    for (const m of this.members) seats[m.team] = m.name;
+    const seats = Array(this.houses).fill(null), extras = [];
+    for (let t = 0; t < this.houses; t++) {
+      const ms2 = this.membersOf(t);
+      if (ms2.length) seats[t] = ms2[0].name;
+      for (const m of ms2.slice(1)) extras.push({ name: m.name, team: t });
+    }
     const lords = [], rejected = [];
-    for (const name of people) {
-      if (this.seatOf(name) >= 0) continue;
-      if (this.over) {
-        rejected.push(name);
-        continue;
-      }
-      let t = this.picks.get(name) ?? -1;
+    const fresh = people.filter((n) => this.seatOf(n) < 0);
+    if (this.over) {
+      this.picks.clear();
+      return { seats, extras, lords, rejected: fresh };
+    }
+    const take = (name, want) => {
+      let t = want;
       if (t < 0 || seats[t] !== null) {
         const free = HOUSES.slice(0, this.houses).map((_, i) => i).filter((i) => seats[i] === null);
         if (!free.length) {
           rejected.push(name);
-          continue;
+          return;
         }
         t = pickFreeHouse(g, free);
       }
       seats[t] = name;
-      this.members.push({ name, team: t, glory: 0, active: 0, joined: g.time, seen: g.time, ev: this.evening(g), windows: 0, lastCmd: -1e9 });
-      const { siege, army: army2 } = grantNewLord(g, t);
-      lords.push({ name, team: t, text: `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. ` + (siege ? `R\xF3d jest w\u0142a\u015Bnie oblegany: masz tylko ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.` : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${army2 < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}.`) });
+      lords.push({ name, team: t, ...this.enter(g, name, t, false) });
+    };
+    for (const name of fresh) {
+      const p = this.picks.get(name);
+      if (!p?.join) take(name, p?.t ?? -1);
+    }
+    for (const name of fresh) {
+      const p = this.picks.get(name);
+      if (!p?.join) continue;
+      const ms2 = this.membersOf(p.t);
+      if (ms2.length && ms2.length < SES_HOUSE_MAX && ms2.some((m) => people.includes(m.name))) {
+        extras.push({ name, team: p.t });
+        lords.push({ name, team: p.t, ...this.enter(g, name, p.t, true) });
+      } else take(name, -1);
     }
     this.picks.clear();
-    return { seats, lords, rejected };
+    return { seats, extras, lords, rejected };
+  }
+  /**
+   * Nowy członek rodu: objęcie rodu komputera (rozejm nowego władcy i zapas, stan rodu bez zmian) albo dołączenie do rodu
+   * (wspólne rządy). Zwraca powitanie i list „Witaj w rodzie”.
+   */
+  enter(g, name, t, join3) {
+    const before = this.membersOf(t);
+    this.members.push({ name, team: t, glory: 0, active: 0, joined: g.time, seen: g.time, ev: this.evening(g), windows: 0, lastCmd: -1e9 });
+    this.tonight.add(name);
+    const v = g.war?.view(g, t), own = v?.own.find(([u]) => u === t)?.[1] ?? 0;
+    const army2 = g.units.filter((u) => u.team === t && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal).length;
+    const blds = g.buildings.filter((b) => b.team === t).length;
+    const report = [];
+    let text;
+    if (join3) {
+      const lord = before[0], el = this.elderOf(t);
+      text = `Do\u0142\u0105czasz do rodu: ${HOUSES[t]}. Rz\u0105dzisz wsp\xF3lnie z: ${before.map((m) => m.name).join(", ")}.`;
+      report.push(`${HOUSES[t]}: rz\u0105dzisz wsp\xF3lnie z ${before.map((m) => m.name).join(", ")}. Wojsko, budowle i skarbiec s\u0105 wsp\xF3lne \u2014 rozkazujesz wszystkim jednostkom rodu.`);
+      report.push(`Skarbiec, dyplomacj\u0119, wiar\u0119 i doktryn\u0119 prowadzi starszy rodu (najdawniejszy cz\u0142onek w grze): teraz ${el?.name ?? lord?.name ?? "?"}.`);
+    } else {
+      const { siege, army: all } = grantNewLord(g, t);
+      text = `Obejmujesz w\u0142adz\u0119: ${HOUSES[t]}. Do tej pory rz\u0105dzi\u0142 nim komputer. ` + (siege ? `R\xF3d jest w\u0142a\u015Bnie oblegany: masz tylko ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.` : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${all < 12 ? ", a skarbiec dosta\u0142 zapas na odbudow\u0119" : ""}.`);
+      report.push(`${HOUSES[t]} (${FACTION_NAME(g.players[t].faction)}) przechodzi w twoje r\u0119ce. Do tej pory rz\u0105dzi\u0142 nim komputer: wojsko, budowle i skarbiec zostaj\u0105, jak je zostawi\u0142.`);
+      report.push(siege ? `R\xF3d jest oblegany: ${SIEGE_LORD_SHIELD / 60} minuty rozejmu na przygotowanie obrony, bez zapasu w skarbcu.` : `Przez ${NEW_LORD_SHIELD / 60} minut masz rozejm ze wszystkimi rodami${all < 12 ? "; skarbiec dosta\u0142 zapas na odbudow\u0119 (po 250 ka\u017Cdego surowca)" : ""}.`);
+    }
+    report.push(`Stan rodu: ${pl(own, "ziemia", "ziemie", "ziem")}${v ? ` z ${v.total} (korona: ${v.need} ziem przez ${Math.round(this.rules.hold / 60)} min)` : ""}, ${pl(blds, "budowla", "budowle", "budowli")}, wojsko ${army2}.`);
+    report.push("Chwa\u0142\u0119 zdobywasz za w\u0142asne rozkazy (co 5 minut: 1 + ziemie rodu + wygrane bitwy); premie za miejsce i za zjednoczenie lud\xF3w dostaje ka\u017Cdy graj\u0105cy cz\u0142onek rodu.");
+    report.push(`Gdy wyjdziesz, ${join3 ? "rodem rz\u0105dz\u0105 dalej pozostali, a gdy nie ma nikogo \u2014 namiestnik" : "rodem pokieruje namiestnik"}. Wracasz po dok\u0142adnie tym samym imieniu: \u201E${name}\u201D.`);
+    return { text, report, title: `Witaj w rodzie: ${HOUSES[t]}` };
+  }
+  /**
+   * 0.65: wejście w trakcie wieczoru (widz w pokoju): objęcie wolnego rodu komputera albo dołączenie do rodu, z którego ktoś
+   * jest w grze. Zwraca ród i powitanie albo powód odmowy. Stan rodu (wojsko, budowle, skarbiec) zostaje bez zmian.
+   */
+  late(g, name, want, join3) {
+    if (this.over || g.over) return "Sezon jest rozstrzygni\u0119ty: nowy sezon zaczniecie na nowej mapie.";
+    if (this.seatOf(name) >= 0) return `Nale\u017Cysz ju\u017C do rodu ${HOUSES[this.seatOf(name)]}: wyjd\u017A i wejd\u017A ponownie pod imieniem \u201E${name}\u201D.`;
+    if (!Number.isInteger(want) || want < 0 || want >= this.houses) return "Nie ma takiego rodu.";
+    const ms2 = this.membersOf(want);
+    if (join3) {
+      if (!ms2.length) return `${HOUSES[want]} nie ma w\u0142adcy: obejmij go (\u201EObejmij\u201D).`;
+      if (!ms2.some((m) => this.present(m.name))) return `Nikogo z rodu ${HOUSES[want]} nie ma w grze: do rodu do\u0142\u0105czasz, gdy kto\u015B z niego jest.`;
+      if (ms2.length >= SES_HOUSE_MAX) return `${HOUSES[want]} jest pe\u0142ny (najwy\u017Cej ${SES_HOUSE_MAX} w\u0142adc\xF3w).`;
+    } else {
+      if (ms2.length) return `${HOUSES[want]} ma w\u0142adc\u0119 (${ms2[0].name}). Obejmij r\xF3d komputera albo do\u0142\u0105cz do rodu, z kt\xF3rego kto\u015B jest w grze.`;
+      if (g.defeated[want]) return `${HOUSES[want]} jest pokonany: obejmiesz go po odrodzeniu.`;
+    }
+    return { team: want, ...this.enter(g, name, want, join3) };
   }
   // ---------- w trakcie wieczoru ----------
   /** Po każdym kroku symulacji: co sekundę władza nad rodami, co 5 min chwała, koniec sezonu. */
@@ -23980,7 +24133,7 @@ var KoronaSes = class _KoronaSes {
   control(g) {
     const clk = { offSince: this.offSince, reviveAt: this.reviveAt };
     for (let t = 0; t < this.houses; t++) controlHouse(g, t, this.members.filter((m) => m.team === t).length, this.online(t) ? 1 : 0, clk, this.rules);
-    for (const m of this.members) if (this.online(m.team)) {
+    for (const m of this.members) if (this.present(m.name)) {
       m.seen = g.time;
       this.tonight.add(m.name);
     }
@@ -23992,7 +24145,7 @@ var KoronaSes = class _KoronaSes {
     this.chronSeen = bw.seen;
     const ev = this.evening(g);
     for (const m of this.members) {
-      if (this.online(m.team)) m.seen = g.time;
+      if (this.present(m.name)) m.seen = g.time;
       if (g.time - m.lastCmd > GLORY_EVERY || g.defeated[m.team]) continue;
       if (m.ev !== ev) {
         m.ev = ev;
@@ -24003,23 +24156,58 @@ var KoronaSes = class _KoronaSes {
       m.glory += 1 + lands(m.team) + bw.won[m.team];
       m.active += GLORY_EVERY;
     }
+    for (const t of bw.unified) for (const m of this.members) if (m.team === t) m.glory += unityGloryFor(m.active);
+    if (bw.unified.length) this.unityNews.push(...bw.unified.map((t) => ({ team: t, glory: UNITY_GLORY, who: this.membersOf(t).filter((m) => m.active > 0).map((m) => m.name) })));
   }
-  /** Rozkaz gracza (po wykonaniu): aktywność do chwały. */
-  onCmd(g, t, c) {
-    const m = this.lordOf(t);
-    if (m && isActiveCmd(g, t, c)) m.lastCmd = g.time;
+  /**
+   * 0.65, wspólne rządy: czy władca może wydać ten rozkaz. Skarbiec, dyplomację, wiarę, dynastię i doktrynę prowadzi starszy
+   * (najdawniejszy członek w grze); starszy, który nie jest założycielem, daje daninę i handluje na targu z limitem na godzinę gry
+   * (jak na serwerze). deny: odmowa (do gracza); note: sprawa rodu do wszystkich jego władców.
+   */
+  gate(g, t, name, c) {
+    const ms2 = this.membersOf(t);
+    if (ms2.length < 2) return {};
+    const el = this.elderOf(t);
+    if (doctrineCmd(g, c) && el?.name !== name) return { deny: `Doktryn\u0119 rodu wybiera i przerywa starszy rodu${el ? `: ${el.name}` : ""}.` };
+    if (!ELDER_ONLY.has(c.t)) return {};
+    if (el?.name !== name) return { deny: `Skarbiec, dyplomacj\u0119, wiar\u0119 i dynasti\u0119 prowadzi starszy rodu${el ? `: ${el.name}` : ""}. Starszym jest najdawniejszy cz\u0142onek rodu, kt\xF3ry jest w grze.` };
+    if (ms2[0].name === name) return {};
+    const log2 = (this.tributes.get(t) ?? []).filter(([at]) => g.time - at < 3600);
+    this.tributes.set(t, log2);
+    const used = log2.reduce((a, [, n]) => a + n, 0);
+    if (c.t === "trade") {
+      if (used + 100 > TRIBUTE_CAP * 3) return { deny: "Targ: bez za\u0142o\u017Cyciela rodu najwy\u017Cej kilka transakcji na godzin\u0119 gry (limit wyczerpany)." };
+      log2.push([g.time, 100]);
+    }
+    if (c.t === "tribute") {
+      const amount = Math.max(0, Math.min(Number(c.amount) || 0, TRIBUTE_CAP - used));
+      if (amount <= 0) return { deny: Number(c.amount) > 0 ? `Danina: bez za\u0142o\u017Cyciela rodu najwy\u017Cej ${TRIBUTE_CAP} na godzin\u0119 gry (limit wyczerpany).` : "Danina: podaj dodatni\u0105 kwot\u0119." };
+      log2.push([g.time, amount]);
+      c.amount = amount;
+    }
+    if (c.t === "tribute" || c.t === "diplo" || c.t === "war") {
+      const what = c.t === "tribute" ? `danina ${c.amount} dla: ${g.names[c.to] ?? "?"}` : c.t === "diplo" ? `${c.ally ? "sojusz z" : "zerwanie z"}: ${g.names[c.to] ?? "?"}` : "wojna z ludem";
+      return { note: `Sprawy rodu (${name}): ${what}` };
+    }
+    return {};
   }
-  /** Gracz wyszedł w trakcie gry: od teraz liczy się nieobecność (namiestnik z `grow` w najbliższym control). */
-  onLeave(g, t) {
-    const m = this.lordOf(t);
+  /** Rozkaz gracza (po wykonaniu): aktywność do chwały (każdy władca rodu osobno). */
+  onCmd(g, t, name, c) {
+    const m = this.member(name);
+    if (m && m.team === t && isActiveCmd(g, t, c)) m.lastCmd = g.time;
+  }
+  /** Gracz wyszedł w trakcie gry: od teraz liczy się jego nieobecność (namiestnik, gdy z rodu nie ma już nikogo). */
+  onLeave(g, t, name) {
+    const m = this.member(name);
     if (m) m.seen = g.time;
-    this.offSince[t] = g.time;
+    if (!this.online(t)) this.offSince[t] = g.time;
   }
   /** Powrót członka: powitanie i list od namiestnika (po ≥ 10 min nieobecności, z liniami opuszczonych wieczorów). */
-  onReturn(g, t) {
-    const m = this.lordOf(t);
+  onReturn(g, t, name) {
+    const m = this.member(name);
     const st = this.status(g);
-    let text = `${HOUSES[t]}: witaj z powrotem. ${st}`;
+    const co = this.membersOf(t).filter((x) => x.name !== name && this.present(x.name)).map((x) => x.name);
+    let text = `${HOUSES[t]}: witaj z powrotem. ${st}${co.length ? ` W grze rz\u0105dzi ju\u017C: ${co.join(", ")}.` : ""}`;
     if (!m) return { text };
     const away = g.time - m.seen;
     const missed = this.evenings.filter((e) => e.to > m.seen && !e.who.includes(m.name));
@@ -24084,23 +24272,25 @@ var KoronaSes = class _KoronaSes {
     const v = g.war?.view(g);
     const lands = (t) => v?.own.find(([u]) => u === t)?.[1] ?? 0;
     const houses = HOUSES.slice(0, this.houses).map((name, t) => {
-      const lord = this.lordOf(t), on = lord && this.online(t) ? 1 : 0;
+      const ms2 = this.membersOf(t), lord = ms2[0], on = ms2.filter((m) => this.present(m.name)).length;
       return {
         team: t,
         name,
         faction: g.players[t].faction,
         color: g.colorOf(t),
-        members: lord ? 1 : 0,
+        members: ms2.length,
         online: on,
         lands: lands(t),
         alive: !g.defeated[t],
         lord: on ? "gracze" : lord ? "namiestnik" : "komputer",
         ward: g.wards.has(t),
         revive: g.defeated[t] && this.reviveAt[t] >= 0 ? Math.max(0, Math.round(this.reviveAt[t] - g.time)) : -1,
-        elder: lord?.name ?? "",
+        elder: (this.elderOf(t) ?? lord)?.name ?? "",
         open: !lord,
         shield: g.shieldOf(t) > 0 ? Math.round(g.shieldOf(t) - g.time) : -1,
-        siege: g.underAttack(t)
+        siege: g.underAttack(t),
+        who: ms2.map((m) => ({ name: m.name, on: this.present(m.name) })),
+        glory: ms2.reduce((a, m) => a + m.glory, 0)
       };
     });
     const lead = (rep2) => {
@@ -24127,9 +24317,9 @@ var KoronaSes = class _KoronaSes {
       holder: v?.holder ?? -1,
       holdLeft: v?.left ?? -1,
       hold: this.rules.hold,
-      maxMembers: 1,
+      maxMembers: SES_HOUSE_MAX,
       share: this.rules.share,
-      seasonTop: [...this.members].sort((a, b) => b.glory - a.glory).slice(0, 10).map((m) => ({ name: m.name, glory: m.glory, house: m.team, on: this.online(m.team) })),
+      seasonTop: [...this.members].sort((a, b) => b.glory - a.glory).slice(0, 10).map((m) => ({ name: m.name, glory: m.glory, house: m.team, on: this.present(m.name) })),
       top: [],
       last: null,
       news: worldNews(g, wallNow, this.eveFrom, this.houses),
@@ -24138,8 +24328,12 @@ var KoronaSes = class _KoronaSes {
         played: Math.round(g.time),
         length: this.rules.seasonSec,
         host,
-        evenings: this.evenings.slice(-12).map((e) => ({ no: e.no, at: e.at, who: [...e.who], ...lead(e.rep) })),
-        over: this.summary ? { winner: this.summary.winner, why: this.summary.why } : void 0
+        evenings: this.evenings.slice(-12).map((e) => {
+          const uni = g.chronicle.entries.filter((c) => c.k === "unity" && c.t >= e.from && c.t <= e.to && c.tm && c.tm[0] < this.houses).map((c) => HOUSES[c.tm[0]]);
+          return { no: e.no, at: e.at, who: [...e.who], ...lead(e.rep), ...uni.length ? { uni } : {} };
+        }),
+        over: this.summary ? { winner: this.summary.winner, why: this.summary.why } : void 0,
+        ...g.unified.length ? { unified: [...g.unified] } : {}
       }
     };
   }
@@ -24159,6 +24353,7 @@ var SNAPSHOT_EVERY = 2;
 var AUTOSAVE_EVERY = 120;
 var MAX_PARTS = 400;
 var MAX_SAVE = MAX_PARTS * CHUNK2;
+var teamOf = (room, i) => room.players[i]?.team ?? i;
 var SILENT_MS = 2e4;
 var MODES = ["podboj", "najazd"];
 var verOf = (v) => typeof v === "string" && v ? v.slice(0, 16) : void 0;
@@ -24219,7 +24414,7 @@ var RoomServer = class {
   sendSnapshot(room, i, keys) {
     const p = room.players[i];
     if (!p.conn || !p.conn.isOpen() || p.conn.buffered() > 2e6) return;
-    p.conn.send(encodeSnapshot(room.game, i, room.since, keys, p.view));
+    p.conn.send(encodeSnapshot(room.game, teamOf(room, i), room.since, keys, p.view));
   }
   broadcastLobby(room) {
     const kor = this.lobbyKor(room);
@@ -24239,7 +24434,7 @@ var RoomServer = class {
   /** Korona w sesjach w poczekalni: rody z zapisu (kontynuacja) albo podgląd nowego sezonu. */
   lobbyKor(room) {
     if (room.kor) return room.kor.lobby(room.players.map((p) => p.name), room.players.filter((p) => p.have).map((p) => ({ name: p.name, ...p.have })), room.info?.time ?? 0);
-    if (room.opts.kses && !room.load) return KoronaSes.previewLobby(room.players, room.opts.kses.houses);
+    if (room.opts.kses && !room.load) return KoronaSes.previewLobby(room.players, room.opts.kses.houses, room.kjoin);
     return void 0;
   }
   wall() {
@@ -24251,6 +24446,7 @@ var RoomServer = class {
     if (!g || !k) return;
     const info = k.info(g, this.wall(), room.players[room.host]?.name ?? "");
     for (const p of room.players) this.send(p.conn, { t: "kinfo", info });
+    for (const w of room.watchers) this.send(w.conn, { t: "kinfo", info });
   }
   sendStart(room, i) {
     const g = room.game;
@@ -24259,7 +24455,7 @@ var RoomServer = class {
       params: g.params,
       mode: room.mode,
       opts: room.opts,
-      team: i,
+      team: teamOf(room, i),
       names: g.names,
       spawns: g.spawns,
       objs: g.objectChanges(),
@@ -24328,7 +24524,7 @@ var RoomServer = class {
     room.game.world.dirty = [];
     room.since = room.game.time;
     if (room.kwel) {
-      for (const [i, w] of room.kwel) this.send(room.players[i]?.conn ?? null, { t: "kwelcome", ses: true, name: room.players[i].name, house: i, glory: room.kor?.memberList().find((m) => m.team === i)?.glory ?? 0, text: w.text, report: w.report });
+      for (const [i, w] of room.kwel) this.send(room.players[i]?.conn ?? null, { t: "kwelcome", ses: true, name: room.players[i].name, house: teamOf(room, i), glory: room.kor?.memberList().find((m) => m.name === room.players[i].name)?.glory ?? 0, text: w.text, report: w.report, title: w.title });
       room.kwel = void 0;
     }
     room.players.forEach((p, i) => {
@@ -24348,42 +24544,57 @@ var RoomServer = class {
   startKorona(room) {
     const people = room.players.slice(0, 8);
     for (const p of room.players.slice(8)) this.send(p.conn, { t: "error", text: "Korona w sesjach ma najwy\u017Cej 8 rod\xF3w" });
-    const { game, ses } = KoronaSes.newSeason(room.params, people, room.opts.kses.houses, this.wall());
-    room.players = [...people, ...HOUSES.slice(people.length, ses.houses).map(() => this.cpuSeat())];
-    for (const [conn, c] of this.clients) if (c.room === room && c.index >= people.length) this.clients.delete(conn);
+    const hostConn = room.players[room.host]?.conn ?? null;
+    const { game, ses } = KoronaSes.newSeason(room.params, people, room.opts.kses.houses, this.wall(), room.kjoin);
+    room.kjoin = void 0;
+    const seats = HOUSES.slice(0, ses.houses).map((_, t) => {
+      const lord = ses.membersOf(t)[0];
+      const p = lord && people.find((q) => q.name === lord.name);
+      return p ? Object.assign(p, { team: t }) : this.cpuSeat(t);
+    });
+    const extras = people.filter((p) => !seats.includes(p) && ses.seatOf(p.name) >= 0).map((p) => Object.assign(p, { team: ses.seatOf(p.name) }));
+    this.seat(room, [...seats, ...extras], hostConn);
     room.kor = ses;
-    ses.online = (t) => !!room.players[t]?.conn;
+    this.bindKor(room, ses);
     ses.control(game);
     room.params = game.params;
     room.opts = sanitizeOpts({ ...room.opts, war: true, regicide: false, bots: 0, kses: { houses: ses.houses } });
     room.game = game;
-    room.kwel = new Map(people.map((p, t) => [t, { text: `Sezon Korony w sesjach: tw\xF3j r\xF3d to ${HOUSES[t]}. Rod\xF3w: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane \u0142\u0105cznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }]));
+    room.kwel = new Map(room.players.map((p, i) => [p, i]).filter(([p]) => !p.cpu).map(([p, i]) => {
+      const t = teamOf(room, i), co = ses.membersOf(t).filter((m) => m.name !== p.name).map((m) => m.name);
+      return [i, { text: `Sezon Korony w sesjach: tw\xF3j r\xF3d to ${HOUSES[t]}${co.length ? ` (rz\u0105dzisz wsp\xF3lnie z: ${co.join(", ")})` : ""}. Rod\xF3w: ${ses.houses} (bez ludzi prowadzi je komputer). Korona za ${Math.round(ses.rules.share * 100)}% ziem trzymane \u0142\u0105cznie przez ${Math.round(ses.rules.hold / 60)} min; sezon trwa ${Math.round(ses.rules.seasonSec / 3600)} h gry.` }];
+    }));
   }
-  cpuSeat() {
-    return { name: "", conn: null, faction: "europa", view: new ClientView(), lastChat: 0, cpu: true };
+  cpuSeat(team) {
+    return { name: "", conn: null, faction: "europa", view: new ClientView(), lastChat: 0, cpu: true, ...team !== void 0 ? { team } : {} };
   }
-  /** Korona w sesjach z zapisu: członkowie na swoje rody, nowi obejmują wolne, reszta to komputer albo namiestnik. */
-  startKoronaSave(room, save) {
-    const g = loadGame(save);
-    const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
-    const { seats, lords, rejected } = ses.assign(g, room.players.map((p) => p.name));
-    for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: "error", text: ses.over ? "Ten sezon Korony jest ju\u017C rozstrzygni\u0119ty." : "Wszystkie rody maj\u0105 ju\u017C w\u0142adc\xF3w: zostajesz poza gr\u0105 (do\u0142\u0105cz jako widz albo poczekaj na nowy sezon)." });
-    const old = room.players;
-    room.players = seats.map((name, t) => {
-      if (name === null) return this.cpuSeat();
-      return old.find((p) => p.name === name) ?? { name, conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 };
-    });
+  /** Nowy układ miejsc pokoju: indeksy łączy i gospodarz (ten sam człowiek, a gdy go nie ma — pierwszy w grze). */
+  seat(room, players, hostConn) {
+    room.players = players;
     for (const [conn, c] of this.clients) if (c.room === room) {
       const i = room.players.findIndex((p) => p.conn === conn);
       if (i < 0) this.clients.delete(conn);
       else c.index = i;
     }
-    room.host = Math.max(0, room.players.findIndex((p) => !!p.conn));
-    room.players.forEach((p, t) => {
-      p.faction = g.players[t].faction;
-    });
+    const h = hostConn ? room.players.findIndex((p) => p.conn === hostConn) : -1;
+    room.host = h >= 0 ? h : Math.max(0, room.players.findIndex((p) => !!p.conn));
+  }
+  /** Korona w sesjach: obecność rodów i osób z miejsc pokoju. */
+  bindKor(room, ses) {
+    ses.online = (t) => room.players.some((p, i) => !!p.conn && !p.cpu && teamOf(room, i) === t);
+    ses.present = (n) => room.players.some((p) => !!p.conn && !p.cpu && p.name === n);
+  }
+  /** Korona w sesjach z zapisu: członkowie na swoje rody, nowi obejmują wolne, reszta to komputer albo namiestnik. */
+  startKoronaSave(room, save) {
+    const g = loadGame(save);
+    const ses = room.kor ?? KoronaSes.fromSave(save, this.wall());
+    const { seats, extras, lords, rejected } = ses.assign(g, room.players.map((p) => p.name));
+    for (const p of room.players) if (rejected.includes(p.name)) this.send(p.conn, { t: "error", text: ses.over ? "Ten sezon Korony jest ju\u017C rozstrzygni\u0119ty." : "Wszystkie rody maj\u0105 ju\u017C w\u0142adc\xF3w: zostajesz poza gr\u0105 (do\u0142\u0105cz jako widz albo poczekaj na nowy sezon)." });
+    const old = room.players, hostConn = old[room.host]?.conn ?? null;
+    const person = (name, t) => Object.assign(old.find((p) => p.name === name) ?? { name, conn: null, faction: g.players[t].faction, view: new ClientView(), lastChat: 0 }, { team: t, faction: g.players[t].faction });
+    this.seat(room, [...seats.map((name, t) => name === null ? this.cpuSeat(t) : person(name, t)), ...extras.map((e) => person(e.name, e.team))], hostConn);
     room.kor = ses;
-    ses.online = (t) => !!room.players[t]?.conn;
+    this.bindKor(room, ses);
     ses.adopt(g);
     room.params = save.params;
     room.mode = save.opts.mode;
@@ -24392,12 +24603,12 @@ var RoomServer = class {
     room.load = void 0;
     room.info = void 0;
     room.kwel = /* @__PURE__ */ new Map();
-    room.players.forEach((p, t) => {
-      if (!p.conn) return;
-      const lord = lords.find((l) => l.team === t);
-      room.kwel.set(t, lord ? { text: lord.text } : ses.onReturn(g, t));
+    room.players.forEach((p, i) => {
+      if (!p.conn || p.cpu) return;
+      const lord = lords.find((l) => l.name === p.name);
+      room.kwel.set(i, lord ? { text: lord.text, report: lord.report, title: lord.title } : ses.onReturn(g, teamOf(room, i), p.name));
     });
-    for (const l of lords) this.system(room, `${l.name} obejmuje w\u0142adz\u0119: ${HOUSES[l.team]}`);
+    for (const l of lords) this.system(room, ses.membersOf(l.team)[0]?.name === l.name ? `${l.name} obejmuje w\u0142adz\u0119: ${HOUSES[l.team]}` : `${l.name} do\u0142\u0105cza do rodu: ${HOUSES[l.team]} (wsp\xF3lne rz\u0105dy)`);
   }
   /**
    * Kontynuacja z zapisu: drużyny ludzi z zapisu dostają graczy o tych samych imionach, pozostali zajmują wolne
@@ -24504,6 +24715,7 @@ var RoomServer = class {
       const done = k.over;
       k.step(g);
       for (const d of k.dropped.splice(0)) this.dropSeat(room, d.name, d.team);
+      for (const u of k.unityNews.splice(0)) this.system(room, `${HOUSES[u.team]} jednoczy ludy krainy: wpis w kronice${u.who.length ? ` i ${u.glory} chwa\u0142y dla: ${u.who.join(", ")}` : ""}. Sezon trwa \u2014 o koronie rozstrzygaj\u0105 ziemie.`);
       if (room.kinfoAt !== void 0 && g.time >= room.kinfoAt) {
         room.kinfoAt = g.time + KINFO_EVERY;
         this.sendKinfo(room);
@@ -24539,9 +24751,37 @@ var RoomServer = class {
   }
   /** Korona w sesjach: członek stracił ród (wygasanie) — miejsce wraca do komputera. */
   dropSeat(room, name, team) {
-    const p = room.players[team];
-    if (p && !p.conn && p.name === name) room.players[team] = this.cpuSeat();
-    this.system(room, `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du: ${HOUSES[team]} jest wolny (obejmie go nowy gracz w poczekalni).`);
+    const i = room.players.findIndex((p) => !p.conn && !p.cpu && p.name === name);
+    if (i >= 0) room.players[i] = this.cpuSeat(teamOf(room, i));
+    const left = room.kor?.membersOf(team).map((m) => m.name) ?? [];
+    this.system(room, left.length ? `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du i wypada z rodu ${HOUSES[team]}; rz\u0105dz\u0105 nim dalej: ${left.join(", ")}.` : `${name} nie gra\u0142 przez dwa wieczory z rz\u0119du: ${HOUSES[team]} jest wolny (obejmie go nowy gracz).`);
+  }
+  /** 0.65: spóźniony gracz (widz) obejmuje ród komputera albo dołącza do rodu znajomego w trakcie wieczoru. */
+  lateJoin(room, w, house, join3) {
+    const g = room.game, k = room.kor;
+    if (!g || !k) return;
+    const r = k.late(g, w.name, house, join3);
+    if (typeof r === "string") return this.send(w.conn, { t: "error", text: r });
+    this.watchers.delete(w.conn);
+    room.watchers = room.watchers.filter((x) => x !== w);
+    const t = r.team;
+    const seat = room.players[t];
+    const p = { name: w.name, conn: w.conn, faction: g.players[t].faction, view: new ClientView(), lastChat: 0, heard: Date.now(), team: t };
+    let i;
+    if (!join3 && seat?.cpu) {
+      room.players[t] = p;
+      i = t;
+    } else {
+      room.players.push(p);
+      i = room.players.length - 1;
+    }
+    this.clients.set(w.conn, { room, index: i });
+    k.control(g);
+    this.log(`pok\xF3j ${room.code}: ${w.name} ${join3 ? "do\u0142\u0105cza do rodu" : "obejmuje"} ${HOUSES[t]}`);
+    this.send(w.conn, { t: "kwelcome", ses: true, name: w.name, house: t, glory: 0, text: r.text, report: r.report, title: r.title });
+    this.system(room, join3 ? `${w.name} do\u0142\u0105cza do rodu: ${HOUSES[t]} (wsp\xF3lne rz\u0105dy z: ${k.membersOf(t).filter((m) => m.name !== w.name).map((m) => m.name).join(", ")})` : `${w.name} obejmuje w\u0142adz\u0119: ${HOUSES[t]} (dot\u0105d komputer)`);
+    this.sendStart(room, i);
+    this.sendKinfo(room);
   }
   leave(conn) {
     const wc = this.watchers.get(conn);
@@ -24557,6 +24797,7 @@ var RoomServer = class {
     const p = room.players[index];
     if (!p || p.conn !== conn) return;
     if (!room.game) {
+      room.kjoin?.delete(p.name);
       room.players.splice(index, 1);
       for (const cc of this.clients.values()) if (cc.room === room && cc.index > index) cc.index--;
       if (room.host >= room.players.length || room.host === index) room.host = 0;
@@ -24564,9 +24805,11 @@ var RoomServer = class {
       p.conn = null;
       this.log(`pok\xF3j ${room.code}: ${p.name} roz\u0142\u0105czony`);
       if (!room.game.over) {
-        room.game.setKeeper(index, true);
-        room.kor?.onLeave(room.game, index);
-        this.system(room, room.kor ? `${p.name} roz\u0142\u0105czony: rodem (${HOUSES[index]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wr\xF3ci z tym samym imieniem, przejmie r\xF3d z powrotem.` : `${p.name} roz\u0142\u0105czony: jego osad\u0105 zarz\u0105dza namiestnik (zbiera, buduje, broni si\u0119, nie atakuje). Gdy wr\xF3ci z tym samym imieniem, przejmie j\u0105 z powrotem.`);
+        const t = teamOf(room, index);
+        const co = room.players.filter((q, j) => q.conn && !q.cpu && teamOf(room, j) === t).map((q) => q.name);
+        if (!co.length) room.game.setKeeper(t, true);
+        room.kor?.onLeave(room.game, t, p.name);
+        this.system(room, room.kor ? co.length ? `${p.name} roz\u0142\u0105czony: rodem (${HOUSES[t]}) rz\u0105dz\u0105 dalej: ${co.join(", ")}. Gdy wr\xF3ci z tym samym imieniem, rz\u0105dzi znowu razem z nimi.` : `${p.name} roz\u0142\u0105czony: rodem (${HOUSES[t]}) kieruje namiestnik, a po 10 minutach spokoju budowle chroni tarcza. Gdy wr\xF3ci z tym samym imieniem, przejmie r\xF3d z powrotem.` : `${p.name} roz\u0142\u0105czony: jego osad\u0105 zarz\u0105dza namiestnik (zbiera, buduje, broni si\u0119, nie atakuje). Gdy wr\xF3ci z tym samym imieniem, przejmie j\u0105 z powrotem.`);
         this.sendSave(room, null, true);
       }
     }
@@ -24603,7 +24846,8 @@ var RoomServer = class {
       if (m.t === "watch" && wc.room.game) {
         wc.w.team = Number(m.team) | 0;
         this.sendWatchStart(wc.room, wc.w);
-      } else if (m.t === "replay") this.sendReplay(wc.room, conn);
+      } else if (m.t === "kpick" && wc.room.game && wc.room.kor) this.lateJoin(wc.room, wc.w, Math.round(Number(m.house)), !!m.join);
+      else if (m.t === "replay") this.sendReplay(wc.room, conn);
       else if (m.t === "leave") this.leave(conn);
       else if (m.t === "chat") {
         const text = String(m.text ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
@@ -24654,6 +24898,12 @@ var RoomServer = class {
             room.watchers.push(w);
             this.watchers.set(conn, { room, w });
             this.log(`pok\xF3j ${room.code}: ${name} ogl\u0105da`);
+            if (room.kor && !room.kor.over && !room.game.over) {
+              this.system(room, `${name} do\u0142\u0105cza w trakcie wieczoru: wybiera r\xF3d (wolny r\xF3d komputera albo do\u0142\u0105czenie do rodu kogo\u015B z was).`);
+              this.sendWatchStart(room, w);
+              this.send(conn, { t: "kinfo", info: room.kor.info(room.game, this.wall(), room.players[room.host]?.name ?? "") });
+              return this.send(conn, { t: "chat", from: "Korona", team: -1, text: `Wiecz\xF3r ju\u017C trwa. Otw\xF3rz okno Korony (przycisk na g\xF3rze) i wybierz: \u201EObejmij\u201D r\xF3d prowadzony przez komputer albo \u201EDo\u0142\u0105cz do rodu\u201D znajomego. Na razie ogl\u0105dasz gr\u0119 jako widz.`, allies: false });
+            }
             this.system(room, `${name} ogl\u0105da gr\u0119 jako widz`);
             return this.sendWatchStart(room, w);
           }
@@ -24661,13 +24911,14 @@ var RoomServer = class {
           room.players[i].heard = Date.now();
           this.clients.set(conn, { room, index: i });
           this.log(`pok\xF3j ${room.code}: ${name} wr\xF3ci\u0142`);
-          room.game.setKeeper(i, false);
+          const t = teamOf(room, i);
+          room.game.setKeeper(t, false);
           room.players[i].ver = verOf(m.ver);
           if (room.kor) {
-            const w = room.kor.onReturn(room.game, i);
-            this.send(conn, { t: "kwelcome", ses: true, name, house: i, glory: room.kor.memberList().find((x) => x.team === i)?.glory ?? 0, text: w.text, report: w.report });
+            const w = room.kor.onReturn(room.game, t, name);
+            this.send(conn, { t: "kwelcome", ses: true, name, house: t, glory: room.kor.memberList().find((x) => x.name === name)?.glory ?? 0, text: w.text, report: w.report });
             room.kor.control(room.game);
-            this.system(room, `${name} wraca i przejmuje r\xF3d: ${HOUSES[i]}`);
+            this.system(room, `${name} wraca i przejmuje r\xF3d: ${HOUSES[t]}`);
             this.sendStart(room, i);
             return this.sendKinfo(room);
           }
@@ -24709,12 +24960,13 @@ var RoomServer = class {
         p.lastChat = now;
         const g = c.room.game;
         const allies = !!m.allies && !!g;
-        const from = c.room.kor && g ? KoronaSes.label(p.name, c.index) : p.name;
+        const team = teamOf(c.room, c.index);
+        const from = c.room.kor && g ? KoronaSes.label(p.name, team) : p.name;
         c.room.players.forEach((q, i) => {
-          if (allies && !g.friends(i, c.index)) return;
-          this.send(q.conn, { t: "chat", from, team: c.index, text, allies });
+          if (allies && !g.friends(teamOf(c.room, i), team)) return;
+          this.send(q.conn, { t: "chat", from, team, text, allies });
         });
-        if (!allies) c.room.watchers.forEach((w) => this.send(w.conn, { t: "chat", from, team: c.index, text, allies }));
+        if (!allies) c.room.watchers.forEach((w) => this.send(w.conn, { t: "chat", from, team, text, allies }));
         break;
       }
       case "leave":
@@ -24780,10 +25032,21 @@ var RoomServer = class {
         }
         break;
       case "kpick": {
-        if (!c || c.room.game || !c.room.kor) return;
-        const r = c.room.kor.pick(c.room.players[c.index].name, Math.round(Number(m.house)));
+        if (!c || c.room.game) return;
+        const room = c.room, me = room.players[c.index].name, want = Math.round(Number(m.house));
+        if (!room.kor) {
+          if (!room.opts.kses || room.load) return;
+          if (want < 0 || !m.join) room.kjoin?.delete(me);
+          else {
+            const lord = KoronaSes.previewLobby(room.players, room.opts.kses.houses, room.kjoin).rows[want]?.lord;
+            if (!lord || lord === me) return this.send(conn, { t: "error", text: "Ten r\xF3d nie ma w\u0142adcy w poczekalni: w nowym sezonie do\u0142\u0105czasz do rodu innego gracza." });
+            (room.kjoin ??= /* @__PURE__ */ new Map()).set(me, lord);
+          }
+          return this.broadcastLobby(room);
+        }
+        const r = room.kor.pick(me, want, !!m.join, room.players.filter((p) => p.conn).map((p) => p.name));
         if (typeof r === "string") this.send(conn, { t: "error", text: r });
-        this.broadcastLobby(c.room);
+        this.broadcastLobby(room);
         break;
       }
       case "replay":
@@ -24796,23 +25059,31 @@ var RoomServer = class {
           if (c.index !== c.room.host || !g.war || g.over) return;
           const ev = g.war.s.evening;
           g.external(c.index, m.c);
-          const k = c.room.kor;
-          if (k) {
-            k.closeEvening(g, this.wall(), c.room.players.filter((p) => p.conn && !p.cpu).map((p) => p.name));
-            for (const d of k.dropped.splice(0)) this.dropSeat(c.room, d.name, d.team);
+          const k2 = c.room.kor;
+          if (k2) {
+            k2.closeEvening(g, this.wall(), c.room.players.filter((p) => p.conn && !p.cpu).map((p) => p.name));
+            for (const d of k2.dropped.splice(0)) this.dropSeat(c.room, d.name, d.team);
           }
           this.sendSave(c.room, null, false);
           c.room.paused = true;
           c.room.players.forEach((p) => this.send(p.conn, { t: "paused", on: true, by: c.room.players[c.index].name }));
-          if (k) {
+          if (k2) {
             this.sendKinfo(c.room);
             this.system(c.room, `Koniec wieczoru ${ev}. Zapis jest u ka\u017Cdego: nast\u0119pnym razem dowolny z was za\u0142o\u017Cy pok\xF3j z \u201EKontynuuj Koron\u0119\u201D. Nieobecnych poprowadzi namiestnik.`);
           } else this.system(c.room, `Koniec wieczoru ${ev} Wielkiej Wojny. Zapis jest u ka\u017Cdego gracza: nast\u0119pnym razem gospodarz wczyta go w poczekalni (Menu \u2192 Zapisy), a ka\u017Cdy do\u0142\u0105czy pod swoim imieniem. Nieobecnych poprowadzi namiestnik.`);
           return;
         }
+        const team = teamOf(c.room, c.index), who = c.room.players[c.index].name, k = c.room.kor;
+        if (k) {
+          const gt = k.gate(c.room.game, team, who, m.c);
+          if (gt.deny) return this.send(conn, { t: "chat", from: "Korona", team: -1, text: gt.deny, allies: false });
+          if (gt.note) c.room.players.forEach((q, i) => {
+            if (teamOf(c.room, i) === team) this.send(q.conn, { t: "chat", from: "Korona", team: -1, text: gt.note, allies: false });
+          });
+        }
         try {
-          c.room.game.external(c.index, m.c);
-          c.room.kor?.onCmd(c.room.game, c.index, m.c);
+          c.room.game.external(team, m.c);
+          k?.onCmd(c.room.game, team, who, m.c);
         } catch (e) {
           this.log("z\u0142a komenda", e);
         }
@@ -24860,7 +25131,6 @@ function ipKey(ip) {
   return q.map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/56";
 }
 var CODE_FAILS_PER_HOUR = 30;
-var TRIBUTE_CAP = 200;
 var ACCOUNTS_PER_HOUR = 5;
 var ACCOUNTS_PER_HOUR_V6 = 6;
 var ENTERS_PER_MIN = 6;
@@ -25152,6 +25422,12 @@ var KoronaServer = class {
       m.glory += gain;
       m.active += GLORY_EVERY;
       list.push({ account: m.account, glory: gain, active: GLORY_EVERY });
+    }
+    for (const t of bw.unified) for (const m of this.members.values()) {
+      const gain = m.team === t ? unityGloryFor(m.active) : 0;
+      if (!gain) continue;
+      m.glory += gain;
+      list.push({ account: m.account, glory: gain, active: 0 });
     }
     try {
       await this.store.award(s.id, list);
