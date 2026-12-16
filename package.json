@@ -24,7 +24,8 @@
     "units": "esbuild tools/units-table.ts --bundle --platform=node --format=esm --outfile=tools/.units.mjs --log-level=warning && node tools/.units.mjs",
     "sesje:perf": "esbuild tools/sesje-perf.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/sesje-perf.mjs --log-level=warning && node /tmp/sesje-perf.mjs",
     "test:latopis": "esbuild test/latopis.test.ts --bundle --platform=node --format=esm --outfile=test/.latopis.mjs --log-level=warning && node test/.latopis.mjs",
-    "test:zapisy": "esbuild test/zapisy.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.zapisy.mjs --log-level=warning && node test/.zapisy.mjs"
+    "test:zapisy": "esbuild test/zapisy.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/.zapisy.mjs --log-level=warning && node test/.zapisy.mjs",
+    "turniej": "esbuild tools/turniej.ts --bundle --platform=node --format=esm --packages=external --outfile=/tmp/turniej.mjs --log-level=warning && node /tmp/turniej.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
