@@ -26,7 +26,10 @@ import {
 } from '../sim/rules';
 import { WEATHER_INFO, WEATHER_NAMES } from '../sim/weather';
 import { SEASON_INFO, SEASON_NAMES } from '../sim/seasons';
-import { deleteSave, listSaves, readSave, writeSave } from './saves';
+import { SaveMeta, autoSlot, deleteSave, isAuto, listSaves, newestAuto, readSave, storageInfo, writeSave } from './saves';
+import { checkReplay, checkSave, loadErrorText } from '../sim/migrate';
+import { KLUCZ as NEWS_KEY, coNowego } from './nowosci';
+import { epochOf } from '../sim/dev';
 import { OBJECT_NAMES, T, TERRAIN, isSea } from '../sim/terrain';
 import { DEFAULT_OPTIONS, MatchOptions } from '../net/protocol';
 import { HH, HW, TH, toScreen } from './iso';
@@ -41,7 +44,7 @@ import type { KoronaInfo, KoronaMe } from '../net/protocol';
 import { hostLink, joinLink } from './p2p';
 import { TEAM_COLORS, UNIT_FRAMES, buildBuildingSprites, buildDecorSprites, buildObjectSprites, buildUnitSprites } from './sprites';
 import { TerrainGL } from './terrain';
-import { CardData, drawCard, imageOf, loadPoczet, rarityOf, removeFromPoczet, saveToPoczet, shareCard } from './herocard';
+import { CardData, drawCard, imageOf, initPoczet, loadPoczet, rarityOf, removeFromPoczet, saveToPoczet, shareCard } from './herocard';
 import { personName, veteranName } from '../sim/names';
 import { loadSpriteGroup, loadSpritePack, portraitSprite } from './pack';
 import { PREGEN_FROM, pregenWorld } from './pregen';
@@ -205,6 +208,8 @@ import { GameAudio } from './audio';
   type Gfx = 'auto' | 'pelna' | 'oszczedna';
   let prefs: Prefs = {};
   try { prefs = JSON.parse(localStorage.getItem('rts-iso-settings') || '{}'); } catch { /* brak pamięci przeglądarki */ }
+  // 0.66: czy ktoś już tu grał (do okna „Co nowego”: nowemu graczowi go nie pokazujemy); sprawdzamy przed pierwszym zapisem ustawień
+  const returning = (() => { try { return ['rts-iso-settings', 'rts-iso-net', 'rts-iso-audio', 'korona-konta', 'korona.poczet', 'korona-live', 'korona.treeCats'].some(k => localStorage.getItem(k) !== null) || Object.keys(localStorage).some(k => /kampania|samouczek|camp/i.test(k)); } catch { return false; } })();
   seedIn.value = prefs.seed || 'gniezno-966';
   sizeIn.value = String(prefs.size || 256);
   typeIn.value = prefs.type || 'kontynent';
@@ -4833,37 +4838,58 @@ import { GameAudio } from './audio';
     $<HTMLButtonElement>('saveBtn').disabled = $<HTMLButtonElement>('exportBtn').disabled = !onl && (!lg || lg.over);
     let saves: Awaited<ReturnType<typeof listSaves>> = [];
     try { saves = await listSaves(); } catch { $('saves').classList.add('hidden'); return; }
-    const auto = saves.find(m => m.slot === 'auto');
+    // 0.66: „Kontynuuj” = najnowszy zapis albo autozapis gry z komputerem, jednym kliknięciem (dwie linie jak „Kontynuuj grę sieciową”)
+    const last = saves.find(m => !netSlot(m.slot));
     const cont = $('continueBtn');
-    cont.classList.toggle('hidden', !auto);
-    if (auto) cont.textContent = `Kontynuuj: ${auto.title}, ${fmtTime(auto.time)} gry (autozapis ${new Date(auto.when).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })})`;
+    cont.classList.toggle('hidden', !last || (!!game && !preview && !game.outcome));
+    if (last) cont.replaceChildren(el('span', { textContent: `Kontynuuj: ${last.title.split(' · ').slice(0, 2).join(' · ')}` }), el('small', { className: 'ncd', textContent: `${fmtTime(last.time)} gry${last.desc ? ` · ${last.desc}` : ''} · ${isAuto(last.slot) ? 'autozapis' : 'zapis'} ${whenText(last.when)}` }));
+    cont.onclick = () => { if (last) void loadSlot(last.slot); };
     const kor = saves.filter(m => m.slot.startsWith('kor-')).sort((a, b) => b.when - a.when)[0];
     const kc = $('korContinue');
     kc.classList.toggle('hidden', !kor);
     if (kor) kc.replaceChildren(el('span', { textContent: `Kontynuuj Koronę: wieczór ${kor.title.match(/wieczór (\d+)/)?.[1] ?? '?'} · ${hmText(kor.time)}` }), el('small', { className: 'ncd', textContent: `${kor.title.replace(/^Korona w sesjach · wieczór \d+ · /, '')} · zapis ${new Date(kor.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` }));
-    kc.onclick = async () => { if (!kor) return; const d = await readSave(kor.slot).catch(() => null); if (d) continueOnline(d); };
+    kc.onclick = () => { if (kor) void continueSlot(kor.slot); };
     const netSave = saves.find(m => m.slot.startsWith('net'));
     const nc = $('netContinue');
     nc.classList.toggle('hidden', !netSave);
     // dwie linie: krótki napis i szczegóły drobniej (na telefonie pełny napis w jednej linii się ucinał)
     if (netSave) nc.replaceChildren(el('span', { textContent: 'Kontynuuj grę sieciową' }), el('small', { className: 'ncd', textContent: `${netSave.title.replace(/^Przez sieć · /, '')} · ${fmtTime(netSave.time)} gry · ${new Date(netSave.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` }));
-    nc.onclick = async () => { if (!netSave) return; const d = await readSave(netSave.slot).catch(() => null); if (d) continueOnline(d); };
+    nc.onclick = () => { if (netSave) void continueSlot(netSave.slot); };
     $('saveList').replaceChildren(...saves.map(m => {
       const isNet = m.slot.startsWith('net') || m.slot.startsWith('kor-');
       const load = el('button', { type: 'button', textContent: isNet ? 'Kontynuuj przez sieć' : 'Wczytaj', title: isNet ? 'Zakłada pokój z tym zapisem; kolega dołącza i wraca na swoje miejsce' : '' });
-      load.addEventListener('click', async () => {
-        if (!isNet) return void loadSlot(m.slot);
-        const d = await readSave(m.slot).catch(() => null);
-        if (d) continueOnline(d);
-      });
-      const kids: Node[] = [el('span', {}, m.slot === 'auto' ? 'Autozapis' : m.slot === 'net-auto' ? `Autozapis sieciowy · ${m.title.replace(/^Przez sieć · /, '')}` : m.slot.startsWith('kor-') && m.slot.endsWith('-auto') ? `Autozapis · ${m.title}` : m.title, ' ', el('small', { textContent: `· ${fmtTime(m.time)} gry · ${new Date(m.when).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}` })), load];
-      if (m.slot !== 'auto' && m.slot !== 'net-auto') {
+      load.addEventListener('click', () => void (isNet ? continueSlot(m.slot) : loadSlot(m.slot)));
+      const label = isAuto(m.slot) ? `Autozapis · ${m.title}` : m.slot === 'net-auto' ? `Autozapis sieciowy · ${m.title.replace(/^Przez sieć · /, '')}` : m.slot.startsWith('kor-') && m.slot.endsWith('-auto') ? `Autozapis · ${m.title}` : m.title;
+      const kids: Node[] = [el('span', {}, label, el('small', { textContent: `${fmtTime(m.time)} gry${m.desc ? ` · ${m.desc}` : ''} · ${whenText(m.when)}` })), load];
+      if (!isAuto(m.slot) && m.slot !== 'net-auto') {
         const del = el('button', { type: 'button', textContent: 'Usuń' });
         del.addEventListener('click', async () => { await deleteSave(m.slot); void refreshSaves(); });
         kids.push(del);
       }
-      return el('li', {}, ...kids);
+      return el('li', { className: isAuto(m.slot) ? 'auto' : '' }, ...kids);
     }));
+    void showStorage(saves);
+  }
+  const netSlot = (slot: string) => slot.startsWith('net') || slot.startsWith('kor-');
+  /** „dziś 14:05”, „wczoraj 21:40”, „12.12 18:03”. */
+  function whenText(t: number) {
+    const d = new Date(t), now = new Date(), hm = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    const day = (x: Date) => Math.floor((x.getTime() - x.getTimezoneOffset() * 60e3) / 864e5);
+    const ago = day(now) - day(d);
+    return ago === 0 ? `dziś ${hm}` : ago === 1 ? `wczoraj ${hm}` : `${d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' })} ${hm}`;
+  }
+  const mb = (b: number) => b >= 1e9 ? `${(b / 1e9).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} GB` : `${(b / 1e6).toLocaleString('pl-PL', { maximumFractionDigits: b < 1e7 ? 1 : 0 })} MB`;
+  /** 0.66: zajęte miejsce i czy przeglądarka trzyma zapisy na stałe (navigator.storage). */
+  async function showStorage(saves: SaveMeta[]) {
+    const box = $('storeInfo'), info = await storageInfo();
+    if (!info) { box.hidden = true; return; }
+    box.hidden = false;
+    const autos = saves.filter(m => isAuto(m.slot)).length;
+    const head = `Zapisów: ${saves.length}${autos ? ` (w tym autozapisy: ${autos} z 3)` : ''} · zajęte miejsce: ${mb(info.idb ?? info.usage)}${info.idb !== undefined ? ` (cała gra z pamięcią podręczną: ${mb(info.usage)})` : ''}${info.quota ? ` z dostępnych ${mb(info.quota)}` : ''}.`;
+    const tail = info.persisted
+      ? 'Zapisy leżą w trwałym miejscu: przeglądarka nie usunie ich sama, nawet gdy zabraknie jej miejsca.'
+      : 'Przeglądarka może usunąć zapisy, gdy zabraknie jej miejsca. Bezpieczniej: zainstaluj grę jako aplikację albo pobierz ważny zapis do pliku.';
+    box.replaceChildren(el('span', { className: info.persisted ? 'ok' : 'warn', textContent: info.persisted ? '✓ ' : '! ' }), head + ' ' + tail);
   }
   /** Wczytanie zapisu; na wielkich mapach teren najpierw w wątkach (z paskiem). */
   async function openSave(d: SaveData) {
@@ -4887,28 +4913,76 @@ import { GameAudio } from './audio';
     try {
       const d = await readSave(slot);
       if (d) await openSave(d);
-    } catch (e) { genStat.textContent = `Nie udało się wczytać: ${e instanceof Error ? e.message : e}`; }
+      else notice('Nie można wczytać zapisu', ['Tego zapisu nie ma już w przeglądarce (usunięty w innej karcie?).']);
+    } catch (e) { notice('Nie można wczytać zapisu', [loadErrorText(e)]); }
   }
+  /** Kontynuacja gry sieciowej z zapisu: najpierw sprawdzenie wersji (jasny komunikat zamiast błędu z poczekalni). */
+  async function continueSlot(slot: string) {
+    const d = await readSave(slot).catch(() => null);
+    if (!d) return;
+    try { checkSave(d); } catch (e) { notice('Nie można kontynuować', [loadErrorText(e)]); return; }
+    continueOnline(d);
+  }
+  /** Krótki opis stanu gry do listy zapisów: epoka, ludność, wojsko. */
+  function saveDesc(g: Game): string {
+    const P = g.players[0];
+    const army = g.units.filter(u => u.team === 0 && u.hp > 0 && !UNITS[u.type].gatherer && !UNITS[u.type].civil && !UNITS[u.type].animal).length;
+    return `epoka ${EPOCHS[epochOf(P)]?.name ?? '?'} · ludność ${P.pop} · wojsko ${army}`;
+  }
+  let autosaving = false;
   async function autosave() {
     const lg = local();
     // tło menu przy starcie to nie twoja gra: nie nadpisuje autozapisu
-    if (!lg || lg.over || lg.time < 10 || preview) return;
+    if (!lg || lg.over || lg.time < 10 || preview || autosaving) return;
+    autosaving = true;
     try {
-      await writeSave('auto', saveTitle(lg), lg.toSave());
+      // 0.66: trzy autozapisy na zmianę (nowe miejsce co ok. 10 minut gry albo dla innej gry), z opisem stanu
+      const title = saveTitle(lg), { slot, since } = autoSlot(await listSaves().catch(() => []), title, lg.time);
+      await writeSave(slot, title, lg.toSave(), saveDesc(lg), since);
       try { localStorage.setItem('korona-live', String(Date.now())); } catch { /* bez pamięci */ }
-    } catch (e) { console.warn('Autozapis', e); }
+    } catch (e) { console.warn('Autozapis', e); } finally { autosaving = false; }
   }
   const clearLive = () => { try { localStorage.removeItem('korona-live'); } catch { /* bez pamięci */ } };
   /**
    * Po starcie: jeśli poprzednia gra z komputerem została przerwana (telefon zamknął aplikację albo kartę),
    * wracamy do niej od razu z autozapisu, bez szukania w menu.
    */
-  function finishBoot() { setLoad('Gotowe', 1); loading.classList.remove('on'); setTimeout(() => loading.classList.remove('boot'), 400); }
+  function finishBoot() { setLoad('Gotowe', 1); loading.classList.remove('on'); setTimeout(() => loading.classList.remove('boot'), 400); if (!newsDone) { newsDone = true; void bootNews(); } }
+  let newsDone = false;
+  /** 0.66: przy pierwszym uruchomieniu nowej wersji okno z nowościami od ostatnio widzianej (nowemu graczowi nie). */
+  async function bootNews() {
+    let seen: string | null = null;
+    try { seen = localStorage.getItem(NEWS_KEY); } catch { return; }
+    const ret = returning || (await listSaves().catch(() => [])).length > 0;
+    showNews(seen, ret);
+    try { localStorage.setItem(NEWS_KEY, __VERSION__); } catch { /* prywatne okno */ }
+  }
+  function showNews(seen: string | null, ret: boolean) {
+    const o = coNowego(__VERSION__, seen, ret);
+    if (!o) return false;
+    $('newsTitle').textContent = o.tytul;
+    $('newsSub').textContent = o.pod;
+    $('newsList').replaceChildren(...o.punkty.map(p => el('li', {}, el('i', { textContent: p.ikona, ariaHidden: 'true' }), el('div', {}, el('b', { textContent: p.tytul }), el('p', { textContent: p.opis })))));
+    modal($('newsBox'), true);
+    $('newsOk').focus();
+    return true;
+  }
+  $('newsOk').addEventListener('click', () => modal($('newsBox'), false));
+  $('newsHelp').addEventListener('click', () => { modal($('newsBox'), false); $('menuHelp').click(); });
+  /** Komunikat w oknie (błąd wczytania z wersją itp.): widać go nad menu, w przeciwieństwie do linijki stanu. */
+  function notice(title: string, lines: string[]) {
+    $('noticeTitle').textContent = title;
+    $('noticeBody').replaceChildren(...lines.map(l => el('p', { textContent: l })));
+    modal($('noticeBox'), true);
+    $('noticeOk').focus();
+  }
+  $('noticeOk').addEventListener('click', () => modal($('noticeBox'), false));
   async function tryResume(): Promise<boolean> {
     let at = 0;
     try { at = Number(localStorage.getItem('korona-live')) || 0; } catch { /* bez pamięci */ }
     if (!at || Date.now() - at > 6 * 3600e3) return false;
-    const d = await readSave('auto').catch(() => null);
+    const last = await newestAuto().catch(() => null);
+    const d = last ? await readSave(last.slot).catch(() => null) : null;
     if (!d) return false;
     setLoad('Wracam do przerwanej gry…', 0.95);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -4917,7 +4991,6 @@ import { GameAudio } from './audio';
     game.note(`Wznowiono przerwaną grę (autozapis sprzed ${ago ? ago + ' min' : 'chwili'})`, 'info');
     return true;
   }
-  $('continueBtn').addEventListener('click', () => void loadSlot('auto'));
   $('saveBtn').addEventListener('click', async () => {
     if (game?.online) { net.send({ t: 'save' }); genStat.textContent = 'Zapisuję grę sieciową…'; return; }
     const lg = local();
@@ -4926,7 +4999,7 @@ import { GameAudio } from './audio';
     // trzy miejsca na zapis ręczny: nadpisujemy najstarszy
     const slots = ['zapis-1', 'zapis-2', 'zapis-3'];
     const free = slots.find(sl => !saves.some(m => m.slot === sl)) ?? slots.map(sl => saves.find(m => m.slot === sl)!).sort((a, b) => a.when - b.when)[0].slot;
-    await writeSave(free, saveTitle(lg), lg.toSave());
+    await writeSave(free, saveTitle(lg), lg.toSave(), saveDesc(lg));
     genStat.textContent = 'Gra zapisana.';
     void refreshSaves();
   });
@@ -4956,15 +5029,18 @@ import { GameAudio } from './audio';
   $<HTMLInputElement>('importFile').addEventListener('change', async e => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
+    let replay = false;
     try {
-      const d = JSON.parse(await f.text()) as SaveData | ReplayData;
-      if ('kind' in d && d.kind === 'korona-powtorka') { await openReplay(d); return; }
+      let d: SaveData | ReplayData;
+      try { d = JSON.parse(await f.text()) as SaveData | ReplayData; } catch { throw new Error(`plik „${f.name}” nie jest zapisem ani powtórką gry`); }
+      if ('kind' in d && d.kind === 'korona-powtorka') { replay = true; checkReplay(d); await openReplay(d); return; }
       const sd = d as SaveData;
+      checkSave(sd);
       // zapis gry z kolegą albo Korony w sesjach: kontynuacja przez sieć
       if (sd.korona || (sd.opts.players ?? 1) >= 2) continueOnline(sd); else await openSave(sd);
     }
-    catch (err) { genStat.textContent = `To nie jest poprawny zapis gry (${err instanceof Error ? err.message : err}).`; }
-    (e.target as HTMLInputElement).value = '';
+    catch (err) { notice(replay ? 'Nie można odtworzyć powtórki' : 'Nie można wczytać pliku', [loadErrorText(err)]); }
+    finally { (e.target as HTMLInputElement).value = ''; }
   });
   // autozapis co minutę i zawsze, gdy karta znika z ekranu (telefon potrafi ją potem zamknąć)
   setInterval(() => void autosave(), 60000);
@@ -5055,7 +5131,7 @@ import { GameAudio } from './audio';
     select: (ids: number[]) => { sel.units = new Set(ids); sel.building = null; selectionChanged(); },
     selectBuilding: (id: number) => { sel.units.clear(); sel.building = id; selectionChanged(); },
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
-    autosave, loadSlot,
+    autosave, loadSlot, notice, showNews: (seen: string | null, ret = true) => showNews(seen, ret), refreshSaves,
     /** Punkt na ekranie (px CSS) dla kafelka: do testów dotykiem. */
     screenOf: (x: number, y: number) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
   };
@@ -5066,6 +5142,7 @@ import { GameAudio } from './audio';
   requestAnimationFrame(frame);
   // start: najpierw grafika (w tle, z paskiem), potem mały świat za menu; dopiero wtedy znika ekran wczytywania
   // jeśli poprzednia gra została przerwana (telefon zamknął aplikację), wracamy prosto do niej
+  void initPoczet();
   void packReady.then(async () => { if (await tryResume()) finishBoot(); else newGame(true, true); });
   void HH;
 }

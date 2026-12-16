@@ -1,0 +1,92 @@
+// 0.66: okno „Co nowego” / „Wróciliśmy”. Treści w jednym miejscu: nową wersję dopisuje się na górze listy NOWOSCI
+// (wersja, nazwa, punkty ludzkim językiem). Okno pokazuje się raz, przy pierwszym uruchomieniu nowej wersji, z punktami
+// ze wszystkich wersji od ostatnio widzianej (najwyżej MAX_PUNKTOW, najważniejsze wg `waga`). Nowy gracz okna nie widzi.
+
+export interface Punkt {
+  /** Znak przed tytułem (jeden znak, bez obrazków: działa bez sieci i na każdym telefonie). */
+  ikona: string;
+  tytul: string;
+  opis: string;
+  /** Gdy punktów jest więcej niż MAX_PUNKTOW, zostają te o większej wadze (domyślnie 1). */
+  waga?: number;
+}
+export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
+
+/** Najnowsza wersja na górze. */
+export const NOWOSCI: Wersja[] = [
+  {
+    v: '0.66', nazwa: 'Powrót i zapisy',
+    punkty: [
+      { ikona: '▶', tytul: 'Kontynuuj jednym stuknięciem', opis: 'Menu od razu proponuje ostatnią grę. Autozapisy są trzy, co ok. 10 minut gry, z opisem, więc łatwo cofnąć się o kawałek.', waga: 2 },
+      { ikona: '✓', tytul: 'Zapisy bezpieczniejsze', opis: 'Zapisy z dawnych wersji gry dalej się wczytują, a przeglądarka trzyma je w trwałym miejscu. W Zapisach widać, ile zajmują.' },
+    ],
+  },
+  {
+    v: '0.65', nazwa: 'Korona w sesjach, część 2',
+    punkty: [
+      { ikona: '⚑', tytul: 'Wspólne rody i dołączanie w trakcie', opis: 'Kilku znajomych może rządzić jednym rodem: wspólne wojsko, budowle i skarbiec. Kto się spóźni, dołącza w trakcie wieczoru i obejmuje wolny ród albo wchodzi do rodu kolegi.', waga: 2 },
+    ],
+  },
+  {
+    v: '0.64', nazwa: 'Korona w sesjach',
+    punkty: [
+      { ikona: '♛', tytul: 'Korona w sesjach', opis: 'Pełna Korona z kolegami bez serwera: jeden świat na kilka wieczorów. Każdy ma zapis, a następny wieczór może zacząć dowolny z was („Kontynuuj Koronę”).', waga: 3 },
+    ],
+  },
+  {
+    v: '0.63', nazwa: 'Sól i trofea',
+    punkty: [
+      { ikona: '◆', tytul: 'Sól i trofea', opis: 'Żupy solne do zajęcia, sól potrzebna do późnych epok. Trofea zdobyte wyprawą, na mapie albo przez uczonych otwierają cztery badania zwieńczające. Doszedł też trebusz.', waga: 2 },
+    ],
+  },
+  {
+    v: '0.62', nazwa: 'Drzewo badań i Biblioteka',
+    punkty: [
+      { ikona: '✎', tytul: 'Nowe drzewo badań i Biblioteka', opis: 'Biblioteka i skrybowie piszą księgi, a bez ksiąg nie wejdziesz w późne epoki. Badań jest dużo więcej, niektóre to wybór „albo–albo”.', waga: 3 },
+    ],
+  },
+  {
+    v: '0.61', nazwa: 'Drzewa i Poczet bohaterów',
+    punkty: [
+      { ikona: '❖', tytul: 'Poczet bohaterów', opis: 'Bohaterowie i weterani mają karty z portretem i czynami. Polegli trafiają do Pocztu (Kronika → Poczet), a kartę możesz udostępnić jako obrazek.', waga: 2 },
+    ],
+  },
+];
+
+export const MAX_PUNKTOW = 6;
+/** Klucz w localStorage: ostatnia wersja, której nowości gracz widział. */
+export const KLUCZ = 'korona.widziana';
+/** Gracz sprzed 0.66 (nie ma jeszcze klucza): nowości od tej wersji, czyli to, co przyszło w czasie przerwy. */
+export const PRZED_PRZERWA = '0.60';
+
+/** Porównanie wersji „0.63.1” i „0.64” po liczbach (bez trzeciej liczby = 0). */
+export function cmpVer(a: string, b: string): number {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
+  return 0;
+}
+
+export interface Okno { tytul: string; pod: string; punkty: Punkt[]; }
+
+/**
+ * Co pokazać: `seen` to ostatnio widziana wersja (null: brak klucza), `returning` — czy to ktoś, kto już grał
+ * (ustawienia, zapisy, imię w sieci). Nowy gracz i ta sama wersja: nic.
+ */
+export function coNowego(current: string, seen: string | null, returning: boolean): Okno | null {
+  if (seen === null && !returning) return null;
+  const from = seen ?? PRZED_PRZERWA;
+  if (cmpVer(current, from) <= 0) return null;
+  // wersja „0.66.0” widzi wpis „0.66”; wpisy nowsze od bieżącej wersji (dopisane z wyprzedzeniem) czekają
+  const wersje = NOWOSCI.filter(w => cmpVer(w.v, from) > 0 && cmpVer(w.v, current) <= 0);
+  if (!wersje.length) return null;
+  const all = wersje.flatMap((w, wi) => w.punkty.map((p, pi) => ({ p, k: wi * 100 + pi })));
+  const pick = all.length <= MAX_PUNKTOW ? all : [...all].sort((a, b) => (b.p.waga ?? 1) - (a.p.waga ?? 1) || a.k - b.k).slice(0, MAX_PUNKTOW).sort((a, b) => a.k - b.k);
+  const przerwa = !seen || wersje.length > 2;
+  return {
+    tytul: przerwa ? 'Wróciliśmy!' : `Co nowego w ${wersje[0].v}`,
+    pod: przerwa
+      ? `Korona ${current}${cmpVer(current, '0.67') < 0 ? ' po zimowej przerwie' : ''}. ${seen ? `Od twojej ostatniej wizyty (wersja ${seen})` : 'Od twojej ostatniej wizyty'} doszło sporo, oto najważniejsze:`
+      : `Wersja ${current}: ${wersje.map(w => w.nazwa).join(', ')}.`,
+    punkty: pick.map(x => x.p),
+  };
+}

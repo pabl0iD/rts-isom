@@ -341,9 +341,24 @@ body.watching .cmds{visibility:hidden}
 .diplo .nations ul.mem{display:block;margin:4px 0 0;padding-left:16px}.diplo .nations .mem li{display:list-item;background:none;border:0;padding:0;font-size:13px}
 .diplo li i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px #120c06;flex:none}
 .diplo li .on{border-color:var(--ok);color:#c8ffb4}
-#netContinue,#korContinue{white-space:normal;line-height:1.2;padding-top:8px;padding-bottom:8px}
-#netContinue small.ncd,#korContinue small.ncd{display:block;font-family:'Alegreya Sans',sans-serif;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;opacity:.85;margin-top:3px;overflow-wrap:anywhere}
+#netContinue,#korContinue,#continueBtn{white-space:normal;line-height:1.2;padding-top:8px;padding-bottom:8px}
+#netContinue small.ncd,#korContinue small.ncd,#continueBtn small.ncd{display:block;font-family:'Alegreya Sans',sans-serif;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;opacity:.85;margin-top:3px;overflow-wrap:anywhere}
 .continue{width:100%;margin-top:8px;white-space:normal;text-align:left;background:linear-gradient(180deg,#3d6b2a,#284a1a);border-color:#7ab35a;font-weight:500}
+#continueBtn{position:relative;padding-left:40px;min-height:48px;background:linear-gradient(180deg,#46692b 0%,#2f4d1c 55%,#233a15 100%);border-color:#8fbf62;color:#f2ffe6;box-shadow:inset 0 1px 0 rgba(220,255,190,.28),inset 0 -2px 0 rgba(0,0,0,.4),0 0 0 1px #142a0c,0 3px 8px rgba(0,0,0,.45)}#continueBtn:hover{filter:brightness(1.08)}#continueBtn::before{content:'';position:absolute;left:14px;top:50%;margin-top:-8px;border:8px solid transparent;border-left:12px solid #d8f5c0;border-right:0;filter:drop-shadow(0 1px 0 #142a0c)}
+#continueBtn span{font-weight:600;letter-spacing:.02em}
+/* 0.66: zapisy — autozapisy przygaszone, informacja o miejscu */
+.saves li.auto{background:rgba(27,19,11,.6);border-style:dashed}
+.saves li>span>small{display:block;margin-top:2px}
+.saves .store{margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}.saves .store .ok{color:var(--ok);font-weight:700}.saves .store .warn{color:#ffb070;font-weight:700}
+/* 0.66: „Co nowego” / „Wróciliśmy” */
+#newsBox>.frame{width:min(520px,100%)}
+#newsBox .sub{text-align:center;font-size:14px;margin:0 0 12px}
+.news{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.news li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;padding:8px 10px;border:1px solid rgba(201,160,74,.35);border-radius:4px;background:linear-gradient(90deg,rgba(201,160,74,.10),rgba(0,0,0,.12))}
+.news li i{font-style:normal;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f6dc9a,#c9a04a 60%,#7a5a2c);color:#2a1806;font-size:17px;box-shadow:0 0 0 1px #120c06,0 2px 4px rgba(0,0,0,.5)}
+.news li b{display:block;color:#fff1cc;font-size:15px;margin-top:1px}.news li p{margin:2px 0 0;font-size:14px;line-height:1.4;color:var(--ink)}
+#newsBox .row,#noticeBox .row{justify-content:center;gap:8px}
+#noticeBox>.frame{width:min(480px,100%)}#noticeBody p{margin:0 0 8px;line-height:1.5;font-size:15px}
 
 /* ---------- mniejsze ekrany i dotyk ---------- */
 @media (max-width:1100px){.mini canvas{width:220px;height:122px}.cmds{grid-template-columns:repeat(4,58px);grid-auto-rows:46px}}
@@ -889,6 +904,7 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
         <input type="file" id="importFile" accept=".korona,.json,application/json" hidden>
       </div>
       <ul id="saveList"></ul>
+      <p class="store" id="storeInfo" hidden></p>
     </section>
     </div>
   </div>
@@ -992,6 +1008,23 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
     <h2 id="reportTitle">List od namiestnika</h2>
     <ul id="reportList" class="report"></ul>
     <div class="row"><button class="primary" id="reportOk" type="button">Do dzieła</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="newsBox" role="dialog" aria-labelledby="newsTitle">
+  <div class="frame pick">
+    <h2 id="newsTitle">Co nowego</h2>
+    <p class="sub" id="newsSub"></p>
+    <ul id="newsList" class="news"></ul>
+    <div class="row"><button class="primary" id="newsOk" type="button">Do gry</button><button id="newsHelp" type="button">Więcej w pomocy</button></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="noticeBox" role="alertdialog" aria-labelledby="noticeTitle">
+  <div class="frame pick">
+    <h2 id="noticeTitle">Komunikat</h2>
+    <div id="noticeBody"></div>
+    <div class="row"><button class="primary" id="noticeOk" type="button">Rozumiem</button></div>
   </div>
 </div>
 

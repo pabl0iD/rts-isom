@@ -1,7 +1,9 @@
 // 0.61: karta bohatera („Poczet”). Pionowa karta 1080×1350 jak karta do gry: imię i przydomek z czynów, wizerunek
 // z prerenderowanego sprite'a w barwie drużyny na tle krainy, statystyki, czary, przedmioty, czyny i pieczęcie.
 // Ramka zależy od czynów (nie od losu): lniana → srebrna → złota → legendarna, a po śmierci żałobna z kirem.
-// Karty zostają w przeglądarce (localStorage) jako Poczet bohaterów.
+// Karty zostają w przeglądarce jako Poczet bohaterów (od 0.66 w IndexedDB, wcześniej w localStorage).
+
+import { readPoczet, writePoczet } from './saves';
 
 export type Rarity = 'len' | 'srebro' | 'zloto' | 'legenda' | 'zaloba';
 
@@ -159,11 +161,36 @@ const MAX_CARDS = 40;
 
 export interface SavedCard { d: CardData; img: string; }
 
-export function loadPoczet(): SavedCard[] {
+/**
+ * 0.66: Poczet w IndexedDB (wcześniej localStorage: ok. 5 MB na całą stronę, a 40 kart z portretami potrafiło go
+ * zapełnić). Karty trzymamy w pamięci (lista działa od razu), zapis idzie w tle; stary Poczet z localStorage
+ * przenosimy przy starcie (initPoczet) i usuwamy stamtąd dopiero po udanym zapisie w bazie.
+ */
+let cache: SavedCard[] | null = null;
+let idb = true;
+const byNewest = (a: SavedCard, b: SavedCard) => (b.d.saved ?? 0) - (a.d.saved ?? 0);
+function legacy(): SavedCard[] {
   try { const a = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
 
-/** Zapisuje kartę w Poczcie (nadpisuje kartę tej samej postaci); portret jako mały JPEG. */
+export async function initPoczet(): Promise<void> {
+  try {
+    const db = await readPoczet<SavedCard>(), old = legacy();
+    const list = [...old, ...db.filter(c => !old.some(o => o.d.key === c.d.key))].sort(byNewest).slice(0, MAX_CARDS);
+    if (old.length) { await writePoczet(list); try { localStorage.removeItem(KEY); } catch { /* bez pamięci */ } }
+    cache = list;
+  } catch (e) { console.warn('Poczet: bez IndexedDB, zostaje localStorage', e); idb = false; cache = legacy(); }
+}
+
+export function loadPoczet(): SavedCard[] { return cache ??= legacy(); }
+
+function store(list: SavedCard[]): boolean {
+  cache = list;
+  if (idb) { void writePoczet(list).catch(e => console.warn('Poczet: zapis nieudany', e)); return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { return false; }
+}
+
+/** Zapisuje kartę w Poczcie (nadpisuje kartę tej samej postaci); portret jako mały obraz (WebP, gdzie się da). */
 export function saveToPoczet(d: CardData, portrait: HTMLCanvasElement | null): boolean {
   try {
     let img = '';
@@ -171,17 +198,17 @@ export function saveToPoczet(d: CardData, portrait: HTMLCanvasElement | null): b
       const k = Math.min(1, 260 / Math.max(portrait.width, portrait.height)), t = document.createElement('canvas');
       t.width = Math.max(1, Math.round(portrait.width * k)); t.height = Math.max(1, Math.round(portrait.height * k));
       t.getContext('2d')!.drawImage(portrait, 0, 0, t.width, t.height);
-      img = t.toDataURL('image/png');
+      // WebP z przezroczystością (kilka razy mniejszy niż PNG); przeglądarka bez WebP odda PNG
+      img = t.toDataURL('image/webp', 0.85);
     }
     const list = loadPoczet().filter(c => c.d.key !== d.key);
     list.unshift({ d: { ...d, saved: Date.now() }, img });
-    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_CARDS)));
-    return true;
+    return store(list.slice(0, MAX_CARDS));
   } catch { return false; }
 }
 
 export function removeFromPoczet(key: string) {
-  try { localStorage.setItem(KEY, JSON.stringify(loadPoczet().filter(c => c.d.key !== key))); } catch { /* pełna pamięć */ }
+  store(loadPoczet().filter(c => c.d.key !== key));
 }
 
 /** Obraz portretu z zapisanej karty (data URL). */

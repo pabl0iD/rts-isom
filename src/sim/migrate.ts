@@ -106,8 +106,8 @@ export function checkReplay(r: unknown): asserts r is ReplayData {
   }
   if (p.v < REPLAY_VERSION) {
     throw new SaveError(`Tej powtórki nie da się odtworzyć w wersji ${GAME_VERSION}: nagrano ją w wersji ${from} (zapis ruchów v${p.v}). `
-      + 'Od tamtej pory zmieniły się zasady liczenia ruchów i bitwa potoczyłaby się inaczej niż naprawdę, dlatego jej nie zmieniamy. '
-      + `Powtórka jest cała, odtworzy ją wersja gry ${REPLAY_ERAS[p.v] ?? 'z tamtego czasu'}.`, 'powtorka', p.ver);
+      + 'Od tamtej pory zmieniły się zasady liczenia ruchów, więc bitwa potoczyłaby się inaczej niż naprawdę. '
+      + `Plik jest cały: odtworzy go gra w wersji ${REPLAY_ERAS[p.v] ?? 'z tamtego czasu'}.`, 'powtorka', p.ver);
   }
 }
 
