@@ -204,13 +204,14 @@ export function drawLatopis(d: LatopisCard, map: CanvasImageSource | null, shots
     g.fillStyle = BROWN; fitText(g, d.sub, W / 2, 206, W - 200, 28, s => `italic 400 ${s}px "Alegreya Sans", Georgia, serif`);
     divider(g, W / 2, 228, 560);
     // najpierw układ zdarzeń: gdy jest ich mało, rycina rośnie, a reszta miejsca rozkłada się nad i pod tekstem
-    const fs = 25, lh = 31, capS = 70, rubW = 170, x = 64, w = W - 2 * 64 - rubW, my = 244, mh0 = 400;
+    // rycina najmniej 340 px wysokości (gdy zdarzeń dużo), najwięcej 460 (gdy mało)
+    const fs = 25, lh = 31, capS = 70, rubW = 170, x = 64, w = W - 2 * 64 - rubW, my = 244, mh0 = 340;
     g.font = `500 ${fs}px "Alegreya Sans", Georgia, serif`;
     const songH = Math.min(4, d.song.length) * 30.5 + 56, worthyH = d.worthy.length ? 44 : 0, bottom = H - 96;
     const laid = layEvents(g, d.events, w, lh, bottom - (my + mh0 + 22) - songH - worthyH - 24, capS, 10, fs, rubW);
     const evH = laid.length ? laid.reduce((a, l) => a + l.h, 0) : 50;
     const spare = Math.max(0, bottom - (my + mh0 + 22) - evH - 24 - songH - worthyH);
-    const mh = mh0 + Math.min(60, spare), mw = mh * 2, mx = (W - mw) / 2, pad = (spare - Math.min(60, spare)) * 0.45;
+    const mh = mh0 + Math.min(120, spare), mw = mh * 2, mx = (W - mw) / 2, pad = (spare - Math.min(120, spare)) * 0.45;
     // rycina z medalionami w rogach
     if (map) g.drawImage(map, mx, my, mw, mh);
     const mdW = 196, mdH = 147;

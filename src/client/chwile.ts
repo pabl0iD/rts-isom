@@ -35,6 +35,8 @@ export class Chwile {
   private want: Want | null = null;
   private lastId = 0;
   private lastShot = -1e9;
+  /** Waga ostatniego kadru (ważniejsza chwila tuż po słabszej może go zastąpić). */
+  private lastW = 0;
   private fightAt = 0;
   private trackAt = -1e9;
   private away = false;
@@ -58,7 +60,7 @@ export class Chwile {
     this.lastId = chronicle.reduce((m, e) => Math.max(m, e.id), 0);
     // ta sama gra wczytana z zapisu: kadry z „przyszłości” wczytanego zapisu odpadają
     if (same) { this.shots = this.shots.filter(s => s.t <= time + 1); this.want = null; return; }
-    this.key = key; this.shots = []; this.track = []; this.want = null; this.lastShot = -1e9; this.trackAt = -1e9; this.away = false;
+    this.key = key; this.shots = []; this.track = []; this.want = null; this.lastShot = -1e9; this.lastW = 0; this.trackAt = -1e9; this.away = false;
     void kadryGet(key).then(r => {
       if (!r || this.key !== key) return;
       // kadry z dalszej części gry niż wczytany zapis nie pasują (gra poszła inaczej)
@@ -72,7 +74,7 @@ export class Chwile {
   request(k: string, w: number, cap: string, time: number, at?: [number, number], now = false) {
     if (this.off) return;
     if (this.want && this.want.w > w) return;
-    if (!now && time - this.lastShot < GAP && w < 4) return;
+    if (!now && time - this.lastShot < GAP && w < 4 && w <= this.lastW) return;
     if (!this.room(w)) return;
     this.want = { k, w, cap, x: at?.[0], y: at?.[1], until: performance.now() + (now ? 4000 : WAIT), t: time, now };
   }
@@ -190,19 +192,24 @@ export class Chwile {
     if (!snap) for (const k of crops) { try { g.drawImage(k.l, k.sx, k.sy, k.sw, k.sh, 0, 0, SHOT_W, SHOT_H); } catch { /* płótno niedostępne */ } }
     this.lastMs = performance.now() - t0;
     const k = w.k, wt = w.w, cap = w.cap, t = w.t;
+    // odstęp liczymy od chwili zrzutu (kodowanie trwa kilka klatek)
+    this.lastShot = t; this.lastW = wt;
     this.pending = (snap ?? Promise.resolve())
       .then(() => new Promise<Blob | null>(res => c.toBlob(b => res(b), 'image/webp', 0.72)))
       .then(b => (b && b.type === 'image/webp' ? b : new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))))
       .then(b => {
         if (!b) return;
         const shot: Shot = { t, k, w: wt, cap, img: b };
+        // ta sama chwila w lepszej odsłonie (bitwa → wielka bitwa): zastępuje słabszy kadr sprzed chwili
+        const dup = this.shots.findIndex(s => s.k === k && s.w < wt && Math.abs(s.t - t) < GAP);
+        if (dup >= 0) this.shots.splice(dup, 1);
         if (this.shots.length >= MAX) {
           // wypiera najsłabszy (przy równej wadze: najstarszy)
           let wi = 0; this.shots.forEach((s, i) => { if (s.w < this.shots[wi].w || (s.w === this.shots[wi].w && s.t < this.shots[wi].t)) wi = i; });
           if (this.shots[wi].w >= wt) return;
           this.shots.splice(wi, 1);
         }
-        this.shots.push(shot); this.lastShot = t; this.persist();
+        this.shots.push(shot); this.persist();
       })
       .catch(() => { /* bez kadru */ })
       .finally(() => { this.pending = null; });
