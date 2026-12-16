@@ -35,7 +35,7 @@ import { Ghost, Look, MAX_ZOOM, MIN_ZOOM, Marker, RES_COLOR, Renderer, Selection
 import { LocalSession, NetSession, ReplaySession, Session, isWall } from './session';
 import { LobbyState, NetClient, defaultServerUrl, staticHost } from './net';
 import { SESJE_TECH_PACE } from '../sim/korona-rules';
-import { KoronaAccount, dur, koronaApi, koronaChip, loadAccount, renderKorona, renderMe, saveAccount } from './korona';
+import { KoronaAccount, dur, lands as landsPl, koronaApi, koronaChip, loadAccount, renderKorona, renderMe, saveAccount } from './korona';
 import { holdText } from '../sim/war';
 import type { KoronaInfo, KoronaMe } from '../net/protocol';
 import { hostLink, joinLink } from './p2p';
@@ -725,9 +725,9 @@ import { GameAudio } from './audio';
     const me = l.players[l.you]?.name ?? '';
     const member = k.rows.some(r => r.lord === me);
     const rows = k.rows.map(r => {
-      const sw = el('i'); sw.style.background = TEAM_COLORS[r.team];
+      const sw = el('i'); sw.style.background = TEAM_COLORS[playerColor(r.team)];
       const who = r.lord ? `${r.lord}${l.load ? (r.present ? ' ✓' : ' · nieobecny: namiestnik') : ''}` : r.pick ? `obejmuje: ${r.pick}` : 'komputer';
-      const info = el('span', {}, el('b', { textContent: r.name }), ' ', el('small', { textContent: `${FACTIONS[r.faction]?.name ?? r.faction} · ${who}${l.load ? ` · ${r.lands} ziem${r.glory ? ` · chwała ${r.glory}` : ''}${r.alive ? '' : ' · pokonany'}` : ''}` }));
+      const info = el('span', {}, el('b', { textContent: r.name }), ' ', el('small', { textContent: `${FACTIONS[r.faction]?.name ?? r.faction} · ${who}${l.load ? ` · ${landsPl(r.lands)}${r.glory ? ` · chwała ${r.glory}` : ''}${r.alive ? '' : ' · pokonany'}` : ''}` }));
       const kids: Node[] = [sw, info, el('span')];
       if (l.load && !member && !k.over && (r.free || r.pick === me)) {
         const b = el('button', { type: 'button', textContent: r.pick === me ? 'Cofnij' : 'Obejmij', title: 'Obejmujesz ród prowadzony dotąd przez komputer: 10 minut rozejmu ze wszystkimi, a w ruinie zapas w skarbcu' });
@@ -747,7 +747,7 @@ import { GameAudio } from './audio';
     $('lobbyKor').replaceChildren(el('div', { className: 'krows' }, ...rows), ...notes);
     $('lKsesInfo').textContent = l.load
       ? `Wieczór ${k.evening} · sezon ${dur(k.played)} z ${dur(k.length)} gry. Członkowie wracają na swoje rody po imieniu.`
-      : `Mapa 512, ${k.houses} rodów (bez ludzi prowadzi je komputer). Sezon: ${Math.round(k.length / 3600)} h gry, czyli 6–7 wieczorów. Rada: gospodarz na Wi-Fi i najlepiej z komputera — świat liczy się w jego przeglądarce.`;
+      : `Mapa 512, ${k.houses} ${k.houses === 4 ? 'rody' : 'rodów'} (bez ludzi prowadzi je komputer). Sezon: ${Math.round(k.length / 3600)} h gry, czyli 6–7 wieczorów. Rada: gospodarz na Wi-Fi i najlepiej z komputera — świat liczy się w jego przeglądarce.`;
   }
   function renderLobby(l: LobbyState) {
     // pokój i nasze imię w nim: do automatycznego powrotu po zerwaniu łącza
@@ -761,14 +761,14 @@ import { GameAudio } from './audio';
     lobbyHumans = l.players.length;
     $('lobbyCode').textContent = l.code;
     $('lobbyInfo').textContent = l.kor
-      ? `${l.load ? 'Kontynuacja · ' : ''}Korona w sesjach · ${l.kor.houses} rodów · mapa 512×512 · wieczór ${l.kor.evening}${l.load ? ` · sezon ${dur(l.kor.played)} z ${dur(l.kor.length)}` : ''} · seed ${l.params.seed}`
+      ? `${l.load ? 'Kontynuacja · ' : ''}Korona w sesjach · ${l.kor.houses} ${l.kor.houses === 4 ? 'rody' : 'rodów'} · mapa 512×512 · wieczór ${l.kor.evening}${l.load ? ` · sezon ${dur(l.kor.played)} z ${dur(l.kor.length)}` : ''} · seed ${l.params.seed}`
       : `${l.load ? 'Kontynuacja · ' : ''}${MODE_NAMES[l.mode]} · mapa ${l.params.size}×${l.params.size} · seed ${l.params.seed}`;
     // przy kontynuacji tryb, ustawienia i frakcje pochodzą z zapisu
     $('lobbyHost').classList.toggle('hidden', !!l.load);
     $('lobbyPlayers').replaceChildren(...l.players.map((p, i) => {
-      const dot = el('i'); dot.style.background = TEAM_COLORS[i];
+      const dot = el('i'); dot.style.background = TEAM_COLORS[playerColor(i)];
       const house = l.kor?.rows.find(r => r.lord === p.name || r.pick === p.name);
-      if (house && l.load) dot.style.background = TEAM_COLORS[house.team];
+      if (house && l.load) dot.style.background = TEAM_COLORS[playerColor(house.team)];
       const name = el('span', { textContent: p.name + (i === l.host ? ' (gospodarz)' : '') + (i === l.you ? ' – Ty' : '') + (p.connected ? '' : ' · rozłączony') + (house ? ` · ${house.name}` : l.kor && l.load ? ' · wybierz ród' : '') });
       if (i === l.you && !l.load) {
         const s = el('select', { title: 'Twoja frakcja' });
@@ -785,7 +785,9 @@ import { GameAudio } from './audio';
     const noKses = (o: MatchOptions): MatchOptions => { const { kses: _k, ...rest } = o; return rest; };
     cardButtons<Mode | 'kses'>($('lobbyModes'), [...MENU_MODES.map(m => ({ id: m as Mode | 'kses', title: MODE_NAMES[m], text: MODE_INFO[m] })), { id: 'kses', title: 'Korona w sesjach', text: 'Świat na wiele wieczorów: rody, ziemie, korona za 45% ziem. Zapis u każdego, gospodarzem może być każdy.' }],
       kses ? 'kses' : l.mode, m => m === 'kses'
-        ? setup({ mode: 'podboj', opts: { ...l.opts, kses: { houses: l.opts.kses?.houses ?? 6 }, war: true }, params: { ...l.params, size: 512, type: 'kontynent' } })
+        // nowy sezon na losowym ziarnie: zapis to „kor-<ziarno>”, a domyślne ziarno menu (gniezno-966) jest u wszystkich
+        // takie samo — dwa sezony (np. z różnymi znajomymi) nadpisywałyby sobie zapis i myliły ostrzeżenie o nowszym zapisie
+        ? setup({ mode: 'podboj', opts: { ...l.opts, kses: { houses: l.opts.kses?.houses ?? 6 }, war: true }, params: { ...l.params, seed: kses ? l.params.seed : randomSeed(), size: 512, type: 'kontynent' } })
         : setup({ mode: m, opts: noKses(l.opts) }), !host);
     renderLobbyKor(l, host);
     const lf = $<HTMLInputElement>('lFog'), lr = $<HTMLInputElement>('lRegicide'), lw = $<HTMLInputElement>('lWaves'), lb = $<HTMLInputElement>('lBeasts');
@@ -878,7 +880,7 @@ import { GameAudio } from './audio';
       if (info.ses) {
         const was = koronaInfo?.ses?.over;
         koronaInfo = info;
-        if (info.ses.over && !was && game instanceof NetSession) showReport('Koniec sezonu Korony', [`${info.ses.over.winner}: ${info.ses.over.why}.`, ...info.houses.slice().sort((a, b) => b.lands - a.lands).map((h, i) => `${i + 1}. ${h.name}: ${h.lands} ziem${h.elder ? ` · ${h.elder}` : ' · komputer'}`), ...info.seasonTop.slice(0, 5).map(r => `Chwała: ${r.name} ${r.glory}`)]);
+        if (info.ses.over && !was && game instanceof NetSession) showReport('Koniec sezonu Korony', [`${info.ses.over.winner}: ${info.ses.over.why}.`, ...info.houses.slice().sort((a, b) => b.lands - a.lands).map((h, i) => `${i + 1}. ${h.name}: ${landsPl(h.lands)}${h.elder ? ` · ${h.elder}` : ' · komputer'}`), ...info.seasonTop.slice(0, 5).map(r => `Chwała: ${r.name} ${r.glory}`)]);
         koronaUi();
         return;
       }
@@ -972,7 +974,9 @@ import { GameAudio } from './audio';
     const j = lastJoin, k = ++reconnect.tries;
     if (k > RECONNECT_MAX) {
       stopReconnect();
-      game?.note('Nie udało się wrócić do gry. Gra sieciowa zapisuje się u ciebie co 2 minuty: Menu → Kontynuuj grę sieciową.', 'alert');
+      game?.note(game instanceof NetSession && game.opts.kses
+        ? 'Nie udało się wrócić do gry (gospodarz zamknął kartę?). Korona zapisuje się u ciebie co 2 minuty: Menu → Przez sieć → „Kontynuuj Koronę” — gospodarzem możesz być ty.'
+        : 'Nie udało się wrócić do gry. Gra sieciowa zapisuje się u ciebie co 2 minuty: Menu → Kontynuuj grę sieciową.', 'alert');
       return;
     }
     reconnectNote(`Połączenie przerwane. Łączę ponownie… (próba ${k} z ${RECONNECT_MAX}; stuknij, by przestać)`);
@@ -4635,6 +4639,8 @@ import { GameAudio } from './audio';
   function showReport(title: string, lines: string[]) {
     $('reportTitle').textContent = title;
     $('reportList').replaceChildren(...lines.map(l => el('li', { textContent: l })));
+    // „Do dzieła” po liście od namiestnika; po końcu wieczoru albo sezonu gra stoi, więc zwykłe „Zamknij”
+    $('reportOk').textContent = /^(Podsumowanie wieczoru|Koniec sezonu)/.test(title) ? 'Zamknij' : 'Do dzieła';
     modal($('reportBox'), true);
   }
   armyBox.addEventListener('pointerdown', e => { if (e.target === armyBox) modal(armyBox, false); });
@@ -4755,7 +4761,7 @@ import { GameAudio } from './audio';
       const rows: string[] = [`Wieczór ${e.no}: ${hmText(e.to - e.from)} gry · grali: ${e.who.join(', ') || 'nikt'}.`];
       const rep: [number, number, number, number][] = [];
       for (let i = 0; i + 4 < e.rep.length; i += 5) if (e.rep[i] < k.rules.houses) rep.push([e.rep[i], e.rep[i + 1], e.rep[i + 2], e.rep[i + 3]]);
-      for (const [t, lands, blds, army] of rep.sort((a, b) => b[1] - a[1])) rows.push(`${(d.opts.names ?? [])[t] ?? t}: ${lands} ziem, ${blds} budowli, wojsko ${army}${k.members.find(m => m.team === t) ? ` · ${k.members.find(m => m.team === t)!.name}` : ''}`);
+      for (const [t, lands, blds, army] of rep.sort((a, b) => b[1] - a[1])) rows.push(`${(d.opts.names ?? [])[t] ?? t}: ${landsPl(lands)}, ${blds} ${blds === 1 ? 'budowla' : blds % 10 >= 2 && blds % 10 <= 4 && (blds % 100 < 12 || blds % 100 > 14) ? 'budowle' : 'budowli'}, wojsko ${army}${k.members.find(m => m.team === t) ? ` · ${k.members.find(m => m.team === t)!.name}` : ''}`);
       const top = [...k.members].sort((a, b) => b.glory - a.glory).filter(m => m.glory > 0).slice(0, 5);
       if (top.length) rows.push(`Chwała w sezonie: ${top.map(m => `${m.name} ${m.glory}`).join(', ')}.`);
       rows.push('Następnym razem: Menu → Przez sieć → „Kontynuuj Koronę”. Gospodarzem może być każdy z was.');

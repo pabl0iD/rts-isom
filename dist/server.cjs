@@ -23731,6 +23731,7 @@ function hm(sec) {
 }
 var evenings = (n) => `${n} ${n === 1 ? "wiecz\xF3r" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "wieczory" : "wieczor\xF3w"}`;
 var short = (t) => HOUSES[t].replace("R\xF3d ", "");
+var pl = (n, one, few, many) => `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
 function repOf(rep2, t) {
   for (let i = 0; i + 4 < rep2.length; i += 5) if (rep2[i] === t) return { lands: rep2[i + 1], blds: rep2[i + 2], army: rep2[i + 3], gold: rep2[i + 4] };
   return null;
@@ -24027,7 +24028,7 @@ var KoronaSes = class _KoronaSes {
     if (report && missed.length) {
       const lines = missed.slice(-5).map((e) => {
         const i = this.evenings.indexOf(e), r = repOf(e.rep, t), prev = i > 0 ? repOf(this.evenings[i - 1].rep, t) : null;
-        return r ? `Wiecz\xF3r ${e.no}: ${r.lands} ziem${prev && prev.lands !== r.lands ? ` (by\u0142o ${prev.lands})` : ""}, ${r.blds} budowli, wojsko ${r.army}.` : `Wiecz\xF3r ${e.no}: r\xF3d pokonany.`;
+        return r ? `Wiecz\xF3r ${e.no}: ${pl(r.lands, "ziemia", "ziemie", "ziem")}${prev && prev.lands !== r.lands ? ` (by\u0142o ${prev.lands})` : ""}, ${pl(r.blds, "budowla", "budowle", "budowli")}, wojsko ${r.army}.` : `Wiecz\xF3r ${e.no}: r\xF3d pokonany.`;
       });
       report.splice(1, 0, ...lines);
     }

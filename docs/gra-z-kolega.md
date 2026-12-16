@@ -30,7 +30,7 @@ Pełne zasady Korony (rody, ziemie z łańcuchem od stolicy, korona, sezon, chwa
 1. Gospodarz zakłada pokój jak wyżej i w poczekalni wybiera kartę **Korona w sesjach** oraz liczbę rodów (4, 6 albo 8; mapa 512).
    Ludzie dostają rody po kolei, resztę prowadzi komputer. Przy 8 rodach gospodarz powinien grać z komputera.
 2. **Rozpocznij grę.** Korona: 45% ziem trzymane łącznie przez godzinę gry; sezon trwa 16 h gry (6–7 wieczorów).
-3. Na koniec wieczoru gospodarz klika **Zakończ wieczór**: raport w kronice, zapis u wszystkich, pauza.
+3. Na koniec wieczoru gospodarz klika **Menu → Zapisy → Zakończ wieczór**: raport w kronice, zapis u wszystkich, pauza.
 4. Następnym razem **dowolny** z was: Menu → Przez sieć → **Kontynuuj Koronę** (albo plik `.korona` przez **Wczytaj z pliku**).
    Reszta dołącza kodem pod tym samym imieniem i wraca na swój ród; kto był nieobecny, dostaje list od namiestnika.
    Nowy gracz w poczekalni klika **Obejmij** przy wolnym rodzie (10 minut rozejmu ze wszystkimi).

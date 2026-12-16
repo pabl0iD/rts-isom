@@ -34,6 +34,8 @@ export function hm(sec: number): string {
 }
 const evenings = (n: number) => `${n} ${n === 1 ? 'wieczór' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'wieczory' : 'wieczorów'}`;
 const short = (t: number) => HOUSES[t].replace('Ród ', '');
+/** Odmiana po liczebniku: „1 budowla”, „3 budowle”, „5 budowli”. */
+const pl = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
 
 /** Raport wieczoru (`war.report`): [drużyna, ziemie, budowle, wojsko, złoto]… → wiersz rodu albo null (pokonany). */
 function repOf(rep: number[], t: number): { lands: number; blds: number; army: number; gold: number } | null {
@@ -306,7 +308,7 @@ export class KoronaSes {
     if (report && missed.length) {
       const lines = missed.slice(-5).map(e => {
         const i = this.evenings.indexOf(e), r = repOf(e.rep, t), prev = i > 0 ? repOf(this.evenings[i - 1].rep, t) : null;
-        return r ? `Wieczór ${e.no}: ${r.lands} ziem${prev && prev.lands !== r.lands ? ` (było ${prev.lands})` : ''}, ${r.blds} budowli, wojsko ${r.army}.` : `Wieczór ${e.no}: ród pokonany.`;
+        return r ? `Wieczór ${e.no}: ${pl(r.lands, 'ziemia', 'ziemie', 'ziem')}${prev && prev.lands !== r.lands ? ` (było ${prev.lands})` : ''}, ${pl(r.blds, 'budowla', 'budowle', 'budowli')}, wojsko ${r.army}.` : `Wieczór ${e.no}: ród pokonany.`;
       });
       report.splice(1, 0, ...lines);
     }

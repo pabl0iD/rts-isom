@@ -74,7 +74,7 @@ export function renderKorona(box: HTMLElement, i: KoronaInfo | null, o: { mine: 
       const s = i.ses;
       kids.push(h('p', { className: 'kstat', innerHTML: `<b>Korona w sesjach</b> · wieczór ${s.evening} · sezon ${dur(s.played)} z ${dur(s.length)} (do końca <b>${dur(s.length - s.played)}</b> gry) · mapa ${i.size}×${i.size}` }));
       if (s.over) kids.push(h('p', { className: 'kstat', innerHTML: `<b>Sezon rozstrzygnięty:</b> ${s.over.winner} (${s.over.why}).` }));
-      kids.push(h('p', { className: 'sub', textContent: `Wieczór kończy gospodarz: ${s.host || '?'} (przycisk „Zakończ wieczór”). Zapis jest wtedy u wszystkich; następnym razem pokój z „Kontynuuj Koronę” założy dowolny z was.` }));
+      kids.push(h('p', { className: 'sub', textContent: `Wieczór kończy gospodarz: ${s.host || '?'} (Menu → Zapisy → „Zakończ wieczór”). Zapis jest wtedy u wszystkich; następnym razem pokój z „Kontynuuj Koronę” założy dowolny z was.` }));
     } else {
       const day = Math.floor((i.now - i.started) / 86400e3) + 1, days = Math.round((i.ends - i.started) / 86400e3);
       kids.push(h('p', { className: 'kstat', innerHTML: `<b>Sezon ${i.season}</b> · dzień ${day} z ${days} · do końca <b>${dur((i.ends - i.now) / 1000)}</b> · mapa ${i.size}×${i.size}` }));
