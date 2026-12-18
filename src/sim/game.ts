@@ -1108,10 +1108,8 @@ export class Game {
       richC.set(key, v);
       return v;
     };
-    // nierówność zasobów w kafelkach odległości (jak unfair): 12 za punkt różnicy, 4 za każdy punkt brakujący najuboższej
     // mapy 128 (do 191): promień 22 to już jedna trzecia mapy, a miejsca na osady mało — bez tej poprawki
     const weigh = n >= 2 && S >= 192;
-    const poor = (f: [number, number][]) => { const q = f.map(rich); return (Math.max(...q) - Math.min(...q)) * 12 + (7.5 - Math.min(...q)) * 4; };
     for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n || bestScore >= w.size * 0.03); attempt++) {
       const rot = this.rnd() * Math.PI * 2;
       const [cx, cy, R0] = centers[attempt % centers.length];
@@ -1140,27 +1138,31 @@ export class Game {
         found.push(p);
       }
       if (found.length === n) {
-        // nierówność zasobów do 15 (np. 6,5 i 7,2 punktu) nie liczy się: wybór jak przed 0.68
-        const sc = (fair ? unfair(found) : 0) + (weigh ? Math.max(0, poor(found) - 15) : 0);
+        // zasobność nie wchodzi do wyboru zestawu: kara przyciągała mniejsze okręgi (6 rodów na 512 stało ciaśniej i świat
+        // Korony z samymi komputerami kończył się podbojem); ubogą osadę poprawiają miejsca zastępcze i przenosiny niżej
+        const sc = fair ? unfair(found) : 0;
         if (best.length < n || sc < bestScore) { best = found; bestScore = sc; }
         if (sc < w.size * 0.03) break;
       } else if (found.length > best.length || (weigh && found.length && found.length === best.length && rich(found[0]) > rich(best[0]) + 0.5)) best = found;
     }
-    // 0.68: uboga osada (mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
+    // 0.68: uboga osada (poniżej 6 z 7,5 punktu: mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
     // nie dużo bliżej innych osad i osiągalne pieszo; tylko gdy zyskuje wyraźnie (o 1,5 punktu)
     if (best.length === n && weigh) for (let i = 0; i < n; i++) {
       const p = best[i], q0 = rich(p);
-      if (q0 >= 5.5) continue;
+      if (q0 >= 6) continue;
       const others = best.filter((_, j) => j !== i);
-      // odstęp: jak dotąd (×0,85), ale nie więcej niż 60% cięciwy okręgu osad (inaczej osada przy krawędzi mapy nie miała dokąd się przenieść)
+      // odstęp: jak dotąd (×0,75), ale nie więcej niż 60% cięciwy okręgu osad (inaczej osada przy krawędzi mapy nie miała dokąd się przenieść)
       const dOld = others.map(o => Math.min(Math.hypot(o[0] - p[0], o[1] - p[1]), 2 * R * Math.sin(Math.PI / n) * 0.6 / 0.85));
+      // od Nawii nie bliżej niż inne osady (na 256 Nawia jest mała: wystarczy 60% zwykłego odstępu; na większych bogate żupy
+      // leżą tuż za Nawią i osada nie może do nich podejść)
       const eAvg = N ? others.reduce((a, o) => a + edge(o), 0) / others.length : 0;
       let bp: [number, number] | null = null, bq = q0 + 1.5;
-      for (let y = 14; y < S - 14; y += 8) for (let x = 14; x < S - 14; x += 8) {
-        if (others.some((o, j) => Math.hypot(o[0] - x, o[1] - y) < Math.max(minGap, dOld[j] * 0.85))) continue;
+      // najpierw w podobnej odległości od Nawii (±6% mapy); gdy tam nic, do ±20% (lepiej dalej od Nawii niż na jałowym skrawku)
+      for (const tol of [0.06, 0.2]) if (!bp) for (let y = 14; y < S - 14; y += 8) for (let x = 14; x < S - 14; x += 8) {
+        if (others.some((o, j) => Math.hypot(o[0] - x, o[1] - y) < Math.max(minGap, dOld[j] * 0.75))) continue;
         const c = this.findSpawn(x, y, 3, 3);
-        if (!c || (N && (edge(c) < near || Math.abs(edge(c) - eAvg) > S * 0.06))) continue;
-        if (others.some((o, j) => Math.hypot(o[0] - c[0], o[1] - c[1]) < Math.max(minGap, dOld[j] * 0.85))) continue;
+        if (!c || (N && (edge(c) < near * (S <= 256 ? 0.6 : 1) || Math.abs(edge(c) - eAvg) > S * tol))) continue;
+        if (others.some((o, j) => Math.hypot(o[0] - c[0], o[1] - c[1]) < Math.max(minGap, dOld[j] * 0.75))) continue;
         const v = rich(c);
         if (v > bq && this.reachable(others[0][0], others[0][1], c[0], c[1])) { bq = v; bp = c; }
       }
