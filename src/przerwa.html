@@ -5,8 +5,8 @@
 <!-- znacznik strony przerwy: service worker gry nie zapisze jej jako kopii gry (build.mjs, sw.js) -->
 <meta name="korona-przerwa" content="1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Korona · przerwa zimowa, wracamy 19 grudnia</title>
-<meta name="description" content="Korona, izometryczna strategia w przeglądarce, przechodzi przebudowę. Wracamy w sobotę 19 grudnia 2026.">
+<title>Korona · przerwa zimowa, wracamy 19 grudnia o 18:00</title>
+<meta name="description" content="Korona, izometryczna strategia w przeglądarce, przechodzi przebudowę. Wracamy w sobotę 19 grudnia 2026 o 18:00.">
 <meta name="theme-color" content="#0c1220">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -95,7 +95,7 @@
   <div class="notice" role="status">
     <h2>Trwa przebudowa królestwa</h2>
     <p>Murarze kładą nowe kamienie, kronikarz ostrzy pióro, a w przystaniach szykują kogi. Gra jest na chwilę zamknięta, żeby wróciła większa i lepsza.</p>
-    <p class="date">Wracamy w <b>sobotę, 19 grudnia 2026</b></p>
+    <p class="date">Wracamy w <b>sobotę, 19 grudnia 2026, o 18:00</b></p>
     <span class="left" id="left">do zobaczenia wkrótce</span>
   </div>
 
@@ -171,7 +171,7 @@
     try {
       var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
       var d = Math.round((Date.UTC(2026, 11, 19) - Date.parse(today + 'T00:00:00Z')) / 864e5);
-      el.textContent = d > 1 ? 'zostało ' + d + ' dni' : d === 1 ? 'już jutro' : d === 0 ? 'wracamy dziś' : 'gra wraca lada chwila';
+      el.textContent = d > 1 ? 'zostało ' + d + ' dni' : d === 1 ? 'już jutro o 18:00' : d === 0 ? 'wracamy dziś o 18:00' : 'gra wraca lada chwila';
     } catch (e) { /* zostaje napis domyślny */ }
   })();
 
