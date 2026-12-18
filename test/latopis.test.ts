@@ -116,7 +116,11 @@ console.log('5. Wycinek ryciny: główne skupisko poznanych ziem, ważne miejsca
   check(wycinekRyciny(128, disc(64, 64, 50)) === undefined, 'mała mapa prawie cała poznana: cała mapa');
   check(wycinekRyciny(512, () => false) === undefined && wycinekRyciny(512, null) === undefined, 'nic nie poznane albo bez mgły: cała mapa');
   const R3 = wycinekRyciny(512, disc(10, 500, 5));
-  check(!!R3 && R3.L === 64 && R3.x0 === 0 && R3.y0 === 512 - 64, `mała plama w rogu: najmniejszy bok 64 i w granicach świata ${JSON.stringify(R3)}`);
+  check(!!R3 && R3.L === 26 && R3.x0 === 0 && R3.y0 === 512 - 26, `mała plama w rogu: najmniejszy bok 26 (S/20) i w granicach świata ${JSON.stringify(R3)}`);
+  // plama jak w zapisie Wielkiej Wojny 0.67.0 po pierwszym wieczorze: gród z okolicą (ok. 18×28 pól) i mała plamka chłopa obok
+  const ww = (x: number, y: number) => (x >= 316 && x <= 334 && y >= 332 && y <= 360) || (x >= 296 && x <= 302 && y >= 312 && y <= 318);
+  const R4 = wycinekRyciny(512, ww, [[323.5, 337.5]]);
+  check(!!R4 && R4.L <= 40 && R4.x0 >= 300 && R4.x0 <= 316 && R4.y0 <= 332 && R4.x0 + R4.L >= 335 && R4.y0 + R4.L >= 361, `wieczór WW 512: wycinek ciasno wokół grodu, plamka obok pominięta ${JSON.stringify(R4)}`);
 }
 
 console.log(failures ? `\nBŁĘDY: ${failures}` : '\nLatopis: wszystko w porządku');

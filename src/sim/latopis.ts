@@ -439,9 +439,9 @@ export interface Wycinek { x0: number; y0: number; L: number; }
 /**
  * 0.68: wycinek ryciny (kwadrat w kafelkach). Rycina krótkiego wieczoru albo krótkiej gry na wielkiej mapie
  * pokazywała małą poznaną plamę w wielkim rombie. Bierzemy główne skupiska poznanych ziem (spójne obszary na
- * siatce próbek: największe, te z ważnymi miejscami i te nie mniejsze niż 15% największego; daleki rekonesans
- * zwiadowcy czy wieść z mapą nie rozciąga kadru), dokładamy ważne miejsca (własne grody, bitwy), margines 12%
- * (co najmniej 6 pól) i najmniejszy bok. Gdy poznana jest większość świata albo wycinek i tak objąłby prawie
+ * siatce próbek: największe, te z ważnymi miejscami i te nie mniejsze niż 40% największego; daleki rekonesans
+ * zwiadowcy czy wieść z mapą nie rozciąga kadru), dokładamy ważne miejsca (własne grody, bitwy), margines 8%
+ * (co najmniej 3 pola) i najmniejszy bok (S/20, co najmniej 24 pola). Gdy poznana jest większość świata albo wycinek i tak objąłby prawie
  * wszystko: undefined (cała mapa).
  */
 export function wycinekRyciny(S: number, known: ((x: number, y: number) => boolean) | null | undefined, keep: [number, number][] = [], o: { full?: number; minL?: number } = {}): Wycinek | undefined {
@@ -472,13 +472,14 @@ export function wycinekRyciny(S: number, known: ((x: number, y: number) => boole
   const keepIds = new Set(keep.map(([x, y]) => at(x, y)).filter(id => id >= 0));
   let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
   size.forEach((c, id) => {
-    if (c !== big && c < big * 0.15 && !keepIds.has(id)) return;
+    if (c !== big && c < big * 0.4 && !keepIds.has(id)) return;
     const [a, b, cc, d] = box[id];
     x1 = Math.min(x1, a * st); y1 = Math.min(y1, b * st); x2 = Math.max(x2, cc * st + st); y2 = Math.max(y2, d * st + st);
   });
   for (const [x, y] of keep) { x1 = Math.min(x1, x - 2); y1 = Math.min(y1, y - 2); x2 = Math.max(x2, x + 2); y2 = Math.max(y2, y + 2); }
-  const span = Math.max(x2 - x1, y2 - y1), m = Math.max(6, span * 0.12);
-  const minL = o.minL ?? Math.min(S, Math.max(40, Math.round(S / 8)));
+  // ciasno: poznana plama jest okrągła, a kwadrat wycinka to romb na rycinie (rogi i tak zostają puste)
+  const span = Math.max(x2 - x1, y2 - y1), m = Math.max(3, span * 0.08);
+  const minL = o.minL ?? Math.min(S, Math.max(24, Math.round(S / 20)));
   const L = Math.min(S, Math.max(minL, Math.ceil(span + 2 * m)));
   if (L >= S * 0.8) return undefined;
   const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
