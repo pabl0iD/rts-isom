@@ -15,6 +15,15 @@ export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
 /** Najnowsza wersja na górze. */
 export const NOWOSCI: Wersja[] = [
   {
+    v: '0.68', nazwa: 'Balans w liczbach',
+    punkty: [
+      { ikona: '⌂', tytul: 'Sprawiedliwsze miejsca na start', opis: 'Na mapach od 192 pól gra sprawdza, czy każdy gród ma wokół podobnie dużo lądu, drewna i kruszców. Koniec ze startem na skrawku ziemi bez lasu, z którego nie dało się wygrać.', waga: 3 },
+      { ikona: '⚖', tytul: 'Komputer nie posyła chłopów na rzeź', opis: 'Gdy bestie, umarli z Nawii albo najeźdźcy zabiją mu chłopa, komputer przez kilka minut omija to miejsce i drogę do niego. Wcześniej potrafił wysłać tam kilkudziesięciu chłopów jednego po drugim, więc grał słabiej, niż powinien.', waga: 2 },
+      { ikona: '☠', tytul: 'Pochody z Nawii na zmianę', opis: 'Umarli z Nawii nie chodzą już zawsze na ten sam, najbliższy gród: gdy kilka rodów mieszka podobnie daleko, pochody idą na nie po kolei.' },
+      { ikona: '⌕', tytul: 'Latopis w powiększeniu', opis: 'Stuknij stronicę latopisu, a otworzy się na cały ekran: rozsuń palce, żeby przybliżyć, przesuwaj palcem, stuknij, żeby zamknąć.' },
+    ],
+  },
+  {
     v: '0.67', nazwa: 'Pamiątki po partii',
     punkty: [
       { ikona: '✎', tytul: 'Latopis po każdej wojnie', opis: 'Po skończonej grze (i po każdym wieczorze Korony w sesjach albo Wielkiej Wojny) dostajesz iluminowaną stronicę: najważniejsze zdarzenia z kroniki, rycinę świata z bitwami i wyprawami, pieśń gęślarza i imiona godnych pamięci.', waga: 3 },
