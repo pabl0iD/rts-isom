@@ -91,7 +91,7 @@ export function migrateSave(d: SaveData): SaveData {
 }
 
 /** Wersje gry, które nagrywały powtórki danego rodzaju (REPLAY_VERSION): do komunikatu przy starej powtórce. */
-export const REPLAY_ERAS: Record<number, string> = { 1: '0.33–0.61', 2: '0.62', 3: '0.63–0.63.1' };
+export const REPLAY_ERAS: Record<number, string> = { 1: '0.33–0.61', 2: '0.62', 3: '0.63–0.63.1', 4: '0.64–0.67' };
 
 /** Czy powtórkę da się odtworzyć w tej wersji (rzuca SaveError z jasnym komunikatem i wersją, z której pochodzi). */
 export function checkReplay(r: unknown): asserts r is ReplayData {

@@ -3,7 +3,7 @@
 // Uruchom: npm run test:zapisy
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { Game, ReplayData, SaveData, loadGame, replayGame } from '../src/sim/game';
+import { Game, REPLAY_VERSION, ReplayData, SaveData, loadGame, replayGame } from '../src/sim/game';
 import { SAVE_REV, STEPS, SaveError, checkSave, migrateSave } from '../src/sim/migrate';
 import { KoronaSes } from '../src/net/korona-ses';
 import { GAME_VERSION } from '../src/version';
@@ -90,9 +90,9 @@ console.log('3. Nowszy i zły zapis');
 console.log('4. Powtórki');
 for (const f of replays) {
   const r = read<ReplayData & { _sum: { steps: number; units: number; buildings: number; res: Record<string, number>[] } }>(f);
-  if (r.v < 4) {
+  if (r.v < REPLAY_VERSION) {
     const e = errOf(() => replayGame(r));
-    check(e?.kind === 'powtorka' && e.message.includes(`v${r.v}`) && e.message.includes(GAME_VERSION) && /0\.(33|62|63)/.test(e.message), `${f}: ${e?.message.slice(0, 120)}…`);
+    check(e?.kind === 'powtorka' && e.message.includes(`v${r.v}`) && e.message.includes(GAME_VERSION) && /0\.(33|62|63|64)/.test(e.message), `${f}: ${e?.message.slice(0, 120)}…`);
     continue;
   }
   const h = replayGame(JSON.parse(JSON.stringify(r)) as ReplayData);

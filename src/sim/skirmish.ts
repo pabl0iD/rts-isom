@@ -81,6 +81,8 @@ const TROPHY_SCHOLARS: TrophyId[] = ['luska', 'kamien', 'kostur', 'mapy'];
 /** 0.62: wybory albo–albo komputera: deterministycznie ze składu armii, a przy remisie z drużyny i frakcji (runda 12: wcześniej
  *  zawsze Zaciąg i Pawęże). 0.63: w_skarb → mennica, w_twierdza → bastei. */
 const CHOICE: Partial<Record<string, TechId>> = { w_skarb: 'mennica', w_twierdza: 'bastei' };
+/** 0.68: jak długo (s) i w jakim promieniu (kafelki) komputer omija miejsce, gdzie neutralni zabili mu chłopa. */
+const DANGER_TIME = 300, DANGER_R = 10;
 /** Do której epoki komputer dochodzi na danym poziomie trudności. */
 const MAX_ERA: Record<Difficulty, number> = { latwy: 1, sredni: 3, trudny: 4 };
 
@@ -118,6 +120,8 @@ export interface BotState {
   mSite?: [number, number, number];
   /** Miejsca mocy (od 0.46): kiedy następny przegląd. */
   shAt?: number;
+  /** 0.68: niebezpieczne miejsca [x, y, do kiedy]: tu bestie, Nawia albo najeźdźcy zabili naszego chłopa. */
+  danger?: [number, number, number][];
   /** 0.63: żupy: kiedy następny przegląd, oddział przy żupie, żupa celu fali (od kiedy) i żupa pominięta. */
   zuAt?: number;
   zu?: number[];
@@ -145,6 +149,40 @@ export class SkirmishAI {
     this.p = PROFILES[diff];
     this.rng = new Rng((seed ^ Math.imul(team + 1, 0x5bd1e995)) >>> 0);
     this.s = { rng: this.rng.state, next: 1 + team * 0.37, attackAt: this.p.firstAttack, waves: 0, target: -1, tradeAt: 0, balanceAt: 0 };
+  }
+
+  /**
+   * 0.68: chłop zginął od neutralnych (bestie, Nawia, najeźdźcy): na 5 minut omijamy to miejsce. Wcześniej komputer
+   * słał tam kolejnych chłopów (w turnieju frakcji ginęło ich po 30–40 w jednym miejscu, co rozstrzygało partie
+   * bardziej niż frakcje). Zabici przez rywala się nie liczą (tam broni wojsko).
+   */
+  lost(g: Game, u: Unit) {
+    if (!UNITS[u.type].gatherer || (u.by !== undefined && g.contender(u.by))) return;
+    const t = g.time, list = (this.s.danger ??= []).filter(d => d[2] > t);
+    const at: [number, number][] = [[Math.round(u.x), Math.round(u.y)]];
+    if (u.order.k === 'gather' && u.order.farm === undefined && Math.hypot(u.order.x - u.x, u.order.y - u.y) > 6) at.push([u.order.x, u.order.y]);
+    for (const [x, y] of at) {
+      const near = list.find(d => Math.hypot(d[0] - x, d[1] - y) < 5);
+      if (near) near[2] = t + DANGER_TIME; else list.push([x, y, t + DANGER_TIME]);
+    }
+    this.s.danger = list.slice(-16);
+  }
+  /** 0.68: czy chłopi komputera mają tu nie chodzić (świeże miejsce śmierci, Nawia przy żywej nekropolii). */
+  unsafe(g: Game, x: number, y: number): boolean {
+    if (g.nawia?.alive && g.world.gen.inNawia(x, y, 6)) return true;
+    const t = g.time;
+    return !!this.s.danger?.some(d => d[2] > t && (d[0] - x) ** 2 + (d[1] - y) ** 2 < DANGER_R * DANGER_R);
+  }
+  /** 0.68: droga od osady do złoża przechodzi przez świeże miejsce śmierci (próbki co 3 kafelki). */
+  private unsafeWay(g: Game, x0: number, y0: number, x1: number, y1: number): boolean {
+    const t = g.time, ds = this.s.danger?.filter(d => d[2] > t);
+    if (!ds?.length) return false;
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
+    for (let i = 1; i < n; i++) {
+      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      if (ds.some(d => (d[0] - x) ** 2 + (d[1] - y) ** 2 < 25)) return true;
+    }
+    return false;
   }
 
   /** Najwyższa epoka: z poziomu trudności; namiestnik w Koronie (grow) prowadzi ród aż do Korony. */
@@ -872,7 +910,7 @@ export class SkirmishAI {
       if ((s.kind === 'ruiny' || s.kind === 'jaskinia') && s.looted < 0 && s.guards.some(id => (g.unit(id)?.hp ?? 0) > 0)) lairs.push([s.x, s.y, 9]);
       else if (s.kind === 'zupa' && s.rich && g.beastTeam >= 0 && (s.owner ?? -1) < 0 && g.unitsNear(s.x + 0.5, s.y + 0.5, 6).some(u => u.team === g.beastTeam && u.hp > 0 && Math.hypot(u.x - s.x, u.y - s.y) < 6)) lairs.push([s.x, s.y, 6]);
     }
-    let miss = 0;
+    let miss = 0, avoid: number[] | undefined;
     for (let r = 1; r <= R; r++) {
       let best: [number, number] | null = null, bd = Infinity;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -881,15 +919,18 @@ export class SkirmishAI {
         if (!w.inBounds(x, y)) continue;
         const ob = w.obj(x, y), o = OBJECT_RES[ob];
         if (!o || o.res !== res || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
-        // nie do Nawii (chłopi ginęli tam od umarłych, a komputer tracił całą gospodarkę)
-        if (g.nawia?.alive && w.gen.inNawia(x, y, 6)) continue;
+        // nie do Nawii (chłopi ginęli tam od umarłych, a komputer tracił całą gospodarkę); 0.68: ani tam, gdzie niedawno zginął chłop
+        if (this.unsafe(g, x, y)) continue;
         // 0.63 (§12.5): nie przy legowiskach (ruiny i jaskinie ze strażą) ani przy bogatej żupie z wilkami
         if (lairs.some(([lx, ly, lr]) => (x - lx) ** 2 + (y - ly) ** 2 <= lr * lr)) continue;
+        if (avoid?.includes(y * w.size + x)) continue;
         const d = dx * dx + dy * dy;
         // 0.64: nie do złoża, do którego chłopi nie doszli (za cudzym murem, na innym lądzie)
         if (d < bd && !g.oreBlocked(this.team, x, y)) { bd = d; best = [x, y]; }
       }
       if (best) {
+        // 0.68: złoże za miejscem śmierci (chłopi szli obok bestii): ten pierścień jeszcze raz, bez niego
+        if (this.unsafeWay(g, x0, y0, best[0], best[1])) { (avoid ??= []).push(best[1] * w.size + best[0]); if (++miss > 6) return null; r--; continue; }
         if (g.oreReach(this.team, x0, y0, best[0], best[1])) return best;
         if (++miss > 6) return null;
         r--;  // złoże na innym lądzie (zapamiętane): ten sam pierścień jeszcze raz, bez niego
@@ -916,6 +957,8 @@ export class SkirmishAI {
     const short = (r: Res) => this.keeper && (saving[r] ?? 0) > P.res[r] ? Math.min(8, 2 + ((saving[r] ?? 0) - P.res[r]) / 100) : 0;
     const deficit = (r: Res) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0) + short(r);
     const idle = peasants.filter(u => u.order.k === 'idle');
+    // 0.68: chłopi przy złożu w niebezpiecznym miejscu (tam zginął inny) idą gdzie indziej
+    if (this.s.danger?.some(d => d[2] > g.time)) for (const u of peasants) if (u.order.k === 'gather' && u.order.farm === undefined && this.unsafe(g, u.order.x, u.order.y)) { counts[u.order.res]--; idle.push(u); }
     // co jakiś czas przesuń jednego chłopa z nadwyżki do braku
     if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
       this.s.balanceAt = g.time + 8;

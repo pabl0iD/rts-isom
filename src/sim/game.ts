@@ -2961,7 +2961,7 @@ export class Game {
     return bb ? { bld: bb.id } : null;
   }
 
-  private findResource(res: Res, x: number, y: number, r: number, fish = false, skip?: number[], team = -1): [number, number] | null {
+  private findResource(res: Res, x: number, y: number, r: number, fish = false, skip?: number[], team = -1, avoid?: (x: number, y: number) => boolean): [number, number] | null {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best: [number, number] | null = null, bd = Infinity;
@@ -2970,7 +2970,7 @@ export class Game {
         const ob = w.obj(x + dx, y + dy), def = OBJECT_RES[ob];
         if (def && def.res === res && (ob === O.FISH) === fish) {
           const d = dx * dx + dy * dy;
-          if (d < bd && !(skip && nearSkip(skip, x + dx, y + dy, w.size)) && !(team >= 0 && this.oreBlocked(team, x + dx, y + dy))) { bd = d; best = [x + dx, y + dy]; }
+          if (d < bd && !(skip && nearSkip(skip, x + dx, y + dy, w.size)) && !(team >= 0 && this.oreBlocked(team, x + dx, y + dy)) && !avoid?.(x + dx, y + dy)) { bd = d; best = [x + dx, y + dy]; }
         }
       }
       if (best) return best;
@@ -3735,7 +3735,9 @@ export class Game {
     const exists = o.farm !== undefined ? !!farm && farm.done && farm.hp > 0 : !!def && def.res === o.res;
     if (!exists) {
       if (o.farm === undefined) {
-        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, o.skip);
+        // 0.68: chłop komputera nie szuka następnego złoża w Nawii ani przy świeżym miejscu śmierci
+        const bot = this.players[u.team].bot ? this.bots.find(b => b.team === u.team) : undefined;
+        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, o.skip, -1, bot ? (x, y) => bot.unsafe(this, x, y) : undefined);
         if (n) { o.x = n[0]; o.y = n[1]; o.phase = 'go'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; return; }
       }
       if (u.carryN > 0) { o.phase = 'return'; u.goal = -1; u.path = []; u.pathIndex = 0; u.pathWait = false; }
@@ -4329,6 +4331,8 @@ export class Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        // 0.68: komputer zapamiętuje, gdzie neutralni zabili mu chłopa
+        for (const b of this.bots) if (b.team === u.team) b.lost(this, u);
         this.chronicle.unitDied(this, u);
         // 0.61: kurhan dla poległego weterana (Elita i wyżej) albo bohatera
         if ((u.rank >= 2 || UNITS[u.type].hero) && this.contender(u.team)) {
@@ -4800,8 +4804,9 @@ function nearSkip(skip: number[], x: number, y: number, size: number): boolean {
 export const SAVE_VERSION = 2;
 /** 0.64: zapis Korony w sesjach (SaveData z polem `korona`). */
 export const KORONA_SAVE_VERSION = 3;
-/** 0.64: 4 (chłopi bez drogi do złoża szukają innego: stare powtórki rozjechałyby się). */
-export const REPLAY_VERSION = 4;
+/** 0.64: 4 (chłopi bez drogi do złoża szukają innego: stare powtórki rozjechałyby się).
+ *  0.68: 5 (komputer omija miejsca, gdzie bestie, Nawia albo najeźdźcy zabili mu chłopa). */
+export const REPLAY_VERSION = 5;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
