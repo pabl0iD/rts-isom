@@ -1078,7 +1078,33 @@ export class Game {
       if (rn >= N!.r + near + 8) centers.push([N!.x, N!.y, rn]);
       if (rm >= N!.r + near + 8 - Math.hypot(mx - N!.x, my - N!.y)) centers.push([mx, my, rm]);
     }
-    for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n); attempt++) {
+    // 0.68: zasobność okolicy osady (turniej frakcji: osada na skrawku lądu bez drzew przegrywała każdą partię, niezależnie
+    // od frakcji). Liczymy ląd, drewno, kruszce i żywność w promieniu 22 kafelków (bez Nawii); 0 … 7,5.
+    const richC = new Map<number, number>();
+    const rich = (p: [number, number]) => {
+      const key = p[1] * S + p[0];
+      let v = richC.get(key);
+      if (v !== undefined) return v;
+      let land = 0, wood = 0, food = 0;
+      const ore: Record<string, number> = { stone: 0, gold: 0, iron: 0 };
+      for (let dy = -22; dy <= 22; dy++) for (let dx = -22; dx <= 22; dx++) {
+        if (dx * dx + dy * dy > 484) continue;
+        const x = p[0] + dx, y = p[1] + dy;
+        if (!w.inBounds(x, y) || (N && w.gen.inNawia(x, y, 6))) continue;
+        const o = w.obj(x, y), r = OBJECT_RES[o];
+        if (w.walkCost(x, y) > 0 || isTree(o)) land++;
+        if (!r || o === O.FISH) continue;
+        if (r.res === 'wood') wood++; else if (r.res === 'food') food++; else ore[r.res]++;
+      }
+      v = Math.min(1, land / 900) * 2 + Math.min(1, wood / 100) * 2 + Math.min(1, ore.gold / 8) + Math.min(1, ore.iron / 8) + Math.min(1, ore.stone / 8) + Math.min(1, food / 10) * 0.5;
+      richC.set(key, v);
+      return v;
+    };
+    // nierówność zasobów w kafelkach odległości (jak unfair): 12 za punkt różnicy, 4 za każdy punkt brakujący najuboższej
+    // mapy 128 (do 191): promień 22 to już jedna trzecia mapy, a miejsca na osady mało — bez tej poprawki
+    const weigh = n >= 2 && S >= 192;
+    const poor = (f: [number, number][]) => { const q = f.map(rich); return (Math.max(...q) - Math.min(...q)) * 12 + (7.5 - Math.min(...q)) * 4; };
+    for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n || bestScore >= w.size * 0.03); attempt++) {
       const rot = this.rnd() * Math.PI * 2;
       const [cx, cy, R0] = centers[attempt % centers.length];
       const k = Math.floor(attempt / centers.length);
@@ -1086,18 +1112,49 @@ export class Game {
       const found: [number, number][] = [];
       for (let i = 0; i < n; i++) {
         const a = rot + (i / n) * Math.PI * 2;
-        const p = this.findSpawn(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), Math.round(Math.max(12, R * 0.45)), 3);
         // przy okręgu wokół Nawii odstęp między osadami dopasowany do okręgu (80% cięciwy), nie mniejszy niż 40% zwykłego
         const gap = fair ? Math.min(minGap, Math.max(minGap * 0.4, 1.6 * r * Math.sin(Math.PI / n))) : minGap;
+        // 0.68: oprócz miejsca na okręgu cztery sąsiednie (bliżej, dalej, w bok); z nich najzasobniejsze
+        // (tylko gdy miejsce na okręgu jest ubogie: dobre mapy zostają jak były)
+        let p: [number, number] | null = null;
+        const off = weigh ? [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]] : [[0, 0]];
+        for (const [dr, dt] of off) {
+          if ((dr || dt) && p && rich(p) >= 5) break;
+          const rr = r * (1 + dr), x0 = cx + Math.cos(a) * rr - Math.sin(a) * r * dt, y0 = cy + Math.sin(a) * rr + Math.cos(a) * r * dt;
+          const q = this.findSpawn(Math.round(x0), Math.round(y0), Math.round(Math.max(12, R * (dr || dt ? 0.25 : 0.45))), 3);
+          if (!q || found.some(f => Math.hypot(f[0] - q[0], f[1] - q[1]) < gap) || ((dr || dt) && N && edge(q) < near * 0.6)) continue;
+          if (!p || rich(q) > rich(p) + 0.3) p = q;
+        }
         if (!p || found.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) break;
         if (found.length && !this.reachable(found[0][0], found[0][1], p[0], p[1])) break;
         found.push(p);
       }
-      if (fair && found.length === n) {
-        const sc = unfair(found);
+      if (found.length === n) {
+        // nierówność zasobów do 15 (np. 6,5 i 7,2 punktu) nie liczy się: wybór jak przed 0.68
+        const sc = (fair ? unfair(found) : 0) + (weigh ? Math.max(0, poor(found) - 15) : 0);
         if (best.length < n || sc < bestScore) { best = found; bestScore = sc; }
         if (sc < w.size * 0.03) break;
       } else if (found.length > best.length) best = found;
+    }
+    // 0.68: uboga osada (mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
+    // nie dużo bliżej innych osad i osiągalne pieszo; tylko gdy zyskuje wyraźnie (o 1,5 punktu)
+    if (best.length === n && weigh) for (let i = 0; i < n; i++) {
+      const p = best[i], q0 = rich(p);
+      if (q0 >= 5.5) continue;
+      const others = best.filter((_, j) => j !== i);
+      // odstęp: jak dotąd (×0,85), ale nie więcej niż 60% cięciwy okręgu osad (inaczej osada przy krawędzi mapy nie miała dokąd się przenieść)
+      const dOld = others.map(o => Math.min(Math.hypot(o[0] - p[0], o[1] - p[1]), 2 * R * Math.sin(Math.PI / n) * 0.6 / 0.85));
+      const eAvg = N ? others.reduce((a, o) => a + edge(o), 0) / others.length : 0;
+      let bp: [number, number] | null = null, bq = q0 + 1.5;
+      for (let y = 14; y < S - 14; y += 8) for (let x = 14; x < S - 14; x += 8) {
+        if (others.some((o, j) => Math.hypot(o[0] - x, o[1] - y) < Math.max(minGap, dOld[j] * 0.85))) continue;
+        const c = this.findSpawn(x, y, 3, 3);
+        if (!c || (N && (edge(c) < near * 0.6 || Math.abs(edge(c) - eAvg) > S * 0.06))) continue;
+        if (others.some((o, j) => Math.hypot(o[0] - c[0], o[1] - c[1]) < Math.max(minGap, dOld[j] * 0.85))) continue;
+        const v = rich(c);
+        if (v > bq && this.reachable(others[0][0], others[0][1], c[0], c[1])) { bq = v; bp = c; }
+      }
+      if (bp) best[i] = bp;
     }
     // brakujące bazy: szukamy po całej mapie suchego, płaskiego miejsca osiągalnego pieszo od pierwszej bazy
     for (let i = best.length; i < n; i++) {

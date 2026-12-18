@@ -896,9 +896,12 @@ for (const pace of ['spokojne', 'brak'] as const) {
   // szyk: linia, strzelcy z tyłu
   const grp = [...Array(4)].map((_, i) => g.createUnit('swordsman', 0, sx + 6 + i, sy + 8)).concat([...Array(4)].map((_, i) => g.createUnit('crossbowman', 0, sx + 6 + i, sy + 9)));
   g.command(0, { t: 'move', ids: grp.map(u => u.id), x: sx + 7, y: sy + 26, form: 'linia' });
+  // 0.68: miejsca w szyku (cele rozkazów), nie pozycje po marszu: na końcu jednostki rozpychają się o 1–2 pola i wynik
+  // zależał od mapy (po zmianie wyboru miejsc na osady test trafił na inny teren)
+  const tgt = (u: (typeof grp)[number]) => (u.order as { y: number }).y;
+  const front = grp.slice(0, 4).reduce((s, u) => s + tgt(u), 0) / 4, rear = grp.slice(4).reduce((s, u) => s + tgt(u), 0) / 4;
   for (let i = 0; i < 30 * 15; i++) g.step(1 / 30);
-  const front = grp.slice(0, 4).reduce((s, u) => s + u.y, 0) / 4, rear = grp.slice(4).reduce((s, u) => s + u.y, 0) / 4;
-  check(front > rear, `szyk: piechota przed strzelcami (${front.toFixed(1)} > ${rear.toFixed(1)})`);
+  check(front > rear && grp.every(u => Math.hypot(u.x - sx - 7, u.y - sy - 26) < 6), `szyk: piechota przed strzelcami (${front.toFixed(1)} > ${rear.toFixed(1)}), oddział doszedł`);
 
   // ---------- naprawa budynków ----------
   for (const u of [...g.units]) if (Math.hypot(u.x - sx, u.y - sy) < 40 && u.type !== 'king') u.hp = 0;
@@ -2059,12 +2062,17 @@ for (const pace of ['spokojne', 'brak'] as const) {
   const W = g.war! as unknown as { rules: unknown; s: { owner: number[] }; update(g: Game): void; terr(g: Game, x: number, y: number): number };
   W.rules = { solo: true, share: 0.45, reach: 24, decay: 0.25, claim: 0 };
   const th = g.buildings.find(b => b.team === 0 && b.kind === 'townhall')!;
-  // najdalszy od grodu wolny skrawek lądu
+  // najdalszy od grodu wolny skrawek lądu, do którego da się poprowadzić łańcuch warowni co ok. 40 pól
+  // (0.68: po zmianie wyboru miejsc na osady najdalszy skrawek leżał za wodą i łańcuch się rwał)
+  const spot = (x: number, y: number, kind: 'warownia' | 'townhall') => { for (let r = 0; r < 16; r++) for (let a = 0; a < 8; a++) { const px = x + Math.round(Math.cos(a * Math.PI / 4) * r), py = y + Math.round(Math.sin(a * Math.PI / 4) * r); if (g.canPlace(kind, px, py, 0)) return [px, py] as [number, number]; } return null; };
+  const chainOk = (x: number, y: number) => { const n = Math.ceil(Math.hypot(x - th.x, y - th.y) / 40); for (let i = 1; i < n; i++) if (!spot(Math.round(th.x + (x - th.x) * i / n), Math.round(th.y + (y - th.y) * i / n), 'warownia')) return false; return true; };
   let far: [number, number] | null = null, fd = 0;
+  const cand: [number, number, number][] = [];
   for (let y = 20; y < 492; y += 8) for (let x = 20; x < 492; x += 8) {
     const d = Math.hypot(x - th.x, y - th.y);
-    if (d > fd && g.canPlace('warownia', x, y, 0) && g.buildings.every(b => Math.hypot(b.x - x, b.y - y) > 40)) { fd = d; far = [x, y]; }
+    if (d > 72 && g.canPlace('warownia', x, y, 0) && g.buildings.every(b => Math.hypot(b.x - x, b.y - y) > 40)) cand.push([x, y, d]);
   }
+  for (const [x, y, d] of cand.sort((a, b) => b[2] - a[2])) if (chainOk(x, y)) { far = [x, y]; fd = d; break; }
   const lone = g.addBuilding('warownia', 0, far![0], far![1], true);
   W.update(g);
   const id = W.terr(g, lone.x + 1, lone.y + 1);

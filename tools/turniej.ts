@@ -132,7 +132,9 @@ function allPairs(): [FactionId, FactionId][] {
 }
 const readMatches = (name: string): Match[] => {
   const f = `${DIR}/turniej-${name}.jsonl`;
-  return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Match) : [];
+  const all = existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as Match) : [];
+  const seen = new Set<string>();
+  return all.filter(m => { const k = `${m.key}|${m.size}|${m.typ}|${m.mins}`; if (seen.has(k)) return false; seen.add(k); return true; });
 };
 
 /** Raport: macierz % zwycięstw (wiersz przeciw kolumnie), ogólny % frakcji, czasy i przyczyny. */
@@ -240,6 +242,8 @@ if (process.argv[1]?.includes('turniej')) {
     const [pi, pn] = part.split('/').map(Number);
     const pairs = pairsArg === 'wszystkie' ? allPairs() : pairsArg.split(',').map(p => p.split('-') as [FactionId, FactionId]);
     const list = schedule(seedsArg.split(','), pairs).filter((_, i) => i % pn === pi);
+    // ODWROC=1: od końca listy (drugi proces dokańcza tę samą część; partie rozegrane dwa razy raport liczy raz)
+    if (process.env.ODWROC) list.reverse();
     const file = `${DIR}/turniej-${name}.jsonl`;
     const done = new Set(readMatches(name).map(m => `${m.key}|${m.size}|${m.typ}|${m.mins}`));
     let k = 0;
