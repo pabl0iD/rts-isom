@@ -1087,14 +1087,22 @@ export class Game {
       if (v !== undefined) return v;
       let land = 0, wood = 0, food = 0;
       const ore: Record<string, number> = { stone: 0, gold: 0, iron: 0 };
-      for (let dy = -22; dy <= 22; dy++) for (let dx = -22; dx <= 22; dx++) {
-        if (dx * dx + dy * dy > 484) continue;
-        const x = p[0] + dx, y = p[1] + dy;
-        if (!w.inBounds(x, y) || (N && w.gen.inNawia(x, y, 6))) continue;
+      // tylko ląd połączony z osadą (drzewa się liczą: można je wyrąbać); inne wyspy i zatoki za wodą nie
+      const seen = new Set<number>([key]), q = [key];
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], x = k % S, y = (k - x) / S;
         const o = w.obj(x, y), r = OBJECT_RES[o];
+        if (r && o !== O.FISH) { if (r.res === 'wood') wood++; else if (r.res === 'food') food++; else ore[r.res]++; }
         if (w.walkCost(x, y) > 0 || isTree(o)) land++;
-        if (!r || o === O.FISH) continue;
-        if (r.res === 'wood') wood++; else if (r.res === 'food') food++; else ore[r.res]++;
+        else if (k !== key) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy, K = Y * S + X;
+          if (!w.inBounds(X, Y) || seen.has(K) || (X - p[0]) ** 2 + (Y - p[1]) ** 2 > 484 || (N && w.gen.inNawia(X, Y, 6))) continue;
+          seen.add(K);
+          const oo = w.obj(X, Y);
+          // złoże (kamień, kruszec) stoi na lądzie: liczymy je, ale dalej przez nie nie idziemy
+          if (w.walkCost(X, Y) > 0 || isTree(oo) || OBJECT_RES[oo]) q.push(K);
+        }
       }
       v = Math.min(1, land / 900) * 2 + Math.min(1, wood / 100) * 2 + Math.min(1, ore.gold / 8) + Math.min(1, ore.iron / 8) + Math.min(1, ore.stone / 8) + Math.min(1, food / 10) * 0.5;
       richC.set(key, v);
@@ -1122,7 +1130,9 @@ export class Game {
           if ((dr || dt) && p && rich(p) >= 5) break;
           const rr = r * (1 + dr), x0 = cx + Math.cos(a) * rr - Math.sin(a) * r * dt, y0 = cy + Math.sin(a) * rr + Math.cos(a) * r * dt;
           const q = this.findSpawn(Math.round(x0), Math.round(y0), Math.round(Math.max(12, R * (dr || dt ? 0.25 : 0.45))), 3);
-          if (!q || found.some(f => Math.hypot(f[0] - q[0], f[1] - q[1]) < gap) || ((dr || dt) && N && edge(q) < near * 0.6)) continue;
+          if (!q || found.some(f => Math.hypot(f[0] - q[0], f[1] - q[1]) < gap) || ((dr || dt) && N && edge(q) < near * 0.85)) continue;
+          // zastępcze miejsce musi być na tym samym lądzie co pierwsza osada (inaczej cały zestaw przepadał)
+          if ((dr || dt) && found.length && !this.reachable(found[0][0], found[0][1], q[0], q[1])) continue;
           if (!p || rich(q) > rich(p) + 0.3) p = q;
         }
         if (!p || found.some(f => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) break;
@@ -1134,7 +1144,7 @@ export class Game {
         const sc = (fair ? unfair(found) : 0) + (weigh ? Math.max(0, poor(found) - 15) : 0);
         if (best.length < n || sc < bestScore) { best = found; bestScore = sc; }
         if (sc < w.size * 0.03) break;
-      } else if (found.length > best.length) best = found;
+      } else if (found.length > best.length || (weigh && found.length && found.length === best.length && rich(found[0]) > rich(best[0]) + 0.5)) best = found;
     }
     // 0.68: uboga osada (mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
     // nie dużo bliżej innych osad i osiągalne pieszo; tylko gdy zyskuje wyraźnie (o 1,5 punktu)
@@ -1149,7 +1159,7 @@ export class Game {
       for (let y = 14; y < S - 14; y += 8) for (let x = 14; x < S - 14; x += 8) {
         if (others.some((o, j) => Math.hypot(o[0] - x, o[1] - y) < Math.max(minGap, dOld[j] * 0.85))) continue;
         const c = this.findSpawn(x, y, 3, 3);
-        if (!c || (N && (edge(c) < near * 0.6 || Math.abs(edge(c) - eAvg) > S * 0.06))) continue;
+        if (!c || (N && (edge(c) < near || Math.abs(edge(c) - eAvg) > S * 0.06))) continue;
         if (others.some((o, j) => Math.hypot(o[0] - c[0], o[1] - c[1]) < Math.max(minGap, dOld[j] * 0.85))) continue;
         const v = rich(c);
         if (v > bq && this.reachable(others[0][0], others[0][1], c[0], c[1])) { bq = v; bp = c; }

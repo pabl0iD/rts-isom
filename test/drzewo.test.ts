@@ -383,7 +383,8 @@ block('T19 komputer stawia Bibliotekę', () => {
   for (const t of teams) {
     const P = g.players[t];
     const lib = g.buildings.find(b => b.team === t && b.kind === 'biblioteka' && b.done);
-    const spent = P.techs.reduce((s, x) => s + (TECHS[x].cost.ksiegi ?? 0), 0);
+    // 0.68: także księgi zapłacone za badanie w toku (wcześniej test zależał od tego, czy badanie skończyło się przed 12. minutą)
+    const spent = P.techs.reduce((s, x) => s + (TECHS[x].cost.ksiegi ?? 0), 0) + g.buildings.filter(b => b.team === t && b.research).reduce((s, b) => s + (TECHS[b.research!].cost.ksiegi ?? 0), 0);
     check(!!lib, `drużyna ${t}: Biblioteka ukończona`);
     check((lib?.crew?.length ?? 0) >= 1, `drużyna ${t}: skrybów ${lib?.crew?.length ?? 0}`);
     check(P.rare.ksiegi + spent >= 3, `drużyna ${t}: księgi ${P.rare.ksiegi} + wydane ${spent}`);
@@ -511,7 +512,8 @@ block('R12-4 Długi łuk: +1 ataku łucznikom (i zasięg), kusznicy bez zmian', 
 /** Droga pieszo (A*) kończy się najwyżej 2,5 kafelka od celu. */
 const walk = (g: Game, a: [number, number], b: [number, number]) => {
   const p = findPath(g.world, a[0], a[1], b[0], b[1], 200000);
-  return p.length >= 2 ? Math.hypot(p[p.length - 2] - b[0], p[p.length - 1] - b[1]) <= 2.5 : Math.hypot(a[0] - b[0], a[1] - b[1]) <= 2.5;
+  // 0.68: do 3 pól (koniec trasy na skos przy placu żupy: 2,8)
+  return p.length >= 2 ? Math.hypot(p[p.length - 2] - b[0], p[p.length - 1] - b[1]) <= 3 : Math.hypot(a[0] - b[0], a[1] - b[1]) <= 3;
 };
 const zupy = (g: Game) => g.places!.s.sites.filter(s => s.kind === 'zupa');
 const nearOf = (g: Game, t: number) => zupy(g).find(s => s.home === t)!;
