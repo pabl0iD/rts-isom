@@ -3547,7 +3547,17 @@ import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
   /** Pomiar płynności dla trybu auto: średni odstęp klatek w oknach po 4 s. */
   const perf = { n: 0, sum: 0, slow: 0 };
   let lastDraw = 0;
+  /** 0.68: wyjątek w klatce (np. ujemny promień w ellipse z Wielkiej Wojny na mapie 512) zatrzymywał całą pętlę gry
+   *  (następna klatka była zamawiana dopiero na końcu): teraz przepada tylko ta klatka, a płótno wraca do stanu wyjściowego. */
+  let frameErrs = 0;
   function frame(now: number) {
+    try { frameStep(now); } catch (e) {
+      if (frameErrs++ < 5) console.error('Błąd klatki (gra toczy się dalej):', e);
+      try { renderer.recover(); } catch { /* bez płótna */ }
+      requestAnimationFrame(frame);
+    }
+  }
+  function frameStep(now: number) {
     // limit klatek: ekrany 90/120 Hz nie rysują częściej niż 60 razy na sekundę (połowa pracy i ciepła telefonu),
     // tryb oszczędny 30, a za otwartym menu wystarczy jedna klatka na sekundę (przewijanie menu zostaje płynne)
     const gap = isOpen(menu) ? 1000 : lowPower() ? 30 : 14;

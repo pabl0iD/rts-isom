@@ -170,7 +170,7 @@ export class Minimap {
       const [mx, my] = this.tileToMini(m.x + 0.5, m.y + 0.5);
       g.fillStyle = m.c; g.strokeStyle = m.ring ?? 'rgba(10,6,2,.95)'; g.lineWidth = m.ring ? 2 : 1;
       g.beginPath();
-      if (m.dot) { g.arc(mx, my, m.r ?? 3, 0, Math.PI * 2); g.closePath(); g.fill(); g.stroke(); continue; }
+      if (m.dot) { g.arc(mx, my, Math.max(0, m.r ?? 3), 0, Math.PI * 2); g.closePath(); g.fill(); g.stroke(); continue; }
       if (m.star) { for (let i = 0; i < 8; i++) { const r = i % 2 ? 2 : 5, a = i * Math.PI / 4 - Math.PI / 2; g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); } }
       else { const r = m.r ?? 4; g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my); }
       g.closePath(); g.fill(); g.stroke();
@@ -180,7 +180,7 @@ export class Minimap {
       if (age < 4) {
         const [mx, my] = this.tileToMini(this.ping.x, this.ping.y);
         g.strokeStyle = `rgba(255,90,60,${1 - age / 4})`; g.lineWidth = 2;
-        g.beginPath(); g.arc(mx, my, 4 + (age % 1) * 12, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(mx, my, 4 + (Math.max(0, age) % 1) * 12, 0, Math.PI * 2); g.stroke();
       } else this.ping = null;
     }
     g.strokeStyle = 'rgba(255,240,200,0.95)'; g.lineWidth = 1.2;

@@ -19,6 +19,14 @@ import type { MissionsView } from '../sim/missions';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 /** Potwory rysowane większe od zwykłych jednostek. */
+/** 0.68: promień nieujemny: ellipse/arc rzucają IndexSizeError przy ujemnym promieniu (NaN też dajemy na 0).
+ *  Asercja: ujemny promień to błąd logiki, więc pierwsze trzy razy piszemy w konsoli, skąd przyszedł (stos). */
+let nnWarn = 0;
+export const nn = (r: number) => {
+  if (r > 0) return r;
+  if (r < 0 && nnWarn++ < 3) console.warn(`Ujemny promień ${r} (rysuję 0)`, new Error().stack);
+  return 0;
+};
 const MONSTER_SCALE: Partial<Record<string, number>> = { smok: 2.4, golem: 1.45, skgiant: 1.45, bear: 1.2, snowwolf: 1.1, golembl: 1.45, lisciec: 1.9, grambuar: 1.9, eenhedver: 2.9 };
 const RUNE_COLOR: Record<string, string> = { ogien: '#ff7a3a', lod: '#8fd8ff', krew: '#ff4060' };
 /** Wysokość sylwetki do wskazywania myszą (px przy zoomie 1). */
@@ -422,12 +430,20 @@ export class Renderer {
       const f = p.life / p.max;
       g.globalAlpha = p.alpha * (1 - f) * Math.min(1, p.life * 8);
       g.fillStyle = p.color;
-      g.beginPath(); g.arc(p.x, p.y, p.r0 + (p.r1 - p.r0) * f, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(p.x, p.y, nn(p.r0 + (p.r1 - p.r0) * f), 0, Math.PI * 2); g.fill();
     }
     g.globalAlpha = 1;
   }
 
   // ---------- klatka ----------
+
+  /** 0.68: po wyjątku w środku klatki: stos save() i stan pędzla (przezroczystość, tryb mieszania, kreska) do wyjścia. */
+  recover() {
+    const g = this.ctx as CanvasRenderingContext2D & { reset?: () => void };
+    if (typeof g.reset === 'function') { g.reset(); return; }
+    for (let i = 0; i < 64; i++) g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.setLineDash([]); g.filter = 'none'; g.shadowBlur = 0;
+  }
 
   render(time: number, sel: Selection, hover: [number, number] | null, markers: Marker[], ghost: Ghost | null) {
     const selected = sel.units;
@@ -524,7 +540,7 @@ export class Renderer {
       const [sx, sy] = toScreen(m.x + 0.5, m.y + 0.5, w.height(m.x, m.y));
       const r = 1 - age / 0.9;
       g.strokeStyle = `rgba(120,250,110,${r})`; g.lineWidth = 2 / Math.max(z, 0.5);
-      g.beginPath(); g.ellipse(sx, sy, 6 + 16 * r, 3 + 8 * r, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.ellipse(sx, sy, nn(6 + 16 * r), nn(3 + 8 * r), 0, 0, Math.PI * 2); g.stroke();
     }
     if (ghost) this.drawGhost(g, ghost);
     this.drawLook(g, sel.look ?? null, time);
@@ -646,13 +662,13 @@ export class Renderer {
         if (u.bSlow > 0) {
           // szron: niebieska poświata na postaci
           g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.35;
-          g.fillStyle = '#4fa8ff'; g.beginPath(); g.ellipse(sx, sy - sp.ay * k2 * 0.45, 9 * rr, sp.ay * k2 * 0.5, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#4fa8ff'; g.beginPath(); g.ellipse(sx, sy - sp.ay * k2 * 0.45, 9 * rr, nn(sp.ay * k2 * 0.5), 0, 0, Math.PI * 2); g.fill();
           g.restore();
         }
         if (u.bStun) {
           // kamień: szara skorupa na postaci
           g.save(); g.globalAlpha = 0.55; g.fillStyle = '#8a8a86';
-          g.beginPath(); g.ellipse(sx, sy - fly - sp.ay * k2 * 0.45, 8 * rr, sp.ay * k2 * 0.5, 0, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.ellipse(sx, sy - fly - sp.ay * k2 * 0.45, 8 * rr, nn(sp.ay * k2 * 0.5), 0, 0, Math.PI * 2); g.fill();
           g.restore();
         }
         if (u.bArm) {
@@ -668,7 +684,7 @@ export class Renderer {
         }
         if (u.bHaste > 0 && u.moving) {
           g.fillStyle = 'rgba(200,180,140,0.5)';
-          for (let i = 0; i < 3; i++) { const o = (time * 9 + i * 2.1) % 6; g.beginPath(); g.arc(sx - 6 + i * 6, sy + 1 - o * 0.3, 2 + o * 0.5, 0, Math.PI * 2); g.fill(); }
+          for (let i = 0; i < 3; i++) { const o = (time * 9 + i * 2.1) % 6; g.beginPath(); g.arc(sx - 6 + i * 6, sy + 1 - o * 0.3, nn(2 + o * 0.5), 0, Math.PI * 2); g.fill(); }
         }
         if (u.carryN > 0 && u.carry) {
           g.fillStyle = RES_COLOR[RES_LIST.indexOf(u.carry)];
@@ -784,7 +800,7 @@ export class Renderer {
     const [sx, sy] = toScreen(x + 0.5, y + 0.5, this.world.height(x, y));
     const p = (time * 0.8) % 1;
     g.strokeStyle = `rgba(255,214,90,${0.9 * (1 - p)})`; g.lineWidth = 2;
-    g.beginPath(); g.ellipse(sx, sy, 10 + 26 * p, 5 + 13 * p, 0, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.ellipse(sx, sy, nn(10 + 26 * p), nn(5 + 13 * p), 0, 0, Math.PI * 2); g.stroke();
     g.strokeStyle = '#4a3420'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy - 40); g.stroke();
     const wave = Math.sin(time * 4) * 2;
@@ -1157,7 +1173,7 @@ export class Renderer {
       if (age < 0 || age > 1.6 || (fog && !fog.visible(e.x, e.y))) continue;
       const f = age / 1.6, col = COLORS[e.k] ?? '255,255,255';
       const [sx, sy] = toScreen(e.x, e.y, this.world.height(Math.floor(e.x), Math.floor(e.y)));
-      const R = Math.max(0.8, e.r) * HW * 1.41;
+      const R = nn(Math.max(0.8, e.r) * HW * 1.41);
       g.save();
       g.globalCompositeOperation = 'lighter';
       if (e.k === EFFECT.chmura) {
@@ -1197,7 +1213,7 @@ export class Renderer {
         grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${0.7 * (1 - f)})`);
         g.fillStyle = grd; g.fillRect(sx - 10, sy - 90, 20, 90);
       } else if (e.k === EFFECT.wybuch || e.k === EFFECT.burza || e.k === EFFECT.leczenie || e.k === EFFECT.kamien || e.k === EFFECT.sidla || e.k === EFFECT.runa) {
-        const r = R * (0.4 + 0.6 * Math.min(1, f * 3));
+        const r = nn(R * (0.4 + 0.6 * Math.min(1, f * 3)));
         const grd = g.createRadialGradient(sx, sy, 0, sx, sy, r);
         grd.addColorStop(0, `rgba(${col},${0.75 * (1 - f)})`); grd.addColorStop(0.7, `rgba(${col},${0.35 * (1 - f)})`); grd.addColorStop(1, `rgba(${col},0)`);
         g.fillStyle = grd; g.beginPath(); g.ellipse(sx, sy, r, r / 2, 0, 0, Math.PI * 2); g.fill();
@@ -1208,7 +1224,7 @@ export class Renderer {
           g.fillStyle = `rgba(${col},${1 - f})`; g.beginPath(); g.arc(px, py, 2, 0, Math.PI * 2); g.fill();
         }
       } else {
-        const r = R * (0.2 + 0.8 * f);
+        const r = nn(R * (0.2 + 0.8 * f));
         g.strokeStyle = `rgba(${col},${0.9 * (1 - f)})`; g.lineWidth = 3 * (1 - f) + 1;
         g.beginPath(); g.ellipse(sx, sy, r, r / 2, 0, 0, Math.PI * 2); g.stroke();
       }
@@ -1222,12 +1238,12 @@ export class Renderer {
     const [hx, hy] = toScreen(a.from[0], a.from[1], w.height(Math.floor(a.from[0]), Math.floor(a.from[1])));
     const inRange = Math.hypot(a.x - a.from[0], a.y - a.from[1]) <= a.range + 0.3;
     if (a.range > 0) {
-      const R = a.range * HW * 1.41;
+      const R = nn(a.range * HW * 1.41);
       g.setLineDash([6, 5]); g.strokeStyle = 'rgba(160,200,255,0.6)'; g.lineWidth = 1.5;
       g.beginPath(); g.ellipse(hx, hy, R, R / 2, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
     const [sx, sy] = toScreen(a.x, a.y, w.height(Math.floor(a.x), Math.floor(a.y)));
-    const R = a.r * HW * 1.41;
+    const R = nn(a.r * HW * 1.41);
     g.fillStyle = inRange ? 'rgba(120,180,255,0.22)' : 'rgba(255,200,120,0.18)';
     g.strokeStyle = inRange ? 'rgba(160,210,255,0.95)' : 'rgba(255,210,140,0.9)'; g.lineWidth = 2;
     g.beginPath(); g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -1455,7 +1471,7 @@ export class Renderer {
       const ph = (t * 0.35 + i * 0.37) % 1, x = sx + Math.sin(i * 7.3) * b.size * HW * 0.35 + ph * 14 * Math.sin(i), y = top - ph * 60;
       g.globalAlpha = 0.35 * (1 - ph) * (0.5 + f * 0.5);
       g.fillStyle = '#3d3a38';
-      g.beginPath(); g.arc(x, y, 6 + ph * 14, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(x, y, nn(6 + ph * 14), 0, Math.PI * 2); g.fill();
     }
     // poświata
     g.globalCompositeOperation = 'lighter';
@@ -1468,7 +1484,7 @@ export class Renderer {
       const u = ((i * 0.618) % 1) - 0.5, x0 = sx + u * b.size * HW * 1.1, y0 = top + (base - top) * (0.3 + 0.45 * ((i * 0.37) % 1));
       const hgt = 14 + f * 18;
       for (let j = 0; j < 6; j++) {
-        const ph = (t * 1.7 + j / 6 + i * 0.13) % 1, r = (4.5 + f * 3.5) * (1 - ph * 0.75);
+        const ph = (t * 1.7 + j / 6 + i * 0.13) % 1, r = nn((4.5 + f * 3.5) * (1 - ph * 0.75));
         const x = x0 + Math.sin(t * 6 + j * 1.7 + i) * 2.2 * ph, y = y0 - ph * hgt;
         const R = 255, G = Math.round(220 - ph * 170), B = Math.round(90 - ph * 80);
         g.globalAlpha = (1 - ph) * 0.75;
