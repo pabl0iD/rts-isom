@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { ChronEntry } from '../src/sim/chronicle';
 import { Game, SaveData, loadGame } from '../src/sim/game';
-import { ilu, latopis, latopisZdanie, piesn, rodzaj } from '../src/sim/latopis';
+import { ilu, latopis, latopisZdanie, miejsceKonca, piesn, rodzaj, wycinekRyciny } from '../src/sim/latopis';
 import { migrateSave } from '../src/sim/migrate';
 
 let failures = 0;
@@ -87,6 +87,41 @@ console.log(`   wpisów ${real.length}; latopis: zdarzeń ${RL.events.length}`);
 for (const e of RL.events) console.log(`    Dzień ${e.day} · ${e.gdzie || '—'} · ${e.txt}`);
 console.log('     ' + RL.song.join('\n     '));
 check(RL.events.every(e => clean(e.txt)) && RL.song.length >= 4, 'prawdziwa kronika: zdania czyste, pieśń jest');
+
+console.log('4. Kadr końca: miejsce ostatniego ważnego zdarzenia');
+{
+  const M = miejsceKonca(all, 0);
+  check(!!M && M[0] === 150.5 && M[1] === 150.5, `koniec gry: śmierć króla (ostatnia wielka chwila) ${JSON.stringify(M)}`);
+  const ev = miejsceKonca(all, 0, { from: 1000, to: 1500 });
+  check(!!ev && ev[0] === 150.5 && ev[1] === 152.5, `wieczór 1000–1500: wielka bitwa ${JSON.stringify(ev)}`);
+  const fog = miejsceKonca(all, 0, { known: (x, y) => x < 130 && y < 130 });
+  check(!!fog && fog[0] === 96.5, `we mgle tylko poznane miejsca (potwór) ${JSON.stringify(fog)}`);
+  check(miejsceKonca(all.filter(e => e.x === undefined || e.k === 'trade'), 0) === null, 'bez zdarzeń z miejscem: null');
+  // stara bitwa nie wygrywa ze świeżym upadkiem grodu, świeża wielka bitwa ze starym upadkiem tak
+  const B = (t: number, k: ChronEntry['k'], w: number, x: number, s?: string): ChronEntry => ({ id: t, t, k, w, tm: [0, 1], x, y: x, s });
+  check(miejsceKonca([B(100, 'battle', 3, 10), B(1000, 'fall', 3, 20, 'townhall')], 0)![0] === 20.5, 'świeży upadek grodu przed starą bitwą');
+  check(miejsceKonca([B(100, 'fall', 3, 10, 'townhall'), B(1500, 'battle', 3, 30)], 0)![0] === 30.5, 'świeża wielka bitwa przed dawnym upadkiem');
+}
+
+console.log('5. Wycinek ryciny: główne skupisko poznanych ziem, ważne miejsca, cała mapa przy większości poznanej');
+{
+  const disc = (cx: number, cy: number, r: number) => (x: number, y: number) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+  const main = disc(120, 140, 30), far = disc(420, 60, 4);
+  const R1 = wycinekRyciny(512, (x, y) => main(x, y) || far(x, y));
+  console.log('   krótki wieczór 512:', JSON.stringify(R1));
+  check(!!R1 && R1.L >= 60 && R1.L <= 90 && R1.x0 <= 90 && R1.x0 + R1.L >= 150 && R1.y0 <= 110 && R1.y0 + R1.L >= 170, 'plama 60 pól na 512: wycinek ok. 60–90 pól wokół niej, daleki zwiad pominięty');
+  const R2 = wycinekRyciny(512, main, [[300, 300]]);
+  check(!!R2 && R2.x0 + R2.L >= 302 && R2.y0 + R2.L >= 302 && R2.x0 <= 90, `własny gród poza plamą w kadrze ${JSON.stringify(R2)}`);
+  check(wycinekRyciny(512, (x, y) => x < 400) === undefined, 'większość mapy poznana: cała mapa');
+  check(wycinekRyciny(128, disc(64, 64, 50)) === undefined, 'mała mapa prawie cała poznana: cała mapa');
+  check(wycinekRyciny(512, () => false) === undefined && wycinekRyciny(512, null) === undefined, 'nic nie poznane albo bez mgły: cała mapa');
+  const R3 = wycinekRyciny(512, disc(10, 500, 5));
+  check(!!R3 && R3.L === 26 && R3.x0 === 0 && R3.y0 === 512 - 26, `mała plama w rogu: najmniejszy bok 26 (S/20) i w granicach świata ${JSON.stringify(R3)}`);
+  // plama jak w zapisie Wielkiej Wojny 0.67.0 po pierwszym wieczorze: gród z okolicą (ok. 18×28 pól) i mała plamka chłopa obok
+  const ww = (x: number, y: number) => (x >= 316 && x <= 334 && y >= 332 && y <= 360) || (x >= 296 && x <= 302 && y >= 312 && y <= 318);
+  const R4 = wycinekRyciny(512, ww, [[323.5, 337.5]]);
+  check(!!R4 && R4.L <= 40 && R4.x0 >= 300 && R4.x0 <= 316 && R4.y0 <= 332 && R4.x0 + R4.L >= 335 && R4.y0 + R4.L >= 361, `wieczór WW 512: wycinek ciasno wokół grodu, plamka obok pominięta ${JSON.stringify(R4)}`);
+}
 
 console.log(failures ? `\nBŁĘDY: ${failures}` : '\nLatopis: wszystko w porządku');
 process.exit(failures ? 1 : 0);

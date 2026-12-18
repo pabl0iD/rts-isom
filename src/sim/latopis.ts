@@ -402,3 +402,86 @@ export function latopis(all: ChronEntry[], o: LatopisOpts): LatopisText {
   }
   return { heading: naglowek(o), events, song: piesn(entries, o), worthy: godni(entries, o.me) };
 }
+
+// ---------- 0.68: kadr końca i wycinek ryciny ----------
+
+/** Waga miejsca na kadr końca: upadek grodu i śmierć króla przed wielką bitwą, potem bitwa, bohater, potwór. */
+function wagaMiejsca(e: ChronEntry): number {
+  if (e.k === 'fall') return e.s === 'townhall' || e.s === 'nekropolia' ? 4 : 2;
+  if (e.k === 'king') return 4;
+  if (e.k === 'battle') return e.w >= 3 ? 3.5 : e.w >= 2 ? 3 : 0;
+  if (e.k === 'hero' || e.k === 'boss') return 2.5;
+  return 0;
+}
+
+/**
+ * 0.68: miejsce na kadr końca gry albo wieczoru: ostatnie ważne zdarzenie z miejscem (upadek grodu, śmierć króla,
+ * bitwa, poległy bohater, ubity potwór). Liczy się waga, świeżość (ostatnie `okno` sekund przed końcem) i udział gracza;
+ * `known`: tylko poznane ziemie (wieczór). Brak takiego zdarzenia: null (kadr tam, gdzie patrzy gracz, albo stolica).
+ */
+export function miejsceKonca(entries: ChronEntry[], me: number, o: { from?: number; to?: number; known?: (x: number, y: number) => boolean; okno?: number } = {}): [number, number] | null {
+  const from = o.from ?? -Infinity, to = o.to ?? Infinity, okno = o.okno ?? 300;
+  const ok = entries.filter(e => e.x !== undefined && e.y !== undefined && wagaMiejsca(e) > 0 && e.t >= from - 1 && e.t <= to + 1
+    && (!o.known || o.known(Math.floor(e.x), Math.floor(e.y!))));
+  if (!ok.length) return null;
+  const end = Math.max(...ok.map(e => e.t));
+  let best: ChronEntry | null = null, bs = -Infinity;
+  for (const e of ok) {
+    // starsze od ostatniego zdarzenia tracą punkt na każde `okno` sekund
+    const s = wagaMiejsca(e) + (e.tm?.includes(me) ? 1 : 0) - (end - e.t) / okno;
+    if (s > bs || (s === bs && best && e.t > best.t)) { bs = s; best = e; }
+  }
+  return best ? [best.x! + 0.5, best.y! + 0.5] : null;
+}
+
+export interface Wycinek { x0: number; y0: number; L: number; }
+
+/**
+ * 0.68: wycinek ryciny (kwadrat w kafelkach). Rycina krótkiego wieczoru albo krótkiej gry na wielkiej mapie
+ * pokazywała małą poznaną plamę w wielkim rombie. Bierzemy główne skupiska poznanych ziem (spójne obszary na
+ * siatce próbek: największe, te z ważnymi miejscami i te nie mniejsze niż 40% największego; daleki rekonesans
+ * zwiadowcy czy wieść z mapą nie rozciąga kadru), dokładamy ważne miejsca (własne grody, bitwy), margines 8%
+ * (co najmniej 3 pola) i najmniejszy bok (S/20, co najmniej 24 pola). Gdy poznana jest większość świata albo wycinek i tak objąłby prawie
+ * wszystko: undefined (cała mapa).
+ */
+export function wycinekRyciny(S: number, known: ((x: number, y: number) => boolean) | null | undefined, keep: [number, number][] = [], o: { full?: number; minL?: number } = {}): Wycinek | undefined {
+  if (!known) return undefined;
+  const st = Math.max(2, Math.floor(S / 128)), n = Math.ceil(S / st);
+  const g = new Uint8Array(n * n);
+  let cnt = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (known(Math.min(S - 1, i * st), Math.min(S - 1, j * st))) { g[j * n + i] = 1; cnt++; }
+  if (!cnt || cnt >= n * n * (o.full ?? 0.55)) return undefined;
+  // spójne skupiska (8 sąsiadów, z przerwą do 2 próbek: pas mgły między dwoma polami to wciąż jedna kraina)
+  const lab = new Int32Array(n * n).fill(-1), size: number[] = [], box: number[][] = [];
+  for (let q = 0; q < n * n; q++) {
+    if (!g[q] || lab[q] >= 0) continue;
+    const id = size.length, stack = [q]; lab[q] = id;
+    let c = 0, x1 = n, y1 = n, x2 = -1, y2 = -1;
+    while (stack.length) {
+      const p = stack.pop()!, px = p % n, py = (p / n) | 0;
+      c++; x1 = Math.min(x1, px); x2 = Math.max(x2, px); y1 = Math.min(y1, py); y2 = Math.max(y2, py);
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const nx = px + dx, ny = py + dy; if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+        const r = ny * n + nx; if (g[r] && lab[r] < 0) { lab[r] = id; stack.push(r); }
+      }
+    }
+    size.push(c); box.push([x1, y1, x2, y2]);
+  }
+  const big = Math.max(...size);
+  const at = (x: number, y: number) => { const i = Math.max(0, Math.min(n - 1, Math.round(x / st))), j = Math.max(0, Math.min(n - 1, Math.round(y / st))); return lab[j * n + i]; };
+  const keepIds = new Set(keep.map(([x, y]) => at(x, y)).filter(id => id >= 0));
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  size.forEach((c, id) => {
+    if (c !== big && c < big * 0.4 && !keepIds.has(id)) return;
+    const [a, b, cc, d] = box[id];
+    x1 = Math.min(x1, a * st); y1 = Math.min(y1, b * st); x2 = Math.max(x2, cc * st + st); y2 = Math.max(y2, d * st + st);
+  });
+  for (const [x, y] of keep) { x1 = Math.min(x1, x - 2); y1 = Math.min(y1, y - 2); x2 = Math.max(x2, x + 2); y2 = Math.max(y2, y + 2); }
+  // ciasno: poznana plama jest okrągła, a kwadrat wycinka to romb na rycinie (rogi i tak zostają puste)
+  const span = Math.max(x2 - x1, y2 - y1), m = Math.max(3, span * 0.08);
+  const minL = o.minL ?? Math.min(S, Math.max(24, Math.round(S / 20)));
+  const L = Math.min(S, Math.max(minL, Math.ceil(span + 2 * m)));
+  if (L >= S * 0.8) return undefined;
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+  return { x0: Math.round(Math.max(0, Math.min(S - L, cx - L / 2))), y0: Math.round(Math.max(0, Math.min(S - L, cy - L / 2))), L };
+}

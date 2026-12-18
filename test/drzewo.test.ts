@@ -8,6 +8,9 @@ import { O } from '../src/sim/terrain';
 import { findPath } from '../src/sim/pathfinding';
 import { eraMust, eraNeeds, techNeeds } from '../src/sim/dev';
 import { SkirmishAI } from '../src/sim/skirmish';
+import { readFileSync } from 'node:fs';
+import { DOC_ICON, SVG_BADAN, TECH_ICON } from '../src/client/ikony';
+import { TECH_LIST } from '../src/sim/rules';
 
 let failures = 0;
 const check = (ok: boolean, msg: string) => { if (!ok) { failures++; console.log('  BŁĄD:', msg); } else if (process.env.VERBOSE) console.log('  ok:', msg); };
@@ -1070,6 +1073,31 @@ block('T41 żupy 0.63: plac bez budynków, karczowanie, odległość na mapie 12
   const k = new Game({ seed: 't41', size: 128, type: 'kontynent' }, { mode: 'podboj', players: 2, beasts: false, nations: false, events: false, techPace: { era: 3, time: 1.5, rare: 0.22 } });
   const v = placesView(k, 0)!;
   check(v.tp?.era === 3 && Math.abs((v.tp?.salt ?? 0) - 0.22) < 1e-9, `tempo w widoku: ${JSON.stringify(v.tp)}`);
+});
+
+block('0.68: ikony badań — każde badanie i doktryna w drzewie ma własną, a rysunek istnieje', () => {
+  // słownik ikon interfejsu (main.ts) czytamy z kodu: main.ts nie da się wczytać poza przeglądarką
+  const src = readFileSync(new URL('../src/client/main.ts', import.meta.url), 'utf8');
+  const s0 = src.indexOf('const SVG: Record<string, string> = {'), s1 = src.indexOf('\n  };\n', s0);
+  const names = new Set([...src.slice(s0, s1).matchAll(/^\s+([a-z_0-9]+): '/gm)].map(m => m[1]));
+  check(names.size > 100, `słownik ikon w main.ts: ${names.size}`);
+  for (const k of Object.keys(SVG_BADAN)) check(!names.has(k), `nowa ikona ${k} nie nadpisuje istniejącej`);
+  const tree = TECH_LIST.filter(t => !TECHS[t].era);
+  const icon = (t: TechId) => DOC_ICON[t] ?? TECH_ICON[t];
+  const seen = new Map<string, TechId>();
+  for (const t of tree) {
+    const n = icon(t);
+    check(!!n, `${t}: ma ikonę`);
+    if (!n) continue;
+    check(names.has(n) || n in SVG_BADAN, `${t}: rysunek ${n} istnieje`);
+    const o = seen.get(n);
+    check(!o, `${t}: ikona ${n} nie powtarza się${o ? ` (już ma ją ${o})` : ''}`);
+    seen.set(n, t);
+  }
+  // ten sam rysunek pod dwiema nazwami też jest powtórzeniem (np. piorun i grom)
+  const body = (n: string) => SVG_BADAN[n] ?? /^\s+[a-z_0-9]+: '(.*)',$/m.exec(src.slice(src.indexOf(`    ${n}: '`, s0)))?.[1];
+  const byBody = new Map<string, string>();
+  for (const n of seen.keys()) { const b = body(n) ?? n, o = byBody.get(b); check(!o, `rysunek ${n} różny od ${o ?? '—'}`); byBody.set(b, n); }
 });
 
 void BUILDINGS;
