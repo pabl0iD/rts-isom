@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { ChronEntry } from '../src/sim/chronicle';
 import { Game, SaveData, loadGame } from '../src/sim/game';
-import { ilu, latopis, latopisZdanie, piesn, rodzaj } from '../src/sim/latopis';
+import { ilu, latopis, latopisZdanie, piesn, rodzaj, wycinekRyciny } from '../src/sim/latopis';
 import { migrateSave } from '../src/sim/migrate';
 
 let failures = 0;
@@ -87,6 +87,22 @@ console.log(`   wpisów ${real.length}; latopis: zdarzeń ${RL.events.length}`);
 for (const e of RL.events) console.log(`    Dzień ${e.day} · ${e.gdzie || '—'} · ${e.txt}`);
 console.log('     ' + RL.song.join('\n     '));
 check(RL.events.every(e => clean(e.txt)) && RL.song.length >= 4, 'prawdziwa kronika: zdania czyste, pieśń jest');
+
+console.log('4. Wycinek ryciny: główne skupisko poznanych ziem, ważne miejsca, cała mapa przy większości poznanej');
+{
+  const disc = (cx: number, cy: number, r: number) => (x: number, y: number) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+  const main = disc(120, 140, 30), far = disc(420, 60, 4);
+  const R1 = wycinekRyciny(512, (x, y) => main(x, y) || far(x, y));
+  console.log('   krótki wieczór 512:', JSON.stringify(R1));
+  check(!!R1 && R1.L >= 60 && R1.L <= 90 && R1.x0 <= 90 && R1.x0 + R1.L >= 150 && R1.y0 <= 110 && R1.y0 + R1.L >= 170, 'plama 60 pól na 512: wycinek ok. 60–90 pól wokół niej, daleki zwiad pominięty');
+  const R2 = wycinekRyciny(512, main, [[300, 300]]);
+  check(!!R2 && R2.x0 + R2.L >= 302 && R2.y0 + R2.L >= 302 && R2.x0 <= 90, `własny gród poza plamą w kadrze ${JSON.stringify(R2)}`);
+  check(wycinekRyciny(512, (x, y) => x < 400) === undefined, 'większość mapy poznana: cała mapa');
+  check(wycinekRyciny(128, disc(64, 64, 50)) === undefined, 'mała mapa prawie cała poznana: cała mapa');
+  check(wycinekRyciny(512, () => false) === undefined && wycinekRyciny(512, null) === undefined, 'nic nie poznane albo bez mgły: cała mapa');
+  const R3 = wycinekRyciny(512, disc(10, 500, 5));
+  check(!!R3 && R3.L === 64 && R3.x0 === 0 && R3.y0 === 512 - 64, `mała plama w rogu: najmniejszy bok 64 i w granicach świata ${JSON.stringify(R3)}`);
+}
 
 console.log(failures ? `\nBŁĘDY: ${failures}` : '\nLatopis: wszystko w porządku');
 process.exit(failures ? 1 : 0);

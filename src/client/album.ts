@@ -4,7 +4,7 @@
 import type { Session } from './session';
 import { MODE_NAMES } from '../sim/game';
 import { MAP_TYPES } from '../sim/mapgen';
-import { latopis } from '../sim/latopis';
+import { latopis, wycinekRyciny } from '../sim/latopis';
 import { drawRycina } from './rycina';
 import { Format, LatopisCard, drawLatopis, fontsReady, shareImage } from './pamiatki';
 import { Chwile, Shot } from './chwile';
@@ -63,26 +63,19 @@ export async function makePamiatka(s: Session, chw: Chwile, o: { outcome: 'win' 
   const vis = o.evening ? s.vision : null;
   const known = vis ? (x: number, y: number) => vis.isExplored(x, y) : undefined;
   const inRange = (t: number) => !o.evening || (t >= o.evening.from - 1 && t <= o.evening.to + 1);
-  // latopis wieczoru: wycinek świata z poznanymi ziemiami (kwadrat z marginesem), żeby rycina nie była pustym rombem
-  let region: { x0: number; y0: number; L: number } | undefined;
-  if (known) {
-    const S = s.world.size, st = Math.max(2, Math.floor(S / 128));
-    // kwantyle zamiast skrajów: daleki rekonesans (zwiadowca, wieść z mapą) nie zmniejsza całej ryciny; własne grody zawsze w kadrze
-    const xs: number[] = [], ys: number[] = [];
-    for (let y = 0; y < S; y += st) for (let x = 0; x < S; x += st) if (known(x, y)) { xs.push(x); ys.push(y); }
-    if (xs.length) {
-      xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
-      const q = (v: number[], f: number) => v[Math.min(v.length - 1, Math.floor(v.length * f))];
-      let x1 = q(xs, 0.04), x2 = q(xs, 0.96), y1 = q(ys, 0.04), y2 = q(ys, 0.96);
-      for (const b of s.buildings) if (b.team === me && (b.kind === 'townhall' || b.kind === 'forteca' || b.kind === 'warownia')) { x1 = Math.min(x1, b.x); x2 = Math.max(x2, b.x + b.size); y1 = Math.min(y1, b.y); y2 = Math.max(y2, b.y + b.size); }
-      const L = Math.min(S, Math.max(40, Math.max(x2 - x1, y2 - y1) + 20)), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-      region = { x0: Math.round(Math.max(0, Math.min(S - L, cx - L / 2))), y0: Math.round(Math.max(0, Math.min(S - L, cy - L / 2))), L };
-    }
-  }
+  // 0.68: wycinek ryciny z poznanymi ziemiami (po wieczorze i na końcu gry): krótka gra na wielkiej mapie nie jest już
+  // małą plamą w wielkim rombie; własne grody i bitwy zawsze w kadrze; gdy poznana jest większość świata: cała mapa
+  const seen = known ?? s.explored?.bind(s);
+  const battles = entries.filter(e => e.k === 'battle' && e.x !== undefined && e.w >= 2 && inRange(e.t));
+  const keep: [number, number][] = [
+    ...s.buildings.filter(b => b.team === me && (b.kind === 'townhall' || b.kind === 'forteca' || b.kind === 'warownia')).map(b => [b.x + b.size / 2, b.y + b.size / 2] as [number, number]),
+    ...battles.filter(e => !seen || seen(e.x!, e.y!)).map(e => [e.x!, e.y!] as [number, number]),
+  ];
+  const region = wycinekRyciny(s.world.size, seen, keep);
   const map = drawRycina({ region,
     world: s.world, rulers, color: t => TEAM_COLORS[s.color(t)] ?? '#8a6a3a',
     buildings: s.buildings.filter(b => b.done !== false && (!known || known(b.x, b.y))),
-    battles: entries.filter(e => e.k === 'battle' && e.x !== undefined && e.w >= 2 && inRange(e.t)).map(e => ({ x: e.x!, y: e.y!, w: e.w })),
+    battles: battles.map(e => ({ x: e.x!, y: e.y!, w: e.w })),
     ruins: entries.filter(e => e.k === 'fall' && e.s === 'townhall' && e.x !== undefined).map(e => ({ x: e.x!, y: e.y! })),
     barrows: s.barrows.filter(b => !known || known(Math.floor(b.x), Math.floor(b.y))).map(b => ({ x: b.x, y: b.y })),
     track: chw.track, known,

@@ -46,6 +46,8 @@ export interface Session {
   readonly winnerName: string | null;
   readonly hasEnemy: boolean;
   readonly vision: Vision | null;
+  /** 0.68: poznane ziemie gracza, także po końcu gry (vision jest wtedy null): wycinek ryciny w latopisie. Bez mgły: undefined. */
+  explored?(x: number, y: number): boolean;
   readonly regicide: boolean;
   readonly defeated: boolean[];
   /** Artefakty leżące na mapie (w odkrytym terenie). */
@@ -121,6 +123,7 @@ export class LocalSession implements Session {
   get winnerName() { return this.game.winnerName; }
   get hasEnemy() { return !!this.game.enemySpawn; }
   get vision() { return this.game.over ? null : this.game.visionFor(this.me); }
+  get explored() { const v = this.game.visionFor(this.me); return v ? (x: number, y: number) => v.isExplored(x, y) : undefined; }
   get regicide() { return this.game.regicide; }
   get defeated() { return this.game.defeated; }
   get relics() { return this.game.relics; }
@@ -279,6 +282,7 @@ export class NetSession implements Session {
   get season() { return this.seasonsOn ? seasonAt(this.time) : null; }
   get peaceUntil() { return peaceTime(this.mode, this.opts.pace ?? 'spokojne'); }
   get vision() { return this.outcome ? null : this.fog; }
+  get explored() { const v = this.fog; return v ? (x: number, y: number) => v.isExplored(x, y) : undefined; }
   get outcome(): 'win' | 'lose' | null {
     if (this.winners) return this.winners.includes(this.me) ? 'win' : 'lose';
     if (this.defeated[this.me]) return 'lose';
