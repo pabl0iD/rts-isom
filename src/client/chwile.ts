@@ -81,7 +81,7 @@ export class Chwile {
     if (this.want && this.want.w > w) return;
     if (!now && time - this.lastShot < GAP && w < 4 && w <= this.lastW) return;
     if (!this.room(w)) return;
-    this.want = { k, w, cap, x: at?.[0], y: at?.[1], until: performance.now() + (now ? 4000 : WAIT), t: time, now, go: go && !!at };
+    this.want = { k, w, cap, x: at?.[0], y: at?.[1], until: performance.now() + (now ? 8000 : WAIT), t: time, now, go: go && !!at };
   }
 
   /** Czy jest miejsce na kadr o wadze w (pełny album: wypiera najsłabszy, jeśli słabszy). */

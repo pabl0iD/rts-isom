@@ -4826,7 +4826,8 @@ import { miejsceKonca } from '../sim/latopis';
     const hall = s.buildings.find(b => b.team === s.me && b.kind === 'townhall');
     const spot = miejsceKonca(s.chronicle, s.me) ?? (hall ? [hall.x + hall.size / 2, hall.y + hall.size / 2] as [number, number] : null);
     chwile.request(win ? 'win' : 'lose', 5, win ? 'Zwycięstwo' : 'Porażka', s.time, spot ?? undefined, true, !!spot);
-    await chwile.flush();
+    // klatka z kadrem w innym miejscu jest podwójna, a na słabym telefonie klatka trwa i sekundę: czekamy dłużej
+    await chwile.flush(6000);
     if (game !== s) return;
     try {
       const p = await makePamiatka(s, chwile, { outcome: win ? 'win' : 'lose', title: s instanceof NetSession && s.opts.kses ? 'Korona w sesjach' : undefined });
@@ -4841,7 +4842,7 @@ import { miejsceKonca } from '../sim/latopis';
   async function pamiatkaWieczoru(ev: { no: number; from: number; to: number }, title: string) {
     const s = game;
     if (!s || watching()) return;
-    await chwile.flush(1200);
+    await chwile.flush(4000);
     try {
       const p = await makePamiatka(s, chwile, { outcome: null, evening: ev, title });
       chwile.finish(true);
