@@ -19,6 +19,8 @@ export interface NawiaState {
   /** Pochody: kiedy następny i ile już było. */
   raidNext: number;
   raids: number;
+  /** 0.68: ile pochodów poszło na każdy ród (pochody krążą między bliskimi rodami, a nie zawsze na najbliższy). */
+  raidOn?: Record<number, number>;
   /** Polegli, którzy wstaną (czas). */
   rising: { x: number; y: number; t: number; big: boolean }[];
   /** Kto oczyścił Nawię (−1: jeszcze nie). */
@@ -188,30 +190,36 @@ export class Nawia {
     }
   }
 
-  /** Pochód umarłych na najbliższą osadę gracza (od kwadransa gry, co 5–7 minut, coraz liczniejszy). */
+  /** Pochód umarłych na osadę gracza (od kwadransa gry, co 5–7 minut, coraz liczniejszy; 0.68: na zmianę między bliskimi rodami). */
   private raid(g: Game, count: number) {
     if (g.pace === 'brak' || g.time < this.s.raidNext) return;
     const nec = g.building(this.s.necro);
     if (!nec) return;
     this.s.raidNext = g.time + Math.max(300, 430 - this.s.raids * 20) * (g.pace === 'umiarkowane' ? 0.75 : 1);
     const cx = nec.x + 2, cy = nec.y + 2;
-    let target = -1, home: [number, number] | null = null, bd = Infinity;
+    // 0.68: wcześniej każdy pochód szedł na najbliższy ród, więc ród bliższy nekropolii o dwa kafelki dostawał wszystkie
+    // (w turnieju frakcji rozstrzygało to partie). Teraz spośród rodów nie dalszych niż 1,5 × najbliższy idzie na ten,
+    // który dostał najmniej pochodów (przy równej liczbie: najbliższy).
+    const cand: [number, number, [number, number]][] = [];
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
       const h = g.homeOf(t);
       if (!h || !g.reachableFrom([cx, cy + 3], h)) continue;
-      const d = Math.hypot(h[0] - cx, h[1] - cy);
-      if (d < bd) { bd = d; target = t; home = h; }
+      cand.push([t, Math.hypot(h[0] - cx, h[1] - cy), h]);
     }
+    const dmin = Math.min(...cand.map(c => c[1])), on = (this.s.raidOn ??= {});
+    const pick = cand.filter(c => c[1] <= dmin * 1.5).sort((a, b) => (on[a[0]] ?? 0) - (on[b[0]] ?? 0) || a[1] - b[1])[0];
+    const target = pick ? pick[0] : -1, home = pick ? pick[2] : null;
     if (target < 0 || !home || count >= CAP) return;
     // nakarmieni przodkowie (obrzęd Dziadów): pochód na ten ród zawraca, zamiast iść na sąsiada
     if (g.director?.spared(target, g.time)) {
       // pochód i tak się liczy (kolejne są silniejsze), więc ochrona nie zamraża Nawii dla całej okolicy
-      this.s.raids++;
+      this.s.raids++; on[target] = (on[target] ?? 0) + 1;
       g.msg(target, 'Pochód umarłych wyszedł z Nawii, ale nakarmieni przodkowie zawrócili go na granicy.', 'info', [cx, cy]);
       return;
     }
     this.s.raids++;
+    on[target] = (on[target] ?? 0) + 1;
     const n = Math.min(16, 4 + this.s.raids * 2);
     const list: [UnitType, number][] = [['skeleton', Math.ceil(n * 0.45)], ['skwarrior', Math.floor(n * 0.3)], ['skrogue', Math.floor(n * 0.2)], ['skmage', this.s.raids >= 2 ? 1 : 0]];
     if (this.s.raids % 4 === 0) list.push(['skgiant', 1]);
