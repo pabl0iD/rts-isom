@@ -25,11 +25,11 @@ const bitmap = async (b: Blob | null): Promise<CanvasImageSource | null> => {
   try { return await createImageBitmap(b); } catch { /* starsza przeglądarka */ }
   return await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = URL.createObjectURL(b); });
 };
-/** Kolejność kadrów do medalionów: najpierw chwile z miejscem (upadek grodu, król, bitwa, bohater, potwór), bo kadr
- *  zwycięstwa czy epoki bywa widokiem na pusty gród; drugi medalion innego rodzaju niż pierwszy. Reszta wg czasu. */
+/** Kolejność kadrów do medalionów: najpierw chwile z miejscem (upadek grodu, król, bitwa, bohater, potwór; od 0.68 także
+ *  kadr końca zrobiony w miejscu ostatniej bitwy), bo kadr epoki bywa widokiem na pusty gród; drugi medalion innego rodzaju niż pierwszy. Reszta wg czasu. */
 const PLACED = new Set(['fall', 'king', 'bitwa', 'hero', 'boss']);
 function medalFirst(list: Shot[]): Shot[] {
-  const rank = (s: Shot) => s.w + (PLACED.has(s.k) ? 2.5 : 0);
+  const rank = (s: Shot) => s.w + (PLACED.has(s.k) || s.p ? 2.5 : 0);
   const by = list.slice().sort((a, b) => rank(b) - rank(a) || a.t - b.t);
   const first = by[0]; if (!first) return [];
   const second = by.find(s => s !== first && s.k !== first.k) ?? by[1];

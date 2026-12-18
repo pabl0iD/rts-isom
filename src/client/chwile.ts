@@ -6,9 +6,11 @@
 import type { ChronEntry } from '../sim/chronicle';
 import type { Unit } from '../sim/game';
 import { UNITS } from '../sim/rules';
+import { miejsceKonca } from '../sim/latopis';
 import { KadryRow, kadryDelete, kadryGet, kadryPut } from './saves';
 
-export interface Shot { t: number; k: string; w: number; cap: string; img: Blob; }
+/** p: kadr z miejscem zdarzenia (0.68: także kadr końca przesunięty na miejsce ostatniej bitwy). */
+export interface Shot { t: number; k: string; w: number; cap: string; img: Blob; p?: 1; }
 
 /** Najwięcej kadrów na partię, odstęp między kadrami (s gry), czas czekania na spojrzenie gracza (ms). */
 export const MAX = 8;
@@ -20,12 +22,15 @@ const TRACK_EVERY = 20, FAR = 25, MIN_ARMY = 5, TRACK_MAX = 240;
 
 const ERA = ['Osada', 'Gród', 'Księstwo', 'Królestwo', 'Korona'];
 
-interface Want { k: string; w: number; cap: string; x?: number; y?: number; until: number; t: number; now: boolean; }
+/** go: kadr w miejscu (x, y) niezależnie od tego, gdzie patrzy gracz: pętla klatki na chwilę przesuwa tam kamerę. */
+interface Want { k: string; w: number; cap: string; x?: number; y?: number; until: number; t: number; now: boolean; go?: boolean; }
 
 export interface ChwileView {
   me: number; time: number; names: string[]; chronicle: ChronEntry[];
   units: Unit[]; buildings: { kind: string; team: number; x: number; y: number; size: number }[];
   outcome: 'win' | 'lose' | null;
+  /** 0.68: poznane ziemie (mgła): kadr końca wieczoru tylko w poznanym miejscu. */
+  known?: (x: number, y: number) => boolean;
 }
 
 export class Chwile {
@@ -70,13 +75,13 @@ export class Chwile {
     }).catch(() => { /* bez IndexedDB: tylko w pamięci */ });
   }
 
-  /** Prośba o kadr (np. koniec gry): now — od razu, gdziekolwiek patrzy gracz. */
-  request(k: string, w: number, cap: string, time: number, at?: [number, number], now = false) {
+  /** Prośba o kadr (np. koniec gry): now — od razu, gdziekolwiek patrzy gracz; go (z at) — w miejscu at (kamera jedzie tam na jedną klatkę). */
+  request(k: string, w: number, cap: string, time: number, at?: [number, number], now = false, go = false) {
     if (this.off) return;
     if (this.want && this.want.w > w) return;
     if (!now && time - this.lastShot < GAP && w < 4 && w <= this.lastW) return;
     if (!this.room(w)) return;
-    this.want = { k, w, cap, x: at?.[0], y: at?.[1], until: performance.now() + (now ? 4000 : WAIT), t: time, now };
+    this.want = { k, w, cap, x: at?.[0], y: at?.[1], until: performance.now() + (now ? 4000 : WAIT), t: time, now, go: go && !!at };
   }
 
   /** Czy jest miejsce na kadr o wadze w (pełny album: wypiera najsłabszy, jeśli słabszy). */
@@ -142,20 +147,23 @@ export class Chwile {
       case 'hero': if (mine) this.request('hero', 3, `Poległ ${e.nm ?? 'bohater'}`.slice(0, 32), v.time, at); break;
       case 'boss': if (mine) this.request('boss', 3, 'Potwór ubity', v.time, at); break;
       case 'build': if (mine && e.s === 'forteca') this.request('build', 1, 'Forteca', v.time, at); break;
-      case 'session': if (!e.n?.[1]) this.request('session', 5, `Koniec wieczoru ${e.n?.[0] ?? ''}`, v.time, undefined, true); break;
+      // 0.68: koniec wieczoru w miejscu ostatniego ważnego zdarzenia wieczoru (a nie tam, gdzie akurat patrzy gracz)
+      case 'session': if (!e.n?.[1]) { const sp = miejsceKonca(v.chronicle, v.me, { from: v.time - 1800, known: v.known }); this.request('session', 5, `Koniec wieczoru ${e.n?.[0] ?? ''}`, v.time, sp ?? undefined, true, !!sp); } break;
       default: break;
     }
   }
 
   /** Czy czeka prośba o kadr (tani test w każdej klatce). */
   get wanted() { return !!this.want && !this.pending && !this.off; }
+  /** 0.68: miejsce, do którego pętla klatki ma na chwilę przesunąć kamerę (kadr końca), albo null. */
+  get goTo(): [number, number] | null { const w = this.want; return w?.go && w.x !== undefined && this.wanted ? [w.x, w.y!] : null; }
 
   /** Z pętli klatki, tuż po narysowaniu sceny: czy zrobić kadr teraz. onScreen: czy miejsce zdarzenia jest w kadrze. */
   ready(onScreen: (x: number, y: number) => boolean): boolean {
     const w = this.want;
     if (!w || this.pending) return false;
     if (performance.now() > w.until) { this.want = null; return false; }
-    return w.now || w.x === undefined || onScreen(w.x, w.y!);
+    return w.now || w.go || w.x === undefined || onScreen(w.x, w.y!);
   }
 
   /** Zrzut kadru: środek widoku (4:3) z dwóch płócien (teren WebGL i warstwa 2D) do 400×300, WebP w tle.
@@ -191,7 +199,7 @@ export class Chwile {
     }
     if (!snap) for (const k of crops) { try { g.drawImage(k.l, k.sx, k.sy, k.sw, k.sh, 0, 0, SHOT_W, SHOT_H); } catch { /* płótno niedostępne */ } }
     this.lastMs = performance.now() - t0;
-    const k = w.k, wt = w.w, cap = w.cap, t = w.t;
+    const k = w.k, wt = w.w, cap = w.cap, t = w.t, placed = w.x !== undefined;
     // odstęp liczymy od chwili zrzutu (kodowanie trwa kilka klatek)
     this.lastShot = t; this.lastW = wt;
     this.pending = (snap ?? Promise.resolve())
@@ -200,7 +208,7 @@ export class Chwile {
       .then(b => (b && b.type === 'image/webp' ? b : new Promise<Blob | null>(res => c.toBlob(res, 'image/jpeg', 0.8))))
       .then(b => {
         if (!b) return;
-        const shot: Shot = { t, k, w: wt, cap, img: b };
+        const shot: Shot = { t, k, w: wt, cap, img: b, ...(placed ? { p: 1 as const } : {}) };
         // ta sama chwila w lepszej odsłonie (bitwa → wielka bitwa): zastępuje słabszy kadr sprzed chwili
         const dup = this.shots.findIndex(s => s.k === k && s.w < wt && Math.abs(s.t - t) < GAP);
         if (dup >= 0) this.shots.splice(dup, 1);

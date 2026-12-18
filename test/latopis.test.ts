@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { ChronEntry } from '../src/sim/chronicle';
 import { Game, SaveData, loadGame } from '../src/sim/game';
-import { ilu, latopis, latopisZdanie, piesn, rodzaj, wycinekRyciny } from '../src/sim/latopis';
+import { ilu, latopis, latopisZdanie, miejsceKonca, piesn, rodzaj, wycinekRyciny } from '../src/sim/latopis';
 import { migrateSave } from '../src/sim/migrate';
 
 let failures = 0;
@@ -88,7 +88,22 @@ for (const e of RL.events) console.log(`    Dzień ${e.day} · ${e.gdzie || '—
 console.log('     ' + RL.song.join('\n     '));
 check(RL.events.every(e => clean(e.txt)) && RL.song.length >= 4, 'prawdziwa kronika: zdania czyste, pieśń jest');
 
-console.log('4. Wycinek ryciny: główne skupisko poznanych ziem, ważne miejsca, cała mapa przy większości poznanej');
+console.log('4. Kadr końca: miejsce ostatniego ważnego zdarzenia');
+{
+  const M = miejsceKonca(all, 0);
+  check(!!M && M[0] === 150.5 && M[1] === 150.5, `koniec gry: śmierć króla (ostatnia wielka chwila) ${JSON.stringify(M)}`);
+  const ev = miejsceKonca(all, 0, { from: 1000, to: 1500 });
+  check(!!ev && ev[0] === 150.5 && ev[1] === 152.5, `wieczór 1000–1500: wielka bitwa ${JSON.stringify(ev)}`);
+  const fog = miejsceKonca(all, 0, { known: (x, y) => x < 130 && y < 130 });
+  check(!!fog && fog[0] === 96.5, `we mgle tylko poznane miejsca (potwór) ${JSON.stringify(fog)}`);
+  check(miejsceKonca(all.filter(e => e.x === undefined || e.k === 'trade'), 0) === null, 'bez zdarzeń z miejscem: null');
+  // stara bitwa nie wygrywa ze świeżym upadkiem grodu, świeża wielka bitwa ze starym upadkiem tak
+  const B = (t: number, k: ChronEntry['k'], w: number, x: number, s?: string): ChronEntry => ({ id: t, t, k, w, tm: [0, 1], x, y: x, s });
+  check(miejsceKonca([B(100, 'battle', 3, 10), B(1000, 'fall', 3, 20, 'townhall')], 0)![0] === 20.5, 'świeży upadek grodu przed starą bitwą');
+  check(miejsceKonca([B(100, 'fall', 3, 10, 'townhall'), B(1500, 'battle', 3, 30)], 0)![0] === 30.5, 'świeża wielka bitwa przed dawnym upadkiem');
+}
+
+console.log('5. Wycinek ryciny: główne skupisko poznanych ziem, ważne miejsca, cała mapa przy większości poznanej');
 {
   const disc = (cx: number, cy: number, r: number) => (x: number, y: number) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
   const main = disc(120, 140, 30), far = disc(420, 60, 4);

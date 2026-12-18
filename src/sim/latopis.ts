@@ -403,7 +403,36 @@ export function latopis(all: ChronEntry[], o: LatopisOpts): LatopisText {
   return { heading: naglowek(o), events, song: piesn(entries, o), worthy: godni(entries, o.me) };
 }
 
-// ---------- 0.68: wycinek ryciny ----------
+// ---------- 0.68: kadr końca i wycinek ryciny ----------
+
+/** Waga miejsca na kadr końca: upadek grodu i śmierć króla przed wielką bitwą, potem bitwa, bohater, potwór. */
+function wagaMiejsca(e: ChronEntry): number {
+  if (e.k === 'fall') return e.s === 'townhall' || e.s === 'nekropolia' ? 4 : 2;
+  if (e.k === 'king') return 4;
+  if (e.k === 'battle') return e.w >= 3 ? 3.5 : e.w >= 2 ? 3 : 0;
+  if (e.k === 'hero' || e.k === 'boss') return 2.5;
+  return 0;
+}
+
+/**
+ * 0.68: miejsce na kadr końca gry albo wieczoru: ostatnie ważne zdarzenie z miejscem (upadek grodu, śmierć króla,
+ * bitwa, poległy bohater, ubity potwór). Liczy się waga, świeżość (ostatnie `okno` sekund przed końcem) i udział gracza;
+ * `known`: tylko poznane ziemie (wieczór). Brak takiego zdarzenia: null (kadr tam, gdzie patrzy gracz, albo stolica).
+ */
+export function miejsceKonca(entries: ChronEntry[], me: number, o: { from?: number; to?: number; known?: (x: number, y: number) => boolean; okno?: number } = {}): [number, number] | null {
+  const from = o.from ?? -Infinity, to = o.to ?? Infinity, okno = o.okno ?? 300;
+  const ok = entries.filter(e => e.x !== undefined && e.y !== undefined && wagaMiejsca(e) > 0 && e.t >= from - 1 && e.t <= to + 1
+    && (!o.known || o.known(Math.floor(e.x), Math.floor(e.y!))));
+  if (!ok.length) return null;
+  const end = Math.max(...ok.map(e => e.t));
+  let best: ChronEntry | null = null, bs = -Infinity;
+  for (const e of ok) {
+    // starsze od ostatniego zdarzenia tracą punkt na każde `okno` sekund
+    const s = wagaMiejsca(e) + (e.tm?.includes(me) ? 1 : 0) - (end - e.t) / okno;
+    if (s > bs || (s === bs && best && e.t > best.t)) { bs = s; best = e; }
+  }
+  return best ? [best.x! + 0.5, best.y! + 0.5] : null;
+}
 
 export interface Wycinek { x0: number; y0: number; L: number; }
 

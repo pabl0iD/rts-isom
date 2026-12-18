@@ -48,11 +48,12 @@ import { CardData, drawCard, imageOf, initPoczet, loadPoczet, rarityOf, removeFr
 import { personName, veteranName } from '../sim/names';
 import { loadSpriteGroup, loadSpritePack, portraitSprite } from './pack';
 import { PREGEN_FROM, pregenWorld } from './pregen';
-import type { World } from '../sim/world';
+import { CHUNK, type World } from '../sim/world';
 import { GameAudio } from './audio';
 import { Chwile } from './chwile';
 import { AlbumUI, Pamiatka, makePamiatka } from './album';
 import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
+import { miejsceKonca } from '../sim/latopis';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -3628,6 +3629,25 @@ import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
         if (!h) { mode = { k: 'normal' }; cmdSig = ''; }
         else renderer.aim = { x: hover[0] + 0.5, y: hover[1] + 0.5, r: sp.target === 'unit' ? 0.7 : sp.radius, from: [h.x, h.y], range: sp.range };
       }
+      // 0.68: kadr końca w miejscu ostatniego ważnego zdarzenia. W tej samej klatce kamera jedzie na miejsce, rysujemy
+      // scenę i robimy kadr (teren: blit na karcie, warstwa 2D: kopia), a potem kamera wraca i klatka rysuje się
+      // zwyczajnie: przeglądarka pokazuje tylko drugi obraz, więc gracz nie widzi mrugnięcia (koszt: jedna podwójna klatka).
+      const go = !preview ? chwile.goTo : null;
+      if (go) {
+        const c = renderer.cam, back = { x: c.x, y: c.y, zoom: c.zoom }, w = game.world;
+        // teren wokół miejsca mógł się jeszcze nie wygenerować (gracz tam nie patrzył)
+        const ccx = Math.floor(go[0] / CHUNK), ccy = Math.floor(go[1] / CHUNK);
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const cx = ccx + dx, cy = ccy + dy;
+          if (cx >= 0 && cy >= 0 && cx < w.chunksPerSide && cy < w.chunksPerSide && !w.hasChunk(cx, cy)) w.chunk(cx, cy);
+        }
+        const [gx, gy] = toScreen(go[0], go[1], w.height(Math.floor(go[0]), Math.floor(go[1])));
+        c.x = gx; c.y = gy; c.zoom = Math.max(0.7, Math.min(1.2, c.zoom)); clampCam();
+        try {
+          renderer.render(clock, sel, null, [], null);
+          if (chwile.ready(() => true)) chwile.capture([ground, canvas], (sx, sy, sw, sh, ow, oh) => terrain.grab(sx, sy, sw, sh, ow, oh));
+        } finally { c.x = back.x; c.y = back.y; c.zoom = back.zoom; }
+      }
       renderer.render(clock, sel, hover, markers, ghost());
       // 0.67: kadr wielkiej chwili: tylko tuż po narysowaniu sceny (obraz WebGL jest ważny tylko w tej klatce)
       // (środek widoku musi być poznany: kadr samej mgły nic nie pokazuje)
@@ -3680,7 +3700,7 @@ import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
         if (watching()) updateWatchBar();
         else if (!preview) {
           const [wx, wy] = renderer.screenToWorld(renderer.cssW / 2, renderer.cssH / 2), ct = renderer.pickTile(wx, wy);
-          if (ct) chwile.observe({ me: game.me, time: game.time, names: game.names, chronicle: game.chronicle, units: game.units, buildings: game.buildings, outcome: game.outcome },
+          if (ct) chwile.observe({ me: game.me, time: game.time, names: game.names, chronicle: game.chronicle, units: game.units, buildings: game.buildings, outcome: game.outcome, known: game.vision ? (x, y) => !!game.vision?.isExplored(x, y) : undefined },
             { cx: ct[0], cy: ct[1], r: Math.min(renderer.cssW, renderer.cssH) / 2 / (HW * renderer.cam.zoom) * 0.9 }, u => renderer.seesUnit(u));
           // Wielka Wojna przez sieć (bez Korony w sesjach, która ma własne podsumowanie): koniec wieczoru z kroniki serwera
           if (game instanceof NetSession && !game.opts.kses && game.dev.wr) {
@@ -4801,7 +4821,11 @@ import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
   async function pamiatkaKonca(win: boolean) {
     const s = game;
     $('endLat').hidden = true; $('endLatRow').hidden = true;
-    chwile.request(win ? 'win' : 'lose', 5, win ? 'Zwycięstwo' : 'Porażka', s.time, undefined, true);
+    // 0.68: kadr końca w miejscu ostatniego ważnego zdarzenia (bitwa, upadek grodu, śmierć króla), a bez niego: własna
+    // stolica; wcześniej kadr pokazywał to, na co akurat patrzył gracz (czasem pusty widok)
+    const hall = s.buildings.find(b => b.team === s.me && b.kind === 'townhall');
+    const spot = miejsceKonca(s.chronicle, s.me) ?? (hall ? [hall.x + hall.size / 2, hall.y + hall.size / 2] as [number, number] : null);
+    chwile.request(win ? 'win' : 'lose', 5, win ? 'Zwycięstwo' : 'Porażka', s.time, spot ?? undefined, true, !!spot);
     await chwile.flush();
     if (game !== s) return;
     try {
