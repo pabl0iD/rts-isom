@@ -52,6 +52,7 @@ import type { World } from '../sim/world';
 import { GameAudio } from './audio';
 import { Chwile } from './chwile';
 import { AlbumUI, Pamiatka, makePamiatka } from './album';
+import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -1513,34 +1514,11 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     runa: '<path d="M7 21l-2.5-9L8 3h8l3.5 9-2.5 9z"/><path d="M12 6.5v11M12 10l3-2.5M12 13.5l-3-2.5"/>',
     prasa: '<path d="M4 3h16M7 3v4h10V3M12 7v4M6 11h12v3H6zM4 21h16M6 14v7M18 14v7"/>',
   };
+  Object.assign(SVG, SVG_BADAN);
   /** 0.63: ikony trofeów (karty w zakładce Wiedza, węzły drzewa, „Czego brakuje”). */
   const TROPHY_ICON: Record<TrophyId, string> = { mapy: 'mapa', kamien: 'kamien', luska: 'luska', kostur: 'kostur' };
-  /** Ikona badania według rodzaju (wcześniej wszystkie miały tę samą kolbę). */
-  const TECH_ICON: Partial<Record<TechId, string>> = {
-    ostrza1: 'szarza', ostrza2: 'szarza', gwardia: 'army', pancerz1: 'tarcza', pancerz2: 'tarcza', belty: 'celny', plonace: 'kula',
-    podkowy: 'podkowa', ciezkajazda: 'helm', murarstwo: 'wall', medycyna: 'leczenie', narzedzia: 'naprawa', taczki: 'item', hodowla: 'wilki',
-    cz_ogien: 'kula', cz_leczenie: 'leczenie', cz_lod: 'burza', cz_kamien: 'kamien', runy: 'grom',
-    kacina: 'leczenie', druzyna: 'okrzyk', bialykon: 'army', dziesiecina: 'buy', relikwie: 'patron', skryptorium: 'tech',
-    pila: 'pila', pila2: 'pila', g_kamien: 'kamien', g_zloto: 'kilof', g_zelazo: 'kula', kolowrot: 'kolo', plodozmian: 'klos', nawadnianie: 'deszcz',
-    feudalizm: 'herb', architektura: 'cyrkiel', musztra: 'szyk', sztuka_jazdy: 'celny', hodowla_koni: 'serce', inzynieria: 'kowadlo', okute_tarany: 'tarcza',
-    sieci: 'sidla', desant: 'flaga', machikuly: 'grom', strzelnice: 'salwa', nauka: 'ranga', hart_ciala: 'serce', bohaterstwo: 'okrzyk', kolczuga: 'kolczuga',
-    f_kopia: 'kopia', f_cechy: 'naprawa', f_cienie: 'celny', f_tarasy: 'buy', f_alchemia: 'kula', f_karawany: 'buy', f_korzenie: 'tarcza', f_zywica: 'leczenie', f_kowadlo: 'grom', f_sztolnie: 'kamien', f_odyn: 'okrzyk', f_kadluby: 'flaga',
-    // 0.62: 35 nowych badań
-    mury2: 'wall', gosciniec: 'droga', narzedzia2: 'naprawa', wozy: 'woz', tartak: 'mlyn', szyb: 'szyb', piki: 'pika', pawezy: 'pawez', dlugi_luk: 'luk',
-    zaciag: 'ludzie', pospolite: 'widly', musztra2: 'szyk', kusze_korba: 'kusza', gwardia_krol: 'korona', strzemiona: 'strzemie', kropierze: 'tarcza', husaria: 'skrzydlo',
-    kuta_stal: 'szarza', stal_tyglowa: 'szarza', zbroja_got: 'tarcza', cieciwy: 'luk', groty: 'grot', balistyka: 'balista', wedzarnie: 'ryba', stocznia: 'statek', kasztele: 'kasztel',
-    blanki: 'baszta', pismo: 'pioro', kronika: 'ksiega', geometria: 'cyrkiel', prawo: 'zwoj', f_astrolabium: 'astrolabium', uniwersytet: 'uczelnia', metalurgia: 'tygiel', mechanika: 'zebatka',
-    // 0.63: 52 badania (w tym 4 zwieńczające z trofeum)
-    sejm: 'kolumny', mury_olbrz: 'wall', insygnia: 'insygnia', prawo_gornicze: 'pyrlik', mlyn: 'kolo_w', trojpolowka: 'pola', pasterze: 'kij', solenie: 'sol',
-    choragiew: 'choragiew', f_serce: 'drzewo', zwiad: 'oko', stadnina: 'kon', zbroje_smocze: 'luska', f_kuznia: 'kowadlo', kupcy: 'sakwa', podatki: 'dom',
-    mennica: 'moneta', kantor: 'waga', poselstwa: 'list', szlak_solny: 'szlak', wiece: 'ognisko', swietowit: 'posag', katedra: 'katedra', kanonizacja: 'aureola',
-    cz_tarcza: 'tarcza', studnia_many: 'studnia', ksiegi_zaklec: 'zaklecia', runy2: 'grom', cz_grom: 'chmura', pieczec: 'pieczec', lawety: 'laweta',
-    przeciwwaga: 'trebusz', ogien_grecki: 'plomien', f_proch: 'beczka', kompas: 'kompas', bastei: 'bastion', kasztelanie: 'ludzie', taktyka: 'taktyka',
-    piesni: 'harfa', sztab: 'namiot', poczet: 'helm', weterani: 'medal', f_zakon: 'krucjata', f_saga: 'rog', kartografia: 'mapa', destylacja: 'alembik',
-    astronomia: 'planeta', statut: 'kodeks', anatomia: 'czaszka', filozofia: 'sowa', drukarnia: 'prasa', kartografia2: 'mapa',
-  };
-  /** Ikona badania; drugi stopień łańcucha z tą samą ikoną co poprzedni (Ostrza II, Piła tartaczna, Płyty) w złocie. */
-  const techIcon = (t: TechId) => { const n = TECH_ICON[t] ?? 'tech', r = TECHS[t].req; return svgIcon(n, r && (TECH_ICON[r] ?? 'tech') === n ? '#ffd36a' : undefined); };
+  /** Ikona badania (0.68: każde badanie ma własną, ikony w ikony.ts; stopień linii pokazuje cyfra rzymska w rogu). */
+  const techIcon = (t: TechId) => svgIcon(TECH_ICON[t] ?? 'tech');
   /** Runda 12: stopień w linii badań (cyfra rzymska w rogu ikony): Ostrza I–IV, zbroje I–IV, piły, narzędzia, musztra, mury, gwardia. */
   const TECH_TIER: Partial<Record<TechId, number>> = {
     ostrza1: 1, kuta_stal: 2, ostrza2: 3, stal_tyglowa: 4, pancerz1: 1, kolczuga: 2, pancerz2: 3, zbroja_got: 4,
@@ -1558,6 +1536,9 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     }
     return out.join(' ← ');
   };
+  /** 0.68: wymaganie soli z symulacji kończy się „: Pokaż w zakładce Wiedza”. Zostawiamy to tylko tam, gdzie stuknięcie
+   *  naprawdę otwiera Wiedzę; w samej zakładce Wiedza, w opisach (nie do kliknięcia) i przy wierszu, który pokazuje żupę na mapie: bez. */
+  const bezWiedzy = (text: string) => text.replace(': Pokaż w zakładce Wiedza', '');
   const svgIcon = (name: string, color?: string) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = SVG[name];
@@ -1840,7 +1821,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     for (const t of opts) {
       const T = TECHS[t], pv = techPreview(t, ''), xn = needsOf(t);
       const o = el('button', { type: 'button', className: 'dopt' }, el('b', { textContent: T.name }), el('small', { textContent: `${infoOf(t)} · ${costText(T.cost)} · ${T.time} s` }),
-        ...(pv ? [el('small', { className: 'pv', textContent: pv })] : []), ...xn.map(n => el('small', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` })));
+        ...(pv ? [el('small', { className: 'pv', textContent: pv })] : []), ...xn.map(n => el('small', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${bezWiedzy(n.text)}` })));
       o.addEventListener('click', () => {
         pick = t; list.querySelectorAll('.dopt').forEach(x => { x.classList.toggle('on', x === o); x.classList.toggle('x', x !== o); });
         ok.disabled = early || !affordable(T.cost) || xn.some(n => !n.ok); ok.textContent = `Badaj: ${T.short ?? T.name}`;
@@ -1892,7 +1873,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     if (n.trophy) out.push({ text: `Trofeum: ${TROPHIES[n.trophy].name} (${TROPHY_SHORT[n.trophy]})`, ok: !!P.trophies?.includes(n.trophy), k: 'trophy' });
     return out;
   }
-  interface MissLine { depth: number; text: string; tech?: TechId; bld?: BuildingKind; /** 0.63: wiersz trofeum otwiera zakładkę Wiedza */ act?: () => void; ic?: string }
+  interface MissLine { depth: number; text: string; tech?: TechId; bld?: BuildingKind; /** 0.63: wiersz trofeum (0.68: i soli) otwiera zakładkę Wiedza */ act?: () => void; ic?: string }
   /** „Czego brakuje” rekurencyjnie: epoka, budynek, łańcuch w budynku, wymagania krzyżowe (z ich łańcuchami), liczby. Najwyżej `max` wierszy. */
   function missingTree(t: TechId, max = 6): { lines: MissLine[]; more: boolean } {
     const P = game.player, lines: MissLine[] = [], seen = new Set<string>();
@@ -1908,7 +1889,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
       if (T.req && !P.techs.includes(T.req)) sub.push(T.req);
       for (const y of T.needs?.techs ?? []) if (!P.techs.includes(y)) sub.push(y);
       for (const y of sub) { const h = techHome(y); if (push({ depth: d, text: `${TECHS[y].name}${h ? ` (${BUILDINGS[h].name})` : ''}`, tech: y, bld: h ?? undefined })) walk(y, d + 1); }
-      for (const n of needsOf(x)) if (!n.ok && n.k !== 'has') push({ depth: d, text: n.text, bld: n.k === 'bld' ? n.bld : undefined, ...(n.k === 'trophy' ? { act: openKnowledge, ic: 'trofeum' } : {}) });
+      for (const n of needsOf(x)) if (!n.ok && n.k !== 'has') push({ depth: d, text: bezWiedzy(n.text), bld: n.k === 'bld' ? n.bld : undefined, ...(n.k === 'trophy' ? { act: openKnowledge, ic: 'trofeum' } : n.k === 'salt' ? { act: openKnowledge, ic: 'sol' } : {}) });
     };
     walk(t, 0);
     return { lines, more };
@@ -2328,7 +2309,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     const miss = ts.length === 1 ? missingList(ts[0]) : null;
     // runda 12: niespełnione wymagania krzyżowe są już w „Czego brakuje” (wcześniej Geometria stała w opisie dwa, trzy razy): tu tylko spełnione
     const nl = (b.needs ?? []).filter(n => !miss || n.ok);
-    if (nl.length && !b.done) kids.push(el('div', { className: 'needs' }, el('b', { textContent: b.tech && TECHS[b.tech].era ? 'Wymagania epoki:' : 'Wymagania spoza budynku:' }), ...nl.map(n => el('small', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }))));
+    if (nl.length && !b.done) kids.push(el('div', { className: 'needs' }, el('b', { textContent: b.tech && TECHS[b.tech].era ? 'Wymagania epoki:' : 'Wymagania spoza budynku:' }), ...nl.map(n => el('small', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${bezWiedzy(n.text)}` }))));
     if (miss) kids.push(miss);
     const tt = b.tech && !TECHS[b.tech].era ? b.tech : b.choice?.[0];
     if (tt) {
@@ -2500,14 +2481,15 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     // 0.63: sól
     kids.push(el('h3', { className: 'salt' }, svgIcon('sol', SALT_COLOR), ` Sól: ${sl}`));
     kids.push(el('p', { className: sr > 0 ? '' : 'warn', textContent: sr > 0 ? `Żupy dają ${fmtN(sr, 2)} soli na minutę` : 'Nie masz żupy: zajmij bliską żupę solną (biała hałda między twoim grodem a środkiem mapy).' }));
-    if (sn && d.era < 4) kids.push(el('p', { className: sn.ok ? 'ok' : 'goal', textContent: `${EPOCHS[d.era + 1].name}: ${sn.text}` }));
+    if (sn && d.era < 4) kids.push(el('p', { className: sn.ok ? 'ok' : 'goal', textContent: `${EPOCHS[d.era + 1].name}: ${bezWiedzy(sn.text)}` }));
     if (zs.length) kids.push(el('div', { className: 'zlist' }, ...zs.slice(0, 3).map(zupaRow)));
     kids.push(el('details', { className: 'wsrc' }, el('summary', { textContent: 'Skąd wziąć sól' }), el('ul', {}, ...saltSources().map(t => el('li', { textContent: t })))));
     kids.push(el('p', { className: 'sub', textContent: 'Księgi i sól wydajesz na późne badania i przejścia do epok. Nie ma ich na targu.' }));
     const acts = el('div', { className: 'acts' });
     const mk = (label: string, f: () => void, cls = '') => { const b = el('button', { type: 'button', className: cls, textContent: label }); b.addEventListener('click', ev => { ev.stopPropagation(); bookOpen = false; updateBookBox(); f(); }); acts.append(b); };
     const mine = game.buildings.some(b => b.team === game.me && b.kind === 'biblioteka');
-    mk('Wiedza ↗', openKnowledge, 'hot');
+    // 0.68: „Wiedza ↗” tylko, gdy zakładka Wiedza nie jest już otwarta
+    if (!(isOpen(devBox) && devTab === 'wiedza')) mk('Wiedza ↗', openKnowledge, 'hot');
     if (d.era >= 1) mk(mine ? 'Pokaż Bibliotekę' : 'Postaw Bibliotekę', () => goBld('biblioteka'));
     mk('Rozwój ↗', () => { devTab = 'rozwoj'; renderDev(true); modal(devBox, true); });
     kids.push(acts);
@@ -2612,7 +2594,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     const kb = Math.floor(P.rare?.ksiegi ?? 0), lib = d.lib, sl = saltNow(), sr = d.pl?.sr ?? 0;
     const two = P.techs.includes('skryptorium') || P.techs.includes('katedra'), uni = P.techs.includes('uniwersytet');
     const sec = (cls: string, ic: SVGElement, title: string, ...kids: Node[]) => el('div', { className: `wsec ${cls}` }, el('h4', {}, ic, title), ...kids);
-    const needP = (k: Need['k']) => { const n = d.needs.find(x => x.k === k); return n && d.era < 4 ? [el('p', { className: n.ok ? 'ok' : 'goal', textContent: `${EPOCHS[d.era + 1].name}: ${n.ok ? '✓ ' : ''}${n.text}` })] : []; };
+    const needP = (k: Need['k']) => { const n = d.needs.find(x => x.k === k); return n && d.era < 4 ? [el('p', { className: n.ok ? 'ok' : 'goal', textContent: `${EPOCHS[d.era + 1].name}: ${n.ok ? '✓ ' : ''}${bezWiedzy(n.text)}` })] : []; };
     // 1. Księgi
     {
       const lb = game.buildings.find(b => b.team === game.me && b.kind === 'biblioteka' && b.done);
@@ -2924,7 +2906,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
       if (game.mode !== 'bitwa' && (game.dev.era >= 1 || kb > 0 || sl > 0)) {
         const bn = game.dev.needs.find(n => n.k === 'books'), sn = game.dev.needs.find(n => n.k === 'salt');
         const withSalt = game.dev.era >= 1 || sl > 0;
-        const rk = el('span', { className: `bookchip${bookOpen ? ' on' : ''}${game.dev.era >= 1 && !lib ? ' nolib' : ''}`, title: `Księgi: ${kb}${lib ? ` · Biblioteka: ${fmtN(lib.rate)}/min, skrybowie ${lib.crew}/${lib.cap}` : ' · nie masz Biblioteki'}${bn && !bn.ok ? ` · ${bn.text}` : ''}${withSalt ? ` · Sól: ${sl}${sr > 0 ? ` (+${fmtN(sr, 2)}/min)` : ' (zajmij żupę solną)'}${sn && !sn.ok ? ` · ${sn.text}` : ''}` : ''}. Kliknij: skąd wziąć księgi i sól`, tabIndex: 0 },
+        const rk = el('span', { className: `bookchip${bookOpen ? ' on' : ''}${game.dev.era >= 1 && !lib ? ' nolib' : ''}`, title: `Księgi: ${kb}${lib ? ` · Biblioteka: ${fmtN(lib.rate)}/min, skrybowie ${lib.crew}/${lib.cap}` : ' · nie masz Biblioteki'}${bn && !bn.ok ? ` · ${bn.text}` : ''}${withSalt ? ` · Sól: ${sl}${sr > 0 ? ` (+${fmtN(sr, 2)}/min)` : ' (zajmij żupę solną)'}${sn && !sn.ok ? ` · ${bezWiedzy(sn.text)}` : ''}` : ''}. Kliknij: skąd wziąć księgi i sól`, tabIndex: 0 },
           svgIcon('ksiega', '#ffd36a'), el('span', { className: 'lbl', textContent: 'Księgi' }), el('b', { textContent: `${kb}` }), ...(lib ? [el('small', { textContent: `+${fmtN(lib.rate)}` })] : []),
           ...(withSalt ? [el('span', { className: `slt${sr > 0 ? '' : ' none'}` }, svgIcon('sol', SALT_COLOR), el('span', { className: 'lbl', textContent: 'Sól' }), el('b', { textContent: `${sl}` }), ...(sr > 0 ? [el('small', { textContent: `+${fmtN(sr, 2)}` })] : []))] : []));
         rk.dataset.act = 'rare';
@@ -4092,7 +4074,6 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
   /** Szerokość kolumny epoki w drzewie badań (px). */
   const TREE_COL = 140;
   const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
-  const DOC_ICON: Partial<Record<TechId, string>> = { d_rycerska: 'kopia', d_piechota: 'tarcza', d_strzelcy: 'salwa', d_gospodarna: 'klos', d_obronna: 'wall', d_wojenna: 'szarza' };
   const PATH_ICON: Record<string, string> = { wojna: 'szarza', handel: 'buy', wiara: 'patron', wiedza: 'ksiega', ziemia: 'klos' };
   const nodeIcon = (t: TechId) => DOC_ICON[t] ? svgIcon(DOC_ICON[t]!) : techIcon(t);
   /** Koszt z brakującym surowcem na czerwono. */
@@ -4113,7 +4094,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     const xmiss = needsOf(t).filter(n => !n.ok), dok = (T.group ?? '').startsWith('dok');
     const open = !done && !busyB && !early && reqOk && !lost && !grpBusy && !xmiss.length;
     const st = done ? 'done' : busyB ? 'busy' : lost ? 'lost' : !open ? 'lock' : have ? 'open' : 'nob';
-    const why = done ? 'Zbadane' : busyB ? 'Trwa badanie' : lost ? `Wybrano ${dok ? 'inną doktrynę' : 'drugą opcję'}: ta przepadła` : [early ? `wymaga epoki: ${EPOCHS[T.epoch!].name}` : '', !reqOk ? `najpierw: ${TECHS[T.req!].name}` : '', xmiss.length ? `wymaga: ${xmiss.map(n => n.text).join(', ')}` : '', grpBusy ? `trwa badanie ${dok ? 'innej doktryny' : 'drugiej opcji'}` : '', !have ? 'nie masz budynku' : ''].filter(Boolean).join(' · ') || 'Dostępne';
+    const why = done ? 'Zbadane' : busyB ? 'Trwa badanie' : lost ? `Wybrano ${dok ? 'inną doktrynę' : 'drugą opcję'}: ta przepadła` : [early ? `wymaga epoki: ${EPOCHS[T.epoch!].name}` : '', !reqOk ? `najpierw: ${TECHS[T.req!].name}` : '', xmiss.length ? `wymaga: ${xmiss.map(n => bezWiedzy(n.text)).join(', ')}` : '', grpBusy ? `trwa badanie ${dok ? 'innej doktryny' : 'drugiej opcji'}` : '', !have ? 'nie masz budynku' : ''].filter(Boolean).join(' · ') || 'Dostępne';
     return { kinds, done, busyB, have, open, lost, st, why };
   }
   const ST_WORD: Record<string, string> = { done: 'zbadane', busy: 'trwa', lost: 'odrzucona', lock: 'zablokowane', open: 'dostępne', nob: 'brak budynku' };
@@ -4284,7 +4265,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
     const miss = !s.done && !s.busyB && !s.lost ? missingList(t) : null;
     // runda 12: niespełnione wymagania krzyżowe są w „Czego brakuje” (bez powtórzeń): tu tylko spełnione
     const xn = needsOf(t).filter(n => !miss || n.ok);
-    if (xn.length) box.append(el('p', { className: 'xneeds' }, el('span', { className: 'k', textContent: 'Wymagania spoza budynku: ' }), ...xn.flatMap((n, i) => [...(i ? ['; '] : []), el('span', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${n.text}` })])));
+    if (xn.length) box.append(el('p', { className: 'xneeds' }, el('span', { className: 'k', textContent: 'Wymagania spoza budynku: ' }), ...xn.flatMap((n, i) => [...(i ? ['; '] : []), el('span', { className: n.ok ? 'nok' : 'nno', textContent: `${n.ok ? '✓' : '✗'} ${bezWiedzy(n.text)}` })])));
     const need = TECH_LIST.filter(y => TECHS[y].needs?.techs?.includes(t) && (!TECHS[y].faction || TECHS[y].faction === f));
     if (need.length) box.append(el('p', {}, el('span', { className: 'k', textContent: 'Potrzebne do (↗): ' }), need.map(y => `${TECHS[y].name} (${BUILDINGS[techHome(y) ?? 'townhall'].name})`).join(', ')));
     if (miss) box.append(miss);
@@ -4394,7 +4375,7 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
       for (const [t, [c, s]] of pos) {
         const T = TECHS[t], st = techState(t), xn = needsOf(t);
         const rel = treeSel && treeSel !== t && keep.has(t);
-        const n = el('div', { className: `tnode ${st.st}${st.have ? '' : ' nob'}${treeSel === t ? ' tsel' : ''}${rel ? ' trel' : ''}`, style: `left:${X(c)}px;top:${Y(s)}px;width:${NW}px;height:${NH}px`, title: `${T.name}: ${T.info} · ${st.why}${xn.length ? ` · spoza budynku: ${xn.map(x => `${x.ok ? '✓' : '✗'} ${x.text}`).join(', ')}` : ''}` },
+        const n = el('div', { className: `tnode ${st.st}${st.have ? '' : ' nob'}${treeSel === t ? ' tsel' : ''}${rel ? ' trel' : ''}`, style: `left:${X(c)}px;top:${Y(s)}px;width:${NW}px;height:${NH}px`, title: `${T.name}: ${T.info} · ${st.why}${xn.length ? ` · spoza budynku: ${xn.map(x => `${x.ok ? '✓' : '✗'} ${bezWiedzy(x.text)}`).join(', ')}` : ''}` },
           el('span', { className: 'ti' }, nodeIcon(t), ...tierMark(t)), el('span', { className: `nm${lw(T.short ?? T.name)}`, textContent: T.short ?? T.name }));
         n.dataset.n = t;
         if (st.st === 'done') n.append(el('span', { className: 'bd', textContent: '✓' }));
@@ -4461,11 +4442,13 @@ import { AlbumUI, Pamiatka, makePamiatka } from './album';
   const NEED_ICON: Record<string, string> = { pop: 'ludzie', bld: 'gate', techs: 'tech', from: 'tech', has: 'uczelnia', books: 'ksiega', salt: 'sol', keys: 'kodeks', trophy: 'trofeum' };
   /** Wiersz wymagania epoki: ikona rodzaju, ✓/✗ i (gdy się da) stuknięcie: budynek, węzeł drzewa albo Biblioteka. */
   function needRow(n: Need): HTMLElement {
-    const li = el('li', { className: `${n.ok ? 'ok' : 'no'} k-${n.k ?? 'x'}` }, svgIcon(NEED_ICON[n.k ?? ''] ?? 'tech'), el('span', { textContent: `${n.ok ? '✓' : '✗'} ${n.text}` }));
-    if (n.ok) return li;
     // 0.63: sól: stuknięcie pokazuje najbliższą nie moją żupę (najpierw bliską), a gdy żadnej nie znasz: zakładka Wiedza
+    // (0.68: „Pokaż w zakładce Wiedza” w tekście tylko wtedy, gdy stuknięcie ją otwiera)
+    const z = n.k === 'salt' && !n.ok ? zupyList().find(s => s.owner !== game.me) : undefined;
+    const txt = n.k === 'salt' && (z || devTab === 'wiedza') ? bezWiedzy(n.text) : n.text;
+    const li = el('li', { className: `${n.ok ? 'ok' : 'no'} k-${n.k ?? 'x'}` }, svgIcon(NEED_ICON[n.k ?? ''] ?? 'tech'), el('span', { textContent: `${n.ok ? '✓' : '✗'} ${txt}` }));
+    if (n.ok) return li;
     if (n.k === 'salt') {
-      const z = zupyList().find(s => s.owner !== game.me);
       li.classList.add('go'); li.title = z ? 'Pokaż żupę solną na mapie' : 'Zakładka Wiedza: skąd wziąć sól';
       tapEl(li, () => z ? showAt(z.x, z.y) : openKnowledge());
       return li;

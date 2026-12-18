@@ -1,0 +1,83 @@
+// Ikony badań (0.68): każde badanie i każda doktryna w drzewie ma własny znak. Wcześniej 63 badania dzieliły
+// 22 ikony (np. siedem razy tarcza, cztery razy szarża); stopnie jednej linii rozróżnia też cyfra rzymska w rogu.
+// Rysunki w stylu reszty: obrys 24×24, bez wypełnienia (SVG_BADAN dokłada się do słownika ikon w main.ts).
+import type { TechId } from '../sim/rules';
+
+/** Ikona badania (nazwa w słowniku SVG). Bez wpisu: kolba ('tech'). */
+export const TECH_ICON: Partial<Record<TechId, string>> = {
+  ostrza1: 'miecz', ostrza2: 'szabla', gwardia: 'halabarda', pancerz1: 'tarcza', pancerz2: 'napiersnik', belty: 'celny', plonace: 'strzala_ogn', podkowy: 'podkowa',
+  ciezkajazda: 'helm', murarstwo: 'wall', medycyna: 'ziola', narzedzia: 'mlotek', taczki: 'item', hodowla: 'wilki', cz_ogien: 'kula', cz_leczenie: 'leczenie',
+  cz_lod: 'burza', cz_kamien: 'kamien', runy: 'runa', kacina: 'kacina', druzyna: 'grom', bialykon: 'wrozba', dziesiecina: 'monety', relikwie: 'patron',
+  skryptorium: 'tech', pila: 'pila', pila2: 'pila_tar', g_kamien: 'dluto', g_zloto: 'kilof', g_zelazo: 'dymarka', kolowrot: 'kolowrot', plodozmian: 'klos',
+  nawadnianie: 'deszcz', feudalizm: 'herb', architektura: 'cyrkiel', musztra: 'szyk', sztuka_jazdy: 'konny_luk', hodowla_koni: 'stajnia', inzynieria: 'katapulta', okute_tarany: 'taran',
+  sieci: 'sidla', desant: 'flaga', machikuly: 'machikuly', strzelnice: 'salwa', nauka: 'ranga', hart_ciala: 'serce', bohaterstwo: 'okrzyk', kolczuga: 'kolczuga',
+  f_kopia: 'kopia', f_cechy: 'naprawa', f_cienie: 'shuriken', f_tarasy: 'tarasy', f_alchemia: 'mozdzierz', f_karawany: 'buy', f_korzenie: 'korzenie', f_zywica: 'zywica',
+  f_kowadlo: 'kowadlo_r', f_sztolnie: 'sztolnia', f_odyn: 'topor_krew', f_kadluby: 'kadlub', mury2: 'cios', gosciniec: 'droga', narzedzia2: 'lopata', wozy: 'woz',
+  tartak: 'mlyn', szyb: 'szyb', piki: 'pika', pawezy: 'pawez', dlugi_luk: 'luk', zaciag: 'ludzie', pospolite: 'widly', musztra2: 'dryl',
+  kusze_korba: 'kusza', gwardia_krol: 'korona', strzemiona: 'strzemie', kropierze: 'kropierz', husaria: 'skrzydlo', kuta_stal: 'mlot', stal_tyglowa: 'sztaba', zbroja_got: 'gotyk',
+  cieciwy: 'refleks', groty: 'grot', balistyka: 'balista', wedzarnie: 'ryba', stocznia: 'statek', kasztele: 'kasztel', blanki: 'baszta', pismo: 'pioro',
+  kronika: 'ksiega', geometria: 'geometria', prawo: 'zwoj', f_astrolabium: 'astrolabium', uniwersytet: 'uczelnia', metalurgia: 'tygiel', mechanika: 'zebatka', sejm: 'kolumny',
+  mury_olbrz: 'mury_olbrz', insygnia: 'insygnia', prawo_gornicze: 'pyrlik', mlyn: 'kolo_w', trojpolowka: 'pola', pasterze: 'kij', solenie: 'sol', choragiew: 'choragiew',
+  f_serce: 'drzewo', zwiad: 'oko', stadnina: 'kon', zbroje_smocze: 'luska', f_kuznia: 'kowadlo', kupcy: 'sakwa', podatki: 'dom', mennica: 'moneta',
+  kantor: 'waga', poselstwa: 'list', szlak_solny: 'szlak', wiece: 'ognisko', swietowit: 'posag', katedra: 'katedra', kanonizacja: 'aureola', cz_tarcza: 'swarog',
+  studnia_many: 'studnia', ksiegi_zaklec: 'zaklecia', runy2: 'runy2', cz_grom: 'chmura', pieczec: 'pieczec', lawety: 'laweta', przeciwwaga: 'trebusz', ogien_grecki: 'plomien',
+  f_proch: 'beczka', kompas: 'kompas', bastei: 'bastion', kasztelanie: 'klucz', taktyka: 'taktyka', piesni: 'harfa', sztab: 'namiot', poczet: 'poczet',
+  weterani: 'medal', f_zakon: 'krucjata', f_saga: 'rog', kartografia: 'mapa', destylacja: 'alembik', astronomia: 'planeta', statut: 'kodeks', anatomia: 'czaszka',
+  filozofia: 'sowa', drukarnia: 'prasa', kartografia2: 'mapa2',
+};
+
+/** Doktryny (albo–albo w drzewie): własne znaki, nie powtarzają ikon badań. */
+export const DOC_ICON: Partial<Record<TechId, string>> = { d_rycerska: 'rycerz', d_piechota: 'piechota', d_strzelcy: 'strzelcy', d_gospodarna: 'spichlerz', d_obronna: 'zamek', d_wojenna: 'miecze' };
+
+/** Nowe rysunki ikon badań. */
+export const SVG_BADAN: Record<string, string> = {
+  miecz: '<path d="M12 2.5l2 2.5v10.5h-4V5zM6.5 15.5h11M12 15.5V20M10 21.5h4"/>',
+  mlot: '<path d="M3 21h11M5 21l1.2-3.5h6.6L14 21M8 16l8.5-8.5M15.5 3.5l5 5-2 2-5-5z"/><path d="M4.5 11.5l1.5 1M4 14.5h1.8M7.5 9.5l.5 1.6"/>',
+  szabla: '<path d="M6 19C13 15 18 9.5 19.5 3c1.2 5.5-1.8 11.5-9 16.5M6 19l-2.5 2.5M4.5 16.5l4 4"/>',
+  sztaba: '<path d="M3 18l3-7h12l3 7zM6 11l2.5-3h7l2.5 3M9 14.5h6"/>',
+  miecze: '<path d="M5 3l14 14M19 3L5 17M14.5 15.5l3-3M9.5 15.5l-3-3M17 17l3 3M7 17l-3 3"/>',
+  halabarda: '<path d="M12 21.5V2.5M12 4.5c3 0 5.5 1.5 5.5 4.5H12M12 6.5c-2.5 0-4 1.2-4 3h4M10 21.5h4"/>',
+  wrozba: '<path d="M6 21v-5c0-2-2-3-2-6 0-3.5 2.5-6 5.5-6l2.5-1 .5 2L16 8.5 14.8 10l-2.5-1-1.3 2.6V21"/><path d="M18.5 13l.8 1.7 1.7.3-1.3 1.2.3 1.8-1.5-.9-1.5.9.3-1.8-1.3-1.2 1.7-.3z"/>',
+  napiersnik: '<path d="M6 4h3.5L12 6l2.5-2H18l1.5 5-2 1.5V20h-11v-9.5L4.5 9zM12 6v14M8 14h8"/>',
+  gotyk: '<path d="M12 2.5L7 7v8l2 5h6l2-5V7zM7 11h10M10 11v2.5M14 11v2.5M12 2.5V20"/>',
+  taran: '<path d="M2.5 12h13.5M16 9.5l4.5 2.5-4.5 2.5zM4 7.5h9M4 7.5l2.5 4.5M13 7.5L10.5 12M5.5 12v3M13.5 12v3"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="13" cy="17.5" r="2"/>',
+  korzenie: '<path d="M12 3v9M9 5.5l3 2 3-2M12 12c-2 2.5-5 3.5-8 3.5M12 12c2 2.5 5 3.5 8 3.5M12 12v9M10 15.5L7.5 21M14 15.5l2.5 5.5"/>',
+  kropierz: '<path d="M4 8h16l-1.5 9h-13zM4 8l2-3h12l2 3M7 17v3M10.3 17v3M13.7 17v3M17 17v3M9 11l3 3 3-3"/>',
+  swarog: '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  konny_luk: '<path d="M7 21v-6a5 5 0 0110 0v6M5 21h4M15 21h4"/><path d="M12 12.5V2.5M9.5 5L12 2.5 14.5 5M10 9.5h4"/>',
+  shuriken: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/><circle cx="12" cy="12" r="1.5"/>',
+  strzala_ogn: '<path d="M4 20L18 6M12.5 6H18v5.5M4 20l-.5-3.2M4 20l3.2.5"/><path d="M17 14c1.5 2 2.5 3.3 2.5 4.5a2.5 2.5 0 01-5 0c0-1.2.9-2.5 2.5-4.5z"/>',
+  dymarka: '<path d="M7 21l1.5-12h7L17 21zM10 9V6.5h4V9M10.5 3c0 1 1 1.3 1 2.3M13.5 3c0 1 1 1.3 1 2.3M10.5 21v-4h3v4"/>',
+  mozdzierz: '<path d="M4 11h16c0 5-3.6 8.5-8 8.5S4 16 4 11zM8 21h8M13 11l6-8"/><path d="M7.5 7.5v.5M10 5.5v.5"/>',
+  ziola: '<path d="M12 21V8M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zM12 10c3 0 5-2 5-5-3 0-5 2-5 5zM12 18c2.5 0 4.5-1.5 4.5-4-2.5 0-4.5 1.5-4.5 4z"/>',
+  kacina: '<path d="M3 10l9-6.5 9 6.5M5.5 9v11h13V9M12 11.5v6M9 14.5h6M3.5 20h17"/>',
+  zywica: '<path d="M7 3v18M13 3v18M5 21h10M7 8l2.5-1.5M13 13l-2.5 1.5"/><path d="M17.5 9c1.3 1.7 2 2.8 2 3.8a2 2 0 01-4 0c0-1 .7-2.1 2-3.8z"/>',
+  runy2: '<path d="M3 21l-.5-7L5 7h4l2.5 7-.5 7zM13 21l-.5-7L15 7h4l2.5 7-.5 7z"/><path d="M7 9.5v9M7 12l2-1.5M17 9.5v9M17 14l-2-1.5M17 11.5l2-1.5"/>',
+  machikuly: '<path d="M6 21V11h12v10M3.5 7h17v4h-17zM5 7V4h3v3M10.5 7V4h3v3M16 7V4h3v3M8 11v2.5M12 11v2.5M16 11v2.5M10 21v-3.5h4V21"/>',
+  kowadlo_r: '<path d="M3 9h13c0 2.5 2 4 5 4h-5v2.5l3 5.5H7l3-5.5V13H8C5 13 3 11.5 3 9z"/><path d="M9 2v5M9 3.5l2.5-1.5M9 5.5L11.5 7"/>',
+  katapulta: '<path d="M3 20h18M5 20l2-5h10l2 5M9 15L17 4.5M12 15v-3"/><circle cx="17" cy="4" r="2"/>',
+  topor_krew: '<path d="M7 21L17 7M13.5 4.5c2.5-1.5 6-.5 7 2.5l-3.5 3.5z"/><path d="M6 9.5c.9 1.2 1.4 2 1.4 2.7a1.4 1.4 0 01-2.8 0c0-.7.5-1.5 1.4-2.7z"/>',
+  monety: '<path d="M5 7c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  tarasy: '<path d="M3 20h18M3 20v-3h4.5v-3H12v-3h4.5V8H21v12"/><path d="M5 17v-1.5M9.5 14v-1.5M14 11V9.5M18.5 8V6.5"/>',
+  mlotek: '<path d="M5 20l9-9M10.5 7.5L14 4l2 2-.8.8 3 3-2.2 2.2-3-3"/>',
+  lopata: '<path d="M12 3v10M9.5 3h5M8.5 13h7v3.5a3.5 3.5 0 01-7 0z"/>',
+  dluto: '<path d="M3 21h11v-6H3zM3 18h11M8.5 15v3M14 13l5.5-7.5M18 3.5l3 2.2-1.5 1.8-3-2.2z"/>',
+  sztolnia: '<path d="M2.5 21h19M5 21v-9a7 7 0 0114 0v9M9 21v-6.5h6V21M8 14.5h8M12 9v2"/>',
+  cios: '<path d="M3 5h18v15H3zM3 10h18M3 15h18M9 5v5M15 10v5M8 15v5M16 15v5"/>',
+  mury_olbrz: '<path d="M3 21V9.5L7 8l5 1.5L17 8l4 1.5V21zM3 14.5h18M9 9v5.5M15 8.5v6M7 14.5V21M13 14.5V21"/><path d="M8.5 5a4 4 0 017-1.5M15.5 1.5v2h-2"/>',
+  poczet: '<path d="M5 21V3M5 4h9l-2 3 2 3H5M13 21v-9M13 12h7l-1.6 2.5L20 17h-7"/>',
+  pila_tar: '<path d="M12 2.5l1.6 2.4 2.8-.8.4 2.9 2.9.4-.8 2.8L21.5 12l-2.6 1.6.8 2.8-2.9.4-.4 2.9-2.8-.8L12 21.5l-1.6-2.6-2.8.8-.4-2.9-2.9-.4.8-2.8L2.5 12l2.6-1.6-.8-2.8 2.9-.4.4-2.9 2.8.8z"/><circle cx="12" cy="12" r="2.5"/>',
+  geometria: '<path d="M4 20h16L12 5z"/><circle cx="12" cy="14.5" r="3"/>',
+  dryl: '<path d="M5 3v18M12 3v18M19 3v18M3 7h4M10 7h4M17 7h4M3.5 21h3M10.5 21h3M17.5 21h3"/>',
+  stajnia: '<path d="M3 10l9-6 9 6M5 9v12h14V9M9 21v-6h6v6M9 15l6 6M15 15l-6 6"/>',
+  kadlub: '<path d="M2.5 10h19l-3 8h-13zM7 10V6h10v4"/><path d="M12 19.5c.8 1 1.2 1.6 1.2 2.1a1.2 1.2 0 01-2.4 0c0-.5.4-1.1 1.2-2.1z"/>',
+  refleks: '<path d="M8 3c-1.6 0-1.6 2.2 0 2.7C13 7.5 13 16.5 8 18.3c-1.6.5-1.6 2.7 0 2.7M8 5.7v12.6M3 12h14M15 10l2.5 2-2.5 2"/>',
+  klucz: '<circle cx="8" cy="8" r="4.5"/><path d="M11.2 11.2L21 21M16 16l2.2-2.2M18.5 18.5l2.2-2.2"/>',
+  mapa2: '<path d="M3 6l6-2 6 2 6-2v7M3 6v14l6-2 4 1.3M9 4v14"/><circle cx="17" cy="16" r="3.2"/><path d="M19.4 18.4L22 21"/>',
+  kolowrot: '<path d="M3 21h18M6 21V8M18 21V8M8 8h8v4H8zM6 10h2M16 10h2M18 10h3v3M12 12v6M10.5 18h3v2.5h-3z"/>',
+  rycerz: '<path d="M6 21v-8a6 6 0 0112 0v8zM6 15h12M12 15v6M9.5 11h5M12 7c.5-2.5 3-4 6-4-1 2-2.5 3.5-4.5 4.3"/>',
+  piechota: '<path d="M4 21L18 4M20 21L6 4M12 9.5l4 1.8v3.4c0 2.4-1.8 4.3-4 5.3-2.2-1-4-2.9-4-5.3v-3.4z"/>',
+  strzelcy: '<path d="M6 21V6M12 21V3M18 21V6M4 8l2-2 2 2M10 5l2-2 2 2M16 8l2-2 2 2M4.5 21h3M10.5 21h3M16.5 21h3"/>',
+  spichlerz: '<path d="M7 21h10l1-9-3-3H9l-3 3zM9 9V6.5h6V9M9.5 15h5M12 12v6"/>',
+  zamek: '<path d="M3 21V8h4v3h10V8h4v13M3 8l2-3 2 3M17 8l2-3 2 3M10 21v-4a2 2 0 014 0v4M7 14h2M15 14h2"/>',
+};
