@@ -6,7 +6,7 @@ import { toScreen, toTile } from './iso';
 import { T } from '../sim/terrain';
 import { UNITS, daylight } from '../sim/rules';
 
-type Sfx = 'clash' | 'hit' | 'bolt' | 'magic' | 'death' | 'chop' | 'mine' | 'build' | 'horn' | 'chime' | 'select' | 'order' | 'collapse' | 'win' | 'lose';
+type Sfx = 'clash' | 'hit' | 'bolt' | 'magic' | 'death' | 'chop' | 'mine' | 'build' | 'horn' | 'chime' | 'select' | 'order' | 'collapse' | 'win' | 'lose' | 'poor' | 'locked';
 
 interface Listener { x: number; y: number; zoom: number; w: number; h: number; }
 
@@ -35,6 +35,8 @@ export class GameAudio {
   private msgN = 0;
   private budget = 0;
   private hornT = -99;
+  /** Kiedy (performance.now) zabrzmiała odmowa: tłumi „rozkaz” zaraz po niej i dublowanie przez komunikat z symulacji. */
+  private denyT = -1e9;
   private ended = false;
   private nextNote = 0;
   private bar = 0;
@@ -119,10 +121,19 @@ export class GameAudio {
     s.start(t, Math.random() * 0.5); s.stop(t + a + dec + 0.05);
   }
 
+  /** Przycisk niedostępny: brak surowców (sakiewka) albo blokada (zamek). Rozkaz wołany zaraz po nim milknie. */
+  deny(kind: 'poor' | 'locked') {
+    const now = performance.now();
+    if (now - this.denyT < 250) return;
+    this.denyT = now;
+    this.play(kind, 0.6);
+  }
+
   /** Jeden efekt dźwiękowy; vol 0..1, pan −1..1. */
   play(name: Sfx, vol = 1, pan = 0) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running' || !this.sfxOn || vol < 0.03) return;
+    if (name === 'order' && performance.now() - this.denyT < 300) return;
     const t = ctx.currentTime + 0.005, o = this.out(vol, pan);
     const r = (a: number, b: number) => a + Math.random() * (b - a);
     switch (name) {
@@ -163,6 +174,18 @@ export class GameAudio {
       case 'chime': for (const [f, p, dl] of [[880, 0.16, 0], [1318.5, 0.12, 0.12], [1760, 0.08, 0.24]]) this.tone(o, 'sine', f, f, t + dl, 0.003, 1.1, p); break;
       case 'select': this.tone(o, 'sine', 1250, 1100, t, 0.001, 0.04, 0.12); break;
       case 'order': this.tone(o, 'triangle', 520, 520, t, 0.002, 0.06, 0.15); this.tone(o, 'triangle', 780, 780, t + 0.07, 0.002, 0.07, 0.12); break;
+      // 0.70: odmowy rozróżnialne na ucho. Brak surowców: miękkie puknięcie sakiewki i dwa niskie, opadające tony.
+      case 'poor':
+        this.hiss(o, 'lowpass', 900, 260, 0.7, t, 0.003, 0.06, 0.22);
+        this.tone(o, 'sine', 330, 300, t, 0.004, 0.09, 0.15);
+        this.tone(o, 'sine', 262, 236, t + 0.1, 0.004, 0.12, 0.13);
+        break;
+      // Zablokowane (epoka, badanie, wymagania): stłumiony trzask zapadki i krótki zgrzyt zamka.
+      case 'locked':
+        this.hiss(o, 'bandpass', 2300, 1500, 4, t, 0.001, 0.03, 0.3);
+        this.tone(o, 'sawtooth', 105, 82, t + 0.012, 0.004, 0.085, 0.05);
+        this.hiss(o, 'bandpass', 1250, 1000, 5, t + 0.075, 0.001, 0.028, 0.24);
+        break;
       case 'collapse': this.hiss(o, 'lowpass', 600, 90, 0.7, t, 0.03, 1.4, 0.7); this.tone(o, 'sine', 70, 40, t, 0.02, 1.0, 0.4); break;
       case 'win': case 'lose': {
         const notes = name === 'win' ? [62, 66, 69, 74, 74] : [62, 60, 57, 53];
@@ -280,6 +303,11 @@ export class GameAudio {
     for (const m of msgs.slice(Math.min(this.msgN, msgs.length))) {
       if (m.kind === 'alert' && now - this.hornT > 6) { this.hornT = now; this.play('horn', 0.8); }
       else if (m.text.startsWith('Ukończono')) this.play('chime', 0.6);
+      // odmowa z symulacji (np. budowa z mapy, skrót): ten sam sygnał, chyba że przycisk już zabrzmiał
+      else if (m.kind === 'warn' && performance.now() - this.denyT > 1500) {
+        if (/^Za mało|za mało surowców/.test(m.text)) this.deny('poor');
+        else if (/potrzebna epoka|najpierw zbadaj|^Najpierw|jeszcze nie:|Możesz mieć tylko jednego/i.test(m.text)) this.deny('locked');
+      }
     }
     this.msgN = msgs.length;
     this.pickMood(s, L, dt);

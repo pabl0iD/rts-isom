@@ -251,6 +251,16 @@ body:has(#chatbox:not(.hidden)) .pausenote{top:calc(var(--top) + 16px);transform
 /* ---------- komunikaty i czat ---------- */
 .msgs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:2;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:calc(100vw - 24px)}
 .msgs div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;background:rgba(20,13,7,.88);border:1px solid var(--brass2);border-radius:4px;padding:3px 12px;font-size:14px}
+/* 0.70: wizualne alarmy: czerwona winieta przy napadzie i strzałka do zagrożenia poza kadrem (src/client/alarmy.ts) */
+.alarmWin{position:fixed;left:0;right:0;top:var(--top);bottom:calc(var(--bar) + var(--safe-b));z-index:2;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 2px rgba(230,50,30,.7),inset 0 0 60px 12px rgba(190,18,8,.5)}
+.alarmWin.on{opacity:1;animation:alarmWin 1.3s ease-out both}
+@keyframes alarmWin{0%{opacity:0}20%{opacity:1}45%{opacity:.4}65%{opacity:.8}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.alarmWin{box-shadow:inset 0 0 0 3px rgba(230,50,30,.8),inset 0 0 24px 2px rgba(190,18,8,.35)}}
+button.alarmStr{position:fixed;z-index:4;width:44px;height:44px;min-height:44px;min-width:44px;padding:0;margin:0;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #ffb48c;background:radial-gradient(circle at 40% 35%,#c4261a,#6a0c06);color:#fff0dc;box-shadow:0 0 0 2px rgba(20,6,2,.85),0 2px 12px rgba(0,0,0,.6);display:grid;place-items:center;animation:alarmStr .8s ease-in-out infinite alternate;touch-action:manipulation}
+button.alarmStr[hidden]{display:none}
+button.alarmStr b{font:700 22px/1 Cinzel,Georgia,serif;text-shadow:0 1px 2px #000}
+button.alarmStr svg{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;overflow:visible;filter:drop-shadow(0 0 2px #000);transform:rotate(var(--kat,0rad)) translateX(31px);pointer-events:none}
+@keyframes alarmStr{from{scale:1}to{scale:1.1}}
 .msgs .warn{color:#f3d28a}.msgs .story{color:#e8dcc0;border-color:#7a8a52;cursor:pointer}
 .nations{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:8px}
 .diplo .nations li{display:block;border:1px solid var(--brass2);border-radius:6px;padding:8px 10px;background:rgba(0,0,0,.18)}

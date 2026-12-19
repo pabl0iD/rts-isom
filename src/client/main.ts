@@ -50,6 +50,7 @@ import { loadSpriteGroup, loadSpritePack, portraitSprite } from './pack';
 import { PREGEN_FROM, pregenWorld } from './pregen';
 import { CHUNK, type World } from '../sim/world';
 import { GameAudio } from './audio';
+import { Alarmy } from './alarmy';
 import { Chwile } from './chwile';
 import { AlbumUI, Pamiatka, makePamiatka } from './album';
 import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
@@ -120,6 +121,13 @@ import { Wydarzenia } from './znaczniki';
   const wyd = new Wydarzenia((x, y) => { centerAt(x + 0.5, y + 0.5, game.world.height(Math.floor(x), Math.floor(y))); minimap.ping = { x, y, t: performance.now() }; });
   document.querySelector('.mini')!.append(wyd.btn); wyd.badgeOn($('mapBtn'));
   const audio = new GameAudio();
+  // 0.70: wizualne alarmy (winieta, strzałka do zagrożenia poza kadrem, punkt na minimapie)
+  const alarmy = new Alarmy({
+    naEkranie: (x, y) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
+    // dół kadru nad paskiem komunikatów (strzałka nie zasłania „Jesteśmy atakowani!”)
+    kadr: () => ({ l: 0, t: document.querySelector<HTMLElement>('.topbar')!.offsetHeight, r: renderer.cssW, b: Math.min(renderer.cssH - $('bar').offsetHeight, msgBox.childElementCount ? msgBox.getBoundingClientRect().top - 6 : 1e9) }),
+    skocz: (x, y) => { centerAt(x, y, game.world.height(Math.floor(x), Math.floor(y))); minimap.alarm = { x: Math.floor(x), y: Math.floor(y), t: performance.now() }; },
+  });
 
   let game: Session;
   const sel: Selection = { units: new Set<number>(), building: null };
@@ -378,7 +386,7 @@ import { Wydarzenia } from './znaczniki';
     minimap.build(s.world);
     audio.reset();
     sel.units.clear(); sel.building = null; markers.length = 0; mode = { k: 'normal' }; groups.clear(); chat.length = 0;
-    lastAlert = null;
+    lastAlert = null; alarmy.reset(); minimap.alarm = null;
     const [sx, sy] = s.spawn;
     centerAt(sx + 2, sy + 2, s.world.height(sx, sy));
     renderer.cam.zoom = 1;
@@ -2308,6 +2316,14 @@ import { Wydarzenia } from './znaczniki';
     return cells;
   }
 
+  /** 0.70: przycisk niedostępny brzmi inaczej niż rozkaz: kłódka (epoka, badanie, wymagania) = zgrzyt zamka, brak surowców = sakiewka. */
+  function denySfx(b: Btn) {
+    if (b.done || b.active) return;
+    if (b.locked) audio.deny('locked');
+    else if (b.cost && !affordable(b.cost)) audio.deny('poor');
+    else if (b.poor) audio.deny('locked');
+  }
+
   function updateGrid() {
     // runda 12: w trybie stawiania na telefonie panel Misji chowa się (komunikat „Postaw: …” nie ląduje na nim)
     document.body.classList.toggle('placing', mode.k === 'place' || mode.k === 'wall');
@@ -2333,7 +2349,7 @@ import { Wydarzenia } from './znaczniki';
         const held = coarse && gridDownAt > 0 && performance.now() - gridDownAt >= 400;
         gridDownAt = 0;
         if (held) { clearTimeout(gridTimer); const cb = grid[i] ?? b, ce = (cmdBox.children[i] as HTMLElement | undefined) ?? e; tipFor(cb, ce.getBoundingClientRect(), true); return; }
-        b.act(); updateGrid();
+        denySfx(b); b.act(); updateGrid();
       });
       if (!coarse) {
         e.addEventListener('pointerenter', () => tipFor(b, e.getBoundingClientRect(), false));
@@ -3079,6 +3095,7 @@ import { Wydarzenia } from './znaczniki';
     for (const m of recent) if (m.kind === 'alert' && m.x !== undefined && m.y !== undefined && (!lastAlert || lastAlert[0] !== m.x || lastAlert[1] !== m.y)) {
       lastAlert = [m.x, m.y]; minimap.ping = { x: m.x, y: m.y, t: performance.now() };
     }
+    if (!preview) { const a = alarmy.przegladaj(game.messages, game.time); if (a) { lastAlert = [a.x, a.y]; minimap.alarm = { ...a, t: performance.now() }; } }
     msgBox.replaceChildren(...recent.map(m => {
       // długie opowieści: na pasku tylko tytuł, całość w karcie i w Kronice
       const short = m.kind === 'story' && m.text.length > 90 ? `${m.text.slice(0, m.text.indexOf('. ') > 0 ? m.text.indexOf('. ') : 80)} (Kronika)` : m.text;
@@ -3599,7 +3616,7 @@ import { Wydarzenia } from './znaczniki';
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     keys.add(k);
     const gi = GRID_KEYS.indexOf(k);
-    if (gi >= 0 && !e.shiftKey && grid[gi]) { grid[gi]!.act(); updateGrid(); return; }
+    if (gi >= 0 && !e.shiftKey && grid[gi]) { denySfx(grid[gi]!); grid[gi]!.act(); updateGrid(); return; }
     if (k === 'g') renderer.showGrid = !renderer.showGrid;
     if (k === 'h' && game.mode !== 'bitwa') { renderDev(true); modal(devBox, true); }
     if (k === 'j') { renderEcon(true); modal(econBox, true); }
@@ -3775,6 +3792,7 @@ import { Wydarzenia } from './znaczniki';
       minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
       if (!preview) minimap.drawLayer((g, toMini, big) => wyd.drawMini(g, toMini, big, game, b => renderer.seesBuilding(b)));
+      alarmy.klatka();
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 
       fpsN++; fpsT += dt;

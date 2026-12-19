@@ -23,6 +23,12 @@ export class Minimap {
   private fogT = 0;
   /** Miejsce ostatniego alarmu: miga na minimapie. */
   ping: { x: number; y: number; t: number } | null = null;
+  /** 0.70: miejsce napadu: mocniejszy punkt przez 6 s (obok zwykłego mrugnięcia „ping”). */
+  alarm: { x: number; y: number; t: number } | null = null;
+
+  private static rm: MediaQueryList | null = null;
+  /** Ustawienie „ogranicz ruch”: alarm bez pulsowania. */
+  static cichy() { return (Minimap.rm ??= matchMedia('(prefers-reduced-motion: reduce)')).matches; }
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.g = canvas.getContext('2d')!;
@@ -182,6 +188,21 @@ export class Minimap {
       if (m.star) { for (let i = 0; i < 8; i++) { const r = i % 2 ? 2 : 5, a = i * Math.PI / 4 - Math.PI / 2; g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); } }
       else { const r = m.r ?? 4; g.moveTo(mx, my - r); g.lineTo(mx + r, my); g.lineTo(mx, my + r); g.lineTo(mx - r, my); }
       g.closePath(); g.fill(); g.stroke();
+    }
+    if (this.alarm) {
+      // 0.70: alarm (napad): 6 s, czerwony punkt z obwódką i dwa rozchodzące się okręgi (przy ograniczeniu ruchu stały okrąg)
+      const age = (performance.now() - this.alarm.t) / 1000;
+      if (age < 6) {
+        const [mx, my] = this.tileToMini(this.alarm.x + 0.5, this.alarm.y + 0.5), a = age < 4 ? 1 : (6 - age) / 2;
+        g.lineWidth = 2;
+        if (Minimap.cichy()) { g.strokeStyle = `rgba(255,70,50,${a})`; g.beginPath(); g.arc(mx, my, 9, 0, Math.PI * 2); g.stroke(); }
+        else for (const d of [0, 0.5]) {
+          const f = (age + d) % 1;
+          g.strokeStyle = `rgba(255,70,50,${a * (1 - f)})`; g.beginPath(); g.arc(mx, my, 5 + f * 14, 0, Math.PI * 2); g.stroke();
+        }
+        g.fillStyle = `rgba(255,60,40,${a})`; g.strokeStyle = `rgba(20,6,2,${a})`; g.lineWidth = 1.2;
+        g.beginPath(); g.arc(mx, my, 3.5, 0, Math.PI * 2); g.fill(); g.stroke();
+      } else this.alarm = null;
     }
     if (this.ping) {
       const age = (performance.now() - this.ping.t) / 1000;
