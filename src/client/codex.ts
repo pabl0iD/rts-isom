@@ -23,6 +23,7 @@ export const CODEX: CodexEntry[] = [
   {t:  "Q W E R · A S D F · Z X C V",  c:  "ster",  d:  "przyciski siatki rozkazów (jak na panelu)"},
   {t:  "Ctrl + 1–9",  c:  "ster",  d:  "zapamiętaj oddział; 1–9 przywołaj, dwa razy: pokaż. Oddziały są też na pasku nad minimapą: „+” zapisuje zaznaczenie, PPM albo przytrzymanie na numerze nadpisuje oddział, „Wojsko” zaznacza całą armię"},
   {t:  "Spacja",  c:  "ster",  d:  "do zaznaczonych, a bez zaznaczenia do ostatniego alarmu"},
+  {t:  "Home",  c:  "ster",  d:  "do najnowszego wydarzenia na mapie (kolejne naciśnięcia: starsze); listę wydarzeń otwiera przycisk ★ na minimapie"},
   {t:  "Kropka",  c:  "ster",  d:  "następny bezczynny chłop"},
   {t:  "Ctrl + A",  c:  "ster",  d:  "całe wojsko"},
   {t:  "Enter",  c:  "ster",  d:  "czat; w grze sieciowej przycisk obok przełącza: do wszystkich / do sojuszników"},

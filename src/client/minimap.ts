@@ -85,6 +85,14 @@ export class Minimap {
     return dpr;
   }
 
+  /** 0.69: dodatkowa warstwa rysowana po minimapie (znaczniki wydarzeń, imiona): współrzędne w pikselach CSS. */
+  drawLayer(f: (g: CanvasRenderingContext2D, toMini: (x: number, y: number) => [number, number], big: boolean) => void) {
+    if (!this.world || !this.wpx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.g.save(); this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    try { f(this.g, (x, y) => this.tileToMini(x, y), this.wpx >= 250); } finally { this.g.restore(); }
+  }
+
   /** Skala: współrzędne kafelka → piksele minimapy (CSS). */
   private get k() { return Math.min(this.wpx / 2, this.hpx) / this.world.size; }
 

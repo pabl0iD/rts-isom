@@ -54,6 +54,7 @@ import { Chwile } from './chwile';
 import { AlbumUI, Pamiatka, makePamiatka } from './album';
 import { DOC_ICON, SVG_BADAN, TECH_ICON } from './ikony';
 import { miejsceKonca } from '../sim/latopis';
+import { Wydarzenia } from './znaczniki';
 
 {
   const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -115,6 +116,9 @@ import { miejsceKonca } from '../sim/latopis';
     .then(p => { performance.mark('k:pack'); if (p) { renderer.useSprites(p); cmdSig = ''; selSig = ''; } })
     .catch(e => console.warn('Arkusze sprite\'ów:', e));
   const minimap = new Minimap($<HTMLCanvasElement>('mini'));
+  /** 0.69: znaczniki wydarzeń (minimapa, mapa, lista „Wydarzenia”) i imiona graczy nad stolicami. */
+  const wyd = new Wydarzenia((x, y) => { centerAt(x + 0.5, y + 0.5, game.world.height(Math.floor(x), Math.floor(y))); minimap.ping = { x, y, t: performance.now() }; });
+  document.querySelector('.mini')!.append(wyd.btn); wyd.badgeOn($('mapBtn'));
   const audio = new GameAudio();
 
   let game: Session;
@@ -278,6 +282,7 @@ import { miejsceKonca } from '../sim/latopis';
     $<HTMLSelectElement>('pace').value = opts.pace ?? 'spokojne';
     $<HTMLSelectElement>('gfx').value = gfx;
     $<HTMLInputElement>('dmgNums').checked = renderer.showDamage;
+    $<HTMLInputElement>('nameTags').checked = wyd.names;
     $('optPace').classList.toggle('hidden', cur === 'bitwa');
     $('optEvents').classList.toggle('hidden', !netTab && cur === 'bitwa');
     $('optNations').classList.toggle('hidden', !netTab && cur === 'bitwa');
@@ -336,6 +341,7 @@ import { miejsceKonca } from '../sim/latopis';
   });
   $<HTMLSelectElement>('pace').addEventListener('change', e => { opts.pace = (e.target as HTMLSelectElement).value as Pace; savePrefs(); });
   $<HTMLInputElement>('dmgNums').addEventListener('change', e => { renderer.showDamage = (e.target as HTMLInputElement).checked; savePrefs(); });
+  $<HTMLInputElement>('nameTags').addEventListener('change', e => wyd.setNames((e.target as HTMLInputElement).checked));
   $<HTMLSelectElement>('gfx').addEventListener('change', e => { gfx = (e.target as HTMLSelectElement).value as Gfx; gfxLow = false; perf.n = 0; perf.sum = 0; savePrefs(); });
   $<HTMLSelectElement>('bots').addEventListener('change', e => { opts.bots = Number((e.target as HTMLSelectElement).value) || 1; savePrefs(); });
   $<HTMLInputElement>('waves').addEventListener('change', e => { opts.waves = Math.max(3, Math.min(30, Number((e.target as HTMLInputElement).value) || 12)); savePrefs(); });
@@ -3049,6 +3055,7 @@ import { miejsceKonca } from '../sim/latopis';
   }
 
   function updateMessages() {
+    if (!preview) wyd.update(game);
     for (const m of game.messages) if (m.kind === 'story' || (m.n !== undefined && m.n >= 0)) {
       if (seenMsgs.has(m)) continue;
       seenMsgs.add(m); chron.push(m);
@@ -3534,6 +3541,12 @@ import { miejsceKonca } from '../sim/latopis';
   };
   miniCanvas.addEventListener('pointerdown', e => {
     if (!game) return;
+    // znacznik wydarzenia pod kursorem/palcem: kamera dokładnie na wydarzenie
+    if (e.button === 0) {
+      const r = miniCanvas.getBoundingClientRect();
+      const hit = wyd.hitMini(e.clientX - r.left, e.clientY - r.top, (x, y) => minimap.tileToMini(x, y));
+      if (hit) { centerAt(hit.x + 0.5, hit.y + 0.5, game.world.height(hit.x, hit.y)); minimap.ping = { x: hit.x, y: hit.y, t: performance.now() }; return; }
+    }
     if (e.button === 2 && (sel.units.size)) {
       // PPM na minimapie: marsz zaznaczonych
       const r = miniCanvas.getBoundingClientRect();
@@ -3568,6 +3581,7 @@ import { miejsceKonca } from '../sim/latopis';
     if (isOpen(menu) || isOpen(lobbyBox) || isOpen(helpBox) || isOpen(devBox) || isOpen(econBox) || isOpen(armyBox) || isOpen(kronikaBox)) { if ((e.key === 'Escape' || (e.key.toLowerCase() === 'j' && isOpen(econBox)) || (e.key.toLowerCase() === 'k' && isOpen(armyBox)) || (e.key.toLowerCase() === 'l' && isOpen(kronikaBox))) && game) { modal(menu, false); modal(helpBox, false); modal(devBox, false); modal(econBox, false); modal(armyBox, false); modal(kronikaBox, false); } return; }
     const k = e.key.toLowerCase();
     if (e.key === 'Enter') { e.preventDefault(); openChat(); return; }
+    if (e.key === 'Home') { e.preventDefault(); if (!wyd.jumpNext()) flashTip('Na mapie nie ma teraz żadnych wydarzeń'); return; }
     const digit = /^digit([1-9])$/i.exec(e.code)?.[1];
     if (digit && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -3739,6 +3753,7 @@ import { miejsceKonca } from '../sim/latopis';
         const [px, py] = renderer.worldToScreen(...toScreen(x + 0.5, y + 0.5, game.world.height(Math.floor(x), Math.floor(y))));
         return px > renderer.cssW * 0.15 && px < renderer.cssW * 0.85 && py > renderer.cssH * 0.15 && py < renderer.cssH * 0.85;
       })) chwile.capture([ground, canvas], (sx, sy, sw, sh, ow, oh) => terrain.grab(sx, sy, sw, sh, ow, oh));
+      if (!preview) wyd.drawMap(canvas.getContext('2d')!, renderer, game);
       if (drag && drag.mode === 'select' && drag.moved) renderer.drawBox(drag.x0, drag.y0, drag.x1, drag.y1);
       const corners: [number, number][] = [[0, 0], [renderer.cssW, 0], [renderer.cssW, renderer.cssH], [0, renderer.cssH]].map(([x, y]) => renderer.screenToWorld(x, y));
       const mi = game.dev.mi;
@@ -3759,6 +3774,7 @@ import { miejsceKonca } from '../sim/latopis';
       minimap.chain = wv?.chain ? { ...wv.chain, c: TEAM_COLORS[game.color(game.me)] } : null;
       minimap.flags = wv?.reg && wv.at ? wv.reg.map((o, id) => ({ o, p: wv.at![id] })).filter(f => f.o >= 0 && f.p && f.p[0] >= 0).map(f => ({ x: f.p[0], y: f.p[1], c: TEAM_COLORS[game.color(f.o)] })) : [];
       minimap.render(game.units, corners, game.buildings, game.vision, t => game.color(t), u => renderer.seesUnit(u), b => renderer.seesBuilding(b));
+      if (!preview) minimap.drawLayer((g, toMini, big) => wyd.drawMini(g, toMini, big, game, b => renderer.seesBuilding(b)));
       audio.observe(game, { x: renderer.cam.x, y: renderer.cam.y, zoom: renderer.cam.zoom, w: renderer.cssW, h: renderer.cssH }, dt);
 
       fpsN++; fpsT += dt;
