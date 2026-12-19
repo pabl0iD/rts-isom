@@ -6,7 +6,7 @@ import { MapParams } from './mapgen';
 import { findPath, freeTilesAround, pathStats, reachableTilesAround } from './pathfinding';
 import { Rng } from './rng';
 import {
-  FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FOREST_HEAL, FactionId, GATHER_TIME,
+  FACTIONS, ARTIFACTS, ARTIFACT_LIST, ArtifactId, BASE_PRICE, BUILDINGS, BuildingKind, CARRY, Cost, FACTION_LIST, FACTION_MUL, FACTION_UNIQUE, FactionId, GATHER_TIME,
   HERO_CHOICE, HERO_CHOICE_LEVEL, HERO_MAX_LEVEL, HERO_SLOTS, RUNES, RUNE_RADIUS, RuneId, TOWER_ITEMS, TOWER_SPELLS, HERO_XP, ITEMS, ITEM_LIST, ItemId, MARKET_ITEMS, Mods, OBJECT_RES, PEN_CAPACITY, POP_LIMIT, QUEUE_LIMIT, RANKS, RES_GENITIVE, RES_LIST, Res,
   SPELLS, START_RES, SpellId, TECHS, TRADE_LOT, TRADE_RES, TechId, TradeRes, UNITS, UnitType,
   bldMaxHp, canCapture, modAtk, modArmor, modHp, soldierLike, tradeQuote, unitCost, volleyable, VOLLEY_CD, VOLLEY_TIME, canTrain, repairCostOf, costText, damage, heroMul, isAnimal, sightMul,
@@ -3398,8 +3398,7 @@ export class Game {
     if (u.hp > 0 && u.hp < u.maxHp && this.steps % 30 === (u.id % 30)) {
       const p = this.players[u.team];
       let heal = o.k !== 'attack' ? p.mods.heal : 0;
-      // 0.68: połowa dawnej siły (Królestwo Natury wygrywało 61–68% partii turnieju, najlepszy stosunek zabitych do straconych)
-      if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += FOREST_HEAL * (1 + p.mods.forestHeal);
+      if (FACTION_MUL[p.faction].forestHeal && this.nearTrees(u.x, u.y)) heal += 1 + p.mods.forestHeal;
       if (def.beast && o.k === 'idle' && u.life <= 0) heal += 6;
       if (u.items.includes('pierscien')) heal += 2;
       if (u.type === 'woj') heal += p.mods.wojRegen;

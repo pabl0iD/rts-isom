@@ -29,8 +29,11 @@ W wersji 0.68: **Balans w liczbach.** `REPLAY_VERSION` 5 (powtórki 0.64–0.67 
 - **Komputer omija niebezpieczne miejsca** (`SkirmishAI.lost/unsafe`): gdzie neutralni zabili mu chłopa, przez 5 minut
   nie wysyła tam chłopów (promień 10, także droga do złoża i szukanie następnego złoża po wyczerpaniu).
 - **Pochody z Nawii** na zmianę między rodami nie dalszymi niż 1,5 × najbliższy (najmniej dotąd nękany pierwszy).
-- **Frakcje** (po wyrównaniu startów różnice wyszły na wierzch): Azjaci zbieranie +15% (było +20%; 75% zwycięstw),
-  Królestwo Natury leczenie przy drzewach ×0,5 (`FOREST_HEAL`; 61–68%), Wikingowie drewno +15% (40%; premia tylko morska).
+- **Frakcje: liczby bez zmian.** Przed poprawkami wszystkie frakcje mieściły się w 45–55% (248 partii), ale tylko dlatego,
+  że rozstrzygała strona mapy. Po wyrównaniu startów (120 partii, 4 ziarna) wyszły różnice: Azjaci 75%, Królestwo Natury 65%,
+  Arabowie 48%, Krasnoludy 43%, Europejczycy i Wikingowie po 35%. Próby (Azjaci +15% zamiast +20%, Natura leczenie ×0,5,
+  Wikingowie drewno +15%) zmieniały wyniki w granicach szumu (−3, 0, +5 punktów procentowych na 80 partii), więc je cofnięto;
+  do zrobienia w 0.69 z większym turniejem (więcej ziaren, sprawiedliwsze starty na wszystkich mapach).
 - **Latopis na telefonie**: stuknięcie stronicy otwiera ją na pełnym ekranie (`src/client/powieksz.ts`): szczypanie do 6×,
   przesuwanie, dwa stuknięcia przybliżają 2,5×, zamyka ✕, stuknięcie, Escape i „Wstecz”.
 - Testy: prawdziwe zapisy i powtórki 0.67.0 w `test/stare`; testy szyku, łańcucha warowni, żup, Biblioteki komputera
