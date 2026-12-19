@@ -1222,7 +1222,15 @@ import { miejsceKonca } from '../sim/latopis';
     const label = chatUnread ? `Czat: ${chatUnread} ${chatUnread === 1 ? 'nowa wiadomość' : chatUnread % 10 >= 2 && chatUnread % 10 <= 4 && (chatUnread % 100 < 12 || chatUnread % 100 > 14) ? 'nowe wiadomości' : 'nowych wiadomości'}` : 'Czat';
     $('chatFab').setAttribute('aria-label', label); $('chatFab').title = label;
   }
-  const chatColor = (c: ChatLine) => c.team >= 0 ? TEAM_COLORS[playerColor(c.team)] : '#e8c86a';
+  /** Kolor imienia w czacie: ciemne barwy rodów (np. niebieski #2f63c0) rozjaśnione, by były czytelne na ciemnym tle. */
+  const readable = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (lum >= 0.5) return hex;
+    const k = Math.min(0.55, (0.5 - lum) * 1.6), m = (v: number) => Math.round(v + (255 - v) * k);
+    return `rgb(${m(r)},${m(g)},${m(b)})`;
+  };
+  const chatColor = (c: ChatLine) => c.team >= 0 ? readable(TEAM_COLORS[playerColor(c.team)]) : '#e8c86a';
   function chatLine(c: ChatLine, withTime: boolean) {
     const d = el('div', { className: c.local ?? (c.team < 0 ? 'sys' : c.allies ? 'ally' : '') });
     if (withTime) d.append(el('time', { textContent: mmss(Math.max(0, Math.floor(c.gt))) }));
@@ -1292,7 +1300,7 @@ import { miejsceKonca } from '../sim/latopis';
     // licznik nowych: tylko w trakcie gry, przy zamkniętym czacie i nie dla własnych wiadomości
     if (game?.online && lobbyBox.classList.contains('hidden') && chatBox.classList.contains('hidden') && m.from !== lastJoin?.name) { chatUnread++; renderUnread(); }
     if (!lobbyBox.classList.contains('hidden')) {
-      lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${TEAM_COLORS[playerColor(m.team)]}` }), m.text));
+      lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${readable(TEAM_COLORS[playerColor(m.team)])}` }), m.text));
       lobbyChat.scrollTop = lobbyChat.scrollHeight;
     }
     renderChat();
