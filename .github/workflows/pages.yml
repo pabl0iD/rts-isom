@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # zapas na premierę: 19.12 o 18:00 i 18:20 czasu polskiego GitHub sam przebuduje stronę (przerwa kończy się według zegara niżej)
+  schedule:
+    - cron: '1 17 19 12 *'
+    - cron: '20 17 19 12 *'
 
 permissions:
   contents: read
@@ -35,6 +39,8 @@ jobs:
       # PRZERWA=1: pod głównym adresem strona przerwy, gra tylko pod adresem testowym z sekretu TEST_PATH
       - run: |
           mkdir site && cp dist/manifest.webmanifest dist/sw.js dist/*.png site/ && touch site/.nojekyll
+          # koniec przerwy według zegara: od 19.12.2026 18:00 (17:00 UTC) zawsze gra, nawet gdy PRZERWA zostało na 1
+          if [ "$PRZERWA" = "1" ] && [ "$(date -u +%s)" -ge "$(date -u -d '2026-12-19T17:00:00Z' +%s)" ]; then PRZERWA=0; echo "przerwa zakończona według zegara"; fi
           if [ "$PRZERWA" = "1" ]; then
             cp dist/przerwa.html site/index.html
             if printf '%s' "$TEST_PATH" | grep -Eq '^[a-z0-9-]{8,64}$'; then
