@@ -15,6 +15,14 @@ export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
 /** Najnowsza wersja na górze. */
 export const NOWOSCI: Wersja[] = [
   {
+    v: '0.69', nazwa: 'Czat w grze sieciowej',
+    punkty: [
+      { ikona: '✉', tytul: 'Historia czatu', opis: 'Przycisk „Czat” otwiera pole do pisania razem z wiadomościami z całej partii (ostatnie 50, z godziną gry). Dymki nad mapą wiszą teraz 30 sekund. Na przycisku widać, ile nowych wiadomości czeka, a na telefonie przy prawej krawędzi jest stała ikona czatu z licznikiem.', waga: 3 },
+      { ikona: '!', tytul: 'Gotowe zwroty', opis: '„Atakuję!”, „Pomocy!”, „Wycofaj się”, „Uwaga, wróg!”, „Gotowe”, „Dzięki” jednym stuknięciem, do wszystkich albo tylko do sojuszników. Na komputerze także Alt+1…6, gdy czat jest otwarty.', waga: 2 },
+      { ikona: '⌨', tytul: 'Pole nad klawiaturą, nic nie ginie', opis: 'Na telefonie pole wpisywania trzyma się nad klawiaturą ekranową. Gdy połączenie właśnie się odnawia, wiadomość nie przepada: w historii pojawia się „nie wysłano — brak połączenia”, a tekst zostaje w polu do ponownego wysłania.' },
+    ],
+  },
+  {
     v: '0.68', nazwa: 'Balans w liczbach',
     punkty: [
       { ikona: '⌂', tytul: 'Sprawiedliwsze miejsca na start', opis: 'Na mapach od 192 pól gra sprawdza, czy każdy gród ma wokół podobnie dużo lądu, drewna i kruszców. Koniec ze startem na skrawku ziemi bez lasu, z którego nie dało się wygrać.', waga: 3 },

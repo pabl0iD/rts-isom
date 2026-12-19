@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.68.0)
+# Korona: izometryczny RTS (wersja 0.69.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,14 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.69: **Czat w grze sieciowej** (tylko interfejs, symulacja i protokół bez zmian). Okno czatu ma historię
+ostatnich 50 wiadomości partii (godzina gry, kolor gracza, `[sojusz]`, komunikaty „Gra:”), przewiniętą na dół; dymki nad mapą
+znikają po 30 s. Licznik nowych wiadomości na przycisku „Czat” i na stałej ikonie 💬 (telefon, tylko gra sieciowa, nad dolnym
+panelem przy prawej krawędzi). Gotowe zwroty (Alt+1…6 na komputerze). Pole ustawiane nad klawiaturą ekranową
+(`visualViewport`). Bez połączenia (łącze zamknięte, ponowne łączenie, brak migawek > 6 s poza pauzą) wiadomość nie znika:
+lokalny wpis „(nie wysłano — brak połączenia)”, tekst zostaje w polu. Z `?test` w adresie `rts.chatTest(…)` i `rts.netDrop()`
+do zrzutów ekranu (działają tylko u siebie).
 
 W wersji 0.68: **Balans w liczbach.** `REPLAY_VERSION` 5 (powtórki 0.64–0.67 dają jasny komunikat), format zapisu bez zmian.
 - **Turniej frakcji** (`npm run turniej`, `tools/turniej.ts`): komputer trudny kontra komputer trudny, 1 na 1, każda para
