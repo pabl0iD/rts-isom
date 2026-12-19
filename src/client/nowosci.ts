@@ -15,8 +15,10 @@ export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
 /** Najnowsza wersja na górze. */
 export const NOWOSCI: Wersja[] = [
   {
-    v: '0.69', nazwa: 'Czat w grze sieciowej',
+    v: '0.69', nazwa: 'Czat, wydarzenia na mapie i alarmy',
     punkty: [
+      { ikona: '★', tytul: 'Wydarzenia na minimapie', opis: 'Kupiec, skarb, bestia, pochód umarłych, ludy, pielgrzymi: każde wydarzenie zostawia znacznik na minimapie i chorągiewkę na mapie, dopóki trwa. Przycisk ★ przy minimapie otwiera listę z kierunkiem od stolicy; stuknięcie przenosi tam widok (na komputerze także klawisz Home). Nad stolicami widać imiona graczy.', waga: 3 },
+      { ikona: '⚠', tytul: 'Alarmy, które widać', opis: 'Gdy cię atakują, krawędź ekranu mignie na czerwono, strzałka wskaże miejsce poza kadrem (stuknij, by tam przejść), a na minimapie rozejdą się czerwone kręgi. Brak surowców i zablokowany przycisk mają teraz różne dźwięki.', waga: 2 },
       { ikona: '✉', tytul: 'Historia czatu', opis: 'Przycisk „Czat” otwiera pole do pisania razem z wiadomościami z całej partii (ostatnie 50, z godziną gry). Dymki nad mapą wiszą teraz 30 sekund. Na przycisku widać, ile nowych wiadomości czeka, a na telefonie przy prawej krawędzi jest stała ikona czatu z licznikiem.', waga: 3 },
       { ikona: '!', tytul: 'Gotowe zwroty', opis: '„Atakuję!”, „Pomocy!”, „Wycofaj się”, „Uwaga, wróg!”, „Gotowe”, „Dzięki” jednym stuknięciem, do wszystkich albo tylko do sojuszników. Na komputerze także Alt+1…6, gdy czat jest otwarty.', waga: 2 },
       { ikona: '⌨', tytul: 'Pole nad klawiaturą, nic nie ginie', opis: 'Na telefonie pole wpisywania trzyma się nad klawiaturą ekranową. Gdy połączenie właśnie się odnawia, wiadomość nie przepada: w historii pojawia się „nie wysłano — brak połączenia”, a tekst zostaje w polu do ponownego wysłania.' },
