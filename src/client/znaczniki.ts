@@ -122,6 +122,7 @@ export class Wydarzenia {
     this.btn.addEventListener('click', e => { e.stopPropagation(); this.toggle(); });
     document.addEventListener('pointerdown', e => { if (!this.box.classList.contains('hidden') && !this.box.contains(e.target as Node) && e.target !== this.btn) this.toggle(false); });
     document.body.append(this.box);
+    addEventListener('keydown', e => { if (e.key === 'Escape' && !this.box.classList.contains('hidden')) { this.toggle(false); e.stopImmediatePropagation(); } }, true);
   }
 
   /** Licznik wydarzeń także na innym przycisku (telefon: „Mapa”, gdy minimapa jest schowana). */
