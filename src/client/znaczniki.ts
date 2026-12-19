@@ -34,7 +34,7 @@ export interface MapEvent {
 interface Rule { re: RegExp; cat: EvCat; icon: string; label: string | ((m: GameMessage) => string); ttl: number; tag?: string; item?: boolean }
 
 /** Komunikaty, które nie są wydarzeniami na mapie (sprawy własnych jednostek, ataki na osadę — te ma alarm). */
-const SKIP = /Jesteśmy atakowani|^Stracono|Wróg przejmuje|Wróg zajmuje|^Utracono|osiąga poziom|awansuje|nowy przedmiot|poznaje czar|wycofuje się na odpoczynek|nie dojd|nie dopłynie|za daleko od brzegu|Brak surowców|przerwane badanie|^Biblioteka|Koga przywiozła|Pierwszy kurs|czeka przed zamkiem|Twoja osada leży|Wkraczasz|Nowa stolica|Pole zgnilizny|w rozsypce|^Zatonęła|Przystań zablokowana|Następna za|wrogowie zdążyli|^Zajęto złoże|^Zdobyto|Ugaszono pożar|Grambuar łupi|Pielgrzymka wyrusza|^Ogłosiłeś/;
+const SKIP = /Jesteśmy atakowani|Nadciąga fala wroga|w obozie wroga zbiera się|^Stracono|Wróg przejmuje|Wróg zajmuje|^Utracono|osiąga poziom|awansuje|nowy przedmiot|poznaje czar|wycofuje się na odpoczynek|nie dojd|nie dopłynie|za daleko od brzegu|Brak surowców|przerwane badanie|^Biblioteka|Koga przywiozła|Pierwszy kurs|czeka przed zamkiem|Twoja osada leży|Wkraczasz|Nowa stolica|Pole zgnilizny|w rozsypce|^Zatonęła|Przystań zablokowana|Następna za|wrogowie zdążyli|^Zajęto złoże|^Zdobyto|Ugaszono pożar|Grambuar łupi|Pielgrzymka wyrusza|^Ogłosiłeś/;
 
 const RULES: Rule[] = [
   // najpierw łupy po pokonanych bestiach (te komunikaty też zawierają imię bestii)
@@ -43,7 +43,6 @@ const RULES: Rule[] = [
   // zagrożenia
   { re: /pochód umarłych/i, cat: 'zagrozenie', icon: '☠', label: 'Pochód umarłych', ttl: 200, tag: 'pochod' },
   { re: /Fala \d+\/\d+: nadciąga Horda|Horda nadciąga/, cat: 'zagrozenie', icon: '⚔', label: m => /^Fala (\d+\/\d+)/.exec(m.text)?.[1] ? `Horda: fala ${/^Fala (\d+\/\d+)/.exec(m.text)![1]}` : 'Horda', ttl: 120 },
-  { re: /Nadciąga fala wroga|w obozie wroga zbiera się/, cat: 'zagrozenie', icon: '⚔', label: 'Fala wroga', ttl: 120 },
   { re: /Piraci!/, cat: 'zagrozenie', icon: '⚔', label: 'Piraci', ttl: 150, tag: 'najazd' },
   { re: /Zwiadowcy donoszą/, cat: 'zagrozenie', icon: '⚔', label: m => /\(([^)]+)\) nadciąga/.exec(m.text)?.[1] ? `Wojownicy: ${/\(([^)]+)\) nadciąga/.exec(m.text)![1]}` : 'Najazd', ttl: 150, tag: 'najazd' },
   { re: /smok wypełzł|Smok leci/i, cat: 'zagrozenie', icon: '☠', label: 'Smok', ttl: 300, tag: 'smok' },
@@ -80,6 +79,8 @@ const ENDS: { re: RegExp; tags: string[]; near?: number }[] = [
 ];
 
 const MAX_SHOWN = 8;
+/** Wydarzenia z bestią: rodzaj jednostki, za którą idzie znacznik, gdy ją widać. */
+const BEAST_TAGS: Record<string, string> = { smok: 'smok', grambuar: 'grambuar', eenhedver: 'eenhedver' };
 
 /** Kierunek od stolicy (na ekranie: góra to północ). */
 export function dirFrom(dx: number, dy: number): string {
@@ -140,6 +141,13 @@ export class Wydarzenia {
       this.seen.add(key);
       if (this.seen.size > 600) this.seen = new Set([...this.seen].slice(-300));
       this.take(m, now);
+    }
+    // bestia w zasięgu wzroku: znacznik idzie za nią i trwa, póki ją widać
+    for (const e of this.events) {
+      const type = e.tag && BEAST_TAGS[e.tag];
+      if (!type) continue;
+      const u = game.units.find(v => v.type === type && v.hp > 0 && !game.friendly(v.team, game.me) && (!game.vision || game.vision.visible(v.x, v.y)));
+      if (u) { e.x = Math.floor(u.x); e.y = Math.floor(u.y); e.until = Math.max(e.until, now + 60); }
     }
     this.events = this.events.filter(e => e.until > now && !(e.item && this.itemGone(game, e)));
     this.refresh();
@@ -305,7 +313,7 @@ export class Wydarzenia {
       if (!name) continue;
       const h = w.footprint(b.x, b.y, 3).h;
       const [px, py0] = r.worldToScreen(...toScreen(b.x + 1.5, b.y + 1.5, h));
-      const py = py0 - 120 * z - 8;
+      const py = py0 - 116 * z - 4;
       if (px < -100 || px > W + 100 || py < -20 || py > H + 20) continue;
       const tw = g.measureText(name).width + 14, th = fs + 7;
       const col = TEAM_COLORS[game.color(team)];
