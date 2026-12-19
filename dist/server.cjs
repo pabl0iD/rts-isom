@@ -14988,6 +14988,8 @@ var KINGDOM_FIRST = ["metalurgia", "mechanika", "destylacja", "astronomia", "pra
 var TROPHY_EXPEDITION = ["mapy", "kamien", "kostur", "luska"];
 var TROPHY_SCHOLARS = ["luska", "kamien", "kostur", "mapy"];
 var CHOICE = { w_skarb: "mennica", w_twierdza: "bastei" };
+var DANGER_TIME = 300;
+var DANGER_R = 10;
 var MAX_ERA = { latwy: 1, sredni: 3, trudny: 4 };
 var MARSHAL_CAP = 0.15;
 var SkirmishAI = class {
@@ -15005,6 +15007,40 @@ var SkirmishAI = class {
   keeper = false;
   /** Namiestnik w Koronie: bada też kolejne epoki (świat żyje tygodniami; bez tego ród nieobecnego zastyga). */
   grow = false;
+  /**
+   * 0.68: chłop zginął od neutralnych (bestie, Nawia, najeźdźcy): na 5 minut omijamy to miejsce. Wcześniej komputer
+   * słał tam kolejnych chłopów (w turnieju frakcji ginęło ich po 30–40 w jednym miejscu, co rozstrzygało partie
+   * bardziej niż frakcje). Zabici przez rywala się nie liczą (tam broni wojsko).
+   */
+  lost(g, u) {
+    if (!UNITS[u.type].gatherer || u.by !== void 0 && g.contender(u.by)) return;
+    const t = g.time, list = (this.s.danger ??= []).filter((d) => d[2] > t);
+    const at = [[Math.round(u.x), Math.round(u.y)]];
+    if (u.order.k === "gather" && u.order.farm === void 0 && Math.hypot(u.order.x - u.x, u.order.y - u.y) > 6) at.push([u.order.x, u.order.y]);
+    for (const [x, y] of at) {
+      const near = list.find((d) => Math.hypot(d[0] - x, d[1] - y) < 5);
+      if (near) near[2] = t + DANGER_TIME;
+      else list.push([x, y, t + DANGER_TIME]);
+    }
+    this.s.danger = list.slice(-16);
+  }
+  /** 0.68: czy chłopi komputera mają tu nie chodzić (świeże miejsce śmierci, Nawia przy żywej nekropolii). */
+  unsafe(g, x, y) {
+    if (g.nawia?.alive && g.world.gen.inNawia(x, y, 6)) return true;
+    const t = g.time;
+    return !!this.s.danger?.some((d) => d[2] > t && (d[0] - x) ** 2 + (d[1] - y) ** 2 < DANGER_R * DANGER_R);
+  }
+  /** 0.68: droga od osady do złoża przechodzi przez świeże miejsce śmierci (próbki co 3 kafelki). */
+  unsafeWay(g, x0, y0, x1, y1) {
+    const t = g.time, ds = this.s.danger?.filter((d) => d[2] > t);
+    if (!ds?.length) return false;
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
+    for (let i = 1; i < n; i++) {
+      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      if (ds.some((d) => (d[0] - x) ** 2 + (d[1] - y) ** 2 < 25)) return true;
+    }
+    return false;
+  }
   /** Najwyższa epoka: z poziomu trudności; namiestnik w Koronie (grow) prowadzi ród aż do Korony. */
   get maxEra() {
     return this.keeper && this.grow ? 4 : MAX_ERA[this.diff];
@@ -15672,7 +15708,7 @@ var SkirmishAI = class {
       if ((s.kind === "ruiny" || s.kind === "jaskinia") && s.looted < 0 && s.guards.some((id) => (g.unit(id)?.hp ?? 0) > 0)) lairs.push([s.x, s.y, 9]);
       else if (s.kind === "zupa" && s.rich && g.beastTeam >= 0 && (s.owner ?? -1) < 0 && g.unitsNear(s.x + 0.5, s.y + 0.5, 6).some((u) => u.team === g.beastTeam && u.hp > 0 && Math.hypot(u.x - s.x, u.y - s.y) < 6)) lairs.push([s.x, s.y, 6]);
     }
-    let miss = 0;
+    let miss = 0, avoid;
     for (let r = 1; r <= R; r++) {
       let best = null, bd = Infinity;
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -15681,8 +15717,9 @@ var SkirmishAI = class {
         if (!w.inBounds(x, y)) continue;
         const ob = w.obj(x, y), o = OBJECT_RES[ob];
         if (!o || o.res !== res2 || ob === O.FISH || g.resourceLeft(x, y) <= 0) continue;
-        if (g.nawia?.alive && w.gen.inNawia(x, y, 6)) continue;
+        if (this.unsafe(g, x, y)) continue;
         if (lairs.some(([lx, ly, lr]) => (x - lx) ** 2 + (y - ly) ** 2 <= lr * lr)) continue;
+        if (avoid?.includes(y * w.size + x)) continue;
         const d = dx * dx + dy * dy;
         if (d < bd && !g.oreBlocked(this.team, x, y)) {
           bd = d;
@@ -15690,6 +15727,12 @@ var SkirmishAI = class {
         }
       }
       if (best) {
+        if (this.unsafeWay(g, x0, y0, best[0], best[1])) {
+          (avoid ??= []).push(best[1] * w.size + best[0]);
+          if (++miss > 6) return null;
+          r--;
+          continue;
+        }
         if (g.oreReach(this.team, x0, y0, best[0], best[1])) return best;
         if (++miss > 6) return null;
         r--;
@@ -15712,6 +15755,12 @@ var SkirmishAI = class {
     const short2 = (r) => this.keeper && (saving[r] ?? 0) > P.res[r] ? Math.min(8, 2 + ((saving[r] ?? 0) - P.res[r]) / 100) : 0;
     const deficit = (r) => want[r] * N - counts[r] - Math.max(0, (P.res[r] - 600) / 150) + (P.res[r] < 100 ? 1.5 : 0) + short2(r);
     const idle = peasants2.filter((u) => u.order.k === "idle");
+    if (this.s.danger?.some((d) => d[2] > g.time)) {
+      for (const u of peasants2) if (u.order.k === "gather" && u.order.farm === void 0 && this.unsafe(g, u.order.x, u.order.y)) {
+        counts[u.order.res]--;
+        idle.push(u);
+      }
+    }
     if (!idle.length && g.time >= this.s.balanceAt && N >= 6) {
       this.s.balanceAt = g.time + 8;
       const over = RES_LIST.filter((r) => counts[r] > 0).sort((a, b) => deficit(a) - deficit(b))[0];
@@ -17127,32 +17176,32 @@ var Nawia = class {
       }
     }
   }
-  /** Pochód umarłych na najbliższą osadę gracza (od kwadransa gry, co 5–7 minut, coraz liczniejszy). */
+  /** Pochód umarłych na osadę gracza (od kwadransa gry, co 5–7 minut, coraz liczniejszy; 0.68: na zmianę między bliskimi rodami). */
   raid(g, count) {
     if (g.pace === "brak" || g.time < this.s.raidNext) return;
     const nec = g.building(this.s.necro);
     if (!nec) return;
     this.s.raidNext = g.time + Math.max(300, 430 - this.s.raids * 20) * (g.pace === "umiarkowane" ? 0.75 : 1);
     const cx = nec.x + 2, cy = nec.y + 2;
-    let target = -1, home = null, bd = Infinity;
+    const cand = [];
     for (const t of g.contenders()) {
       if (g.defeated[t]) continue;
       const h = g.homeOf(t);
       if (!h || !g.reachableFrom([cx, cy + 3], h)) continue;
-      const d = Math.hypot(h[0] - cx, h[1] - cy);
-      if (d < bd) {
-        bd = d;
-        target = t;
-        home = h;
-      }
+      cand.push([t, Math.hypot(h[0] - cx, h[1] - cy), h]);
     }
+    const dmin = Math.min(...cand.map((c) => c[1])), on = this.s.raidOn ??= {};
+    const pick2 = cand.filter((c) => c[1] <= dmin * 1.5).sort((a, b) => (on[a[0]] ?? 0) - (on[b[0]] ?? 0) || a[1] - b[1])[0];
+    const target = pick2 ? pick2[0] : -1, home = pick2 ? pick2[2] : null;
     if (target < 0 || !home || count >= CAP) return;
     if (g.director?.spared(target, g.time)) {
       this.s.raids++;
+      on[target] = (on[target] ?? 0) + 1;
       g.msg(target, "Poch\xF3d umar\u0142ych wyszed\u0142 z Nawii, ale nakarmieni przodkowie zawr\xF3cili go na granicy.", "info", [cx, cy]);
       return;
     }
     this.s.raids++;
+    on[target] = (on[target] ?? 0) + 1;
     const n = Math.min(16, 4 + this.s.raids * 2);
     const list = [["skeleton", Math.ceil(n * 0.45)], ["skwarrior", Math.floor(n * 0.3)], ["skrogue", Math.floor(n * 0.2)], ["skmage", this.s.raids >= 2 ? 1 : 0]];
     if (this.s.raids % 4 === 0) list.push(["skgiant", 1]);
@@ -18118,7 +18167,7 @@ function veteranName(seed, id, faction2, type) {
 }
 
 // package.json
-var version = "0.67.0";
+var version = "0.68.0";
 
 // src/version.ts
 var GAME_VERSION = version;
@@ -18852,7 +18901,38 @@ var Game = class _Game {
       if (rn >= N.r + near + 8) centers.push([N.x, N.y, rn]);
       if (rm >= N.r + near + 8 - Math.hypot(mx - N.x, my - N.y)) centers.push([mx, my, rm]);
     }
-    for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n); attempt++) {
+    const richC = /* @__PURE__ */ new Map();
+    const rich = (p) => {
+      const key = p[1] * S + p[0];
+      let v = richC.get(key);
+      if (v !== void 0) return v;
+      let land = 0, wood = 0, food = 0;
+      const ore = { stone: 0, gold: 0, iron: 0 };
+      const seen = /* @__PURE__ */ new Set([key]), q = [key];
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], x = k % S, y = (k - x) / S;
+        const o = w.obj(x, y), r = OBJECT_RES[o];
+        if (r && o !== O.FISH) {
+          if (r.res === "wood") wood++;
+          else if (r.res === "food") food++;
+          else ore[r.res]++;
+        }
+        if (w.walkCost(x, y) > 0 || isTree(o)) land++;
+        else if (k !== key) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy, K = Y * S + X;
+          if (!w.inBounds(X, Y) || seen.has(K) || (X - p[0]) ** 2 + (Y - p[1]) ** 2 > 484 || N && w.gen.inNawia(X, Y, 6)) continue;
+          seen.add(K);
+          const oo = w.obj(X, Y);
+          if (w.walkCost(X, Y) > 0 || isTree(oo) || OBJECT_RES[oo]) q.push(K);
+        }
+      }
+      v = Math.min(1, land / 900) * 2 + Math.min(1, wood / 100) * 2 + Math.min(1, ore.gold / 8) + Math.min(1, ore.iron / 8) + Math.min(1, ore.stone / 8) + Math.min(1, food / 10) * 0.5;
+      richC.set(key, v);
+      return v;
+    };
+    const weigh = n >= 2 && S >= 192;
+    for (let attempt = 0; attempt < (fair ? 12 * centers.length : 8) && (fair || best.length < n || bestScore >= w.size * 0.03); attempt++) {
       const rot = this.rnd() * Math.PI * 2;
       const [cx, cy, R0] = centers[attempt % centers.length];
       const k = Math.floor(attempt / centers.length);
@@ -18860,20 +18940,49 @@ var Game = class _Game {
       const found = [];
       for (let i = 0; i < n; i++) {
         const a = rot + i / n * Math.PI * 2;
-        const p = this.findSpawn(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), Math.round(Math.max(12, R * 0.45)), 3);
         const gap = fair ? Math.min(minGap, Math.max(minGap * 0.4, 1.6 * r * Math.sin(Math.PI / n))) : minGap;
+        let p = null;
+        const off = weigh ? [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]] : [[0, 0]];
+        for (const [dr, dt] of off) {
+          if ((dr || dt) && p && rich(p) >= 5) break;
+          const rr = r * (1 + dr), x0 = cx + Math.cos(a) * rr - Math.sin(a) * r * dt, y0 = cy + Math.sin(a) * rr + Math.cos(a) * r * dt;
+          const q = this.findSpawn(Math.round(x0), Math.round(y0), Math.round(Math.max(12, R * (dr || dt ? 0.25 : 0.45))), 3);
+          if (!q || found.some((f) => Math.hypot(f[0] - q[0], f[1] - q[1]) < gap) || (dr || dt) && N && edge(q) < near * 0.85) continue;
+          if ((dr || dt) && found.length && !this.reachable(found[0][0], found[0][1], q[0], q[1])) continue;
+          if (!p || rich(q) > rich(p) + 0.3) p = q;
+        }
         if (!p || found.some((f) => Math.hypot(f[0] - p[0], f[1] - p[1]) < gap)) break;
         if (found.length && !this.reachable(found[0][0], found[0][1], p[0], p[1])) break;
         found.push(p);
       }
-      if (fair && found.length === n) {
-        const sc = unfair(found);
+      if (found.length === n) {
+        const sc = fair ? unfair(found) : 0;
         if (best.length < n || sc < bestScore) {
           best = found;
           bestScore = sc;
         }
         if (sc < w.size * 0.03) break;
-      } else if (found.length > best.length) best = found;
+      } else if (found.length > best.length || weigh && found.length && found.length === best.length && rich(found[0]) > rich(best[0]) + 0.5) best = found;
+    }
+    if (best.length === n && weigh) for (let i = 0; i < n; i++) {
+      const p = best[i], q0 = rich(p);
+      if (q0 >= 5) continue;
+      const others = best.filter((_, j) => j !== i);
+      const dOld = others.map((o) => Math.min(Math.hypot(o[0] - p[0], o[1] - p[1]), 2 * R * Math.sin(Math.PI / n) * 0.6 / 0.85));
+      const eAvg = N ? others.reduce((a, o) => a + edge(o), 0) / others.length : 0;
+      let bp = null, bq = q0 + 1.5;
+      for (const tol of [0.06, 0.2]) if (!bp) for (let y = 14; y < S - 14; y += 8) for (let x = 14; x < S - 14; x += 8) {
+        if (others.some((o, j) => Math.hypot(o[0] - x, o[1] - y) < Math.max(minGap, dOld[j] * 0.75))) continue;
+        const c2 = this.findSpawn(x, y, 3, 3);
+        if (!c2 || N && (edge(c2) < near * (S <= 256 ? 0.6 : 1) || Math.abs(edge(c2) - eAvg) > S * tol)) continue;
+        if (others.some((o, j) => Math.hypot(o[0] - c2[0], o[1] - c2[1]) < Math.max(minGap, dOld[j] * 0.75))) continue;
+        const v = rich(c2);
+        if (v > bq && this.reachable(others[0][0], others[0][1], c2[0], c2[1])) {
+          bq = v;
+          bp = c2;
+        }
+      }
+      if (bp) best[i] = bp;
     }
     for (let i = best.length; i < n; i++) {
       const a = i / n * Math.PI * 2;
@@ -21281,7 +21390,7 @@ var Game = class _Game {
     }
     return bb ? { bld: bb.id } : null;
   }
-  findResource(res2, x, y, r, fish = false, skip, team = -1) {
+  findResource(res2, x, y, r, fish = false, skip, team = -1, avoid) {
     const w = this.world;
     for (let rr = 1; rr <= r; rr++) {
       let best = null, bd = Infinity;
@@ -21290,7 +21399,7 @@ var Game = class _Game {
         const ob = w.obj(x + dx, y + dy), def = OBJECT_RES[ob];
         if (def && def.res === res2 && ob === O.FISH === fish) {
           const d = dx * dx + dy * dy;
-          if (d < bd && !(skip && nearSkip(skip, x + dx, y + dy, w.size)) && !(team >= 0 && this.oreBlocked(team, x + dx, y + dy))) {
+          if (d < bd && !(skip && nearSkip(skip, x + dx, y + dy, w.size)) && !(team >= 0 && this.oreBlocked(team, x + dx, y + dy)) && !avoid?.(x + dx, y + dy)) {
             bd = d;
             best = [x + dx, y + dy];
           }
@@ -22187,7 +22296,8 @@ var Game = class _Game {
     const exists = o.farm !== void 0 ? !!farm && farm.done && farm.hp > 0 : !!def && def.res === o.res;
     if (!exists) {
       if (o.farm === void 0) {
-        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, o.skip);
+        const bot = this.players[u.team].bot ? this.bots.find((b) => b.team === u.team) : void 0;
+        const n = this.findResource(o.res, o.x, o.y, 10, !!UNITS[u.type].fisher, o.skip, -1, bot ? (x, y) => bot.unsafe(this, x, y) : void 0);
         if (n) {
           o.x = n[0];
           o.y = n[1];
@@ -22901,6 +23011,7 @@ var Game = class _Game {
         this.wilds?.unitDied(this, u, u.by ?? -1);
         this.legends?.unitDied(this, u);
         this.nawia?.unitDied(this, u);
+        for (const b of this.bots) if (b.team === u.team) b.lost(this, u);
         this.chronicle.unitDied(this, u);
         if ((u.rank >= 2 || UNITS[u.type].hero) && this.contender(u.team)) {
           this.barrows.push({ x: Math.round(u.x * 10) / 10, y: Math.round(u.y * 10) / 10, team: u.team, name: this.nameOf(u) ?? UNITS[u.type].name, type: u.type, kills: u.kl ?? u.xp, t: Math.floor(this.time) });
@@ -23440,7 +23551,7 @@ function nearSkip(skip, x, y, size) {
 }
 var SAVE_VERSION = 2;
 var KORONA_SAVE_VERSION = 3;
-var REPLAY_VERSION = 4;
+var REPLAY_VERSION = 5;
 var PACE_LIST = ["brak", "spokojne", "umiarkowane"];
 function peaceTime(mode, pace) {
   if (mode === "bitwa") return 0;
