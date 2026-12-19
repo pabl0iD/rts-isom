@@ -342,7 +342,9 @@ check(last(C, 'kwelcome')?.text.includes('Obejmujesz władzę') === true, 'powit
 check(g2.keepers.get(0)?.keeper === true && g2.keepers.get(0)?.grow === true && last(B, 'start')?.team === 1, 'Ala nieobecna: namiestnik; Bolek na swoim rodzie');
 const k2s = K2.save(clock);
 check(JSON.stringify(k2s.offSince) === JSON.stringify(s2.korona!.offSince) || k2s.offSince[0] === s2.korona!.offSince[0], 'offSince nieobecnej Ali zachowane');
-check(mem(K2, 'Ala').glory === s2.korona!.members.find(m => m.name === 'Ala')!.glory && JSON.stringify(g2.toSave().shieldUntil?.slice(0, 4)) === JSON.stringify(s2.shieldUntil?.slice(0, 4)), 'chwała i rozejmy z zapisu zachowane');
+// 0.68: rozejm bez wpisu (dziura w tablicy: null w JSON) i −1 po wczytaniu znaczą to samo — porównujemy po ujednoliceniu
+const sh = (a?: (number | null)[]) => Array.from({ length: 4 }, (_, i) => a?.[i] ?? -1);
+check(mem(K2, 'Ala').glory === s2.korona!.members.find(m => m.name === 'Ala')!.glory && JSON.stringify(sh(g2.toSave().shieldUntil)) === JSON.stringify(sh(s2.shieldUntil)), 'chwała i rozejmy z zapisu zachowane');
 rs2.advance(code2, 30);
 rs2.handle(B, { t: 'cmd', c: { t: 'evening' } });
 rs2.handle(B, { t: 'pause', on: false });
