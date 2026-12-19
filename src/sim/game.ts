@@ -1145,11 +1145,11 @@ export class Game {
         if (sc < w.size * 0.03) break;
       } else if (found.length > best.length || (weigh && found.length && found.length === best.length && rich(found[0]) > rich(best[0]) + 0.5)) best = found;
     }
-    // 0.68: uboga osada (poniżej 6 z 7,5 punktu: mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
+    // 0.68: uboga osada (poniżej 5 z 7,5 punktu: mało lądu, drewna albo kruszców) przenosi się w zasobniejsze miejsce w podobnej odległości od Nawii,
     // nie dużo bliżej innych osad i osiągalne pieszo; tylko gdy zyskuje wyraźnie (o 1,5 punktu)
     if (best.length === n && weigh) for (let i = 0; i < n; i++) {
       const p = best[i], q0 = rich(p);
-      if (q0 >= 6) continue;
+      if (q0 >= 5) continue;
       const others = best.filter((_, j) => j !== i);
       // odstęp: jak dotąd (×0,75), ale nie więcej niż 60% cięciwy okręgu osad (inaczej osada przy krawędzi mapy nie miała dokąd się przenieść)
       const dOld = others.map(o => Math.min(Math.hypot(o[0] - p[0], o[1] - p[1]), 2 * R * Math.sin(Math.PI / n) * 0.6 / 0.85));
