@@ -25,7 +25,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   arabia: { name: 'Arabowie', adj: 'arabska', bonus: 'Czarownicy; szkolenie o 20% szybsze' },
   natura: { name: 'Królestwo Natury', adj: 'leśna', bonus: 'Drzewce; jednostki leczą się przy drzewach, drewno o 25% szybciej' },
   krasnoludy: { name: 'Krasnoludy', adj: 'krasnoludzka', bonus: 'Topornicy; kamień, złoto i żelazo wydobywają o 25% szybciej' },
-  wikingowie: { name: 'Wikingowie', adj: 'wikińska', bonus: 'Berserkerzy i drakkary; statki o 20% szybsze, wojsko po desancie wpada w szał' },
+  wikingowie: { name: 'Wikingowie', adj: 'wikińska', bonus: 'Berserkerzy i drakkary; drewno o 15% szybciej, statki o 20% szybsze, wojsko po desancie wpada w szał' },
 };
 /** Bonusy frakcji jako liczby (żeby symulacja nie sprawdzała nazw). */
 export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; mine: number; forestHeal: boolean; ship?: number; raid?: boolean }> = {
@@ -34,8 +34,10 @@ export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; tra
   arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, mine: 1, forestHeal: false },
   natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, mine: 1, forestHeal: true },
   krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false },
-  wikingowie: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false, ship: 1.2, raid: true },
+  wikingowie: { bldHp: 1, gather: 1, train: 1, wood: 1.15, mine: 1, forestHeal: false, ship: 1.2, raid: true },
 };
+/** 0.68: leczenie Królestwa Natury przy drzewach (zdrowie na sekundę; Żywica i Serce puszczy mnożą je przez 2 i 3). */
+export const FOREST_HEAL = 0.5;
 /** Jednostka wyjątkowa każdej frakcji. */
 export const FACTION_UNIQUE: Record<FactionId, UnitType> = { europa: 'knight', azja: 'ninja', arabia: 'sorcerer', natura: 'treant', krasnoludy: 'axeman', wikingowie: 'berserker' };
 
@@ -523,7 +525,7 @@ export const TECHS: Record<TechId, TechDef> = {
   pasterze: { epoch: 1, short: 'Psy past.', name: 'Psy pasterskie', info: 'zagroda mieści 9 zwierząt zamiast 6', cost: { food: 100, wood: 100 }, time: 35, apply: m => { m.penCap += 3; } },
   solenie: { epoch: 2, short: 'Solenie', name: 'Solenie mięsa', info: 'zwierzęta dają o 20% więcej mięsa (pierwsze użycie soli)', cost: { food: 150, wood: 100, sol: 2 }, time: 40, req: 'hodowla', apply: m => { m.animalYield *= 1.2; } },
   choragiew: { epoch: 2, short: 'Chorągwie', name: 'Chorągwie rodowe', info: 'chorążowie działają w promieniu 10 kafelków zamiast 7 i mają o 50% więcej zdrowia', cost: { food: 150, gold: 150 }, time: 45, apply: m => { m.bannerR += 3; mulU(m.uHp, 'chorazy', 1.5); } },
-  f_serce: { epoch: 3, short: 'Serce p.', name: 'Serce puszczy', faction: 'natura', info: 'jednostka wyjątkowa: +3 ataku; lasy leczą mocniej (+1 zdrowia na sekundę)', cost: { food: 400, wood: 500, sol: 5 }, time: 70, req: 'f_korzenie', apply: m => { m.uniqAtk += 3; m.forestHeal += 1; } },
+  f_serce: { epoch: 3, short: 'Serce p.', name: 'Serce puszczy', faction: 'natura', info: 'jednostka wyjątkowa: +3 ataku; lasy leczą mocniej (+0,5 zdrowia na sekundę)', cost: { food: 400, wood: 500, sol: 5 }, time: 70, req: 'f_korzenie', apply: m => { m.uniqAtk += 3; m.forestHeal += 1; } },
   zwiad: { epoch: 1, short: 'Zwiad', name: 'Zwiad konny', info: 'jeźdźcy, konni łucznicy i rycerze widzą o 2 kafelki dalej', cost: { food: 120, gold: 60 }, time: 30, apply: m => { addU(m.uSight, 'horseman', 2); addU(m.uSight, 'horsearcher', 2); addU(m.uSight, 'knight', 2); } },
   stadnina: { epoch: 2, name: 'Stadnina', info: 'stajnia szkoli o 25% szybciej', cost: { food: 300, wood: 200 }, time: 50, req: 'hodowla_koni', apply: m => { m.stableDrill *= 1.25; } },
   zbroje_smocze: { epoch: 4, short: 'Smocze', name: 'Zbroje ze smoczej łuski', info: 'piąty stopień zbroi: +1 pancerza i +5% zdrowia całego wojska. Wymaga trofeum: Smocza łuska', cost: { iron: 800, gold: 600, ksiegi: 8, sol: 12 }, time: 110, req: 'zbroja_got', needs: { trophy: 'luska' }, apply: m => { m.armor += 1; m.milHp *= 1.05; } },
