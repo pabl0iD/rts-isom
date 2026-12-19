@@ -262,9 +262,29 @@ body.aiming .quest{display:none}
 .watchbar{position:fixed;left:50%;top:calc(var(--safe-t, 0px) + 50px);transform:translateX(-50%);z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;padding:6px 12px;font-size:14px;max-width:96vw}
 .watchbar button{min-height:30px;padding:2px 10px;font-size:13px}.watchbar label{display:flex;align-items:center;gap:5px;margin:0;font-size:13px;white-space:nowrap}.watchbar input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0}.watchbar select{width:auto}.watchbar #wbSpeeds button.on{outline:1px solid #e8c86a}.watchbar select{min-height:30px}
 body.watching .cmds{visibility:hidden}
-.chatbox{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:4;width:min(460px,calc(100vw - 16px));padding:6px;display:flex;gap:6px}
-.chatbox input{flex:1;min-height:36px}
+.chatbox{position:fixed;left:8px;bottom:calc(var(--bar) + var(--safe-b) + 10px);z-index:8;width:min(480px,calc(100vw - 16px));padding:6px;display:flex;flex-direction:column;gap:6px}
+.chatbox .chatrow{display:flex;gap:6px}
+.chatbox input{flex:1;min-width:0;min-height:36px}
 .chatbox button{min-height:36px;font-size:13px}
+/* 0.69: historia czatu tej partii, gotowe zwroty, licznik nowych wiadomości */
+.chathist{max-height:min(38vh,calc(var(--vvh,100vh) - 190px));min-height:48px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:3px;font-size:14px;line-height:1.35;background:rgba(0,0,0,.25);border:1px solid var(--brass2);border-radius:4px;padding:4px 8px}
+.chathist div{overflow-wrap:anywhere}.chathist time{color:var(--muted);font-size:12px;margin-right:5px;font-variant-numeric:tabular-nums}
+.chathist b{font-weight:600}.chathist .ally{color:#9fd6ff}.chathist .sys{color:var(--muted);font-style:italic}.chathist .fail{color:#ff9a84}
+.chathist .empty{color:var(--muted);font-style:italic}
+.chatquick{display:flex;gap:5px;flex-wrap:wrap}.chatbox .chatquick button{min-height:32px;padding:2px 9px;font-size:13px}
+.chatbox #chatClose{min-width:36px;padding:0 8px}
+body:has(#chatbox:not(.hidden)) .chatlog{display:none}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;font-weight:700;text-align:center;vertical-align:1px}
+.badge:empty{display:none}
+.chatfab{display:none;position:fixed;right:8px;bottom:calc(var(--bar) + var(--safe-b) + 8px);z-index:5;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:21px;line-height:1;background:rgba(20,13,6,.9);border:1px solid #c9a04a;box-shadow:0 2px 6px rgba(0,0,0,.6)}
+.chatfab .badge{position:absolute;top:-5px;right:-5px;margin:0}
+@media (max-width:760px),(max-height:520px){
+  .chatfab:not(.hidden){display:block}
+  .chatquick{flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none}.chatquick::-webkit-scrollbar{display:none}.chatbox .chatquick button{flex:0 0 auto;min-height:36px;padding:2px 7px;font-size:12px}
+  .chathist{max-height:min(30vh,calc(var(--vvh,100vh) - 200px))}
+}
+@media (max-height:520px) and (min-width:561px){.chatfab{bottom:calc(var(--bar) + var(--safe-b) + 8px)}}
+body:has(#menu:not(.hidden)) .chatfab,body:has(.bar.showmap) .chatfab{display:none!important}
 
 /* ---------- okna ---------- */
 .modal{position:fixed;inset:0;z-index:6;display:grid;place-items:center;background:rgba(10,7,4,.55);padding:12px}
@@ -776,7 +796,7 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
   <button class="tb" id="armyBtn" type="button" title="Dowództwo: wojsko według rodzajów, oddziały, posiłki, odwrót rannych (klawisz K)">Dowództwo</button>
   <button class="tb" id="econBtn" type="button" title="Gospodarka: ilu chłopów przy którym surowcu i przydział (klawisz J)">Gospodarka</button>
   <button class="tb" id="devBtn" type="button" title="Epoki, ścieżki rozwoju i zjednoczenie ludów (klawisz H)">Rozwój</button>
-  <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat</button>
+  <button class="tb" id="chatBtn" type="button" title="Czat (Enter)">Czat<span class="badge" id="chatBtnN"></span></button>
   <button class="tb hidden" id="diploBtn" type="button" title="Sojusze, trybuty i ludy niezależne">Dyplomacja</button>
  <button class="tb hidden" id="koronaBtn" type="button" title="Korona: sezon, rody, ziemie i ranking">Korona</button>
   <button class="tb" id="kronikaBtn" type="button" title="Kronika królestwa: bitwy, bohaterowie, epoki, zadania ludów (L)">Kronika</button>
@@ -811,7 +831,12 @@ button.hot{background:linear-gradient(180deg,#8a5f22,#5e3e14);border-color:#f0cf
 <div class="pausenote netnote hidden" id="netNote" role="status"></div>
 <div class="msgs" id="msgs" aria-live="polite"></div>
 <div class="chatlog" id="chatlog"></div>
-<form class="chatbox frame hidden" id="chatbox"><input id="chatIn" maxlength="200" autocomplete="off" placeholder="Wiadomość…"><button type="button" id="chatAllies" title="Tylko do sojuszników">Do wszystkich</button><button type="submit">Wyślij</button></form>
+<button class="chatfab hidden" id="chatFab" type="button" aria-label="Czat" title="Czat">💬<span class="badge" id="chatFabN"></span></button>
+<form class="chatbox frame hidden" id="chatbox" aria-label="Czat">
+  <div class="chathist" id="chatHist" role="log" aria-live="off"></div>
+  <div class="chatquick" id="chatQuick" role="toolbar" aria-label="Gotowe zwroty"></div>
+  <div class="chatrow"><input id="chatIn" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Wiadomość…"><button type="button" id="chatAllies" title="Tylko do sojuszników">Do wszystkich</button><button type="submit">Wyślij</button><button type="button" id="chatClose" title="Zamknij czat (Esc)" aria-label="Zamknij czat">✕</button></div>
+</form>
 <div class="tip frame" id="tip"></div>
 
 <div class="modal" id="menu">

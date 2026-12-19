@@ -380,7 +380,8 @@ import { miejsceKonca } from '../sim/latopis';
     if (!keepMenu) modal(menu, false);
     modal(endBox, false); modal(lobbyBox, false);
     cmdSig = ''; selSig = '';
-    $('chatBtn').classList.toggle('hidden', !s.online);
+    $('chatBtn').classList.toggle('hidden', !s.online); $('chatFab').classList.toggle('hidden', !s.online);
+    chatUnread = 0; renderUnread(); if (isOpen(chatBox)) closeChat();
     const inKorona = !!(s instanceof NetSession && s.opts.korona);
     // 0.64: Korona w sesjach: panel Korony, a zapis, eksport i pauza jak w zwykłej grze sieciowej (bez powtórki)
     const kses = !!(s instanceof NetSession && s.opts.kses);
@@ -689,7 +690,8 @@ import { miejsceKonca } from '../sim/latopis';
   renderVia();
   if (invite) { codeIn.value = invite.toUpperCase().slice(0, 4); }
   const lobbyChat = $('lobbyChat');
-  interface ChatLine { from: string; text: string; team: number; allies: boolean; t: number; }
+  /** Wiersz czatu: `gt` to czas gry (s), `local` to wpis tylko u mnie (np. niewysłana wiadomość). */
+  interface ChatLine { from: string; text: string; team: number; allies: boolean; t: number; gt: number; local?: 'fail' }
   const chat: ChatLine[] = [];
 
   function inviteLink(code: string) {
@@ -906,7 +908,10 @@ import { miejsceKonca } from '../sim/latopis';
     start(st) {
       const back = !!reconnect;
       stopReconnect();
+      // po powrocie połączenia historia czatu tej partii zostaje
+      const keepChat = back ? chat.slice() : [], keepUnread = back ? chatUnread : 0;
       startSession(new NetSession(st, c => { if (!st.watch) net.command(c); }));
+      if (back) { chat.push(...keepChat); chatUnread = keepUnread; renderUnread(); }
       lastSnapAt = performance.now();
       if (back) game.note('Połączono ponownie: wracasz do swojej osady', 'info');
       if (koronaWelcome) { game.note(koronaWelcome, 'info'); koronaWelcome = ''; }
@@ -948,16 +953,7 @@ import { miejsceKonca } from '../sim/latopis';
       koronaUi();
     },
     replay(r) { downloadJson(r, `powtorka-${r.base && 'params' in r.base ? r.base.params.seed : 'gra'}-${Math.floor(r.time / 60)}min.korona`); },
-    chat(m) {
-      const line = { from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now() };
-      chat.push(line); if (chat.length > 60) chat.shift();
-      if (!lobbyBox.classList.contains('hidden')) {
-        lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${TEAM_COLORS[playerColor(m.team)]}` }), m.text));
-        lobbyChat.scrollTop = lobbyChat.scrollHeight;
-      }
-      renderChat();
-      audio.play('select', 0.5);
-    },
+    chat(m) { onChat(m); },
     saved(d, auto) {
       if (d.korona) { korSaved(d, auto); return; }
       const title = netSaveTitle(d);
@@ -1189,7 +1185,10 @@ import { miejsceKonca } from '../sim/latopis';
   $('lobbyChatForm').addEventListener('submit', e => {
     e.preventDefault();
     const inp = $<HTMLInputElement>('lobbyChatIn');
-    if (inp.value.trim()) net.send({ t: 'chat', text: inp.value, allies: false });
+    if (!inp.value.trim()) return;
+    // bez połączenia wiadomość nie znika: wpis w poczekalni, tekst zostaje w polu
+    if (!net.connected) { lobbyChat.append(el('div', { className: 'fail', textContent: `(nie wysłano — brak połączenia) ${inp.value}` })); lobbyChat.scrollTop = lobbyChat.scrollHeight; return; }
+    net.send({ t: 'chat', text: inp.value, allies: false });
     inp.value = '';
   });
   // gra otwarta z serwera meczowego albo z linku z zaproszeniem: od razu karta gry sieciowej
@@ -1208,24 +1207,101 @@ import { miejsceKonca } from '../sim/latopis';
   $<HTMLInputElement>('lobbyLink').addEventListener('focus', e => (e.target as HTMLInputElement).select());
 
   // ---------- czat w grze ----------
-  const chatBox = $('chatbox'), chatIn = $<HTMLInputElement>('chatIn'), chatAllies = $('chatAllies'), chatLog = $('chatlog');
-  let chatToAllies = false;
-  const openChat = () => { if (!game?.online) return; modal(chatBox, true); chatIn.focus(); };
-  const closeChat = () => { modal(chatBox, false); chatIn.blur(); };
+  // 0.69: historia partii (ok. 50 ostatnich), licznik nowych wiadomości, gotowe zwroty, pole nad klawiaturą telefonu
+  const chatBox = $('chatbox'), chatIn = $<HTMLInputElement>('chatIn'), chatAllies = $('chatAllies'), chatLog = $('chatlog'), chatHist = $('chatHist');
+  const CHAT_KEEP = 50, CHAT_BUBBLE_MS = 30000;
+  const QUICK_PHRASES = ['Atakuję!', 'Pomocy!', 'Wycofaj się', 'Uwaga, wróg!', 'Gotowe', 'Dzięki'];
+  let chatToAllies = false, chatUnread = 0;
+  function pushChat(line: ChatLine) {
+    chat.push(line); if (chat.length > CHAT_KEEP) chat.splice(0, chat.length - CHAT_KEEP);
+    if (isOpen(chatBox)) renderChatHist();
+  }
+  function renderUnread() {
+    const n = chatUnread ? String(Math.min(chatUnread, 99)) : '';
+    $('chatBtnN').textContent = n; $('chatFabN').textContent = n;
+    const label = chatUnread ? `Czat: ${chatUnread} ${chatUnread === 1 ? 'nowa wiadomość' : chatUnread % 10 >= 2 && chatUnread % 10 <= 4 && (chatUnread % 100 < 12 || chatUnread % 100 > 14) ? 'nowe wiadomości' : 'nowych wiadomości'}` : 'Czat';
+    $('chatFab').setAttribute('aria-label', label); $('chatFab').title = label;
+  }
+  const chatColor = (c: ChatLine) => c.team >= 0 ? TEAM_COLORS[playerColor(c.team)] : '#e8c86a';
+  function chatLine(c: ChatLine, withTime: boolean) {
+    const d = el('div', { className: c.local ?? (c.team < 0 ? 'sys' : c.allies ? 'ally' : '') });
+    if (withTime) d.append(el('time', { textContent: mmss(Math.max(0, Math.floor(c.gt))) }));
+    if (c.local) d.append(`(nie wysłano — brak połączenia) ${c.allies ? '[sojusz] ' : ''}${c.text}`);
+    else d.append(el('b', { textContent: `${c.allies ? '[sojusz] ' : ''}${c.from}: `, style: `color:${chatColor(c)}` }), c.text);
+    return d;
+  }
+  function renderChatHist() {
+    chatHist.replaceChildren(...(chat.length ? chat.map(c => chatLine(c, true)) : [el('div', { className: 'empty', textContent: 'Jeszcze nikt nic nie napisał w tej partii.' })]));
+    chatHist.scrollTop = chatHist.scrollHeight;
+  }
+  /** Pole czatu zawsze nad ekranową klawiaturą telefonu (visualViewport); bez niego zostaje zwykłe położenie z CSS. */
+  function placeChat() {
+    const vv = window.visualViewport;
+    if (!vv || !isOpen(chatBox)) { chatBox.style.bottom = ''; chatBox.style.removeProperty('--vvh'); return; }
+    const kb = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+    chatBox.style.setProperty('--vvh', `${Math.round(vv.height)}px`);
+    chatBox.style.bottom = kb > 60 ? `${kb + 6}px` : '';
+    if (kb > 60) chatHist.scrollTop = chatHist.scrollHeight;
+  }
+  window.visualViewport?.addEventListener('resize', placeChat);
+  window.visualViewport?.addEventListener('scroll', placeChat);
+  const openChat = (focus = true) => {
+    if (!game?.online) return;
+    modal(chatBox, true); chatUnread = 0; renderUnread(); renderChatHist(); placeChat();
+    if (focus) chatIn.focus();
+  };
+  const closeChat = () => { modal(chatBox, false); chatIn.blur(); placeChat(); };
   $('chatBtn').addEventListener('click', () => (isOpen(chatBox) ? closeChat() : openChat()));
-  chatAllies.addEventListener('click', () => { chatToAllies = !chatToAllies; chatAllies.textContent = chatToAllies ? 'Do sojuszników' : 'Do wszystkich'; chatIn.focus(); });
+  // ikona na telefonie: historia bez wysuwania klawiatury (pole stuknie się samo, gdy ktoś chce pisać)
+  $('chatFab').addEventListener('click', () => (isOpen(chatBox) ? closeChat() : openChat(false)));
+  $('chatClose').addEventListener('click', () => closeChat());
+  chatAllies.addEventListener('click', () => { chatToAllies = !chatToAllies; chatAllies.textContent = chatToAllies ? 'Do sojuszników' : 'Do wszystkich'; });
+  /** Czy wiadomość ma szansę dojść: łącze otwarte, nie trwa ponowne łączenie, migawki płyną (poza pauzą i końcem gry). */
+  const chatLinkOk = () => net.connected && !reconnect && !(lastSnapAt && !netPaused && !game?.outcome && performance.now() - lastSnapAt > 6000);
+  /** Wysyła tekst; bez połączenia wpis „nie wysłano” w historii i false (tekst zostaje w polu). */
+  function sendChat(text: string): boolean {
+    text = text.trim().slice(0, 200);
+    if (!text) return true;
+    if (!chatLinkOk()) {
+      pushChat({ from: lastJoin?.name ?? '', text, team: game?.online ? game.me : 0, allies: chatToAllies, t: performance.now(), gt: game?.online ? game.time : 0, local: 'fail' });
+      if (!isOpen(chatBox)) openChat();
+      return false;
+    }
+    net.send({ t: 'chat', text, allies: chatToAllies });
+    return true;
+  }
+  QUICK_PHRASES.forEach((q, i) => {
+    const b = el('button', { type: 'button', textContent: q, title: `${q} — wysyła od razu (Alt+${i + 1})` });
+    b.addEventListener('click', () => { if (sendChat(q)) closeChat(); });
+    $('chatQuick').append(b);
+  });
   chatBox.addEventListener('submit', e => {
     e.preventDefault();
-    if (chatIn.value.trim()) net.send({ t: 'chat', text: chatIn.value, allies: chatToAllies });
+    if (!sendChat(chatIn.value)) { chatIn.focus(); return; }
     chatIn.value = '';
     closeChat();
   });
-  chatIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeChat(); } e.stopPropagation(); });
+  chatIn.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeChat(); }
+    // gotowe zwroty z klawiatury: Alt+1…6
+    else if (e.altKey && !e.ctrlKey && /^Digit[1-6]$/.test(e.code)) { e.preventDefault(); const q = QUICK_PHRASES[+e.code.slice(5) - 1]; if (sendChat(q)) closeChat(); }
+    e.stopPropagation();
+  });
+  function onChat(m: { from: string; text: string; team: number; allies: boolean }) {
+    pushChat({ from: m.from, text: m.text, team: m.team, allies: m.allies, t: performance.now(), gt: game?.online ? game.time : 0 });
+    // licznik nowych: tylko w trakcie gry, przy zamkniętym czacie i nie dla własnych wiadomości
+    if (game?.online && lobbyBox.classList.contains('hidden') && chatBox.classList.contains('hidden') && m.from !== lastJoin?.name) { chatUnread++; renderUnread(); }
+    if (!lobbyBox.classList.contains('hidden')) {
+      lobbyChat.append(el('div', {}, el('b', { textContent: `${m.from}: `, style: `color:${TEAM_COLORS[playerColor(m.team)]}` }), m.text));
+      lobbyChat.scrollTop = lobbyChat.scrollHeight;
+    }
+    renderChat();
+    audio.play('select', 0.5);
+  }
   function renderChat() {
     const now = performance.now();
-    const lines = chat.filter(c => now - c.t < 20000).slice(-6);
-    chatLog.replaceChildren(...lines.map(c => el('div', { className: c.allies ? 'ally' : '' },
-      el('b', { textContent: `${c.allies ? '[sojusz] ' : ''}${c.from}: `, style: `color:${TEAM_COLORS[playerColor(c.team)]}` }), c.text)));
+    const lines = chat.filter(c => !c.local && now - c.t < CHAT_BUBBLE_MS).slice(-6);
+    chatLog.replaceChildren(...lines.map(c => chatLine(c, false)));
   }
 
   /** Szyk dla marszu oddziału (null: bez szyku, jak dotąd). */
@@ -5231,6 +5307,8 @@ import { miejsceKonca } from '../sim/latopis';
     setMode: (m: UiMode) => { mode = m; cmdSig = ''; }, hover: (t: [number, number]) => { hover = t; },
     autosave, loadSlot, notice, chwile, openAlbum: () => albumUI.openAlbum(), pamiatka: (w: boolean) => pamiatkaKonca(w), showNews: (seen: string | null, ret = true) => showNews(seen, ret), refreshSaves,
     /** Punkt na ekranie (px CSS) dla kafelka: do testów dotykiem. */
+    /** Tylko z ?test w adresie: wiadomość czatu pokazana u mnie (do zrzutów ekranu), nic nie idzie do innych graczy. */
+    ...(new URLSearchParams(location.search).has('test') ? { chatTest: (from: string, text: string, team = 1, allies = false) => onChat({ from, text, team, allies }), netDrop: () => net.close() } : {}),
     screenOf: (x: number, y: number) => renderer.worldToScreen(...toScreen(x, y, game.world.height(Math.floor(x), Math.floor(y)))),
   };
   $('ver').textContent = `· wersja ${__VERSION__}`;
