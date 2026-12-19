@@ -7,6 +7,8 @@ export const CHUNK = 32;
 export const NAVAL = 1 << 30;
 /** Bit w masce przejścia: droga omija Nawię (martwa ziemia i zgnilizna liczą się trzy razy drożej). */
 export const AVOID = 1 << 29;
+/** Bit w masce przejścia (0.69.1): droga omija zagrody (ich kafelki liczą się cztery razy drożej), żeby ludzie nie chodzili na skróty przez płot. */
+export const PENS = 1 << 28;
 const CHUNK_AREA = CHUNK * CHUNK;
 const CW = CHUNK + 1;
 
@@ -26,6 +28,13 @@ export interface ChunkData {
 
 export class World {
   readonly size: number;
+  /** Kafelki zagród (0.69.1; liczone z budynków, nie zapisywane): tylko do kosztu drogi z bitem PENS. */
+  pens: Uint8Array | null = null;
+  setPen(x: number, y: number, on: boolean) {
+    if (!this.inBounds(x, y)) return;
+    if (!this.pens) { if (!on) return; this.pens = new Uint8Array(this.size * this.size); }
+    this.pens[y * this.size + x] = on ? 1 : 0;
+  }
   /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
   onPass: ((x: number, y: number) => void) | null = null;
   readonly chunksPerSide: number;
@@ -237,7 +246,8 @@ export class World {
     const b = c.block[i];
     if ((b && !(b >= 2 && (pass >> (b - 2)) & 1)) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
+    const cost = pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
+    return pass & PENS && this.pens !== null && this.pens[y * this.size + x] ? cost * 4 : cost;
   }
 
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */

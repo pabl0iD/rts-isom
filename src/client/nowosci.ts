@@ -15,6 +15,12 @@ export interface Wersja { v: string; nazwa: string; punkty: Punkt[]; }
 /** Najnowsza wersja na górze. */
 export const NOWOSCI: Wersja[] = [
   {
+    v: '0.69.1', nazwa: 'Poprawiona zagroda',
+    punkty: [
+      { ikona: '⌂', tytul: 'Zagroda bez przenikania', opis: 'Zwierzęta i ludzie przy płocie nie znikają już pod ziemią zagrody ani nie przechodzą „przez” sztachety: każde przęsło płotu, stóg i beczka zasłaniają tylko to, co stoi za nimi. Zwierzęta trzymają się środka zagrody, a chłopi i wojsko obchodzą ją dookoła, chyba że idą do środka (na ubój albo do budowy).', waga: 2 },
+    ],
+  },
+  {
     v: '0.69', nazwa: 'Czat, wydarzenia na mapie i alarmy',
     punkty: [
       { ikona: '★', tytul: 'Wydarzenia na minimapie', opis: 'Kupiec, skarb, bestia, pochód umarłych, ludy, pielgrzymi: każde wydarzenie zostawia znacznik na minimapie i chorągiewkę na mapie, dopóki trwa. Przycisk ★ przy minimapie otwiera listę z kierunkiem od stolicy; stuknięcie przenosi tam widok (na komputerze także klawisz Home). Nad stolicami widać imiona graczy.', waga: 3 },

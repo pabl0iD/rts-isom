@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.69.0)
+# Korona: izometryczny RTS (wersja 0.69.1)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,11 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.69.1: **zagroda bez przenikania.** Obraz zagrody dzieli się w kliencie (`src/client/zagroda.ts`) na podłoże pod
+jednostkami oraz przęsła płotu, słupki, stóg i rekwizyty sortowane osobno według swojego środka. Symulacja: zwierzęta zostają
+w środku zagrody (pół kafelka od krawędzi), a droga ludzi i wojska omija kafelki zagród (bit `PENS`, koszt ×4), chyba że celem
+jest kafelek zagrody (ubój, budowa); `REPLAY_VERSION` 6.
 
 W wersji 0.69: **Czat w grze sieciowej** (tylko interfejs, symulacja i protokół bez zmian). Okno czatu ma historię
 ostatnich 50 wiadomości partii (godzina gry, kolor gracza, `[sojusz]`, komunikaty „Gra:”), przewiniętą na dół; dymki nad mapą

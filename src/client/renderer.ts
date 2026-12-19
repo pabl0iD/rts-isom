@@ -16,6 +16,7 @@ import { TerrainGL } from './terrain';
 import type { SpritePack } from './pack';
 import type { PlacesView, SiteKind } from '../sim/places';
 import type { MissionsView } from '../sim/missions';
+import { PenPart, penLayers } from './zagroda';
 
 /** To, czego renderer potrzebuje ze stanu gry (lokalnego albo z serwera). */
 /** Potwory rysowane większe od zwykłych jednostek. */
@@ -122,6 +123,8 @@ export class Renderer {
   private smokeT = new Map<number, number>();
   private lastTime = 0;
   walls: WallSprites = WALLS_FALLBACK();
+  /** Zagroda rysowana warstwami (podłoże, przęsła płotu i rekwizyty osobno). */
+  private penLayered = false;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly terrain: TerrainGL, public objs: ObjectSprites,
     public unitSprites: UnitSprites, public bldSprites: Record<BuildingKind, Sprite[]>, readonly decor: Record<DecorKind, Sprite[]>) {
@@ -138,6 +141,8 @@ export class Renderer {
     if (!p.buildings.biblioteka && p.buildings.klasztor) { const k = p.buildings.klasztor; this.bldSprites.biblioteka = lazyArray(k.length, i => libraryFromMonastery(k[i])); }
     this.objs = { ...this.objs, ...p.objects };
     if (p.walls) this.walls = p.walls;
+    // 0.69.1: zagroda z paczki dzieli się na warstwy (zagroda.ts); zastępczy rysunek bez paczki zostaje w całości
+    this.penLayered = !!p.buildings.pen;
     this.cache.clear(); this.cachePx = 0;
   }
 
@@ -529,7 +534,7 @@ export class Renderer {
       this.evict();
     }
 
-    for (const b of this.game.buildings) if (b.kind === 'farm' && this.seesBuilding(b)) this.drawBuilding(g, b, sel.building === b.id);
+    for (const b of this.game.buildings) if ((b.kind === 'farm' || b.kind === 'pen') && this.seesBuilding(b)) this.drawBuilding(g, b, sel.building === b.id, 'base');
     if (hover && !ghost) {
       this.outline(g, hover[0], hover[1], 1);
       g.strokeStyle = 'rgba(255,236,170,0.9)'; g.lineWidth = Math.max(1, 1.5 / z); g.stroke();
@@ -566,6 +571,8 @@ export class Renderer {
       const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH;
       if (sx < v.l - 200 || sx > v.r + 200 || sy < v.t - 60 || sy > v.b + 300 + RISE) continue;
       entities.push({ d: b.x + b.y + b.size - 1 + 0.6, k: 3, x: b.x, y: b.y, ref: b });
+      // zagroda: każde przęsło płotu i każdy rekwizyt z głębią według swojego środka (jak stojąca tam jednostka)
+      if (b.kind === 'pen' && b.done && this.penLayered) for (const part of penLayers(this.bldSprite(b)).parts) entities.push({ d: b.x + b.y + part.cx + part.cy - 0.4, k: 13, x: b.x, y: b.y, ref: { b, part } as unknown as Loot });
     }
     for (const c of this.game.corpses) if (!fog || fog.visible(c.x, c.y)) entities.push({ d: c.x + c.y - 0.45, k: 4, x: 0, y: 0, ref: c });
     for (const r of this.game.relics) if (!fog || fog.isExplored(r.x, r.y)) entities.push({ d: r.x + r.y + 0.5, k: 5, x: r.x, y: r.y, ref: r });
@@ -596,7 +603,8 @@ export class Renderer {
       else if (e.k === 10) this.drawOracle(g, e.x, e.y, time);
       else if (e.k === 11) this.drawTourney(g, e.ref as unknown as TourneyPart, time);
       else if (e.k === 12) this.drawBarrow(g, e.ref as unknown as Barrow, time);
-      else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id);
+      else if (e.k === 13) { const { b, part } = e.ref as unknown as { b: Building; part: PenPart }; const [px, py] = this.bldAnchor(b); g.drawImage(part.img, px + part.x, py + part.y, part.w, part.h); }
+      else if (e.k === 3) this.drawBuilding(g, e.ref as Building, sel.building === (e.ref as Building).id, (e.ref as Building).kind === 'pen' ? 'top' : 'all');
       else if (e.k === 4) {
         const c = e.ref as Corpse;
         const a = Math.max(0, 1 - (this.game.time - c.t) / 3);
@@ -1420,15 +1428,34 @@ export class Renderer {
     return set[ci] ?? set[0];
   }
 
-  private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean) {
+  /** Kotwica obrazu budynku na ekranie świata (górny róg podstawy na wysokości terenu). */
+  private bldAnchor(b: Building): [number, number] {
+    const h = this.world.footprint(b.x, b.y, b.size).h;
+    return [(b.x - b.y) * HW, (b.x + b.y) * HH - h * LH];
+  }
+
+  /**
+   * Budynek. Pole i zagroda mają dwie warstwy: `base` (pod jednostkami: podłoże, zaznaczenie, plac budowy)
+   * i `top` (w sortowaniu z jednostkami: ogień i paski); pole rysuje się w całości w warstwie podłoża.
+   */
+  private drawBuilding(g: CanvasRenderingContext2D, b: Building, selected: boolean, layer: 'all' | 'base' | 'top' = 'all') {
     if (b.kind === 'wall' || b.kind === 'gate') { this.drawWall(g, b, selected); return; }
     const sp = this.bldSprite(b);
-    const h = this.world.footprint(b.x, b.y, b.size).h;
-    const sx = (b.x - b.y) * HW, sy = (b.x + b.y) * HH - h * LH;
-    if (selected) {
-      this.outline(g, b.x, b.y, b.size);
-      g.strokeStyle = '#8af06a'; g.lineWidth = 2; g.stroke();
+    const [sx, sy] = this.bldAnchor(b);
+    if (layer !== 'top') {
+      if (selected) {
+        this.outline(g, b.x, b.y, b.size);
+        g.strokeStyle = '#8af06a'; g.lineWidth = 2; g.stroke();
+      }
+      // zagroda: podłoże bez płotu i rekwizytów (te idą osobno w sortowaniu z jednostkami)
+      if (b.done && b.kind === 'pen' && this.penLayered) { const l = penLayers(sp); g.drawImage(l.base, sx - sp.ax, sy - sp.ay, sp.w, sp.h); }
+      else this.drawBody(g, b, sp, sx, sy);
     }
+    if (layer === 'base' && b.kind === 'pen') return;
+    this.drawBuildingTop(g, b, selected, sp, sx, sy);
+  }
+
+  private drawBody(g: CanvasRenderingContext2D, b: Building, sp: Sprite, sx: number, sy: number) {
     if (b.done) g.drawImage(sp.img, sx - sp.ax, sy - sp.ay, sp.w, sp.h);
     else {
       // plac budowy: palisada z pali i budynek "rosnący" od podstawy
@@ -1446,6 +1473,10 @@ export class Renderer {
         g.beginPath(); g.moveTo(px, py); g.lineTo(px, Math.max(cut, py - 30)); g.stroke();
       }
     }
+  }
+
+  /** Ogień, pasek życia, przejmowanie i postęp budowy. */
+  private drawBuildingTop(g: CanvasRenderingContext2D, b: Building, selected: boolean, sp: Sprite, sx: number, sy: number) {
     if (b.fire) this.drawFire(g, b, sx, sy, sp.ay);
     if (selected || b.hp < b.maxHp || !b.done) this.hpBar(g, sx, sy - (b.kind === 'farm' ? 12 : sp.ay - 34), 18 + b.size * 12, b.hp / b.maxHp);
     if (b.cap && b.capTeam !== undefined) {

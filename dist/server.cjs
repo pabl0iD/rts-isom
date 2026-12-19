@@ -13013,6 +13013,7 @@ var MapGen = class {
 var CHUNK = 32;
 var NAVAL = 1 << 30;
 var AVOID = 1 << 29;
+var PENS = 1 << 28;
 var CHUNK_AREA = CHUNK * CHUNK;
 var CW = CHUNK + 1;
 var World = class {
@@ -13024,6 +13025,16 @@ var World = class {
     this.chunks = new Array(this.chunksPerSide * this.chunksPerSide);
   }
   size;
+  /** Kafelki zagród (0.69.1; liczone z budynków, nie zapisywane): tylko do kosztu drogi z bitem PENS. */
+  pens = null;
+  setPen(x, y, on) {
+    if (!this.inBounds(x, y)) return;
+    if (!this.pens) {
+      if (!on) return;
+      this.pens = new Uint8Array(this.size * this.size);
+    }
+    this.pens[y * this.size + x] = on ? 1 : 0;
+  }
   /** Wołane, gdy zmienia się przejezdność kafelka (budynek, wycięte drzewo): unieważnia zgrubną siatkę dróg. */
   onPass = null;
   chunksPerSide;
@@ -13251,7 +13262,8 @@ var World = class {
     const b = c.block[i];
     if (b && !(b >= 2 && pass >> b - 2 & 1) || objectBlocks(c.obj[i])) return 0;
     const t = c.terrain[i];
-    return pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
+    const cost = pass & AVOID && (t === T.ASH || t === T.ROT) ? TERRAIN[t].cost * 3 : this.tcost(t, x, y);
+    return pass & PENS && this.pens !== null && this.pens[y * this.size + x] ? cost * 4 : cost;
   }
   /** Koszt wpłynięcia statku na kafelek (0: ląd, lód, budowla albo ławica ryb). */
   sailCost(x, y) {
@@ -18167,7 +18179,7 @@ function veteranName(seed, id, faction2, type) {
 }
 
 // package.json
-var version = "0.69.0";
+var version = "0.69.1";
 
 // src/version.ts
 var GAME_VERSION = version;
@@ -19169,6 +19181,7 @@ var Game = class _Game {
     if (kind === "biblioteka" && this.players[team]?.techs.includes("uniwersytet")) this.raiseUni(b);
     const block = def.gate ? team : true;
     if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(x + dx, y + dy, block);
+    if (kind === "pen") this.markPen(b, true);
     this.buildings.push(b);
     this.bldById.set(b.id, b);
     this.gridAddBuilding(b);
@@ -19177,12 +19190,34 @@ var Game = class _Game {
   removeBuilding(b) {
     this.bldById.delete(b.id);
     if (!BUILDINGS[b.kind].walkable) for (let dy = 0; dy < b.size; dy++) for (let dx = 0; dx < b.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, false);
+    if (b.kind === "pen") this.markPen(b, false);
     for (const k of this.bucketsOf(b)) {
       const a = this.bgrid.get(k);
       if (a) {
         const i = a.indexOf(b);
         if (i >= 0) a.splice(i, 1);
       }
+    }
+  }
+  /** 0.69.1: kafelki zagrody w świecie (droga ludzi i wojska je omija, gdy nie idą do środka). */
+  markPen(b, on) {
+    for (let dy = 0; dy < b.size; dy++) for (let dx = 0; dx < b.size; dx++) this.world.setPen(b.x + dx, b.y + dy, on);
+  }
+  /**
+   * 0.69.1: zwierzę z zagrody zostaje w środku, z dala od płotu (rozpychanie wypychało je za płot albo pod sam płot).
+   * Tylko gdy pasie się samo (bezczynne albo spaceruje po zagrodzie) i stoi przy niej; wyprowadzone przez gracza idzie, gdzie kazano.
+   */
+  keepInPens() {
+    const M = 0.5;
+    for (const u of this.units) {
+      if (u.home < 0 || u.hp <= 0 || !UNITS[u.type].animal) continue;
+      const pen = this.bldById.get(u.home);
+      if (!pen || pen.kind !== "pen") continue;
+      const o = u.order, x0 = pen.x, y0 = pen.y, x1 = pen.x + pen.size, y1 = pen.y + pen.size;
+      if (o.k !== "idle" && !(o.k === "move" && o.x >= x0 && o.y >= y0 && o.x < x1 && o.y < y1)) continue;
+      if (u.x < x0 - 1 || u.y < y0 - 1 || u.x > x1 + 1 || u.y > y1 + 1) continue;
+      u.x = Math.max(x0 + M, Math.min(x1 - M, u.x));
+      u.y = Math.max(y0 + M, Math.min(y1 - M, u.y));
     }
   }
   canPlace(kind, x, y, team = 0) {
@@ -20757,7 +20792,9 @@ var Game = class _Game {
       nodes = Math.max(2e3, this.pathBudget);
       this.pathCut = true;
     }
-    u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u));
+    const pens = this.world.pens, def = UNITS[u.type];
+    const avoidPens = pens !== null && !def.animal && !def.ship && !pens[ty * this.world.size + tx];
+    u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u) | (avoidPens ? PENS : 0));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
@@ -21517,6 +21554,7 @@ var Game = class _Game {
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
+    this.keepInPens();
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
@@ -23526,6 +23564,7 @@ var Game = class _Game {
       const def = BUILDINGS[b.kind];
       const block = def.gate ? b.team : true;
       if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, block);
+      if (b.kind === "pen") this.markPen(b, true);
       this.buildings.push(b);
       this.bldById.set(b.id, b);
       this.gridAddBuilding(b);
@@ -23551,7 +23590,7 @@ function nearSkip(skip, x, y, size) {
 }
 var SAVE_VERSION = 2;
 var KORONA_SAVE_VERSION = 3;
-var REPLAY_VERSION = 5;
+var REPLAY_VERSION = 6;
 var PACE_LIST = ["brak", "spokojne", "umiarkowane"];
 function peaceTime(mode, pace) {
   if (mode === "bitwa") return 0;

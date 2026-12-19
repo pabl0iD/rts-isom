@@ -1,8 +1,8 @@
-// Service worker gry Korona (wersja a882b6e868): strona z pamięci, gdy nie ma sieci.
+// Service worker gry Korona (wersja 6571b61ff6): strona z pamięci, gdy nie ma sieci.
 // 0.66: strona zawsze najpierw z sieci z pominięciem pamięci HTTP (Pages trzyma HTML 10 minut), a strona przerwy
 // technicznej (znacznik korona-przerwa) nigdy nie zastępuje kopii gry na czas bez sieci: po końcu przerwy
 // zainstalowana aplikacja od razu dostaje grę, a nie przerwę z pamięci.
-const CACHE = 'korona-a882b6e868';
+const CACHE = 'korona-6571b61ff6';
 const FILES = ["./manifest.webmanifest","./apple-touch-icon.png","./icon-192.png","./icon-512.png","./icon-maskable-192.png","./icon-maskable-512.png"];
 const PAGE = './index.html';
 /** Czy odpowiedź to strona przerwy (znacznik w pierwszych 8 KB; dalej nie czytamy). */

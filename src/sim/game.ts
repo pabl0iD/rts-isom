@@ -29,7 +29,7 @@ import { Steward, assign, updateStewards } from './steward';
 import { DevState, ERA_POINTS, ERA_TECHS, EPOCHS, PATHS, PATH_LIST, PathId, UNITY_TIME, UnityState, addDeed, applyPathMods, epochOf, eraNeeds, newDev, pathCap, techHome, techNeeds, unityFor } from './dev';
 import { O, T, TERRAIN, isTree, objectBlocks } from './terrain';
 import { SightSource, Vision } from './vision';
-import { AVOID, NAVAL, World } from './world';
+import { AVOID, NAVAL, PENS, World } from './world';
 import { Chronicle, ChronicleSave } from './chronicle';
 import { GreatWar, WarState } from './war';
 import { FREEZE_LAG, seasonAt } from './seasons';
@@ -1297,6 +1297,7 @@ export class Game {
     if (kind === 'biblioteka' && this.players[team]?.techs.includes('uniwersytet')) this.raiseUni(b);
     const block: boolean | number = def.gate ? team : true;
     if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(x + dx, y + dy, block);
+    if (kind === 'pen') this.markPen(b, true);
     this.buildings.push(b);
     this.bldById.set(b.id, b);
     this.gridAddBuilding(b);
@@ -1306,9 +1307,33 @@ export class Game {
   private removeBuilding(b: Building) {
     this.bldById.delete(b.id);
     if (!BUILDINGS[b.kind].walkable) for (let dy = 0; dy < b.size; dy++) for (let dx = 0; dx < b.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, false);
+    if (b.kind === 'pen') this.markPen(b, false);
     for (const k of this.bucketsOf(b)) {
       const a = this.bgrid.get(k);
       if (a) { const i = a.indexOf(b); if (i >= 0) a.splice(i, 1); }
+    }
+  }
+
+  /** 0.69.1: kafelki zagrody w świecie (droga ludzi i wojska je omija, gdy nie idą do środka). */
+  private markPen(b: Building, on: boolean) {
+    for (let dy = 0; dy < b.size; dy++) for (let dx = 0; dx < b.size; dx++) this.world.setPen(b.x + dx, b.y + dy, on);
+  }
+
+  /**
+   * 0.69.1: zwierzę z zagrody zostaje w środku, z dala od płotu (rozpychanie wypychało je za płot albo pod sam płot).
+   * Tylko gdy pasie się samo (bezczynne albo spaceruje po zagrodzie) i stoi przy niej; wyprowadzone przez gracza idzie, gdzie kazano.
+   */
+  private keepInPens() {
+    const M = 0.5;
+    for (const u of this.units) {
+      if (u.home < 0 || u.hp <= 0 || !UNITS[u.type].animal) continue;
+      const pen = this.bldById.get(u.home);
+      if (!pen || pen.kind !== 'pen') continue;
+      const o = u.order, x0 = pen.x, y0 = pen.y, x1 = pen.x + pen.size, y1 = pen.y + pen.size;
+      if (o.k !== 'idle' && !(o.k === 'move' && o.x >= x0 && o.y >= y0 && o.x < x1 && o.y < y1)) continue;
+      if (u.x < x0 - 1 || u.y < y0 - 1 || u.x > x1 + 1 || u.y > y1 + 1) continue;
+      u.x = Math.max(x0 + M, Math.min(x1 - M, u.x));
+      u.y = Math.max(y0 + M, Math.min(y1 - M, u.y));
     }
   }
 
@@ -2533,7 +2558,10 @@ export class Game {
     this.pathCut = false;
     // (także wymuszone: pierwszy przywódca grupy; dalszy odcinek policzy `arrived`, gdy ścieżka skończy się przed celem)
     if (nodes > Math.max(2000, this.pathBudget)) { nodes = Math.max(2000, this.pathBudget); this.pathCut = true; }
-    u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u));
+    // 0.69.1: ludzie i wojsko obchodzą zagrody (chyba że idą do środka: ubój, budowa); zwierzęta chodzą po swojej
+    const pens = this.world.pens, def = UNITS[u.type];
+    const avoidPens = pens !== null && !def.animal && !def.ship && !pens[ty * this.world.size + tx];
+    u.path = findPath(this.world, sx, sy, gx, gy, nodes, this.passOf(u) | (avoidPens ? PENS : 0));
     pathCounter.n++;
     this.pathBudget -= Math.max(50, pathStats.expanded - before);
   }
@@ -3140,6 +3168,7 @@ export class Game {
     updateStewards(this);
     this.updateRetreat();
     this.separate(dt);
+    this.keepInPens();
     this.updateProjectiles(dt);
     this.updateAI();
     for (const b of this.bots) if (!this.defeated[b.team] && this.active[b.team]) b.tick(this);
@@ -4846,6 +4875,7 @@ export class Game {
       const def = BUILDINGS[b.kind];
       const block: boolean | number = def.gate ? b.team : true;
       if (!def.walkable) for (let dy = 0; dy < def.size; dy++) for (let dx = 0; dx < def.size; dx++) this.world.setBlock(b.x + dx, b.y + dy, block);
+      if (b.kind === 'pen') this.markPen(b, true);
       this.buildings.push(b); this.bldById.set(b.id, b); this.gridAddBuilding(b);
       // 0.63: zapisy sprzed Uniwersytetu jako poziomu Biblioteki
       if (b.kind === 'biblioteka' && this.players[b.team]?.techs.includes('uniwersytet')) this.raiseUni(b);
@@ -4874,8 +4904,9 @@ export const SAVE_VERSION = 2;
 /** 0.64: zapis Korony w sesjach (SaveData z polem `korona`). */
 export const KORONA_SAVE_VERSION = 3;
 /** 0.64: 4 (chłopi bez drogi do złoża szukają innego: stare powtórki rozjechałyby się).
- *  0.68: 5 (komputer omija miejsca, gdzie bestie, Nawia albo najeźdźcy zabili mu chłopa). */
-export const REPLAY_VERSION = 5;
+ *  0.68: 5 (komputer omija miejsca, gdzie bestie, Nawia albo najeźdźcy zabili mu chłopa).
+ *  0.69.1: 6 (ludzie i wojsko obchodzą zagrody, zwierzęta zostają w środku zagrody). */
+export const REPLAY_VERSION = 6;
 export interface ReplayData {
   kind: 'korona-powtorka';
   v: number;
