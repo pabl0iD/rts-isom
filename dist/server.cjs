@@ -18167,7 +18167,7 @@ function veteranName(seed, id, faction2, type) {
 }
 
 // package.json
-var version = "0.68.0";
+var version = "0.69.0";
 
 // src/version.ts
 var GAME_VERSION = version;
