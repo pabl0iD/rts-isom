@@ -21,7 +21,7 @@ export const FACTION_LIST: FactionId[] = ['europa', 'azja', 'arabia', 'natura', 
 export interface FactionDef { name: string; adj: string; bonus: string; }
 export const FACTIONS: Record<FactionId, FactionDef> = {
   europa: { name: 'Europejczycy', adj: 'europejska', bonus: 'Rycerze; budynki o 25% wytrzymalsze' },
-  azja: { name: 'Azjaci', adj: 'azjatycka', bonus: 'Ninja; chłopi zbierają o 20% szybciej' },
+  azja: { name: 'Azjaci', adj: 'azjatycka', bonus: 'Ninja; chłopi zbierają o 15% szybciej' },
   arabia: { name: 'Arabowie', adj: 'arabska', bonus: 'Czarownicy; szkolenie o 20% szybsze' },
   natura: { name: 'Królestwo Natury', adj: 'leśna', bonus: 'Drzewce; jednostki leczą się przy drzewach, drewno o 25% szybciej' },
   krasnoludy: { name: 'Krasnoludy', adj: 'krasnoludzka', bonus: 'Topornicy; kamień, złoto i żelazo wydobywają o 25% szybciej' },
@@ -30,7 +30,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
 /** Bonusy frakcji jako liczby (żeby symulacja nie sprawdzała nazw). */
 export const FACTION_MUL: Record<FactionId, { bldHp: number; gather: number; train: number; wood: number; mine: number; forestHeal: boolean; ship?: number; raid?: boolean }> = {
   europa: { bldHp: 1.25, gather: 1, train: 1, wood: 1, mine: 1, forestHeal: false },
-  azja: { bldHp: 1, gather: 1.2, train: 1, wood: 1, mine: 1, forestHeal: false },
+  azja: { bldHp: 1, gather: 1.15, train: 1, wood: 1, mine: 1, forestHeal: false },
   arabia: { bldHp: 1, gather: 1, train: 1.2, wood: 1, mine: 1, forestHeal: false },
   natura: { bldHp: 1, gather: 1, train: 1, wood: 1.25, mine: 1, forestHeal: true },
   krasnoludy: { bldHp: 1, gather: 1, train: 1, wood: 1, mine: 1.25, forestHeal: false },
