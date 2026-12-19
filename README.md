@@ -1,4 +1,4 @@
-# Korona: izometryczny RTS (wersja 0.67.0)
+# Korona: izometryczny RTS (wersja 0.68.0)
 
 Przeglądarkowa strategia czasu rzeczywistego w rzucie izometrycznym, w stylu Tzara: Ciężaru Korony.
 Gotowe są:
@@ -10,6 +10,31 @@ Gotowe są:
 
 W poprzedniej iteracji doszły: trzy frakcje, żelazo, jazda, mury i bramy, mgła wojny, królobójstwo, limit 1000 jednostek,
 klasyczny dolny pasek, sterowanie dotykiem, czat, dźwięk i muzyka, grafika z modeli KayKit (CC0).
+
+W wersji 0.68: **Balans w liczbach.** `REPLAY_VERSION` 5 (powtórki 0.64–0.67 dają jasny komunikat), format zapisu bez zmian.
+- **Turniej frakcji** (`npm run turniej`, `tools/turniej.ts`): komputer trudny kontra komputer trudny, 1 na 1, każda para
+  frakcji na kilku ziarnach i z zamianą stron (ta sama mapa, frakcje zamienione miejscami), Kontynent 256, limit 75 min
+  (potem punkty: wojsko, gospodarka, budowle, badania). `graj <nazwa> [ziarna] [min] [mapa] [typ] [część i/n] [pary]`
+  zapisuje każdą partię od razu do `/tmp/r68/turniej-<nazwa>.jsonl` (wznowienie pomija rozegrane, dwa procesy: części 0/2
+  i 1/2), `raport <nazwa>[,…]` daje macierz % zwycięstw, ogólny % frakcji, czasy, macierz skorygowaną (przy 1:1 na ziarnie
+  rozstrzyga tempo zwycięstw), punkty w 30. minucie, epoki, zabite/stracone i najczęściej szkolone jednostki.
+- **Znalezisko: partie rozstrzygała strona mapy, nie frakcja** (strona 0 wygrywała 69%, na trzech z czterech ziaren 29–30
+  z 30 partii). Przyczyny: (1) nierówne miejsca startu — osada na skrawku lądu bez lasu (Kontynent 256: 370 pól lądu i 0 drzew
+  w promieniu 25 wobec 1089 i 347 u rywala); (2) komputer słał kolejnych chłopów do złoża przy bestiach albo Nawii (do 250
+  zabitych w 25 minut); (3) pochody z Nawii zawsze na najbliższy gród.
+- **Miejsca startu** (`ringSpawns`, mapy od 192): zasobność okolicy (ląd połączony z osadą, drewno, kamień, złoto, żelazo,
+  żywność w promieniu 22, bez Nawii); przy ubogim miejscu na okręgu cztery zastępcze, a osada poniżej 5 z 7,5 punktu
+  przenosi się w zasobniejsze miejsce (ten sam ląd, odstęp od innych ≥ 75% dotychczasowego, najpierw podobna odległość
+  od Nawii). Mapy 128 bez zmian.
+- **Komputer omija niebezpieczne miejsca** (`SkirmishAI.lost/unsafe`): gdzie neutralni zabili mu chłopa, przez 5 minut
+  nie wysyła tam chłopów (promień 10, także droga do złoża i szukanie następnego złoża po wyczerpaniu).
+- **Pochody z Nawii** na zmianę między rodami nie dalszymi niż 1,5 × najbliższy (najmniej dotąd nękany pierwszy).
+- **Frakcje** (po wyrównaniu startów różnice wyszły na wierzch): Azjaci zbieranie +15% (było +20%; 75% zwycięstw),
+  Królestwo Natury leczenie przy drzewach ×0,5 (`FOREST_HEAL`; 61–68%), Wikingowie drewno +15% (40%; premia tylko morska).
+- **Latopis na telefonie**: stuknięcie stronicy otwiera ją na pełnym ekranie (`src/client/powieksz.ts`): szczypanie do 6×,
+  przesuwanie, dwa stuknięcia przybliżają 2,5×, zamyka ✕, stuknięcie, Escape i „Wstecz”.
+- Testy: prawdziwe zapisy i powtórki 0.67.0 w `test/stare`; testy szyku, łańcucha warowni, żup, Biblioteki komputera
+  i rozejmów w sesjach nie zależą już od tego, gdzie wypadła osada.
 
 W wersji 0.67: **Pamiątki po partii.** Bez zmian symulacji i balansu (`REPLAY_VERSION` i format zapisu bez zmian).
 - **Latopis** (`src/sim/latopis.ts`, czysty tekst, test `npm run test:latopis`): z kroniki 6–9 najważniejszych zdarzeń
